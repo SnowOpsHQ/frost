@@ -49,7 +49,7 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
   has an unfinished title, which is not another one. Served HTML that ends before anything of its body may lack a
   `<base href>`, so a relative canonical or alternate there is no proven difference; one with a scheme is.
 - **A rail panel, "JavaScript"** (last), with its own `javascript` category, so On-Page does not
-  repeat its rules. "Fetch again" is `javascript.refetchServed` (`enforceSender`-first); the palette
+  repeat its rules. "Fetch again" is `javascript.refetchServed` (`enforceSender`-first, for the page shown: `page-ref.feature.md`); the palette
   gets "Open JavaScript panel" and "Fetch served HTML again".
 - **Panel** (surface polish 7). The number of fields that match, directly over what that means for
   crawlers (`JS_CRAWLER_NOTE`) and, when the served HTML was read in part, that; the issues; then every
@@ -217,13 +217,13 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
 
 ## Router (`javascript-router.test.ts`)
 - **Scenario: javascript-refetch-is-guarded** — `javascript.refetchServed` checks the sender before
-  anything, validates `{ tabId }` strictly, answers the service's boolean and fails closed without
+  anything, validates `{ page }` strictly, answers the service's boolean and fails closed without
   the service.
 
 ## Command palette (`javascript-palette.test.ts`)
 - **Scenario: javascript-palette-actions** — "Open JavaScript panel" opens the panel (its own jump,
   `FEATURE_PANEL_JUMPS`); "Fetch served HTML again" is offered on a web page with a ready audit and
-  calls `refetchServed`.
+  calls `refetchServed` with that page.
 
 ## Panel focus (`javascript-panel.test.ts`)
 - **Scenario: js-show-more-keeps-the-focus** — when "Show more" has nothing left to show it goes away and

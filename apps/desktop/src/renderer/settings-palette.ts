@@ -26,6 +26,7 @@ export function settingsPaletteSources(api: SettingsPaletteApi): PaletteSource[]
     (action): PaletteAction => ({
       id: action.id,
       label: action.label,
+      description: action.description,
       group: 'browser',
       icon: action.id === 'settings.telemetry' ? 'panel-speed' : 'settings',
       keywords: ['settings', ...action.keywords],

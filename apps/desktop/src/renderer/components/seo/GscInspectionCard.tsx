@@ -1,5 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { GSC_INSPECTION_COPY, type GscCanonicalMatch, type GscInspectionAction, type GscInspectionCardKind } from '@app/specs/gsc-inspection.spec';
+import { PAGE_CHANGED_MESSAGE, type PageRef } from '@app/specs/page-ref.spec';
 import { gscInspectPaletteSources } from '../../gsc-palette';
 import { gscInspectionView, type GscCanonicalRow, type GscCodeView, type GscInspectionView, type GscRichView, type GscIndexView } from '../../gsc-inspection-view';
 import { gscInspectPaletteApi, useGscInspection } from '../../hooks/useGscInspection';
@@ -10,6 +11,7 @@ import { isolatedTooltip } from '../../seo-view';
 import { requestSettings } from '../../settings-open';
 import { Flash, useFlash } from './actions';
 import { PageText } from './parts';
+import { useSheetFlash } from './sheet-status';
 import '../../gsc-inspection.css';
 
 // Google's URL Inspection of the page (Phase 9 Task 4; spec `gsc-inspection.spec.ts`; acceptance
@@ -205,21 +207,23 @@ function verdictOf(kind: GscInspectionCardKind, view: GscInspectionView): GscCod
   return kind === 'index' ? (view.index?.verdict ?? null) : (view.rich?.verdict ?? null);
 }
 
-/** "Google's view" (`index`) or "Detected by Google" (`rich`) for `url`; `auditCanonical`: the canonical frost read (Indexability). */
+/** "Google's view" (`index`) or "Detected by Google" (`rich`) for `page`; `auditCanonical`: the canonical frost read (Indexability). */
 export function GscInspectionCard({
   kind,
-  url,
+  page,
   auditCanonical,
   onInspection,
 }: {
   readonly onInspection?: (el: HTMLElement) => void;
   readonly kind: GscInspectionCardKind;
-  readonly url: string;
+  /** The page on screen: what "Inspect" asks about. */
+  readonly page: PageRef;
   readonly auditCanonical?: string | null;
 }) {
-  const { status, entry, inspect, openLink } = useGscInspection(url);
+  const { status, entry, inspect, openLink } = useGscInspection(page);
   const [message, flash] = useFlash();
-  const view = gscInspectionView({ gsc: status, url, entry, now: Date.now(), ...(kind === 'index' && auditCanonical !== undefined ? { auditCanonical } : {}) });
+  const say = useSheetFlash();
+  const view = gscInspectionView({ gsc: status, url: page.url, entry, now: Date.now(), ...(kind === 'index' && auditCanonical !== undefined ? { auditCanonical } : {}) });
   // The card hears Google's answer itself, so the panel round it may not render with it: a button the answer takes away hands on its own focus.
   const card = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -228,7 +232,7 @@ export function GscInspectionCard({
   const verdict = verdictOf(kind, view);
   const act = (action: GscInspectionAction) => {
     if (action === 'open-gsc-settings') requestSettings('search-console');
-    else inspect(action === 'inspect-again');
+    else void inspect(action === 'inspect-again').then((refused) => refused && say(PAGE_CHANGED_MESSAGE));
   };
   const asking = view.state === 'inspecting';
   // The button that was pressed stays while Google is asked: it has the focus.

@@ -12,7 +12,7 @@ import { FactRow, PageText, RawText } from './parts';
 import { KeptDetails, SheetCard, SheetSection, useKept } from './SheetSection';
 // Phase 2.5 Task 7 (`seo-checks.feature.md`): the Sitemaps check and hreflang return links.
 import type { TabState } from '@app/specs/browser.spec';
-import { IDLE_SITEMAP_RUN } from '@app/specs/seo-checks.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import { checksFor, earlierFindings } from '../../checks-view';
 import { useChecks } from '../../hooks/useChecks';
 import { HreflangChecks, SitemapChecks } from './SitemapChecks';
@@ -404,24 +404,26 @@ function Hreflang({ hreflang, whole, children }: { readonly hreflang: HreflangRe
 
 export function Indexability({
   audit,
+  audited,
   tab,
   shortcut,
 }: {
   readonly shortcut?: (to: 'search-console', source: HTMLElement, destination: string) => void;
   readonly audit: SeoAudit;
-  readonly tab?: TabState;
+  /** `audit` is of the document `tab` shows (`readsShownDocument`). */
+  readonly audited: boolean;
+  readonly tab: TabState;
 }) {
   const [message, flash] = useFlash();
   const report = audit.indexability;
   const panel = useRef<HTMLDivElement>(null);
   useFocusFallback(panel);
   const robots = report.robots;
-  const checks = checksFor(useChecks(tab?.id), tab?.id ?? 0);
-  // Without a tab nothing checks.
-  const run = tab ? (checks?.sitemaps ?? null) : IDLE_SITEMAP_RUN;
-  const url = tab?.url ?? audit.url;
-  const inspection = useGscInspection(url);
-  const inspected = gscInspectionView({ gsc: inspection.status, url, entry: inspection.entry, now: Date.now() });
+  const checks = checksFor(useChecks(tab.id), tab.id);
+  const run = checks?.sitemaps ?? null;
+  const page = pageRefOf(tab);
+  const inspection = useGscInspection(page);
+  const inspected = gscInspectionView({ gsc: inspection.status, url: page.url, entry: inspection.entry, now: Date.now() });
   const google = inspected?.index?.verdict;
   const earlier = earlierFindings(audit.checkRuns, checks);
   const { inputs, areas } = auditCoverage(audit);
@@ -461,17 +463,17 @@ export function Indexability({
                 ) : null}
               </>
             ) : null}
-            {tab ? <SitemapChecks tab={tab} run={run} /> : null}
+            <SitemapChecks tab={tab} audited={audited} run={run} />
           </>
         }
       />
-      <GscInspectionCard kind="index" url={url} auditCanonical={report.canonical.effective} onInspection={shortcut && ((el) => shortcut('search-console', el, 'gsc-inspection'))} />
+      <GscInspectionCard kind="index" page={page} auditCanonical={report.canonical.effective} onInspection={shortcut && ((el) => shortcut('search-console', el, 'gsc-inspection'))} />
       {audit.findings.some((f) => CATEGORIES.some((category) => category === f.category) && f.ruleId !== 'robots-txt-no-sitemap') ? (
         <PanelIssues audit={audit} categories={CATEGORIES} exclude="robots-txt-no-sitemap" clean="" earlier={earlier} testId="seo-index-issues" />
       ) : null}
       <SheetCard>
         <SheetSection title="Language alternatives" answer={languagesAnswer({ ...audit, findings: audit.findings.filter((finding) => !earlier.has(finding.ruleId)) }, areas.hreflang)} inline testId="seo-index-languages">
-          <Hreflang hreflang={report.hreflang} whole={allLanguages}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? null} whole={allLanguages} /> : null}</Hreflang>
+          <Hreflang hreflang={report.hreflang} whole={allLanguages}><HreflangChecks tab={tab} audited={audited} run={checks?.hreflang ?? null} whole={allLanguages} /></Hreflang>
         </SheetSection>
       </SheetCard>
       <Flash message={message} testId="seo-index-flash" />

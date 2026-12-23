@@ -589,7 +589,7 @@ describe('attached tabs: review fixes', () => {
     try {
       // A skill run that starts a new chat (as the palette's does) leaves the draft alone.
       expect(run.session.attachTab(null, 5, 'https://other-site.com')).toBe('attached');
-      expect(await run.session.send(null, { skillId: 'audit-this-page' })).toBe('started');
+      expect(await run.session.send(null, { page: run.page(), skillId: 'audit-this-page' })).toBe('started');
       await run.until((state) => !state.running);
       const skillChat = run.session.getState().active!;
       expect(skillChat.attachments).toEqual([]);

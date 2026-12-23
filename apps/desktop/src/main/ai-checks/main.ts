@@ -5,6 +5,7 @@ import type { SeoAuditResponse } from '@app/seo-core';
 import type { OnQuit } from '../quit-cleanup';
 import type { AgentCheckPort } from '../agent/check-port';
 import type { ServedHtml } from '../seo/served';
+import { aiCheckPageOf } from './page';
 import { createAiChecksService, type AiChecksMainService } from './service';
 import { aiChecksWatchKey } from './watch-key';
 
@@ -29,7 +30,7 @@ const WATCH_INTERVAL_MS = 1_000;
 export interface AiChecksMainDeps {
   readonly onQuit: OnQuit;
   readonly browser: {
-    getState(): { readonly activeTabId: number | null; readonly tabs: readonly { readonly id: number; readonly url: string; readonly auditVersion: number }[] };
+    getState(): { readonly activeTabId: number | null; readonly tabs: readonly { readonly id: number; readonly url: string; readonly auditVersion: number; readonly documentSeq: number }[] };
     tabIdOf(contents: WebContents): number | null;
     readonly seo: { getAudit(tabId: number): SeoAuditResponse };
   };
@@ -61,14 +62,8 @@ export function createAiChecksMain(deps: AiChecksMainDeps): AiChecksMainService 
       activeTabId: () => browser.getState().activeTabId,
       page: (tabId) => {
         const contents = contentsOf(tabId);
-        if (contents === null) return null;
-        return {
-          contentsId: contents.id,
-          url: contents.getURL(),
-          userAgent: deps.tabUserAgent(contents),
-          scripting: deps.tabScripting(contents),
-          auditReady: browser.seo.getAudit(tabId).status === 'ready',
-        };
+        const live = contents && { contentsId: contents.id, url: contents.getURL(), userAgent: deps.tabUserAgent(contents), scripting: deps.tabScripting(contents) };
+        return aiCheckPageOf(tabId, browser.getState().tabs, live, browser.seo.getAudit(tabId));
       },
     },
     served: deps.served,

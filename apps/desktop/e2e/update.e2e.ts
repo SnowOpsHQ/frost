@@ -11,18 +11,19 @@ import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import {
   UPDATE_BAR_LABELS,
   UPDATE_DOWNLOADS_DIR,
-  UPDATE_ERROR_MESSAGES,
   UPDATE_FEED_SWITCH,
   UPDATE_PARTITION,
   UPDATE_PREFS_FILE,
   UPDATE_PUBLIC_KEY_SWITCH,
   UPDATE_REQUIRED_TEXT,
   UPDATE_TEST_CERT_SWITCH,
+  updateErrorText,
   updateReadyManualText,
   updateUserAgent,
 } from '@app/specs/update-client.spec';
 import { artifactFileName, updatePlatformKey } from '@app/specs/update-manifest.spec';
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
+import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { artifactBytes, manifestFor, sha256Hex, signEnvelope, startFakeFeed, testSigningKey, type FakeFeed } from '../src/main/update/__tests__/fake-feed';
 import { closeApp, launchApp, startLoopbackServer } from './harness';
@@ -142,7 +143,9 @@ async function checkAndSeeOffer(): Promise<void> {
   await runFromPalette('check for updates', 'update.check');
   await expect(notice()).toHaveAttribute('data-kind', 'available');
   await expect(page.getByTestId('update-text')).toContainText(UPDATE_BAR_LABELS.available);
-  await expect(page.getByTestId('update-size')).toHaveText(VERSION + ' · 262.1 kB');
+  await expect(page.getByTestId('update-versions')).toContainText(VERSION);
+  await expect(page.getByTestId('update-step-download')).toContainText('262.1 kB');
+  await expect(page.getByTestId('update-step-download')).toHaveAttribute('aria-current', 'step');
 }
 
 test.beforeAll(async () => {
@@ -183,9 +186,10 @@ test('update-notice-in-seo-rail', async () => {
   expect(gear.y - button.y - button.height).toBeLessThan(10);
   expect(box.x - button.x - button.width).toBeGreaterThan(0);
   expect(box.x - button.x - button.width).toBeLessThan(24);
-  expect(Math.abs(box.y + box.height / 2 - button.y - button.height / 2)).toBeLessThan(2);
-  expect(box.width).toBeLessThanOrEqual(320);
-  expect(box.height).toBeLessThanOrEqual(68);
+  // The card stands on a line just under the button, whose middle its pointer meets, and grows upwards.
+  expect(Math.abs(box.y + box.height - button.y - button.height / 2 - 28)).toBeLessThan(2);
+  expect(box.width).toBeLessThanOrEqual(336);
+  expect(box.y).toBeGreaterThan(0);
   await page.getByTestId('update-download').press('Escape');
   await expect(trigger()).toBeFocused();
   await expect(notice()).toHaveCount(0);
@@ -240,7 +244,16 @@ test('update-available-download-verify-show', async () => {
   await launch();
   await stubShell();
   await checkAndSeeOffer();
-  await expect(notice().getByRole('button')).toHaveCount(2);
+  await expect(notice().getByRole('button')).toHaveText(['', UPDATE_BAR_LABELS.download, UPDATE_BAR_LABELS.releaseNotes]);
+  // Release notes: About frost, with the signed notes unfolded; in a narrow window, where they are below the
+  // version card, scrolled into view.
+  const wide = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  await page.setViewportSize({ width: NARROW_WINDOW.width, height: 800 });
+  await page.getByTestId('update-release-notes').click();
+  await expect(page.getByTestId('about-view').getByTestId('update-notes')).toHaveText(NOTES);
+  await expect(page.getByTestId('update-notes')).toBeInViewport({ ratio: 1 });
+  await page.getByTestId('about-view-close').click();
+  await page.setViewportSize(wide);
   // Existing secondary actions are still available in About frost after dismissal.
   await page.getByTestId('update-dismiss').click();
   await menu('help-about');
@@ -257,6 +270,7 @@ test('update-available-download-verify-show', async () => {
   await page.getByTestId('update-download').click();
   await expect(notice()).toHaveAttribute('data-kind', 'ready', { timeout: 30_000 });
   await expect(page.getByTestId('update-text')).toHaveText(updateReadyManualText(VERSION, artifactFileName(VERSION, PLATFORM!)));
+  await expect(notice().getByRole('listitem')).toHaveText(['DownloadDone', 'CheckVerified', 'Show fileWhen you choose']);
   expect(paths()).toEqual(['/feed.json', '/frost-artifact']);
   // The artifact request carries no more than the manifest request.
   const artifactRequest = feed.requests[1]!;
@@ -277,6 +291,22 @@ test('update-available-download-verify-show', async () => {
   await page.getByTestId('update-dismiss').click();
   await expect(notice()).toHaveCount(0);
   await expect(slot()).toHaveAttribute('data-update-status', 'ready');
+});
+
+test('update-notice-keeps-focus-e2e', async () => {
+  serveOffer();
+  feed.route('/frost-artifact', { body: BYTES });
+  await launch();
+  await checkAndSeeOffer();
+  // Download from the keyboard: the button goes with the offer, focus stays in the notice, and Escape closes it.
+  await page.getByTestId('update-download').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('update-dismiss')).toBeFocused();
+  await expect(notice()).toHaveAttribute('data-kind', 'ready', { timeout: 30_000 });
+  await expect(page.getByTestId('update-dismiss')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(notice()).toHaveCount(0);
+  await expect(trigger()).toBeFocused();
 });
 
 test('no-silent-install', async () => {
@@ -316,7 +346,8 @@ test('tampered-artifact-shows-error', async () => {
   await checkAndSeeOffer();
   await page.getByTestId('update-download').click();
   await expect(notice()).toHaveAttribute('data-kind', 'error', { timeout: 30_000 });
-  await expect(page.getByTestId('update-text')).toHaveText(UPDATE_ERROR_MESSAGES['hash-mismatch']);
+  await expect(page.getByTestId('update-text')).toHaveText(updateErrorText({ reason: 'hash-mismatch', deleted: true }));
+  await expect(page.getByTestId('update-step-check')).toHaveAttribute('data-state', 'failed');
   await expect(page.getByTestId('update-show-file')).toHaveCount(0);
   // No file is left: neither the partial nor a "verified" one.
   expect(await filesInUpdates()).toEqual([]);

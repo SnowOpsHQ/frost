@@ -205,7 +205,7 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   parse, or holds no node, is a line of its own; a reference is not a child.
 - **Scenario: schema-outline-is-bounded** — at most `limit` lines, parents before their children, and how many there are in all.
 - **Scenario: schema-outline-starts-at-the-worst** — the line chosen at first is the first of the whole
-  page with the worst issue, else the first, however far down it is (`schema-starts-at-the-worst-of-the-page`, `page-panels.test.ts`).
+  page with the worst issue, else the first, however far down it is (`schema-starts-at-the-worst-of-the-page`, `seo-page-panels.test.ts`).
   An issue of a whole block is its first node's, there and in the outline's tag (`schema-block-issue-on-its-first-node`).
 - **Scenario: schema-outline-reaches-the-chosen-line** — a chosen node, or a block with none, past the lines
   shown extends the outline to it.
@@ -231,7 +231,7 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   microdata and RDFa. A node with issues is marked there in words ("1 error", "1 optional"); a block
   that did not parse, or has no node, is a line too. The outline scrolls in its own box, so the chosen
   node's card stays in view. The chosen line has a bar at its start as well as its colour, and following a
-  field to a node brings its line into the box (`schema-outline-shows-the-followed-node`, `page-panels.test.ts`).
+  field to a node brings its line into the box (`schema-outline-shows-the-followed-node`, `seo-page-panels.test.ts`).
 - Second card: the chosen line (at first the worst one, `schema-outline-starts-at-the-worst`): its types,
   its format and block, its issues (severity, title, detail), then its fields: names, text values
   (clamped, full value in the tooltip), URLs on one line with "Open in new tab", nested nodes and
@@ -242,7 +242,7 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   (`every-finding-in-every-state`, `seo-panels.feature.md`), and Google's view.
 - When the structured data was not read whole, nothing is said to be missing from the page
   unless it is known to be (an optional property the node was read to its end without): a reference's target, a
-  block's nodes are "not read" or "not in the part that was read" (`schema-words-for-a-part`, `page-panels.test.ts`), a
+  block's nodes are "not read" or "not in the part that was read" (`schema-words-for-a-part`, `seo-page-panels.test.ts`), a
   value that was cut ends in "…" and does not open, one of which nothing was kept is "Not read"
   (`schema-value-not-read-to-its-end`), the counts are of what was read ("999 items read", `schema-items-read`), a node
   without one has "No name read", and no format is "only". (The page's blocks
@@ -270,7 +270,7 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   hides it and Fields brings it back, the focus staying on the view chosen.
 - **Scenario: schema-show-more-keeps-the-focus** — "Show more" on a list of `valuesShown` + 2 values shows
   them all; with nothing left to show the button is gone and the focus is on the first value it added. Of properties it is the
-  first property added, not the optional ones listed after them (`schema-show-more-lands-on-the-property`, `page-panels.test.ts`).
+  first property added, not the optional ones listed after them (`schema-show-more-lands-on-the-property`, `seo-page-panels.test.ts`).
 - **Scenario: schema-syntax-error-shows-location** — a block with a missing comma shows
   `schema-json-invalid` with its line and column, the rail's Schema dot `error`, and its raw view
   marks the character at the error; Copy JSON copies the text as written.

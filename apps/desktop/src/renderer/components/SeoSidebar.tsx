@@ -45,11 +45,12 @@ import { actions } from '../ipc';
 import { shortcutLabel } from '../palette/keys';
 import type { PanelJump } from '../palette/registry';
 import { railStatuses } from '../overview-view';
-import { highlightToClear, isolatedTooltip } from '../seo-view';
+import { highlightToClear, isolatedTooltip, readsShownDocument } from '../seo-view';
 import { hostOf } from '../security';
 import { isAlwaysPinned, morePanels, railGroupStarts, railPanels, usePaneLayout, useRailNames, useSidebarPins, worstStatus } from '../sidebar-layout';
 import { a11yView } from '../compliance-view';
 import { auditRef } from './seo/actions';
+import { SheetFlash } from './seo/SheetFlash';
 import { SheetKept } from './seo/SheetSection';
 import { SheetStatus } from './seo/sheet-status';
 import { Compliance } from './seo/Compliance';
@@ -569,7 +570,7 @@ function PanelBody({
       // On-Page's button is about the cut on mobile; the findings' rules measure the desktop result.
       return <Content audit={response.audit} tab={tab} device={destination ? 'mobile' : 'desktop'} destination={destination ?? (position && SNIPPET_FINDINGS.test(position.ruleId) ? 'seo-content-snippet' : undefined)} notesGeneration={notesGeneration} />;
     case 'links':
-      return <Links audit={response.audit} tab={tab} />;
+      return <Links audit={response.audit} audited={readsShownDocument(response, tab)} tab={tab} />;
     case 'images':
       return <Images key={`${tab.id}:${response.audit.takenAt}:${position?.ruleId ?? ''}`} audit={response.audit} tab={tab} rule={position?.ruleId} />;
     case 'social':
@@ -577,7 +578,7 @@ function PanelBody({
     case 'schema':
       return <Schema key={response.audit.takenAt} audit={response.audit} tab={tab} />;
     case 'indexability':
-      return <Indexability shortcut={shortcut} audit={response.audit} tab={tab} />;
+      return <Indexability shortcut={shortcut} audit={response.audit} audited={readsShownDocument(response, tab)} tab={tab} />;
     case 'speed':
       return <Speed audit={response.audit} tab={tab} renderProfile={response.renderProfile ?? null} />;
     case 'compliance':
@@ -649,6 +650,8 @@ export function SeoSidebar({
   const focusInSheet = useRef(false);
   const standIn = useRef<Element | null>(null);
   const handing = useRef<Element | null>(null);
+  // The panel's control the reader stood on, until they move or run an audit: it has the focus again once its panel is back.
+  const stoodOn = useRef<{ readonly panel: SeoPanelId; readonly id: string } | null>(null);
   // The panel's scroll position (another panel or document starts anew), and whether an audit's skeleton or message stands in its place.
   const scrolled = useRef(0);
   const away = SEO_PANELS.find((p) => p.id === panel)!.categories.length > 0 && response !== null && response.status !== 'ready';
@@ -780,6 +783,7 @@ export function SeoSidebar({
   const rerun =
     tab && !pending && canRerun(response)
       ? () => {
+          stoodOn.current = null;
           setRequested(true);
           void actions.rerunAudit(tab.id).finally(() => setRequested(false));
         }
@@ -790,6 +794,18 @@ export function SeoSidebar({
   useLayoutEffect(() => {
     const at = focused();
     if (at ? at !== standIn.current : !focusInSheet.current) return;
+    const from = stoodOn.current;
+    if (from?.panel !== panel) stoodOn.current = null;
+    else if (at && !away) {
+      const [back, another] = body.current?.querySelectorAll<HTMLElement>(`[data-testid="${CSS.escape(from.id)}"]`) ?? [];
+      // One of several rows is not known to be the same.
+      if (back && !another) {
+        back.focus({ preventScroll: true });
+        // A panel starts at its top, but the keyboard's focus is in sight.
+        if (back.matches(':focus-visible')) back.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+    }
     const next = ['seo-retry', 'seo-rerun', 'seo-collapse'].map((id) => sheet.current?.querySelector<HTMLElement>(`[data-testid="${id}"]`)).find(Boolean) ?? null;
     if (next === at) return void (standIn.current = next);
     // Known as the stand-in while it takes the focus, though the control that hands it over is left then.
@@ -847,12 +863,15 @@ export function SeoSidebar({
           className="seo-panel"
           data-testid="seo-panel"
           data-panel={panel}
-          onFocus={() => {
+          onFocus={({ target }) => {
             focusInSheet.current = true;
+            const id = body.current?.contains(target) ? target.dataset.testid : undefined;
+            if (target !== handing.current) stoodOn.current = id === undefined ? null : { panel, id };
           }}
           onBlur={() => {
             focusInSheet.current = false;
             standIn.current = null;
+            if (handing.current === null) stoodOn.current = null;
           }}
         >
           <header className="seo-head">
@@ -952,34 +971,36 @@ export function SeoSidebar({
               <ChevronIcon /> Back to findings
             </button>
           ) : null}
-          <div
-            key={panel}
-            ref={body}
-            className="seo-body"
-            onScroll={(event) => {
-              if (!away) scrolled.current = event.currentTarget.scrollTop;
-            }}
-          >
-            {sample ?? (
-              <SheetStatus.Provider value={setToolStatus}>
-                <SheetKept.Provider value={kept}>
-                  <PanelBody
-                    retry={rerun}
-                    inspection={route?.origin === 'indexability'}
-                    shortcut={shortcut}
-                    tab={tab}
-                    panel={panel}
-                    response={response}
-                    notesGeneration={notesGeneration}
-                    onOpenPanel={openFromPanel}
-                    visible={open}
-                    position={position}
-                    destination={route && route.key === documentKey && !route.landed ? route.destination : undefined}
-                  />
-                </SheetKept.Provider>
-              </SheetStatus.Provider>
-            )}
-          </div>
+          <SheetFlash>
+            <div
+              key={panel}
+              ref={body}
+              className="seo-body"
+              onScroll={(event) => {
+                if (!away) scrolled.current = event.currentTarget.scrollTop;
+              }}
+            >
+              {sample ?? (
+                <SheetStatus.Provider value={setToolStatus}>
+                  <SheetKept.Provider value={kept}>
+                    <PanelBody
+                      retry={rerun}
+                      inspection={route?.origin === 'indexability'}
+                      shortcut={shortcut}
+                      tab={tab}
+                      panel={panel}
+                      response={response}
+                      notesGeneration={notesGeneration}
+                      onOpenPanel={openFromPanel}
+                      visible={open}
+                      position={position}
+                      destination={route && route.key === documentKey && !route.landed ? route.destination : undefined}
+                    />
+                  </SheetKept.Provider>
+                </SheetStatus.Provider>
+              )}
+            </div>
+          </SheetFlash>
           <footer className="seo-foot">
             {ready && audited && !pending ? (
               // Under the panel's minimum the duration goes (seo-sheet.css) and the tooltip keeps it.

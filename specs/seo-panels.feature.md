@@ -245,18 +245,18 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
 - **Scenario: link-markup-says-what-rules-found** — "OK" only when no markup rule names the link and it
   has a URL; "No text" and "Script URL" when `links-empty-anchor` and `links-javascript-href` do. A link whose markup
   was not read to its end (`truncated`: its text or its rel) is "Not read whole" with an empty mark, and its row says
-  "No anchor text read"; its script URL was read and still warns (`link-markup-not-read-whole`, `page-panels.test.ts`).
-- **Scenario: empty-filter-is-not-an-empty-page** (`page-panels.test.ts`) — with links found broken and "Internal" leaving
+  "No anchor text read"; its script URL was read and still warns (`link-markup-not-read-whole`, `seo-page-panels.test.ts`).
+- **Scenario: empty-filter-is-not-an-empty-page** (`seo-page-panels.test.ts`) — with links found broken and "Internal" leaving
   them out, the list says that no broken link matches the filters, not that none is broken.
 - **Scenario: destinations-unchecked-are-counted** — the check bar counts each web target once, as a run
   does (fragment aside; mail and script links are never asked), and says "in the first N" for a list cut at its limit; a page with none says so, for as far as the list goes.
-- **Scenario: links-say-what-was-read** (`page-panels.test.ts`) — links in the page that were not read are "not read", never none;
+- **Scenario: links-say-what-was-read** (`seo-page-panels.test.ts`) — links in the page that were not read are "not read", never none;
   "Nothing to fix" and the total are scoped to the list.
-- **Scenario: open-link-shows-its-whole-text** (`page-panels.test.ts`) — the opened row has the link's text and target whole, wrapping (its
+- **Scenario: open-link-shows-its-whole-text** (`seo-page-panels.test.ts`) — the opened row has the link's text and target whole, wrapping (its
   row cuts them), and says when only the start of the text was kept.
-- **Scenario: open-link-is-known-by-its-address** (`page-panels.test.ts`) — as for images; when the open row goes, the
+- **Scenario: open-link-is-known-by-its-address** (`seo-page-panels.test.ts`) — as for images; when the open row goes, the
   focus it held goes to the filter that is on.
-- **Scenario: broken-highlight-can-be-turned-off** (`page-panels.test.ts`) — while a new check has found none yet.
+- **Scenario: broken-highlight-can-be-turned-off** (`seo-page-panels.test.ts`) — while a new check has found none yet.
 
 - **Scenario: images-lead-with-the-worst-check** (`images-view.test.ts`) — the check shown first is the worst
   one that names an image (severity, then the list's order), or none.
@@ -265,15 +265,15 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   has its pass mark only when every image of the page was read and measured. What the extractor marks `unread` is
   not measured, for the checks that ask for it.
   A check's heading claims no more than its line: "…, 1 not measured", or only "1 image not measured".
-- **Scenario: image-row-says-what-was-not-measured** (`page-panels.test.ts`) — "Size not read" and "not read", apart
+- **Scenario: image-row-says-what-was-not-measured** (`seo-page-panels.test.ts`) — "Size not read" and "not read", apart
   from "No layout size" and "not loaded".
-- **Scenario: images-keep-findings-no-check-has** (also `page-panels.test.ts`) — an image finding no check line is
+- **Scenario: images-keep-findings-no-check-has** (also `seo-page-panels.test.ts`) — an image finding no check line is
   about ("Alt text is very long") is listed with its numbers, why and fix: in the first card when no check found
   anything, which then says "1 notice for 2 images" and not "No problems found"; else in a card of its own.
-- **Scenario: images-total-of-a-cut-list** (`page-panels.test.ts`) — "All images 500 of 900".
-- **Scenario: open-image-is-known-by-its-address** (`page-panels.test.ts`) — the open row stays the image that was
+- **Scenario: images-total-of-a-cut-list** (`seo-page-panels.test.ts`) — "All images 500 of 900".
+- **Scenario: open-image-is-known-by-its-address** (`seo-page-panels.test.ts`) — the open row stays the image that was
   opened when a later audit has another image before it; two images with one address are two rows.
-- **Scenario: open-row-is-known-by-all-it-says** (`page-panels.test.ts`) — rows that share an address are told apart by
+- **Scenario: open-row-is-known-by-all-it-says** (`seo-page-panels.test.ts`) — rows that share an address are told apart by
   the rest of their markup (a link's text, rel and target; an image's alt text and attributes, then its measured
   size), so turned round the open one is still the one that was opened; one read whole is not the one that was not.
   Only rows alike in all of it go by which of them comes first.
@@ -288,14 +288,14 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   control in turn with every row open) — the whole audit runs again, a rescoring, a page with nothing left to
   list, an accessibility check that begins and ends, and using the control itself: when the control goes or is
   disabled, the control before it that is still there has the focus, else the panel's first, else the sheet's Audit.
-- **Scenario: thumbnail-off-screen-keeps-the-focus** (`page-panels.test.ts`) — a thumbnail whose picture is let go
+- **Scenario: thumbnail-off-screen-keeps-the-focus** (`seo-page-panels.test.ts`) — a thumbnail whose picture is let go
   keeps the focus and opens nothing until it is back.
 
-- **Scenario: cut-address-is-not-opened-or-copied** (`page-panels.test.ts`) — an address that lost its end is
+- **Scenario: cut-address-is-not-opened-or-copied** (`seo-page-panels.test.ts`) — an address that lost its end is
   another address: every panel shows it, says that only its start was kept, and neither opens nor copies it. A link's
   or an image's says so itself (`hrefTruncated`, `srcTruncated`); where no mark is kept (social tags, structured data,
   the JavaScript lists) one as long as the extractor keeps (`maxUrlChars`) may be cut.
-- **Scenario: address-at-the-limit-is-whole** (`page-panels.test.ts`) — a link's or an image's address exactly at
+- **Scenario: address-at-the-limit-is-whole** (`seo-page-panels.test.ts`) — a link's or an image's address exactly at
   the limit, with no mark, opens and copies.
 
 - **Scenario: social-cards-say-what-they-borrow** (`social-view.test.ts`) — a card's line names the fields it
@@ -330,7 +330,7 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   heading that says so, and sets what Copy CSV exports; "All images" goes back. "Lazy-loaded images" is
   a count there with its highlight button. The button is away only when every image was read and none is lazy: past
   the images frost listed the highlighter still finds them, and while it is on it can be turned off
-  (`lazy-highlight-reaches-past-the-list`, `page-panels.test.ts`). Each group shows its first
+  (`lazy-highlight-reaches-past-the-list`, `seo-page-panels.test.ts`). Each group shows its first
   `IMAGES_SHOWN`, then "Show all"; the focus goes to the first one added. A row: the thumbnail, the file
   name and shown size, the alt text (or "Decorative"), what else is wrong with it, "Open"
   (`http(s)` only) and "Copy URL"; its name opens the full URL, the attributes, the file's size and `loading`.
@@ -339,11 +339,11 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   the tags (bounded image preview, declared size). When og:image breaks `og-image-not-https`, the
   warning is the bottom of the card that shows the image: what the image needs, its URL as written, the
   fix, why it matters, "Open image" and "Copy URL", and the address those act on stays under each card that uses it when
-  it is not the value as written (`social-warning-keeps-the-address`, `page-panels.test.ts`); otherwise
+  it is not the value as written (`social-warning-keeps-the-address`, `seo-page-panels.test.ts`); otherwise
   each card's image URL has its actions under the card. In Twitter mode the summary card has the warning when it
   shows that image, by its own tag or og:image's; when it shows another, the finding is with the other social issues
-  (`social-warning-in-every-mode`, `page-panels.test.ts`). A cut address says so and has neither, and two of them are
-  never called the same image (`social-cut-images-are-not-the-same`, `page-panels.test.ts`). Under
+  (`social-warning-in-every-mode`, `seo-page-panels.test.ts`). A cut address says so and has neither, and two of them are
+  never called the same image (`social-cut-images-are-not-the-same`, `seo-page-panels.test.ts`). Under
   the preview: a line per card for what it takes from elsewhere ("The Twitter card takes its title,
   description and image from Open Graph."), and who asks for the preview images. Then the other social
   issues, and the two tag lists, which say how many are set while closed ("4 of 8 set") and hold every

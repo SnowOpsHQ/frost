@@ -137,9 +137,10 @@ export interface SeoAudit {
  * tab's accessibility run (`seo-compliance.spec.ts`, `AccessibilityRunState`) when main has one, the
  * render profile the audit ran under (`render-profile.spec.ts`, `AuditRenderProfile`; `null`: none),
  * and the tab overrides it ran under (`render-profile.spec.ts`, `TabOverrides`: the stamp, recorded
- * with every audit, with or without a profile; absent: all off).
+ * with every audit, with or without a profile; absent: all off). `documentSeq` is the document it read
+ * (`TabState.documentSeq`): a reload of the same URL is another, and has no ready answer until it is audited.
  */
 export type SeoAuditResponse =
   | { readonly status: 'pending'; readonly url: string }
-  | { readonly status: 'ready'; readonly url: string; readonly audit: SeoAudit; readonly accessibilityRun?: AccessibilityRunState; readonly renderProfile?: AuditRenderProfile | null; readonly tabOverrides?: TabOverrides }
+  | { readonly status: 'ready'; readonly url: string; readonly audit: SeoAudit; readonly documentSeq?: number; readonly accessibilityRun?: AccessibilityRunState; readonly renderProfile?: AuditRenderProfile | null; readonly tabOverrides?: TabOverrides }
   | { readonly status: 'unavailable'; readonly url: string; readonly reason: SeoUnavailableReason };

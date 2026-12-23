@@ -156,7 +156,7 @@ describe('what was read, on every surface', () => {
   const PANELS: readonly { readonly name: string; readonly element: (audit: SeoAudit) => ReactElement; readonly claims: readonly Claim[] }[] = [
     {
       name: 'Links',
-      element: (audit) => createElement(Links, { audit, tab: TAB }),
+      element: (audit) => createElement(Links, { audit, audited: true, tab: TAB }),
       claims: [
         { reads: ['links'], words: /This page has no links/, on: { links: [], linkTotal: 0 } },
         { reads: ['links'], words: /No destinations to check(?! in)/, on: { links: [{ ...LINK, href: 'mailto:a@b.example', scheme: 'mailto:', kind: 'other' }], linkTotal: 1 } },
@@ -214,7 +214,7 @@ describe('what was read, on every surface', () => {
     },
     {
       name: 'Indexability',
-      element: (audit) => createElement(Indexability, { audit, tab: TAB, shortcut: none } as never),
+      element: (audit) => createElement(Indexability, { audit, audited: true, tab: TAB, shortcut: none } as never),
       claims: [
         { reads: ['robotsMeta'], words: /No robots meta tag|Meta robotsNone/, on: { metaRobots: [], metaRobotsTotal: 0 } },
         { reads: ['canonical'], words: /No canonical(?! read)|CanonicalNone/, on: { canonicals: [], canonicalTotal: 0 } },
@@ -276,7 +276,7 @@ describe('what was read, on every surface', () => {
   test('indexability-panel-of-headers-not-read', () => {
     const german = { hreflang: [{ hreflang: 'de', href: 'https://example.com/de', resolved: 'https://example.com/de' }], hreflangTotal: 1, canonicals: [], canonicalTotal: 0 };
     const text = (response: PageSnapshot['response']) => {
-      act(() => root.render(createElement(Indexability, { audit: runAudit(collectedSnapshot({ ...german, response })), tab: TAB } as never)));
+      act(() => root.render(createElement(Indexability, { audit: runAudit(collectedSnapshot({ ...german, response })), audited: true, tab: TAB } as never)));
       return host.textContent!;
     };
     const claims = [/No canonicalNone/, /Link headerNot set/, /no X-Robots-Tag header/, /Not sent\./, /Language alternativesWarning: 1(?!, read in part)/, /Does not list itself/, /No x-default/];
@@ -299,7 +299,7 @@ describe('what was read, on every surface', () => {
       const canonicals = [{ href: truncated ? cut : url.slice(0, 2000), resolved: truncated ? cut : url.slice(0, 2000), ...(truncated ? { truncated: true as const } : {}) }];
       const hreflang = [{ hreflang: 'en', href: canonicals[0]!.href, resolved: canonicals[0]!.resolved, ...(truncated ? { hrefTruncated: true as const } : {}) }];
       const page = truncated ? { url: cut, truncatedFields: ['url' as const] } : { url: url.slice(0, 2000) };
-      act(() => root.render(createElement(Indexability, { audit: runAudit(collectedSnapshot({ ...page, canonicals, canonicalTotal: 1, hreflang, hreflangTotal: 1 })), tab: TAB } as never)));
+      act(() => root.render(createElement(Indexability, { audit: runAudit(collectedSnapshot({ ...page, canonicals, canonicalTotal: 1, hreflang, hreflangTotal: 1 })), audited: true, tab: TAB } as never)));
       return host.textContent!;
     };
     for (const claim of [/Points to this page/, /Canonical is this page/, /Lists itself/]) {
@@ -315,7 +315,7 @@ describe('what was read, on every surface', () => {
   test('indexability-panel-of-a-cut-language-code', () => {
     const pills = (change: object) => {
       const hreflang = [{ hreflang: 'de', href: 'https://example.com/de', resolved: 'https://example.com/de', ...change }];
-      act(() => root.render(createElement(Indexability, { audit: runAudit(collectedSnapshot({ hreflang, hreflangTotal: 1 })), tab: TAB } as never)));
+      act(() => root.render(createElement(Indexability, { audit: runAudit(collectedSnapshot({ hreflang, hreflangTotal: 1 })), audited: true, tab: TAB } as never)));
       return host.querySelector('.seo-hreflang-summary')!.textContent;
     };
     expect(pills({})).not.toContain('Read in part');

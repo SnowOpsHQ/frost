@@ -89,11 +89,11 @@ const STATES: Readonly<Record<Panel, Readonly<Record<string, State>>>> = {
   javascript: { ...PAGES, pending: { audit: { ...FULL, javascript: { status: 'pending' } } as SeoAudit }, ...Object.fromEntries(SERVED_UNAVAILABLE_REASONS.map((reason) => [reason, unavailable(reason)])) },
 };
 const VIEW: Readonly<Record<Panel, (audit: SeoAudit) => ReactElement>> = {
-  links: (audit) => createElement(Links, { audit, tab: TAB }),
+  links: (audit) => createElement(Links, { audit, audited: true, tab: TAB }),
   images: (audit) => createElement(Images, { audit, tab: TAB }),
   social: (audit) => createElement(Social, { audit, tab: TAB }),
   schema: (audit) => createElement(Schema, { audit, tab: TAB }),
-  indexability: (audit) => createElement(Indexability, { audit, tab: TAB }),
+  indexability: (audit) => createElement(Indexability, { audit, audited: true, tab: TAB }),
   speed: (audit) => createElement(Speed, { audit, tab: TAB }),
   compliance: (audit) => createElement(Compliance, { audit, tab: TAB, run: IDLE_A11Y_RUN }),
   javascript: (audit) => createElement(JavaScript, { audit, tab: TAB }),

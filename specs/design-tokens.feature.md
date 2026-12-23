@@ -597,7 +597,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   notice and the page area's frame; its entry now also lists `.page-column` (layout only: the page area
   and the sheets above it). Each piece has its `SIGNAL_SURFACES` entry: the error and crash panels
   (`.panel`), the render profile (no shared prefix: `.render-*`, the tab badge `.tab-profile-*`, the
-  status chips `.status-render-profile-*` and `.status-tab-overrides`), the DevTools drawer
+  status chip `.status-render-profile-*`), the DevTools drawer
   (`.devtools`), the find bar (`.find`), History (`.history`) and the update notice (`.update`). Text
   is Geist from the `--text-*` tokens, every space a `--space-*` step, every corner an `--r-*`, every
   rule `--divider` (`--bg-chrome-edge`), and focus `--focus-ring` beside a transparent 2px outline
@@ -1211,6 +1211,17 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
     checks they are whole). Under the
     panel's minimum, in the 588px window, Search Console's scope and day segments are cut ("Whole
     property" 12px) and its body scrolls 9px: that width is `NARROW_PANEL_WRAPS`', not these parts'.
+
+### The Page Sheet's surfaces
+The page fallbacks, the render notes and the custom field, the command palette's preview pane and the
+update notice's track each have their own stylesheet (`page-fallback.css`, `render-notes.css`,
+`command-palette.css`, `update-notice.css`), loaded before `styles.css` and reading Signal tokens only.
+- **A step or a change is never colour alone:** a stopped load has a cross and its reason under its step, a
+  failed update step says "Failed", and the crawler's tag is words on `--warn-soft`.
+- **Tracks** are `--track` until reached, `--accent` once reached and `--danger` where one failed; forced
+  colours keep the update track's bars apart (`FORCED_COLOURS_KEPT`).
+- **Drawn geometry** (the zoom scale, the position grid) is SVG attributes: the chrome's CSP allows no
+  inline style.
 
 ## Rollout
 1. Screenshot baseline (Playwright, light and dark).

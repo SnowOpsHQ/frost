@@ -5,9 +5,10 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import type { SeoAuditResponse } from '@app/seo-core';
 import { AGENT_HEADER_WORDS, AGENT_PANEL_TITLE, AGENT_POLISH_TEST_IDS, AGENT_VIEW_TITLES, agentViewBack, agentViewHasComposer, type AgentView } from '@app/specs/agent-panel.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import { agentActions } from '../../agent-actions';
 import { agentPaletteSources, onAgentPanelRequest, setPaletteSkills } from '../../agent-palette';
-import { chatHeading, runningChatId, skillRunChatId } from '../../agent-view';
+import { chatHeading, runningChatId, skillPage, skillRunChatId, skillTab } from '../../agent-view';
 import { ChevronIcon, PlusIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { usePaneLayout } from '../../sidebar-layout';
@@ -17,6 +18,7 @@ import { AgentChatList } from './AgentChatList';
 import { ChatgptComposerBar } from './AgentChatgpt';
 import { AgentComposer } from './AgentComposer';
 import { AgentGrants } from './AgentGrants';
+import { AgentNotice } from './AgentNotice';
 import { AgentSettings } from './AgentSettings';
 import { AgentSkills } from './AgentSkills';
 import { BackIcon, ChatsIcon, SlidersIcon } from './agent-icons';
@@ -52,7 +54,7 @@ function escapeIsUsed(event: KeyboardEvent<HTMLElement>): boolean {
   return event.defaultPrevented || event.repeat || event.nativeEvent.isComposing || (target instanceof HTMLInputElement && target.type === 'search' && target.value !== '') || event.currentTarget.querySelector('select:open, [aria-haspopup][aria-expanded="true"]') !== null;
 }
 
-export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | undefined; readonly agent: AgentPanelControl; /** The SEO Sheet's audit of `tab`, for the empty chat. */ readonly audit?: SeoAuditResponse | null }) {
+export function AgentPanel({ tab, tabs, agent, audit }: { readonly tab: TabState | undefined; readonly tabs: readonly TabState[]; readonly agent: AgentPanelControl; /** The SEO Sheet's audit of `tab`, for the empty chat. */ readonly audit?: SeoAuditResponse | null }) {
   const { state, open, setOpen, show, focusAfter, toggleRef: toggle } = agent;
   const [view, setView] = useState<AgentView>('chat');
   const aside = useRef<HTMLElement>(null);
@@ -79,9 +81,10 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
   // The palette's "Run skill" actions offer what main lists now, and nothing while a turn runs.
   const skills = state?.skills;
   const running = state?.running === true;
+  const onScreen = state?.active ?? null;
   useEffect(() => {
-    setPaletteSkills({ skills: skills ?? [], running });
-  }, [skills, running]);
+    setPaletteSkills({ skills: skills ?? [], running, active: onScreen });
+  }, [skills, running, onScreen]);
   useEffect(() => () => setPaletteSkills({ skills: [], running: false }), []);
 
   // The palette's requests.
@@ -107,7 +110,8 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
           focusAfter.current = 'input';
           setOpen(true);
           setView('chat');
-          void agentActions.send(skillRunChatId(latest.current?.active ?? null, activeTab.current?.id ?? null), { skillId: request.skillId });
+          const on = activeTab.current;
+          void agentActions.send(skillRunChatId(latest.current?.active ?? null, on?.id ?? null), { skillId: request.skillId, page: on ? pageRefOf(on) : null });
         } else {
           focusAfter.current = 'input';
           setOpen(true);
@@ -231,7 +235,7 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
           <>
             <div className="agent-body">
               {view === 'chat' ? (
-                <AgentChat active={active} running={state.running} setup={state.setup} notice={state.notice} audit={chatAudit} onOpenSettings={() => go('settings')} />
+                <AgentChat active={active} running={state.running} setup={state.setup} audit={chatAudit} onOpenSettings={() => go('settings')} />
               ) : view === 'chats' ? (
                 <AgentChatList chats={state.chats} activeId={active?.id ?? null} onSelected={() => go('chat')} onOpenRetention={() => go('history')} chatRetention={state.chatRetention} />
               ) : (
@@ -251,6 +255,7 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
                 on the panel's lower edge, so a thread that grows while it waits never moves its answers. */}
             {state.approval !== null ? <AgentApprovalCard key={state.approval.request.id} denyRef={deny} approval={state.approval} covered={covered} context={{ activeChatId: active?.id ?? null, chats: state.chats, tab: tab === undefined ? null : { id: tab.id, url: tab.url } }} /> : null}
             <footer className="agent-foot" hidden={!agentViewHasComposer(view) && !waiting}>
+              <AgentNotice notice={state.notice} onOpenSettings={agentViewHasComposer(view) ? () => go('settings') : null} onDismissed={() => (input.current ?? picker.current)?.focus()} />
               <ChatgptComposerBar setup={state.setup} />
               <AgentComposer
                 chatId={active?.id ?? null}
@@ -263,6 +268,8 @@ export function AgentPanel({ tab, agent, audit }: { readonly tab: TabState | und
                 attachments={active?.attachments ?? state.draftAttachments ?? []}
                 setup={state.setup}
                 active={active}
+                skillPage={skillPage(active, tabs, tab?.id ?? null)}
+                skillTab={skillTab(active, tabs, tab?.id ?? null)}
               />
             </footer>
           </>

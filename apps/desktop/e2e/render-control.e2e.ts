@@ -2,7 +2,7 @@
 // RENDER_LABEL_MIN_ADDRESS_WIDTH_PX, RENDER_CUSTOM_FIELD_LABELS, NOT_THE_REAL_CRAWLER_LABEL, RELOAD_TO_APPLY_LABEL),
 // specs/browser-menu.spec.ts (BROWSER_MENU_IDS), specs/browser.spec.ts (browser.popupRenderMenu,
 // BrowserState.renderCustomRequest), specs/command-palette.spec.ts (PALETTE_TOO_SHORT_MESSAGE)
-// Acceptance: specs/render-profile.feature.md (The render control; The status bar's render chips; The notes row; The
+// Acceptance: specs/render-profile.feature.md (The render control; The status bar's render chip; The notes row; The
 // custom field), the Browser-menu plan's D6 as lane L5 moved it.
 // Native menus cannot be driven by a pointer here: `Menu.prototype.popup` is a spy that records the popup and answers it
 // (dismissed, or an item chosen after its callback), and the Browser menu's items are clicked by id in main.
@@ -26,10 +26,12 @@ import {
   NOT_THE_REAL_CRAWLER_LABEL,
   PROFILE_FAILED_NOTE,
   RELOAD_TO_APPLY_LABEL,
+  RENDER_PARTLY_UNCONFIRMED,
   RENDER_CONTROL_TEXT,
   RENDER_CUSTOM_FIELD_LABELS,
   RENDER_LABEL_MIN_ADDRESS_WIDTH_PX,
   RENDER_NOTES_CLOSE_LABEL,
+  RENDER_NOTES_FOOT_STAYS_FROM,
   RENDER_STATUS_TEXT,
   TAB_OVERRIDES_FAILED_NOTE,
 } from '@app/specs/render-profile.spec';
@@ -253,6 +255,10 @@ test('custom-field-set-cancel-escape', async () => {
   await r.choosePopupItem(ids.locationOption.custom);
   await r.control().click();
   await expect(page.getByTestId(RC.customLatitude)).toBeFocused();
+  // A city fills the fields and applies nothing yet.
+  await page.getByTestId('render-custom-city-berlin').click();
+  await expect(page.getByTestId(RC.customLatitude)).toHaveValue('52.52');
+  expect((await r.activeTabState()).tabOverrides.geolocation).toBeNull();
   await page.getByTestId(RC.customLatitude).fill('48.8566');
   await page.getByTestId(RC.customLongitude).fill('2.3522');
   await page.getByTestId(RC.customAccuracy).fill('50');
@@ -278,14 +284,14 @@ test('reload-to-apply', async () => {
 test('failure-states', async () => {
   const tabId = await openPage('/a');
   const contents = await contentsOf('/a');
-  // Overrides only, refused: the control drawn failed with its warning, "not applied", announced on its own;
+  // Overrides only, refused: the control drawn failed with its warning, "unconfirmed", announced on its own;
   // the notes row opens.
   await refuse(contents, 'Emulation.setGeolocationOverride');
   await r.setOverrides({ location: 'berlin' });
   await expect.poll(async () => (await r.activeTabState()).overridesStatus).toBe('failed');
   await expect(r.control()).toHaveAttribute('data-state', 'failed');
   await expect(page.getByTestId(RC.warning)).toBeVisible();
-  await r.expectChips('Location 52.52000, 13.40500 · not applied');
+  await r.expectChips('Location 52.52000, 13.40500 · unconfirmed');
   await expect(page.getByTestId(RC.status)).toHaveText(RENDER_STATUS_TEXT.overridesFailed);
   await expect(notes()).toBeVisible();
   await expect(page.getByTestId('render-note-overrides-failed')).toHaveText(TAB_OVERRIDES_FAILED_NOTE);
@@ -294,38 +300,45 @@ test('failure-states', async () => {
   await r.applyProfile({ js: true });
   await expect.poll(async () => (await r.activeTabState()).renderProfile?.status).toBe('failed');
   await expect(page.getByTestId(RC.status)).toHaveText(`${RENDER_STATUS_TEXT.profileFailed}. ${RENDER_STATUS_TEXT.overridesFailed}`);
-  await r.expectChips('JavaScript off · not applied', 'contains');
+  await r.expectChips('JavaScript off · unconfirmed', 'contains');
   await expect(page.getByTestId('render-note-profile-failed')).toHaveText(PROFILE_FAILED_NOTE);
   // A failed profile is not "Reload to apply".
-  await expect(r.profileChip()).not.toContainText(RELOAD_TO_APPLY_LABEL);
+  await expect(r.chip()).not.toContainText(RELOAD_TO_APPLY_LABEL);
   // Reset lives in the menus only: the Browser menu's two items take it back to rest.
   await r.click(ids.resetProfile);
   await r.click(ids.resetOverrides);
   await expect(r.control()).toHaveAttribute('data-state', 'rest');
   await expect(page.getByTestId(RC.warning)).toHaveCount(0);
-  await expect(r.profileChip()).toHaveCount(0);
+  await expect(r.chip()).toHaveCount(0);
   expect(tabId).toBeGreaterThan(0);
 });
 
-test('crawler-tag-with-notes-closed', async () => {
+test('crawler-tag-is-in-the-notes-row', async () => {
   await openPage('/a');
-  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone', pin: true });
-  // The tag is on the status bar's profile chip with the notes row closed (a crawler does not open it); its
-  // text is said apart. The pin mark is there too.
-  await expect(page.getByTestId(RC.crawler)).toHaveText(NOT_THE_REAL_CRAWLER_LABEL);
-  expect(await r.profileChip().evaluate((el) => el.contains(document.querySelector('[data-testid="render-crawler-tag"]')))).toBe(true);
+  // A crawler alone: the status bar's chip names it and says it is not the real one, with the notes row closed
+  // (a crawler does not open it); its text is said apart. The pin mark is there too.
+  await r.applyProfile({ userAgent: 'googlebot-smartphone', pin: true });
+  const chip = r.chip();
+  await expect(chip).toContainText(`Googlebot smartphone · ${NOT_THE_REAL_CRAWLER_LABEL}`);
   await expect(page.getByTestId(RC.pin)).toBeVisible();
   await expect(page.getByTestId(RC.status)).toHaveText(RENDER_STATUS_TEXT.crawler);
   await expect(notes()).toBeHidden();
-  // The chip toggles the row: it shows the caveat in full.
-  const chip = r.profileChip();
+  // With a device too the chip counts them, and its title still says all of it.
+  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone', pin: true });
+  await expect(chip).toContainText('2 render changes');
+  await expect(chip).toHaveAttribute('title', new RegExp(`Googlebot smartphone[^]*${NOT_THE_REAL_CRAWLER_LABEL}`));
+  // The chip toggles the row: the tag is on the crawler's cell, the caveat in full under Limits and exceptions.
   await expect(chip).toHaveAttribute('aria-expanded', 'false');
   await expect(chip).toHaveAttribute('aria-controls', 'render-notes');
   await chip.click();
   await expect(notes()).toBeVisible();
   await expect(chip).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('render-change-user-agent').getByTestId(RC.crawler)).toHaveText(NOT_THE_REAL_CRAWLER_LABEL);
+  await expect(page.getByTestId('render-change-device')).toContainText('412×915');
+  await expect(page.getByTestId('render-note-crawler')).toBeHidden();
+  await page.getByTestId(RC.notesLimits).click();
+  await expect(page.getByTestId('render-note-crawler')).toBeVisible();
   await expect(page.getByTestId('render-note-crawler')).toHaveText(CRAWLER_HONESTY_NOTE);
-  await expect(page.getByTestId(RC.crawler)).toBeVisible();
   // Its own close button closes it and hands focus back to the chip.
   const close = page.getByTestId(RC.notesClose);
   await expect(close).toHaveAccessibleName(RENDER_NOTES_CLOSE_LABEL);
@@ -338,22 +351,50 @@ test('crawler-tag-with-notes-closed', async () => {
   await expect(notes()).toBeVisible();
 });
 
+test('notes-row-height-moves-the-page', async () => {
+  await openPage('/a');
+  const viewBounds = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.contentView.children.map((child) => child.getBounds())[0] ?? null);
+  // The native page starts where the page area does, right under the row, whatever its height.
+  const followed = async (): Promise<number> => {
+    const area = async () => (await page.getByTestId('page-area').boundingBox())!;
+    await expect.poll(async () => (await viewBounds())!.y).toBe(Math.round((await area()).y));
+    const [row, view, box] = [(await notes().count()) > 0 ? await notes().boundingBox() : null, (await viewBounds())!, await area()];
+    if (row) expect(view.y).toBeGreaterThanOrEqual(Math.round(row.y + row.height));
+    expect(view.y + view.height).toBe(Math.round(box.y + box.height));
+    return view.y;
+  };
+  const plain = await followed();
+  // Cookies off alone (no device: the view fills the area): the row opens, and the page moves down.
+  await r.setOverrides({ cookies: true, location: 'berlin' });
+  await expect(notes()).toBeVisible();
+  const open = await followed();
+  expect(open).toBeGreaterThan(plain);
+  // Its limits unfolded: taller, and the page follows; folded: back exactly.
+  await page.getByTestId(RC.notesLimits).click();
+  await expect(page.getByTestId('render-note-cookies-off')).toBeVisible();
+  await expect.poll(async () => (await viewBounds())!.y).toBeGreaterThan(open);
+  await followed();
+  await page.getByTestId(RC.notesLimits).click();
+  await expect.poll(async () => (await viewBounds())!.y).toBe(open);
+  // Closed: the page has its whole area back.
+  await page.getByTestId(RC.notesClose).click();
+  await expect.poll(async () => (await viewBounds())!.y).toBe(plain);
+});
+
 test('status-bar-fits-the-narrowest-window', async () => {
   await openPage('/a');
   await viewportWidth(NARROW_WINDOW.width);
-  // Before a reload: the longest chips there are, a crawler with "Reload to apply" and cookies off.
-  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone' });
-  await r.setOverrides({ cookies: true });
-  await r.expectChips(`Phone 412×915 · Googlebot smartphone · ${RELOAD_TO_APPLY_LABEL} · Cookies off`);
-  await expect(page.getByTestId(RC.crawler)).toBeVisible();
+  // Before a reload: the longest chip there is, a lone crawler (its name and its tag) with "Reload to apply".
+  await r.applyProfile({ userAgent: 'googlebot-smartphone' });
+  await r.expectChips(`Googlebot smartphone · ${RELOAD_TO_APPLY_LABEL}`);
+  await expect(page.getByTestId('render-reload-mark')).toBeVisible();
   const facts = await page.evaluate(() => {
     const width = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-    const chips = [...document.querySelectorAll('[data-testid="status-render-profile"], [data-testid="status-tab-overrides"]')].map((chip) => {
+    const chips = [...document.querySelectorAll('[data-testid="status-render-profile"]')].map((chip) => {
       const text = chip.querySelector<HTMLElement>('.status-render-profile-text')!;
       return { right: chip.getBoundingClientRect().right, title: chip.getAttribute('title') ?? '', text: text.textContent ?? '', cut: text.scrollWidth > text.clientWidth, ellipsis: getComputedStyle(text).textOverflow };
     });
-    const tag = document.querySelector('[data-testid="render-crawler-tag"]')!;
-    // The profile chip clips what is inside it: its fixed parts are whole only while they end inside its padding box.
+    // The chip clips what is inside it: its fixed parts are whole only while they end inside its padding box.
     const profileChip = document.querySelector('[data-testid="status-render-profile"]')!;
     const inner = profileChip.getBoundingClientRect().right - parseFloat(getComputedStyle(profileChip).borderRightWidth);
     const mark = document.querySelector('[data-testid="render-reload-mark"]');
@@ -365,7 +406,6 @@ test('status-bar-fits-the-narrowest-window', async () => {
       chrome: width('.chrome').width,
       workspace: width('.workspace').right,
       chips,
-      tagWhole: tag.scrollWidth <= tag.clientWidth + 0.5 && tag.getBoundingClientRect().right <= inner + 0.5,
       // The reload mark: drawn, and inside the chip, so "Reload to apply" is still shown once the text is cut.
       reloadMark: box ? { width: box.width, inside: box.right <= inner + 0.5 } : null,
     };
@@ -376,17 +416,16 @@ test('status-bar-fits-the-narrowest-window', async () => {
   expect(facts.chrome).toBeLessThanOrEqual(facts.innerWidth + 0.5);
   expect(facts.status).toBeLessThanOrEqual(facts.innerWidth + 0.5);
   expect(facts.workspace).toBeLessThanOrEqual(facts.innerWidth + 0.5);
-  // Each chip inside it, cut with an ellipsis where it must, its whole text in its title; the crawler tag whole.
+  // The one chip inside it, cut with an ellipsis where it must, all it says in its title.
+  expect(facts.chips).toHaveLength(1);
   for (const chip of facts.chips) {
     expect(chip.right).toBeLessThanOrEqual(facts.innerWidth + 0.5);
     expect(chip.ellipsis).toBe('ellipsis');
-    expect(chip.title).toContain(chip.text);
+    for (const part of chip.text.split(' · ')) expect(chip.title).toContain(part);
   }
-  expect(facts.chips.some((chip) => chip.cut)).toBe(true);
-  expect(facts.tagWhole).toBe(true);
   expect(facts.reloadMark?.width).toBeGreaterThan(0);
   expect(facts.reloadMark?.inside).toBe(true);
-  // specs/browser-chrome.feature.md, The status bar: the groups fold, whole and apart, and only the chips are cut.
+  // specs/browser-chrome.feature.md, The status bar: the groups fold, whole and apart, and only the chip's text is cut.
   const feedback = page.getByRole('button', { name: 'Send feedback' });
   await expect(feedback).toBeVisible();
   await expect(page.getByTestId('status-audit')).toBeVisible();
@@ -415,43 +454,104 @@ async function openSecurePage(): Promise<void> {
 
 test('status-bar-keeps-the-crawler-tag-and-the-connection', async () => {
   await openSecurePage();
-  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone' });
-  await r.setOverrides({ cookies: true });
-  await expect(page.getByTestId(RC.crawler)).toBeVisible();
-  await expect(page.getByTestId('status-tab-overrides')).toBeVisible();
   await expect(page.getByTestId('status-finding')).toHaveCount(2);
+  const chip = r.chip();
+  const crawler = (name: string) => `${name} · ${NOT_THE_REAL_CRAWLER_LABEL}`;
   const widths = [NARROW_WINDOW.width, 700, STATUS_BAR_FOLD_PX.words - 1, STATUS_BAR_FOLD_PX.words, STATUS_BAR_FOLD_PX.labels - 1, STATUS_BAR_FOLD_PX.labels];
-  for (const { long, width } of [false, true].flatMap((long) => widths.map((width) => ({ long, width })))) {
-    // A short profile beside long overrides: the chips share the room by what they say.
-    if (long && width === widths[0]) {
-      await r.applyProfile({ device: 'none', userAgent: 'bingbot', pin: true });
-      await r.setOverrides({ location: 'berlin' });
-      await expect(page.getByTestId('status-tab-overrides')).toContainText('Location 52.52');
-    }
+  const check = async (width: number, what: string) => {
     await viewportWidth(width);
-    const facts = await page.evaluate((crawler) => {
+    const facts = await page.evaluate(() => {
       const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
       const parts = [...document.querySelectorAll('.status-bar .status-group, .status-bar .status-render-profile')].map((el) => el.getBoundingClientRect());
-      const tag = box(`[data-testid="${crawler}"]`);
-      const chip = box('[data-testid="status-render-profile"]');
+      const chip = box('.status-render-profile');
       return {
         // How far each part starts after the one before it, and how far the last ends inside the window.
         gaps: parts.slice(1).map((part, i) => part.left - parts[i]!.right),
         connection: innerWidth - box('.connection').right,
-        // The chip clips what is inside it.
-        tag: chip.right - tag.right,
+        // The chip clips what is inside it: what is still to do, a failure and the pin.
+        marks: [...document.querySelectorAll('.status-render-profile-mark')].map((mark) => chip.right - mark.getBoundingClientRect().right),
         words: getComputedStyle(document.querySelector('.status-audited')!).display !== 'none',
         labels: getComputedStyle(document.querySelector('.status-label')!).display !== 'none',
-        chips: [...document.querySelectorAll('.status-render-profile')].map((el) => el.getBoundingClientRect().width),
+        text: box('.status-render-profile-text').width,
       };
-    }, RC.crawler);
-    expect(Math.min(...facts.gaps), `the parts apart at ${width}`).toBeGreaterThan(0);
-    expect(facts.connection, `the connection on screen at ${width}`).toBeGreaterThanOrEqual(0);
-    expect(facts.tag, `the crawler tag whole at ${width}`).toBeGreaterThan(0);
-    // Each chip keeps some of its text.
-    expect(Math.min(...facts.chips), `the chips at ${width}`).toBeGreaterThan(40);
-    expect([facts.words, facts.labels], `the words and the labels at ${width}`).toEqual([width >= STATUS_BAR_FOLD_PX.words, width >= STATUS_BAR_FOLD_PX.labels]);
+    });
+    const at = `${what} at ${width}`;
+    expect(Math.min(...facts.gaps), `the parts apart, ${at}`).toBeGreaterThan(0);
+    expect(facts.connection, `the connection on screen, ${at}`).toBeGreaterThanOrEqual(0);
+    expect(Math.min(...facts.marks), `the marks whole, ${at}`).toBeGreaterThan(0);
+    // The chip keeps some of its text.
+    expect(facts.text, `the text, ${at}`).toBeGreaterThan(20);
+    expect([facts.words, facts.labels], `the words and the labels, ${at}`).toEqual([width >= STATUS_BAR_FOLD_PX.words, width >= STATUS_BAR_FOLD_PX.labels]);
+  };
+  // Three changes are counted: the crawler and its tag are in the chip's name and its tooltip.
+  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone', pin: true });
+  await r.setOverrides({ cookies: true });
+  await expect(chip).toContainText('3 render changes');
+  await expect(page.getByTestId('render-reload-mark')).toBeVisible();
+  for (const width of widths) {
+    await check(width, 'three changes');
+    await expect(chip).toHaveAccessibleName(new RegExp(crawler('Googlebot smartphone')));
+    await expect(chip).toHaveAttribute('title', new RegExp(`Googlebot smartphone[\\s\\S]*${NOT_THE_REAL_CRAWLER_LABEL}`));
   }
+  // The longest marks a chip can have: a part that is unconfirmed, a reload to do, and the pin.
+  await page.evaluate((label) => {
+    const mark = document.createElement('span');
+    mark.className = 'status-render-profile-mark';
+    mark.id = 'e2e-mark';
+    mark.textContent = `· ${label}`;
+    document.querySelector('.status-render-profile-text')!.after(mark);
+  }, RENDER_PARTLY_UNCONFIRMED);
+  for (const width of widths) await check(width, 'the longest marks');
+  await page.evaluate(() => document.getElementById('e2e-mark')!.remove());
+  // A lone crawler is named with its tag, which its text says itself.
+  await r.setOverrides({ cookies: false });
+  await r.applyProfile({ device: 'none' });
+  await expect(chip.locator('.status-render-profile-text')).toHaveText(crawler('Googlebot smartphone'));
+  for (const width of widths) {
+    await check(width, 'a lone crawler');
+    await expect(chip).toHaveAccessibleName(new RegExp(crawler('Googlebot smartphone')));
+  }
+});
+
+test('a-long-hostname-leaves-the-chips-marks-whole', async () => {
+  // A blocked port fails at once, with nothing sent: the message in the bar names the whole host.
+  const host = 'a-very-long-subdomain-of-a-shop.with-many-labels.example-organisation.test:9';
+  await h.go(`http://${host}/`);
+  const message = page.locator('.status-bar .status-text');
+  await expect(message).toContainText(host);
+  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone' });
+  await r.setOverrides({ cookies: true });
+  await expect(r.chip()).toContainText('3 render changes');
+  // The longest marks a chip can have: something unconfirmed, a reload to do, and the pin.
+  await page.evaluate((labels) => {
+    for (const label of labels) {
+      const mark = document.createElement('span');
+      mark.className = 'status-render-profile-mark';
+      mark.textContent = label;
+      document.querySelector('.status-render-profile')!.append(mark);
+    }
+  }, [`· ${RENDER_PARTLY_UNCONFIRMED}`, `· ${RELOAD_TO_APPLY_LABEL}`, 'P']);
+  const check = async (what: string) => {
+    for (const width of [NARROW_WINDOW.width, 700, STATUS_BAR_FOLD_PX.words]) {
+      await viewportWidth(width);
+      const facts = await page.evaluate(() => {
+        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+        const chip = box('.status-render-profile');
+        const marks = [...document.querySelectorAll('.status-render-profile-mark')].map((mark) => mark.getBoundingClientRect());
+        return { marks: Math.min(...marks.map((mark) => chip.right - mark.right)), count: marks.length, message: box('.status-bar .status-text').width, apart: box('.status-end').left - chip.right, over: box('.connection').right - innerWidth };
+      });
+      const at = `${what} at ${width}`;
+      expect(facts.count, at).toBeGreaterThanOrEqual(3);
+      expect(facts.marks, `the marks whole, ${at}`).toBeGreaterThan(0);
+      expect(facts.message, `some of the message, ${at}`).toBeGreaterThan(40);
+      expect(facts.apart, `the groups apart, ${at}`).toBeGreaterThan(0);
+      expect(facts.over, `the connection on screen, ${at}`).toBeLessThanOrEqual(0);
+    }
+  };
+  await check('a failed load');
+  // Loading says the host too.
+  await message.evaluate((el, text) => void (el.textContent = text), `Loading ${host}…`);
+  await check('loading');
 });
 
 test('tab-audit-result-gives-way-to-the-badges', async () => {
@@ -504,6 +604,9 @@ test('notes-open-rule-across-a-tab-switch', async () => {
   // Cookies off opens the row; closed by its close button, it stays closed across a tab switch.
   await r.setOverrides({ cookies: true });
   await expect(notes()).toBeVisible();
+  await expect(page.getByTestId('render-change-cookies')).toBeVisible();
+  await page.getByTestId(RC.notesLimits).click();
+  await expect(page.getByTestId('render-note-cookies-off')).toBeVisible();
   await expect(page.getByTestId('render-note-cookies-off')).toHaveText(COOKIES_OFF_HINT);
   await page.getByTestId(RC.notesClose).click();
   await expect(notes()).toBeHidden();
@@ -513,7 +616,7 @@ test('notes-open-rule-across-a-tab-switch', async () => {
   await expect(notes()).toHaveCount(0);
   await h.strip().first().click();
   await expect.poll(async () => (await r.browserState()).activeTabId).toBe(first);
-  await expect(r.overridesChip()).toHaveAttribute('aria-expanded', 'false');
+  await expect(r.chip()).toHaveAttribute('aria-expanded', 'false');
   await expect(notes()).toBeHidden();
   // A warning that starts to apply in the background opens the row for when its tab is shown.
   await h.strip().nth(1).click();
@@ -525,7 +628,7 @@ test('notes-open-rule-across-a-tab-switch', async () => {
   await h.strip().first().click();
   await expect.poll(async () => (await r.browserState()).activeTabId).toBe(first);
   await expect(notes()).toBeVisible();
-  await expect(r.overridesChip()).toHaveAttribute('aria-expanded', 'true');
+  await expect(r.chip()).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('notes-palette-and-drawer-together', async () => {
@@ -556,6 +659,46 @@ test('notes-palette-and-drawer-together', async () => {
     await expect(page.getByTestId('command-palette-status')).toHaveText(PALETTE_TOO_SHORT_MESSAGE);
   }
   await expect(notes()).toBeVisible();
+});
+
+test('notes-row-reads-under-the-tallest-drawer', async () => {
+  await openPage('/a');
+  await refuse(await contentsOf('/a'), 'Emulation.setGeolocationOverride');
+  await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone', pin: true });
+  await r.setOverrides({ cookies: true, location: 'berlin' });
+  const failure = page.getByTestId('render-note-overrides-failed');
+  await expect(failure).toBeVisible();
+  await h.menu(DEVTOOLS_MENU_ID);
+  await expect(page.getByTestId('devtools')).toBeVisible();
+  if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
+  await viewportWidth(NARROW_WINDOW.width);
+  await page.getByTestId('devtools-resize').evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true })));
+  await expect.poll(async () => (await notes().boundingBox())!.height).toBeLessThan(RENDER_NOTES_FOOT_STAYS_FROM);
+  const facts = () =>
+    notes().evaluate((row) => {
+      const box = row.getBoundingClientRect();
+      const inside = (el: Element) => {
+        const rect = el.getBoundingClientRect();
+        return Math.min(rect.bottom, box.bottom) - Math.max(rect.top, box.top);
+      };
+      const close = row.querySelector('[data-testid="render-notes-close"]')!;
+      return { scrolls: row.scrollHeight > row.clientHeight, failure: inside(row.querySelector('[data-testid="render-note-profile-failed"], [data-testid="render-note-overrides-failed"]')!), foot: inside(row.querySelector('.render-notes-foot')!), close: inside(close), closeHeight: close.getBoundingClientRect().height };
+    });
+  // What failed is what shows, at least two lines of it, and the foot doesn't cover it.
+  await notes().evaluate((row) => void (row.scrollTop = 0));
+  const top = await facts();
+  expect(top.scrolls).toBe(true);
+  expect(top.failure).toBeGreaterThan(32);
+  expect(top.foot).toBeLessThanOrEqual(0);
+  // The row scrolls from the keyboard, and its controls come into view with focus.
+  await notes().focus();
+  await page.keyboard.press('End');
+  await expect.poll(async () => (await facts()).close).toBeGreaterThan(20);
+  await notes().evaluate((row) => void (row.scrollTop = 0));
+  await page.getByTestId(RC.notesClose).focus();
+  const focused = await facts();
+  expect(focused.close).toBeCloseTo(focused.closeHeight, 0);
+  await expect(failure).toHaveText(TAB_OVERRIDES_FAILED_NOTE);
 });
 
 test('a-note-opening-after-the-palette-leaves-it-whole-or-closes-it', async () => {
@@ -612,11 +755,13 @@ test('notes-row-never-widens-the-page-sheet', async () => {
     }));
   await expect.poll(async () => (await widths()).sheet).toBe(PAGE_MIN_WIDTH);
   const before = await widths();
-  // A crawler profile and cookies off, not reloaded: the notes row opens with two long notes, and the status
-  // bar has its longest chips.
+  // A crawler profile and cookies off, not reloaded: the notes row opens with three cells, then with its
+  // long notes unfolded.
   await r.applyProfile({ device: 'phone', userAgent: 'googlebot-smartphone' });
   await r.setOverrides({ cookies: true });
   await expect(notes()).toBeVisible();
+  await expect.poll(widths).toEqual(before);
+  await page.getByTestId(RC.notesLimits).click();
   await expect(page.getByTestId('render-note-crawler')).toHaveText(CRAWLER_HONESTY_NOTE);
   // The row wraps inside the sheet, and the sheets keep their widths.
   await expect.poll(widths).toEqual(before);

@@ -24,7 +24,7 @@ test('independent-table-rows', async () => {
   const read = vi.fn(() => 'https://example.org/other');
   Object.defineProperty(audit.page.linkList[2]!, 'href', { get: read });
   try {
-    await act(() => root.render(createElement(Links, { audit, tab })));
+    await act(() => root.render(createElement(Links, { audit, audited: true, tab })));
     const buttons = rootElement.querySelectorAll<HTMLButtonElement>('.links-open');
     expect(read).toHaveBeenCalled();
     read.mockClear();
@@ -70,7 +70,7 @@ test('open-link-follows-the-link', async () => {
   const ran = (results: unknown[]) => ({ tabId: 1, links: { ...IDLE_LINK_RUN, status: 'running', total: 2, settled: results.length, results } });
   const rootElement = document.createElement('div');
   const root = createRoot(rootElement);
-  const render = () => act(() => root.render(createElement(Links, { audit, tab: { ...tab } })));
+  const render = () => act(() => root.render(createElement(Links, { audit, audited: true, tab: { ...tab } })));
   const openText = () => rootElement.querySelector('.links-open[aria-expanded="true"] [data-testid="seo-link-text"]')?.textContent;
   try {
     checks.state = ran([broken(second)]);

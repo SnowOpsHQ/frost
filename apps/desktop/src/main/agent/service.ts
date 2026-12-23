@@ -20,6 +20,7 @@ import { resolveAgentPorts, type AgentPorts } from './ports';
 import { createAgent, type AgentElectron } from './index';
 import { cliAvailable, finishPendingCliStops, runCli } from './cli';
 import { createAgentSession } from './session';
+import { skillTabPage } from './tab-page';
 import { createAgentCheckPort, type AgentSessionWithChecks } from './check-port';
 import { createSkillFiles, type SkillFileDialogs, type SkillFilesFs } from './skill-files';
 import { createBrowserPageToolRunner, type PageToolsBrowser, type PageToolsWebContents } from './tools';
@@ -64,7 +65,7 @@ export interface AgentServiceApp {
 
 /** The tab controller as the agent sees it: the page tools' calls, and each tab's URL. */
 export interface AgentServiceBrowser extends PageToolsBrowser {
-  getState(): { readonly activeTabId: number | null; readonly tabs: readonly { readonly id: number; readonly url: string; readonly title: string }[] };
+  getState(): { readonly activeTabId: number | null; readonly tabs: readonly { readonly id: number; readonly url: string; readonly title: string; readonly documentSeq: number }[] };
   /**
    * Called after each tab state change (`BrowserController.onStateChange`), so the attached tabs'
    * chips (Phase 11 Task 9) show a tab that closed or moved on. Optional (tests).
@@ -272,10 +273,7 @@ export function createAgentServiceFrom(deps: AgentServiceDeps): AgentSessionWith
     // A skill's `pageUrl` and `pageTitle`: the same source, at send time.
     tabPage: (tabId) => {
       const contents = liveContents(tabId);
-      if (contents === undefined) return null;
-      const url = contents.getURL();
-      const title = contents.getTitle();
-      return { url: url === '' ? null : url, title: title === '' ? null : title };
+      return skillTabPage(tabId, deps.browser.getState().tabs, contents ? { url: contents.getURL(), title: contents.getTitle() } : null);
     },
     skills: userSkills.registry,
     userSkills,

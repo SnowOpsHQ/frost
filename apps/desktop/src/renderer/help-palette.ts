@@ -14,6 +14,21 @@ export function requestHelpSheet(sheet: HelpSheet): boolean {
   return listeners.size > 0;
 }
 
+let releaseNotes = false;
+
+/** Opens About frost with the offer's signed release notes unfolded (the Update Notice's Release notes). */
+export function requestReleaseNotes(): void {
+  releaseNotes = true;
+  requestHelpSheet('about');
+}
+
+/** Whether the notes were asked for; the request is taken (answered once). */
+export function takeReleaseNotesRequest(): boolean {
+  const asked = releaseNotes;
+  releaseNotes = false;
+  return asked;
+}
+
 /** Subscribes to requests; answers the unsubscribe. */
 export function onHelpSheetRequest(listener: Listener): () => void {
   listeners.add(listener);
@@ -36,6 +51,7 @@ export function helpPaletteSources(api: HelpPaletteApi): PaletteSource[] {
     return {
       id,
       label: ACTION[id].label,
+      description: ACTION[id].description,
       group: 'browser',
       keywords: [...ACTION[id].keywords],
       focus: 'handler',
@@ -47,6 +63,7 @@ export function helpPaletteSources(api: HelpPaletteApi): PaletteSource[] {
   const link: PaletteAction = {
     id: help.id,
     label: help.label,
+    description: help.description,
     group: 'browser',
     keywords: [...help.keywords],
     icon: 'external',

@@ -20,6 +20,7 @@ import type { SkillCategory, SkillInputSlot } from './skills.spec';
 import { PROBE_AGENT_IDS, PROBE_LIMITS } from './visibility-probes.spec';
 import { AI_SEARCH_API_PROVIDER, AI_SEARCH_ENGINE_LABELS, AI_SEARCH_VIA_LABELS, isAiSearchEngine, isAiSearchVia } from './ai-search.spec';
 import { DATA_PROVIDER_LABELS } from './data-sources.spec';
+import type { PageRef } from './page-ref.spec';
 
 // ---- Bounds ----------------------------------------------------------------------------------
 
@@ -182,7 +183,7 @@ export const AGENT_E2E_SCRIPT_MAX_CHARS = 64_000;
  * - `unavailable`: the agent process couldn't be started, or refused the turn;
  * - `unknown-skill`: no such skill (Task 7).
  */
-export const AGENT_SEND_RESULTS = ['started', 'busy', 'setup-needed', 'not-entitled', 'no-tab', 'unknown-chat', 'invalid', 'unavailable', 'unknown-skill'] as const;
+export const AGENT_SEND_RESULTS = ['started', 'busy', 'setup-needed', 'not-entitled', 'no-tab', 'unknown-chat', 'invalid', 'unavailable', 'unknown-skill', 'page-changed'] as const;
 export type AgentSendResult = (typeof AGENT_SEND_RESULTS)[number];
 
 /** `agent.setKey`'s answer (main's key store's; never the key). */
@@ -394,6 +395,8 @@ export interface AgentSkillView {
   readonly id: string;
   readonly name: string;
   readonly description: string;
+  /** What the skill adds about the page to what the AI provider is sent (`skillPageNote`): shown before it runs, with `skillChatNote`. */
+  readonly pageNote: string;
   /** The fields the user may fill (each optional), in the skill's order. */
   readonly inputs: readonly { readonly slot: SkillInputSlot; readonly label: string; readonly placeholder: string | null }[];
   /** frost's own (read-only) skill, or the user's (Task 9's editor). */
@@ -415,6 +418,8 @@ export interface AgentSkillView {
  */
 export interface AgentSkillRequest {
   readonly skillId: string;
+  /** The page of the chat's tab as the user saw it (`null`: that tab is closed), only compared: a skill's text names the page. */
+  readonly page: PageRef | null;
   readonly userNote?: string | undefined;
   readonly targetQuery?: string | undefined;
 }
@@ -464,6 +469,7 @@ export const AGENT_NOTICE_MESSAGES: Readonly<Record<AgentNoticeView['kind'], str
   invalid: 'Type a message first.',
   unavailable: 'The agent could not be started. Try again.',
   'unknown-skill': 'That skill is no longer available.',
+  'page-changed': 'Nothing sent: the page changed. Run the skill again.',
 };
 
 /** Re-exported for the panel's approval buttons. */

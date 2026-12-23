@@ -12,18 +12,21 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { runAudit, type SeoAuditResponse } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
+import { PAGE_CHANGED_MESSAGE } from '@app/specs/page-ref.spec';
 import type { SeoPanelId } from '@app/specs/seo-sidebar.spec';
 import { jsonLd, okRobots } from '../../../../../packages/seo-core/src/__tests__/fixtures';
 import { BUSY_PAGE, collectedSnapshot } from '../../../../../packages/seo-core/src/__tests__/coverage-cases';
 
 const rerunAudit = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
+const checkLinks = vi.hoisted(() => vi.fn(() => Promise.resolve('page-changed')));
 /** The page's stored notes; none come unless a test has some. */
 const notes = vi.hoisted(() => ({ answer: () => new Promise<unknown>(() => undefined) }));
 vi.mock('../ipc', () => {
   const never = () => new Promise<never>(() => undefined);
   const procedure: unknown = new Proxy(() => undefined, { get: (_target, key) => (key === 'then' ? undefined : key === 'query' || key === 'mutate' ? never : procedure) });
   const content = new Proxy({}, { get: (_target, key) => (key === 'getNotes' ? { query: () => notes.answer() } : (procedure as Record<PropertyKey, unknown>)[key]) });
-  const ipc = new Proxy({}, { get: (_target, key) => (key === 'then' ? undefined : key === 'content' ? content : (procedure as Record<PropertyKey, unknown>)[key]) });
+  const checks = new Proxy({}, { get: (_target, key) => (key === 'checkLinks' ? { mutate: checkLinks } : (procedure as Record<PropertyKey, unknown>)[key]) });
+  const ipc = new Proxy({}, { get: (_target, key) => (key === 'then' ? undefined : key === 'content' ? content : key === 'checks' ? checks : (procedure as Record<PropertyKey, unknown>)[key]) });
   return { ipc, actions: new Proxy({ rerunAudit }, { get: (target, key) => (key === 'then' ? undefined : key === 'rerunAudit' ? target.rerunAudit : never) }) };
 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -395,6 +398,51 @@ test('a-title-finding-opens-the-preview', async () => {
   await show(audited(2), 'overview');
   await click(find('[data-testid="seo-rail-item"][data-panel="content"]'));
   expect(pressed()).toBe('Readability');
+});
+
+describe('a-refused-check-keeps-its-button', () => {
+  const ready = (takenAt: number): SeoAuditResponse => ({ ...audited(takenAt), documentSeq } as SeoAuditResponse);
+  const button = () => one('seo-link-checks-start');
+  /** Pressed as the page is loaded again: refused, then the panel goes until the new document's audit. */
+  const refused = async () => {
+    await show(ready(1), 'links');
+    await click(button());
+    expect(one('seo-sheet-flash').textContent).toBe(PAGE_CHANGED_MESSAGE);
+    expect(document.activeElement).toBe(button());
+    documentSeq = 2;
+    await show(PENDING);
+    // Said on the sheet, over the skeleton too; Audit holds the focus meanwhile.
+    expect(one('seo-sheet-flash').textContent).toBe(PAGE_CHANGED_MESSAGE);
+    expect(button()).toBeNull();
+    expect(document.activeElement).toBe(one('seo-rerun'));
+  };
+
+  test('once its panel is back', async () => {
+    await refused();
+    await show(ready(2));
+    expect(document.activeElement).toBe(button());
+    expect(button().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  test('not when the reader went elsewhere, ran an audit or opened another panel meanwhile', async () => {
+    await refused();
+    one('seo-address').focus();
+    await show(ready(2));
+    expect(document.activeElement).toBe(one('seo-address'));
+    documentSeq = 1;
+    await refused();
+    await show(FAILED);
+    await click(one('seo-retry'));
+    await show(PENDING);
+    await show(ready(3));
+    expect(document.activeElement).toBe(one('seo-rerun'));
+    documentSeq = 1;
+    await refused();
+    await show(PENDING, 'images');
+    await show(ready(4));
+    await show(ready(4), 'links');
+    expect(document.activeElement).not.toBe(button());
+  });
 });
 
 describe('a-preview-jump-shows-the-page-itself', () => {

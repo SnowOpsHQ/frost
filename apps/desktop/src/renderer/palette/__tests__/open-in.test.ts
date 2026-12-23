@@ -163,7 +163,7 @@ describe('open in', () => {
     for (const host of ['router.localdomain', 'api.test', 'x.invalid', 'abcdefghijklmnop.onion', 'shop.example']) expect(isPublicHost(host), host).toBe(false);
   });
 
-  test('open-in-rejects-malformed-templates', () => {
+  test('open-in-rejects-malformed-templates', async () => {
     const good: OpenInTemplate = { id: 'probe', label: 'Probe', keywords: [], origin: 'https://tool.example.com', path: '/check', urlParam: 'url', params: {} };
     expect(openInUrl(good, PAGE)).toMatch(/^https:\/\/tool\.example\.com\/check\?url=/);
     const malformed: OpenInTemplate[] = [
@@ -189,7 +189,7 @@ describe('open in', () => {
     expect(sendsQuery('http://localhost/a?q=1')).toBe(false);
   });
 
-  test('open-in-backlink-entries-are-fixed-https-templates', () => {
+  test('open-in-backlink-entries-are-fixed-https-templates', async () => {
     // Decision 2: the vendors' public backlink pages, names only; Semrush is left out (its report needs a sign-in).
     const backlinks = OPEN_IN_TEMPLATES.filter((t) => t.id.startsWith('backlinks-'));
     expect(backlinks.map((t) => [t.id, t.origin, t.path, t.urlParam])).toEqual([
@@ -214,9 +214,9 @@ describe('open in', () => {
       expect(hostile.origin).toBe(template.origin);
       expect(hostile.pathname).toBe(template.path);
     }
-    // The first use asks consent for the vendor's host, like every other entry; once granted, it does not.
+    // The first use asks consent, like every other entry; once granted for this site, it does not.
     const storage = new Map<string, string>();
-    const consent = createConsentStore({ getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => void storage.set(key, value) });
+    const consent = createConsentStore({ getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => void storage.set(key, value), removeItem: (key) => void storage.delete(key) });
     const registry = createPaletteRegistry();
     registry.register(...builtinPaletteSources({ openTool: async () => ({ status: 'opened', tabId: 2 }) } as unknown as PaletteApi, consent));
     const tab = { id: 1, url: PAGE, title: 'A', loading: false, canGoBack: false, canGoForward: false, error: null, crashed: false, unresponsive: false, permissionPrompt: null, fullscreen: null, zoom: 1, auditVersion: 1, documentSeq: 1, highlight: 'off', highlightPhrase: null, renderProfile: null, tabOverrides: { cssDisabled: false, cookiesDisabled: false, geolocation: null }, loadedUnderOverrides: false, overridesRevision: 0, overridesStatus: 'active' };
@@ -227,8 +227,12 @@ describe('open in', () => {
       expect(action.label).toBe(openInLabel(template));
       const step = action.confirm!(ctx)!;
       expect(step.message).toBe(OPEN_IN_CONSENT_MESSAGE.replace('{host}', new URL(template.origin).host));
-      step.accept();
-      expect(action.confirm!(ctx)).toBeNull();
+      await action.run(ctx, step);
+      // This page's address carries a query, so it asks again; one without does not.
+      expect(action.confirm!(ctx)).not.toBeNull();
+      const plain = { ...ctx, tab: { ...ctx.tab!, url: 'https://www.example.com/a' } };
+      await action.run(plain, action.confirm!(plain));
+      expect(action.confirm!(plain)).toBeNull();
     }
   });
 });

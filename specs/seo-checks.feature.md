@@ -119,6 +119,10 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 
 ## Runs (`apps/desktop/src/main/seo/__tests__/checks.test.ts`)
 - `checks-need-active-ready-tab` — no run without the active tab's ready audit of its URL.
+- `checks-need-the-audit-of-this-document` — after a reload of the same address the last document's audit starts no
+  check (its links, sitemap canonical and alternates may differ); nor does an audit that names no document.
+- `checks-tab-as-main-reads-it` — `checksTabOf`: no tab for an empty or closed one; a loading page's audit is
+  pending and a crashed one's unavailable, so neither starts a check.
 - `link-run-streams-results` — results arrive in link order; the state's version wakes `watch`.
 - `link-run-robots-blocked` — disallowed same-origin links are `blocked` and not fetched.
 - `link-run-cached` — a later document's run reuses definite answers, per URL and user agent;
@@ -164,7 +168,7 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 
 ## Router (`packages/ipc-contract/src/__tests__/checks-router.test.ts`)
 - `checks-procedures-enforce-sender` — every `checks.*` procedure rejects a foreign sender before the service.
-- `checks-inputs-validated` — tab ids, versions and check kinds are validated; extra keys refused.
+- `checks-inputs-validated` — the page a check is for (`page-ref.feature.md`), tab ids, versions and check kinds are validated; extra keys refused.
 - `checks-without-service-fail-closed` — no service: a masked internal error.
 - `checks-watch-long-polls` — answers at once when newer, else on the next push.
 
@@ -206,15 +210,19 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
   "Page is listed", "Page is not listed" or "Couldn’t check every sitemap" over the files read.
 
 ## Panels and palette (`apps/desktop/src/renderer/__tests__/checks-view.test.ts`, `checks-palette.test.ts`)
+- `checks-start-waits-for-this-documents-audit` (`checks-start.test.ts`) — until the sheet has the audit of the document
+  the tab shows, each start button is `aria-disabled` (it keeps focus), says why and does nothing.
+- `checks-button-keeps-focus-through-a-run` — each check's Start and Stop are one button, the same element from start
+  through running to stopped or done, so keyboard focus stays on it; only Start waits for the audit.
 - `checks-view-labels` — status chips, tones and run summaries.
 - `check-summaries-count-what-was-asked` — skipped and blocked links are not "checked"; the broken-only reason per state.
 - `sitemap-facts-say-what-was-read` — per state: files read of those tried, URLs, `lastmod`, what was left out, robots.txt unread.
-- `sitemap-check-is-said-as-it-shows`, `checks-are-said-as-they-show` (`page-panels.test.ts`) — the live line has the words on the path and under it, in every state.
+- `sitemap-check-is-said-as-it-shows`, `checks-are-said-as-they-show` (`seo-page-panels.test.ts`) — the live line has the words on the path and under it, in every state.
 - `return-links-say-each-outcome` — each of the five outcomes, alone and counted.
 - `return-links-line-says-why-none` — "No alternate other than this page to check" only when the run ended and the page's annotations were all read.
-- `findings-know-their-check` (also `page-panels.test.ts`, `checks-findings-from-the-run-before`) — a finding of a run other than the one shown is labelled.
-- `checks-say-their-result-once` (`page-panels.test.ts`) — start and result are announced, progress is not.
-- `check-buttons-keep-the-focus` (`page-panels.test.ts`) — Check sitemaps and Check return links are each one button that starts, stops and checks again.
+- `findings-know-their-check` (also `seo-page-panels.test.ts`, `checks-findings-from-the-run-before`) — a finding of a run other than the one shown is labelled.
+- `checks-say-their-result-once` (`seo-page-panels.test.ts`) — start and result are announced, progress is not.
+- `check-buttons-keep-the-focus` (`seo-page-panels.test.ts`) — Check sitemaps and Check return links are each one button that starts, stops and checks again.
 - `checks-view-result-index` — a row finds its result by target.
 - `palette-checks-actions` — Check links / sitemaps / hreflang open their panel and start; Stop only while running.
 - `checks-view-forgets-unwatched-tab` — a forgotten tab's last state is gone; other tabs keep theirs.

@@ -1,16 +1,20 @@
+import type { ReactNode } from 'react';
 import type { Finding } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
-import { CHECKS_VISIBILITY_NOTICE, LINK_STATUS_KINDS, LINK_STATUS_LABELS, type CheckRunStatus, type LinkCheckResult, type LinkRunState } from '@app/specs/seo-checks.spec';
+import { CHECKS_VISIBILITY_NOTICE, CHECKS_WAIT_FOR_AUDIT, LINK_STATUS_KINDS, LINK_STATUS_LABELS, type CheckRunStatus, type LinkCheckResult, type LinkRunState } from '@app/specs/seo-checks.spec';
+import { pageRefOf, type PageStart } from '@app/specs/page-ref.spec';
 import { checksPaletteSources } from '../../checks-palette';
 import type { Tone } from '../../indexability-view';
 import { knownChecks, linkKindCounts, linkRunSaid, linkRunSummary, linkStatusText, linkTone, LOADING, LOADING_LINK_CHECK, noBrokenNote } from '../../checks-view';
 import { checksActions } from '../../hooks/useChecks';
 import { useSaid } from '../../hooks/usePanelParts';
 import { LinksIcon, StopIcon } from '../../icons';
+import { pageStartMessage } from '../../page-start';
 import { registerPaletteActions } from '../../palette/registry';
 import { formatCount } from '../../seo-view';
 import { StatusMark, type StatusMarkStatus } from '../StatusMark';
 import { IssueList } from './actions';
+import { useSheetFlash } from './sheet-status';
 
 // The Links panel's link check (acceptance `seo-checks.feature.md`, Panels): the bar under the table
 // ("Check links", Stop while it runs), a count per outcome and the "Broken only" filter; a row's
@@ -29,6 +33,28 @@ export function ChecksNotice({ testId }: { readonly testId: string }) {
   );
 }
 
+/**
+ * A check's one button: Start, and Stop while it runs. It is the same element all along, so a run that starts,
+ * stops or ends never takes the focus off it. Until the sheet has the audit of the document the tab shows
+ * (`audited`), Start does nothing and says why (`aria-disabled`, not `disabled`, for the same reason); Stop always works.
+ * A start that main refused is said on the sheet: a page loaded again takes the panel away.
+ */
+export function CheckButton({ running, audited, start, stop, icon, label, testId, className = 'seo-toggle' }: { readonly running: boolean; readonly audited: boolean; readonly start: () => Promise<PageStart>; readonly stop: () => void; readonly icon: ReactNode; readonly label: string; readonly testId: string; readonly className?: string }) {
+  const waits = !running && !audited;
+  const say = useSheetFlash();
+  const press = async () => {
+    if (!audited) return;
+    const outcome = await start();
+    if (outcome !== 'started') say(pageStartMessage(outcome, '', 'The check could not start'));
+  };
+  return (
+    <button type="button" className={className} data-testid={`${testId}-${running ? 'stop' : 'start'}`} aria-disabled={waits ? 'true' : undefined} title={waits ? CHECKS_WAIT_FOR_AUDIT : undefined} onClick={running ? stop : () => void press()}>
+      {running ? <StopIcon /> : icon}
+      <span>{running ? 'Stop' : label}</span>
+    </button>
+  );
+}
+
 const MARKS: Readonly<Record<Tone, StatusMarkStatus>> = { ok: 'pass', warn: 'warning', error: 'error', muted: 'unchecked' };
 
 /** What is known about a link's destination: "Not checked" until a check answered for it. `run`: the check's status, `null` until main has answered. `cut`: only the start of its address was kept, and the check asked for that. */
@@ -42,12 +68,11 @@ export function LinkDestination({ result, run, cut }: { readonly result: LinkChe
   );
 }
 
-export function LinkChecks({ tab, run, unchecked, findings, earlier, brokenOnly, onBrokenOnly }: { readonly findings: readonly Finding[]; readonly earlier: ReadonlySet<string>; readonly tab: TabState; /** `null` until main has answered. */ readonly run: LinkRunState | null; /** The heading before a check ran. */ readonly unchecked: string; readonly brokenOnly: boolean; readonly onBrokenOnly: (on: boolean) => void }) {
+export function LinkChecks({ tab, audited, run, unchecked, findings, earlier, brokenOnly, onBrokenOnly }: { readonly findings: readonly Finding[]; readonly earlier: ReadonlySet<string>; readonly tab: TabState; readonly audited: boolean; /** `null` until main has answered. */ readonly run: LinkRunState | null; /** The heading before a check ran. */ readonly unchecked: string; readonly brokenOnly: boolean; readonly onBrokenOnly: (on: boolean) => void }) {
   const running = run?.status === 'running';
   const counts = linkKindCounts(run ?? undefined);
   const checked = run !== null && run.status !== 'idle';
   const noneBroken = counts.broken === 0 && !brokenOnly;
-  const Icon = running ? StopIcon : LinksIcon;
   const said = useSaid(run && `${run.status} ${run.startedAt}`, run ? linkRunSaid(run) : '');
   return (
     <section className="seo-section links-check" data-testid="seo-link-checks" data-status={run?.status ?? 'loading'}>
@@ -58,16 +83,16 @@ export function LinkChecks({ tab, run, unchecked, findings, earlier, brokenOnly,
         <span className="visually-hidden" role="status">
           {said}
         </span>
-        {/* One button, so the focus stays on it while the check starts, stops and ends. */}
-        <button
-          type="button"
+        <CheckButton
+          running={running}
+          audited={audited}
+          start={() => checksActions.checkLinks(pageRefOf(tab))}
+          stop={() => void checksActions.stop(tab.id, 'links')}
+          icon={<LinksIcon />}
+          label={checked ? 'Check again' : 'Check links'}
+          testId="seo-link-checks"
           className={checked ? 'panel-button' : 'panel-button panel-button-primary'}
-          data-testid={running ? 'seo-link-checks-stop' : 'seo-link-checks-start'}
-          onClick={() => void (running ? checksActions.stop(tab.id, 'links') : checksActions.checkLinks(tab.id))}
-        >
-          <Icon />
-          <span>{running ? 'Stop' : checked ? 'Check again' : 'Check links'}</span>
-        </button>
+        />
       </div>
       <ChecksNotice testId="seo-link-checks-notice" />
       {checked || brokenOnly ? (

@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promise
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { stageNative, replaceAppImage, relaunchAppImage, revealWindowsUpdate, selectInstall, type StagingInput } from '../install';
+import { UpdateChangedError, stageNative, replaceAppImage, relaunchAppImage, revealWindowsUpdate, selectInstall, type StagingInput } from '../install';
 import { sha256Hex } from './fake-feed';
 
 vi.mock('node:child_process', { spy: true });
@@ -54,7 +54,10 @@ test.each(['darwin', 'win32'] as const)('native-handoff %s', async (platform) =>
   restart();
   expect(updater.quitAndInstall).toHaveBeenCalledOnce();
   await expect(fetch(url)).rejects.toThrow();
-  await expect(stageNative(input, platform, updater)).rejects.toThrow();
+  // Another size, or the same size with other bytes: its own check failed, which it says apart from any other failure.
+  await expect(stageNative(input, platform, updater)).rejects.toThrow(UpdateChangedError);
+  await writeFile(input.file, Buffer.alloc(bytes.length));
+  await expect(stageNative(input, platform, updater)).rejects.toThrow(UpdateChangedError);
   expect(updater.checkForUpdates).toHaveBeenCalledOnce();
 });
 
@@ -64,7 +67,7 @@ test('native-handoff fails closed and closes the endpoint on native rejection', 
     setFeedURL: (feed: { url: string }) => { url = feed.url; },
     checkForUpdates: () => updater.emit('error', new Error('untrusted bundle')), quitAndInstall: vi.fn(),
   });
-  await expect(stageNative(input, 'darwin', updater)).rejects.toThrow();
+  await expect(stageNative(input, 'darwin', updater)).rejects.not.toBeInstanceOf(UpdateChangedError);
   await expect(fetch(url)).rejects.toThrow();
   expect(updater.quitAndInstall).not.toHaveBeenCalled();
 });
@@ -73,8 +76,10 @@ test.skipIf(process.platform !== 'linux')('appimage-replacement', async () => {
   const target = path.join(dir, 'frost.AppImage');
   await writeFile(target, 'old', { mode: 0o755 });
   const original = await stat(target);
-  await writeFile(input.file, 'tampered');
-  await expect(replaceAppImage(input, target, original)).rejects.toThrow();
+  for (const tampered of ['tampered', Buffer.alloc(bytes.length)]) {
+    await writeFile(input.file, tampered);
+    await expect(replaceAppImage(input, target, original)).rejects.toThrow(UpdateChangedError);
+  }
   expect(await readFile(target, 'utf8')).toBe('old');
   await writeFile(input.file, bytes);
   await replaceAppImage(input, target, original);

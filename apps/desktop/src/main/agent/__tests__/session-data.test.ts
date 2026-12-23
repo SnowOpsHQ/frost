@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { DEFAULT_CHAT_RETENTION } from '@app/specs/agent-data.spec';
 import type { ChatMessage } from '@app/specs/agent-protocol.schema';
+import { skillChatNote } from '@app/specs/skills.spec';
 import { createChatHistory, createMemoryChatsStore } from '../chat-history';
 import { decodeHead, decodeRows, encodeChat, type ChatSnapshot } from '../chat-record';
 import { pairedHistory } from '../session';
@@ -44,6 +45,9 @@ describe('stored chats', () => {
     second.session.restore(await history.load());
     expect(second.session.getState().chats).toEqual([{ id: chatId, title: 'How does this page read?', tabId: null, updatedAt: expect.any(Number), running: false, archived: false }]);
     expect(second.session.selectChat(chatId)).toBe(true);
+    // Its messages are still to be read; a skill's note already says that they go along (a turn waits for them).
+    expect(second.session.getState().active).toMatchObject({ id: chatId, messages: [] });
+    expect(skillChatNote(second.session.getState().active)).toContain('The chat so far is sent too');
     const active = (await second.until((state) => (state.active?.messages.length ?? 0) > 0)).active!;
     expect(active.messages.map((message) => [message.kind, message.text])).toEqual(before.messages.map((message) => [message.kind, message.text]));
     expect(active.messages[1]).toMatchObject({ kind: 'assistant', streaming: false, tools: [{ toolName: 'page_text', label: "Read this page's visible text", status: 'done', outputPreview: '{"text":"Green tea, fresh."}' }] });

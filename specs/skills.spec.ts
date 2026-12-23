@@ -11,7 +11,7 @@
  * skill into the user turn the model reads: every slot's value is quoted data inside a delimited
  * block, so a page title can't become an instruction.
  */
-import { AGENT_TOOL_INPUT_LIMITS } from './agent-tools.spec';
+import { AGENT_TOOL_INPUT_LIMITS, AGENT_TOOL_NAMES, type AgentToolName } from './agent-tools.spec';
 import { parseWebUrl } from './web-url.spec';
 
 // ---- Ids -------------------------------------------------------------------------------------
@@ -207,6 +207,77 @@ export const SKILL_WARNINGS = {
   builtinName: "A built-in skill already has this name. Choose another, so the two can't be confused.",
   actingTools: 'This skill may open pages, click, run JavaScript, send a query out or fetch pages as crawlers would. frost still asks you before each of those, but text on a page could try to steer them.',
 } as const;
+
+/** What a tool's answer can tell the AI provider about the page. */
+export interface SkillToolSends {
+  /** The page's address, with its query string. */
+  readonly address: boolean;
+  readonly title: boolean;
+  /** What else it reads there, in the words of `skillPageNote`; `null`: nothing. */
+  readonly reads: string | null;
+}
+
+/** Everything on the page: said instead of a list of its parts. */
+const SKILL_READS_ALL = 'whole content';
+/** The most parts the note lists; more read as `SKILL_READS_ALL`, so the note fits the palette. */
+const SKILL_MAX_LISTED_READS = 3;
+
+/**
+ * What each tool's answer holds of the page (`main/agent/tools/`; `page-tools.test.ts` checks the page tools'
+ * answers against it). A new tool must say so here. `navigate` answers with the page it opened, which is this tab's
+ * page from then on; `read_attached_tab` reads other tabs, which the user attached by name.
+ */
+export const SKILL_TOOL_SENDS: Readonly<Record<AgentToolName, SkillToolSends>> = {
+  page_audit: { address: true, title: true, reads: 'SEO audit' },
+  page_data: { address: true, title: true, reads: 'facts' },
+  page_text: { address: false, title: true, reads: 'text' },
+  navigate: { address: true, title: true, reads: null },
+  click: { address: false, title: false, reads: 'clicked links' },
+  execute_javascript: { address: true, title: true, reads: SKILL_READS_ALL },
+  serp_results: { address: false, title: false, reads: 'search results' },
+  search_intent: { address: false, title: false, reads: null },
+  run_ai_search: { address: false, title: false, reads: null },
+  gsc_performance: { address: true, title: false, reads: 'search data' },
+  visibility_probes: { address: true, title: true, reads: 'crawler probes' },
+  run_visibility_probes: { address: true, title: true, reads: 'crawler probes' },
+  read_attached_tab: { address: false, title: false, reads: null },
+  show_surface: { address: false, title: false, reads: null },
+};
+
+/**
+ * What a skill adds to what the AI provider is sent, as far as the page goes, shown before it runs (the palette's
+ * preview, the composer), with what goes with it from its chat (`skillChatNote`): the address and title its template uses, and what its tools can answer with (`SKILL_TOOL_SENDS`). The
+ * address goes with its query string (`skillPageUrl` takes off only the user name, password and fragment), so the note
+ * says so.
+ */
+export function skillPageNote(skill: { readonly instructions: string; readonly allowedTools: readonly string[] }): string {
+  const ADDRESS = 'address, with any query string (after “?”)';
+  const slots = templateSlots(skill.instructions) ?? [];
+  const address = slots.includes('pageUrl');
+  const title = slots.includes('pageTitle');
+  const sends = AGENT_TOOL_NAMES.filter((tool) => skill.allowedTools.includes(tool)).map((tool) => SKILL_TOOL_SENDS[tool]);
+  const reads = [...new Set(sends.flatMap((sent) => sent.reads ?? []))];
+  const parts = [
+    ...(!title && sends.some((sent) => sent.title) ? ['title'] : []),
+    ...(reads.includes(SKILL_READS_ALL) || reads.length > SKILL_MAX_LISTED_READS ? [SKILL_READS_ALL] : reads),
+    // Last, so its query string isn't read as another part.
+    ...(!address && sends.some((sent) => sent.address) ? [ADDRESS] : []),
+  ];
+  const listed = parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)!}`;
+  const start = address ? `this page’s ${ADDRESS}${title ? ', and its title' : ''}` : title ? 'this page’s title' : null;
+  if (start === null) return listed === '' ? 'This skill adds nothing about this page.' : `This skill may send your AI provider this page’s ${listed}.`;
+  return `This skill sends your AI provider ${start}.${listed === '' ? '' : ` It may also send its ${listed}.`}`;
+}
+
+/**
+ * What goes to the AI provider with a skill from the chat it runs in (`null`: a new one, with nothing yet): that chat's
+ * messages, with what the tools answered in it, and the origins of its attached tabs (`attachedTabsPrompt`). A stored
+ * chat shows no messages until they are read, but a turn waits for them and sends them, so how many show doesn't count.
+ */
+export function skillChatNote(chat: { readonly attachments: readonly unknown[] } | null): string {
+  if (chat === null) return '';
+  return `The chat so far is sent too, with what was read for it${chat.attachments.length > 0 ? ' and the sites of its attached tabs' : ''}.`;
+}
 
 /** How the picker and the palette mark the user's own skills. */
 export const SKILL_USER_MARK = 'Your skill';

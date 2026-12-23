@@ -21,6 +21,7 @@ export function inspectorPaletteSources(api: InspectorPaletteApi): PaletteSource
     {
       id: 'panel.inspector',
       label: 'Open Inspector',
+      description: 'Opens the SEO sidebar on the Inspector: the elements the page is made of.',
       group: 'panels',
       keywords: [...KEYWORDS, 'go to', 'show', 'sidebar', 'panel'],
       icon: 'panel-inspector',
@@ -30,6 +31,7 @@ export function inspectorPaletteSources(api: InspectorPaletteApi): PaletteSource
     {
       id: 'inspector.pick',
       label: 'Pick an element',
+      description: 'Lets you click something on the page, then shows its element in the Inspector.',
       group: 'page',
       keywords: [...KEYWORDS, 'pick', 'select', 'click', 'choose', 'mouse'],
       icon: 'panel-inspector',

@@ -72,7 +72,7 @@ test('checks-loading-is-not-idle', async () => {
     return { host, one, said, answer, close: () => act(() => (root.unmount(), host.remove())) };
   };
 
-  const list = await open(createElement(Links, { audit, tab }));
+  const list = await open(createElement(Links, { audit, audited: true, tab }));
   expect(list.one('seo-link-checks')!.dataset.status).toBe('loading');
   expect(list.one('seo-link-checks-summary')!.textContent).toBe('Loading the link check…');
   expect(list.host.querySelector('[data-rule-id="links-broken"]')).not.toBeNull();
@@ -88,14 +88,14 @@ test('checks-loading-is-not-idle', async () => {
   list.close();
 
   kept.chosen.clear();
-  const all = await open(createElement(Links, { audit, tab }));
+  const all = await open(createElement(Links, { audit, audited: true, tab }));
   expect([...all.host.querySelectorAll('[data-testid="seo-link-status"]')].map((el) => el.textContent)).toEqual(['Loading…', 'Loading…', 'Loading…']);
   expect(all.one('seo-links-broken-only')).toBeNull();
   await all.answer({ ...checked, links: IDLE_LINK_RUN });
   expect(all.one('seo-link-checks-summary')!.textContent).toBe('3 destinations not checked');
   all.close();
 
-  const path = await open(createElement(Indexability, { audit, tab }));
+  const path = await open(createElement(Indexability, { audit, audited: true, tab }));
   expect(path.one('seo-sitemap-listed')!.textContent).toBe('Loading…');
   for (const testId of ['seo-sitemap-checks', 'seo-hreflang-checks']) expect(path.one(testId)!.dataset.status).toBe('loading');
   expect(path.host.querySelector('[data-rule-id="sitemap-page-not-listed"]')).not.toBeNull();

@@ -263,5 +263,7 @@ export const AI_CHECKS_COPY = {
   currentTarget: 'Target query',
   checkedBy: 'Checked by {model} on {time}',
   cached: 'From an earlier check of the same page.',
+  /** The page changed before its check could finish starting. */
+  pageChanged: 'The page changed, so it wasn’t checked. Check again.',
   palette: { check: 'Check this page with AI', mode: 'AI checks: change mode…', started: 'Checking this page with AI', notStarted: 'This page was not checked: see the Overview' },
 } as const;

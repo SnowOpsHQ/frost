@@ -14,6 +14,7 @@ import { REASONING_EFFORTS } from './agent-reasoning.spec';
 import { ATTACHMENT_ORIGIN_MAX_CHARS, CHAT_TEXT_MAX_CHARS } from './agent-session.spec';
 import { ATTACHED_TAB_REFS, isAgentModelId, MODEL_ROUTES, type AgentModelId } from './agent-tools.spec';
 import { SKILL_ID_PATTERN, SKILL_LIMITS, SKILL_SLOT_MAX_CHARS } from './skills.spec';
+import { PageRefSchema } from './page-ref.schema';
 
 /** A chat id: main makes them with `crypto.randomUUID`. */
 export const AgentChatIdSchema = z.uuid();
@@ -44,10 +45,12 @@ const skillValue = (max: number) => z.string().max(max);
 /**
  * A skill run (Task 7; `AgentSkillRequest`): the skill's id and the inputs the user filled, never
  * text beside them. Main resolves the id (`unknown-skill` if it has none) and refuses an input the
- * skill doesn't declare (`invalid`).
+ * skill doesn't declare (`invalid`). `page`: the page of the chat's tab as the user saw it
+ * (`page-ref.spec.ts`; `null`: that tab is closed), only compared (`page-changed`).
  */
 export const AgentSendSkillInputSchema = z.strictObject({
   chatId: AgentChatIdSchema.nullable(),
+  page: PageRefSchema.nullable(),
   skillId: z.string().min(SKILL_LIMITS.minIdChars).max(SKILL_LIMITS.maxIdChars).regex(SKILL_ID_PATTERN),
   userNote: skillValue(SKILL_SLOT_MAX_CHARS.userNote).optional(),
   targetQuery: skillValue(SKILL_SLOT_MAX_CHARS.targetQuery).optional(),

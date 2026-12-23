@@ -1,8 +1,10 @@
 import { AI_CHECKS_COPY as COPY } from '@app/specs/ai-checks.spec';
 import type { SettingsSectionId } from '@app/specs/account-settings.spec';
 import type { TabState } from '@app/specs/browser.spec';
+import { pageRefOf, type PageRef, type PageStart } from '@app/specs/page-ref.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { knownAiChecks } from './ai-checks-view';
+import { pageStartMessage } from './page-start';
 import type { PaletteSource } from './palette/registry';
 
 // AI checks in the command palette (Phase 9 Task 11; acceptance `ai-checks.feature.md`, UI;
@@ -14,8 +16,8 @@ import type { PaletteSource } from './palette/registry';
 // injected) so it is unit tested.
 
 export interface AiChecksPaletteApi {
-  /** `aiChecks.checkNow` for the tab: whether a check runs or waits its turn. */
-  checkNow(tabId: number): Promise<boolean>;
+  /** `aiChecks.checkNow` for the tab: `started` when a check runs or waits its turn. */
+  checkNow(page: PageRef): Promise<PageStart>;
   openSettings(section: SettingsSectionId): void;
 }
 
@@ -29,19 +31,21 @@ export function aiChecksPaletteSources(api: AiChecksPaletteApi): PaletteSource[]
     {
       id: 'ai-checks.check-page',
       label: COPY.palette.check,
+      description: 'Opens Overview and sends an extract of this page to your AI provider, on your own key or plan, unless it already has an answer for the page as it is.',
       group: 'audit',
       keywords: [...KEYWORDS, 'check', 'judge', 'run'],
       icon: 'panel-overview',
       available: (ctx) => onWebPage(ctx.tab) && knownAiChecks(ctx.tab.id)?.mode !== 'off',
       run: async (ctx) => {
-        const started = await api.checkNow(ctx.tab!.id);
+        const outcome = await api.checkNow(pageRefOf(ctx.tab!));
         ctx.chrome.openPanel('overview', { focus: false });
-        return started ? COPY.palette.started : COPY.palette.notStarted;
+        return pageStartMessage(outcome, COPY.palette.started, COPY.palette.notStarted, COPY.pageChanged);
       },
     },
     {
       id: 'ai-checks.mode',
       label: COPY.palette.mode,
+      description: 'Opens Settings on AI checks, where you choose whether they run and when.',
       group: 'browser',
       keywords: [...KEYWORDS, 'settings', 'mode', 'off', 'automatic', 'on request', 'turn on', 'turn off'],
       focus: 'handler',

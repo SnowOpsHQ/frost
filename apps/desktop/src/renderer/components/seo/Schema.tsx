@@ -3,6 +3,7 @@ import { auditCoverage, formatJson, panelStatus, type SchemaBlock, type SchemaEn
 import type { TabState } from '@app/specs/browser.spec';
 import { SCHEMA_PANEL_LIMITS, SCHEMA_PARSE_LIMITS, SCHEMA_SYNTAX_LABELS, SCHEMA_URL_PROPERTIES, type SchemaView } from '@app/specs/schema-types.spec';
 import { SEO_RULE_SPECS, SEO_SEVERITIES, type SeoSeverity } from '@app/specs/seo-rules.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import { ChevronIcon, CopyIcon, OpenTabIcon, RefIcon, SchemaArt } from '../../icons';
 import { actions } from '../../ipc';
 import { useFocusFallback } from '../../hooks/usePanelParts';
@@ -400,7 +401,7 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
           <p className="seo-hint-message">This page has no JSON-LD, microdata or RDFa. Describing its main entity with schema.org lets search engines show richer results.</p>
         </div>
         {audit.findings.some((f) => f.category === 'schema') ? <PanelIssues audit={audit} categories={['schema']} clean="" /> : null}
-        <GscInspectionCard kind="rich" url={tab.url} />
+        <GscInspectionCard kind="rich" page={pageRefOf(tab)} />
       </div>
     );
   }
@@ -542,7 +543,7 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
             </div>
           </SheetSection>
         </SheetCard>
-        <GscInspectionCard kind="rich" url={tab.url} />
+        <GscInspectionCard kind="rich" page={pageRefOf(tab)} />
         <Flash message={message} testId="seo-schema-flash" />
       </div>
     </NodesContext.Provider>

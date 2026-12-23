@@ -1,12 +1,12 @@
-import type { ComponentType } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import { SITEMAP_ERROR_LABELS, type HreflangRunState, type SitemapFileReport, type SitemapRunState } from '@app/specs/seo-checks.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import { hreflangLine, reciprocityText, reciprocityTone, sitemapFacts, sitemapRunSaid } from '../../checks-view';
 import { checksActions } from '../../hooks/useChecks';
 import { useSaid } from '../../hooks/usePanelParts';
-import { GlobeIcon, SitemapIcon, StopIcon } from '../../icons';
+import { GlobeIcon, SitemapIcon } from '../../icons';
 import { formatCount } from '../../seo-view';
-import { ChecksNotice } from './LinkChecks';
+import { CheckButton, ChecksNotice } from './LinkChecks';
 import { PageText } from './parts';
 
 // The Indexability panel's checks (acceptance `seo-checks.feature.md`, Panels): the sitemap step's check
@@ -19,17 +19,6 @@ function fileState(file: SitemapFileReport): { label: string; tone: 'ok' | 'warn
   return { label: `${file.type === 'index' ? 'Index' : 'Sitemap'} · ${formatCount(file.entries)}`, tone: 'ok' };
 }
 
-/** One button, so the focus stays on it while the check starts, stops and ends. */
-function StartStop({ running, done, start, stop, label, Icon, testId }: { readonly running: boolean; readonly done: boolean; readonly start: () => void; readonly stop: () => void; readonly label: string; readonly Icon: ComponentType; readonly testId: string }) {
-  const Shown = running ? StopIcon : Icon;
-  return (
-    <button type="button" className={running ? 'seo-toggle' : 'seo-toggle seo-checks-start'} data-testid={running ? `${testId}-stop` : `${testId}-start`} onClick={running ? stop : start}>
-      <Shown />
-      <span>{running ? 'Stop' : done ? 'Check again' : label}</span>
-    </button>
-  );
-}
-
 /** What a check began and came to, said once each. */
 function Said({ run, text }: { readonly run: Pick<SitemapRunState, 'status' | 'startedAt'> | null; readonly text: string }) {
   return (
@@ -40,7 +29,7 @@ function Said({ run, text }: { readonly run: Pick<SitemapRunState, 'status' | 's
 }
 
 /** `run`: `null` until main has answered. */
-export function SitemapChecks({ tab, run }: { readonly tab: TabState; readonly run: SitemapRunState | null }) {
+export function SitemapChecks({ tab, audited, run }: { readonly tab: TabState; readonly audited: boolean; readonly run: SitemapRunState | null }) {
   const running = run?.status === 'running';
   const checked = run !== null && run.status !== 'idle';
   const facts = checked ? sitemapFacts(run) : null;
@@ -48,7 +37,15 @@ export function SitemapChecks({ tab, run }: { readonly tab: TabState; readonly r
     <div className="seo-checks" data-testid="seo-sitemap-checks" data-status={run?.status ?? 'loading'} data-listed={checked && !running ? String(run.listed) : undefined}>
       <ChecksNotice testId="seo-sitemap-checks-notice" />
       <div className="seo-panel-tools">
-        <StartStop running={running} done={checked} start={() => void checksActions.checkSitemaps(tab.id)} stop={() => void checksActions.stop(tab.id, 'sitemaps')} label="Check sitemaps" Icon={SitemapIcon} testId="seo-sitemap-checks" />
+        <CheckButton
+          running={running}
+          audited={audited}
+          start={() => checksActions.checkSitemaps(pageRefOf(tab))}
+          stop={() => void checksActions.stop(tab.id, 'sitemaps')}
+          icon={<SitemapIcon />}
+          label={checked ? 'Check again' : 'Check sitemaps'}
+          testId="seo-sitemap-checks"
+        />
       </div>
       <Said run={run} text={run ? sitemapRunSaid(run) : ''} />
       {checked && facts ? (
@@ -120,7 +117,7 @@ export function SitemapChecks({ tab, run }: { readonly tab: TabState; readonly r
 }
 
 /** `run`: `null` until main has answered. */
-export function HreflangChecks({ tab, run, whole }: { readonly tab: TabState; readonly run: HreflangRunState | null; /** Every annotation of the page was read. */ readonly whole: boolean }) {
+export function HreflangChecks({ tab, audited, run, whole }: { readonly tab: TabState; readonly audited: boolean; readonly run: HreflangRunState | null; /** Every annotation of the page was read. */ readonly whole: boolean }) {
   const running = run?.status === 'running';
   const checked = run !== null && run.status !== 'idle';
   const line = run && hreflangLine(run, whole);
@@ -131,7 +128,15 @@ export function HreflangChecks({ tab, run, whole }: { readonly tab: TabState; re
       </p>
       <ChecksNotice testId="seo-hreflang-checks-notice" />
       <div className="seo-panel-tools">
-        <StartStop running={running} done={checked} start={() => void checksActions.checkHreflang(tab.id)} stop={() => void checksActions.stop(tab.id, 'hreflang')} label="Check return links" Icon={GlobeIcon} testId="seo-hreflang-checks" />
+        <CheckButton
+          running={running}
+          audited={audited}
+          start={() => checksActions.checkHreflang(pageRefOf(tab))}
+          stop={() => void checksActions.stop(tab.id, 'hreflang')}
+          icon={<GlobeIcon />}
+          label={checked ? 'Check again' : 'Check return links'}
+          testId="seo-hreflang-checks"
+        />
       </div>
       <Said run={run} text={line ?? ''} />
       {line === null ? null : (

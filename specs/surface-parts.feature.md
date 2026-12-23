@@ -95,7 +95,9 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
 - **Focus outlives its control.** The Audit button is `aria-disabled` while an audit runs, never disabled. A
   control of the sheet that goes away with the focus on it (a row the reader stood on, Audit itself when the
   audit fails, Retry with its message) hands the focus to the first there is of Retry, Audit and the collapse
-  button. Focus anywhere else stays, and nothing takes it when nothing had it.
+  button. Focus anywhere else stays, and nothing takes it when nothing had it. A panel's own button that a
+  reload took away (a check refused because the page changed) has it again once the panel is back, unless the
+  reader moved, ran an audit or opened another panel (`a-refused-check-keeps-its-button`, `seo-sheet-sequences.test.ts`).
 - **Back waits.** "Back to On-Page" leads to the button the reader left by, at the scroll position they left.
   While an audit's skeleton or message stands there, Audit (or Retry) holds the focus and the way back is kept
   until the panel is there; the focus then moves on unless the reader took it elsewhere meanwhile, also if it has

@@ -1,4 +1,4 @@
-import { PALETTE_GROUPS, PALETTE_QUERY_MAX_CHARS, PALETTE_RECENT_BOOST, PALETTE_RECENT_LABEL, type PaletteGroupId } from '@app/specs/command-palette.spec';
+import { PALETTE_GROUPS, PALETTE_MATCHES_LABEL, PALETTE_QUERY_MAX_CHARS, PALETTE_RECENT_BOOST, PALETTE_RECENT_LABEL, PALETTE_RELATED_FILL, PALETTE_RELATED_LABEL, type PaletteGroupId } from '@app/specs/command-palette.spec';
 
 // The command palette's search (acceptance `command-palette.feature.md`, Registry, matcher and
 // recents): frost's own fuzzy matcher and ranking. Pure. Every query word must match the label or
@@ -218,20 +218,42 @@ export function rankActions<T extends Matchable>(query: string, actions: readonl
 }
 
 export interface PaletteSection<T extends Matchable> {
-  /** `recent`, a group id, or `results` (a query's flat list). */
+  /** `recent`, a group id, or a query's `results` and `related`. */
   readonly id: string;
-  /** The heading; `null` for a query's flat list. */
-  readonly label: string | null;
+  readonly label: string;
   readonly items: readonly RankedAction<T>[];
+}
+
+/** Groups whose commands are about the same thing: a page command's neighbours are the audit's too. */
+const KIN: Readonly<Partial<Record<PaletteGroupId, readonly PaletteGroupId[]>>> = { page: ['page', 'audit'], audit: ['audit', 'page'] };
+
+/**
+ * The commands that fill a query's short list (`PALETTE_RELATED_FILL`): actions `query` does not match,
+ * of the best match's group (and its kin), in registration order. None with no match, or no query.
+ */
+export function relatedActions<T extends Matchable>(query: string, ranked: readonly RankedAction<T>[], actions: readonly T[]): RankedAction<T>[] {
+  const best = ranked[0];
+  const room = PALETTE_RELATED_FILL - ranked.length;
+  if (!best || room <= 0 || queryWords(query).length === 0) return [];
+  const matched = new Set(ranked.map((r) => r.action.id));
+  const group = best.action.group;
+  return (KIN[group] ?? [group])
+    .flatMap((id) => actions.filter((action) => action.group === id && !matched.has(action.id)))
+    .slice(0, room)
+    .map((action) => ({ action, score: 0, indices: [], recent: false }));
 }
 
 /**
  * The list as the palette shows it: with an empty query, the recent actions under
  * `PALETTE_RECENT_LABEL`, then each group in `PALETTE_GROUPS` order (empty groups left out, recent
- * ones not repeated); with a query, one flat list without a heading.
+ * ones not repeated); with a query, its matches, then the `related` commands, each under a heading.
  */
-export function paletteSections<T extends Matchable>(query: string, ranked: readonly RankedAction<T>[]): PaletteSection<T>[] {
-  if (queryWords(query).length > 0) return ranked.length === 0 ? [] : [{ id: 'results', label: null, items: ranked }];
+export function paletteSections<T extends Matchable>(query: string, ranked: readonly RankedAction<T>[], related: readonly RankedAction<T>[] = []): PaletteSection<T>[] {
+  if (queryWords(query).length > 0) {
+    if (ranked.length === 0) return [];
+    const matches = { id: 'results', label: PALETTE_MATCHES_LABEL, items: ranked };
+    return related.length === 0 ? [matches] : [matches, { id: 'related', label: PALETTE_RELATED_LABEL, items: related }];
+  }
   const sections: PaletteSection<T>[] = [];
   const recent = ranked.filter((r) => r.recent);
   if (recent.length > 0) sections.push({ id: 'recent', label: PALETTE_RECENT_LABEL, items: recent });

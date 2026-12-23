@@ -11,3 +11,7 @@ export function useSheetStatus(status: string) {
     return () => publish?.(null);
   }, [publish, status]);
 }
+
+/** The sheet's own status line (`SheetFlash.tsx`), which outlives a panel the next audit replaces. */
+export const SheetFlashContext = createContext<(message: string) => void>(() => undefined);
+export const useSheetFlash = () => useContext(SheetFlashContext);

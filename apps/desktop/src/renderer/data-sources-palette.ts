@@ -38,6 +38,7 @@ export function dataSourcesPaletteSources(api: DataSourcesPaletteApi): PaletteSo
         {
           id: 'data-sources.check-searches',
           label: DATA_CHECK_TEXT.palette(DATA_PROVIDER_LABELS[provider]),
+          description: `Opens the project’s rankings and asks you to confirm. ${DATA_PROVIDER_LABELS[provider]} gets nothing until you do.`,
           group: 'page',
           keywords: KEYWORDS,
           icon: 'panel-changes',

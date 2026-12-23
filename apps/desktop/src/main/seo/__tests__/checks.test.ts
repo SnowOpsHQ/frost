@@ -7,6 +7,7 @@ import { LINK_CHECK_LIMITS, SITEMAP_NAMESPACE } from '@app/specs/seo-checks.spec
 import { ChecksContextSchema } from '@app/specs/seo-checks.schema';
 import type { RobotsFetch } from '@app/specs/seo-snapshot.spec';
 import { createChecks, type ChecksOptions, type ChecksTab } from '../checks';
+import { checksTabOf } from '../checks-tab';
 import { analyseCheck } from '../checks-analyse';
 import type { CheckFetch, CheckFetchOptions, CheckFetchResult } from '../checks-fetch';
 
@@ -18,7 +19,7 @@ const link = (href: string, kind: PageLink['kind'] = 'internal'): PageLink => ({
 const encode = (text: string) => new TextEncoder().encode(text);
 
 function audit(links: PageLink[], hreflang: HreflangReport = { entries: [], total: 0, hasXDefault: false, hasSelf: false, selfUnsure: false, codesCut: false }, url = PAGE): SeoAuditResponse {
-  return { status: 'ready', url, audit: { url, takenAt: 1, page: { linkList: links }, indexability: { hreflang, canonical: { effective: null } } } as unknown as SeoAudit };
+  return { status: 'ready', url, documentSeq: 1, audit: { url, takenAt: 1, page: { linkList: links }, indexability: { hreflang, canonical: { effective: null } } } as unknown as SeoAudit };
 }
 
 const response = (status: number, changes: Partial<CheckFetchResult> = {}): CheckFetchResult => ({ outcome: 'response', status, finalUrl: '', redirects: 0, body: new Uint8Array(0), truncated: false, headers: { contentType: null, link: null }, ...changes });
@@ -51,7 +52,7 @@ function fakeFetch(routes: Record<string, (options: CheckFetchOptions) => CheckF
 }
 
 function setup(answer: SeoAuditResponse, overrides: Partial<ChecksOptions> = {}, robotsFile: RobotsFetch | null = null) {
-  const tab: { current: ChecksTab | null } = { current: { contentsId: 11, url: PAGE, active: true, userAgent: null, audit: answer } };
+  const tab: { current: ChecksTab | null } = { current: { contentsId: 11, url: PAGE, active: true, documentSeq: 1, userAgent: null, audit: answer } };
   const rescore = vi.fn();
   const robots = vi.fn(async () => robotsFile);
   const net = fakeFetch();
@@ -76,6 +77,38 @@ describe('runs', () => {
     tab.current = null;
     expect(checks.checkLinks(1)).toBe(false);
     expect(checks.state(1)).toMatchObject({ url: '', links: { status: 'idle' } });
+  });
+
+  test('checks-need-the-audit-of-this-document', async () => {
+    const { checks, tab, net } = setup(audit([link('https://example.com/account?token=1')]));
+    // The same address reloaded: the audit is still the last document's.
+    tab.current = { ...tab.current!, documentSeq: 2 };
+    expect([checks.checkLinks(1), checks.checkSitemaps(1), checks.checkHreflang(1)]).toEqual([false, false, false]);
+    // An audit that does not say which document it read counts for none.
+    const { documentSeq: _, ...unsaid } = audit([]) as Extract<SeoAuditResponse, { status: 'ready' }>;
+    tab.current = { ...tab.current!, audit: unsaid };
+    expect(checks.checkLinks(1)).toBe(false);
+    await vi.runAllTimersAsync();
+    expect(net.asked).toEqual([]);
+    tab.current = { ...tab.current!, audit: { ...unsaid, documentSeq: 2 } };
+    expect(checks.checkLinks(1)).toBe(true);
+  });
+
+  test('checks-tab-as-main-reads-it', () => {
+    const state = { activeTabId: 2, tabs: [{ id: 1, documentSeq: 0 }, { id: 2, documentSeq: 5 }, { id: 3, documentSeq: 1 }] };
+    const live = { contentsId: 11, url: PAGE, userAgent: null };
+    const pending: SeoAuditResponse = { status: 'pending', url: PAGE };
+    // An empty tab has no live contents; a closed one is not there.
+    expect(checksTabOf(1, state, null, pending)).toBeNull();
+    expect(checksTabOf(9, state, live, pending)).toBeNull();
+    expect(checksTabOf(2, state, live, pending)).toEqual({ ...live, active: true, documentSeq: 5, audit: pending });
+    expect(checksTabOf(3, state, live, pending)).toMatchObject({ active: false, documentSeq: 1 });
+    // A loading page's audit is pending and a crashed one's unavailable, their contents still live: no check starts.
+    for (const answer of [pending, { status: 'unavailable', url: PAGE, reason: 'crashed' } satisfies SeoAuditResponse]) {
+      const { checks, tab } = setup(answer);
+      tab.current = checksTabOf(2, state, live, answer);
+      expect(checks.checkLinks(2), answer.status).toBe(false);
+    }
   });
 
   test('link-run-streams-results', async () => {

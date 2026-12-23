@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type { JavascriptComparison, JsFieldDiff, JsListDiff, JsListItem, SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { FETCH_DISCLOSURE } from '@app/specs/fetcher.spec';
+import { pageRefOf, type PageStart } from '@app/specs/page-ref.spec';
 import {
   JS_CRAWLER_NOTE,
   JS_FIELD_STATUS_LABELS,
@@ -15,6 +16,7 @@ import { OpenTabIcon, PassCheck, ReloadIcon } from '../../icons';
 import { actions, ipc } from '../../ipc';
 import { useFocusFallback } from '../../hooks/usePanelParts';
 import { javascriptPaletteSources } from '../../javascript-palette';
+import { pageStartMessage } from '../../page-start';
 import { registerPaletteActions } from '../../palette/registry';
 import { formatCount, openProblem } from '../../seo-view';
 import { Chip, ChipGroup } from '../Chips';
@@ -24,6 +26,7 @@ import { JavascriptIcon } from './javascript-icons';
 import { FactRow, PageText, Section } from './parts';
 import { ShowMore } from './Schema';
 import { SheetCard, SheetSection, useKept } from './SheetSection';
+import { useSheetFlash } from './sheet-status';
 import '../../seo-page.css';
 
 // The JavaScript panel (acceptance `seo-javascript.feature.md`, Panel): the served HTML compared
@@ -34,7 +37,7 @@ import '../../seo-page.css';
 // (`browser.openBackgroundTab`, http(s) only).
 
 // The command palette's JavaScript actions (`javascript-palette.ts`), once per module instance.
-const unregisterPaletteActions = registerPaletteActions(...javascriptPaletteSources({ refetchServed: (tabId) => ipc.javascript.refetchServed.mutate({ tabId }).catch(() => false) }));
+const unregisterPaletteActions = registerPaletteActions(...javascriptPaletteSources({ refetchServed: (page) => ipc.javascript.refetchServed.mutate({ page }).catch((): PageStart => 'not-started') }));
 import.meta.hot?.dispose(unregisterPaletteActions);
 
 const CATEGORIES = ['javascript'] as const;
@@ -57,6 +60,7 @@ function Pill({ tone, children, testId }: { readonly tone: 'ok' | 'warn' | 'erro
 }
 
 function RefetchButton({ tab, flash, onAsked }: { readonly tab: TabState; readonly flash: (message: string) => void; readonly onAsked: () => void }) {
+  const say = useSheetFlash();
   return (
     <button
       type="button"
@@ -65,9 +69,9 @@ function RefetchButton({ tab, flash, onAsked }: { readonly tab: TabState; readon
       onClick={() => {
         onAsked();
         void ipc.javascript.refetchServed
-          .mutate({ tabId: tab.id })
-          .catch(() => false)
-          .then((started) => flash(started ? 'Fetching the served HTML again' : 'Could not fetch again'));
+          .mutate({ page: pageRefOf(tab) })
+          .catch((): PageStart => 'not-started')
+          .then((outcome) => (outcome === 'page-changed' ? say : flash)(pageStartMessage(outcome, 'Fetching the served HTML again', 'Could not fetch again')));
       }}
     >
       <ReloadIcon />

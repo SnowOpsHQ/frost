@@ -1,5 +1,5 @@
 // Spec: specs/update-client.spec.ts (Files, UPDATE_FETCH_LIMITS) · Acceptance: specs/update-client.feature.md (Download)
-import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, open, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
@@ -92,7 +92,7 @@ describe('downloadArtifact', () => {
     await mkdir(versionDir('1.2.5'), { recursive: true });
     await writeFile(path.join(versionDir('1.2.5'), artifactFileName('1.2.5', 'linux-x64')), 'old');
     const result = await downloadArtifact(input());
-    expect(result).toEqual({ ok: false, reason: 'hash-mismatch' });
+    expect(result).toEqual({ ok: false, reason: 'hash-mismatch', deleted: true });
     expect(await tree()).toEqual(['1.2.5', `1.2.5/${artifactFileName('1.2.5', 'linux-x64')}`, VERSION]);
   });
 
@@ -261,9 +261,9 @@ describe('downloadArtifact', () => {
     await mkdir(versionDir('1.2.5'), { recursive: true });
     await mkdir(versionDir('1.3.0'), { recursive: true });
     await writeFile(path.join(versionDir('1.3.0'), 'x'), 'x');
-    await pruneDownloads(userData, '1.3.0');
+    expect(await pruneDownloads(userData, '1.3.0')).toEqual(new Set());
     expect(await tree()).toEqual(['1.3.0', '1.3.0/x']);
-    await pruneDownloads(userData, null);
+    expect(await pruneDownloads(userData, null)).toEqual(new Set());
     expect(await tree()).toEqual([]);
     // A symbolically linked downloads directory is left alone, and so is what it points to.
     if (POSIX) {
@@ -273,8 +273,9 @@ describe('downloadArtifact', () => {
         await mkdir(path.join(elsewhere, '1.0.0'));
         await rm(updatesDir(), { recursive: true, force: true });
         await symlink(elsewhere, updatesDir());
-        await pruneDownloads(userData, null);
-        await pruneDownloads(userData, '1.0.0');
+        // Nothing was removed there, and that is what it says.
+        expect(await pruneDownloads(userData, null)).toBeNull();
+        expect(await pruneDownloads(userData, '1.0.0')).toBeNull();
         expect((await readdir(elsewhere)).sort()).toEqual(['1.0.0', 'precious']);
         await rm(updatesDir());
       } finally {
@@ -283,6 +284,35 @@ describe('downloadArtifact', () => {
     }
     // No downloads directory: nothing to do, no rejection.
     await rm(updatesDir(), { recursive: true, force: true });
-    await pruneDownloads(userData, null);
+    expect(await pruneDownloads(userData, null)).toEqual(new Set());
+  });
+
+  // Root removes whatever the mode says, and Windows has no such mode.
+  test.runIf(POSIX && process.getuid?.() !== 0)('deleted-only-when-removed', async () => {
+    // A version whose file cannot go is named, the others still go.
+    await mkdir(versionDir('1.2.5'), { recursive: true });
+    await mkdir(versionDir('1.3.0'), { recursive: true });
+    await writeFile(path.join(versionDir('1.3.0'), 'x'), 'x');
+    await chmod(versionDir('1.3.0'), 0o500);
+    try {
+      expect(await pruneDownloads(userData, null)).toEqual(new Set(['1.3.0']));
+      expect(await tree()).toEqual(['1.3.0', '1.3.0/x']);
+    } finally {
+      await chmod(versionDir('1.3.0'), 0o700);
+    }
+    // A download that failed its check, in a folder that stopped letting files go.
+    await rm(updatesDir(), { recursive: true, force: true });
+    const tampered = Buffer.from(BYTES);
+    tampered[1234] = tampered[1234]! ^ 0x40;
+    feed.route('/frost.AppImage', { body: tampered });
+    let shut: Promise<void> | undefined;
+    try {
+      const result = await downloadArtifact(input({ onProgress: () => void (shut ??= chmod(versionDir(), 0o500)) }));
+      await shut;
+      expect(result).toEqual({ ok: false, reason: 'hash-mismatch', deleted: false });
+      expect(await tree()).toHaveLength(2);
+    } finally {
+      await chmod(versionDir(), 0o700);
+    }
   });
 });
