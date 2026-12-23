@@ -498,7 +498,7 @@ function* speedCuts(page: PageSnapshot): Generator<readonly [string, PageSnapsho
     const rest = speed.resources.slice(length);
     const sum = (of: 'transfer' | 'encoded' | 'decoded') => rest.reduce((total, request) => total + request[of], 0);
     // Those past the list are still added up.
-    yield [`${length} requests itemised`, change({ resources: kept, overflow: { transfer: sum('transfer'), encoded: sum('encoded'), decoded: sum('decoded'), weight: sum('transfer') } })];
+    yield [`${length} requests itemised`, change({ resources: kept, overflow: { transfer: sum('transfer'), encoded: sum('encoded'), decoded: sum('decoded'), weight: sum('transfer'), unavailable: rest.filter((request) => request.transfer === 0 && request.encoded === 0 && request.decoded === 0).length } })];
     yield [`request ${length} without its size`, change({ resources: swap(speed.resources, length, { ...speed.resources[length]!, transfer: 0, encoded: 0, decoded: 0 }) })];
   }
   yield ['far fewer requests than the page asks for', change({ resourceHints: 4_000 })];

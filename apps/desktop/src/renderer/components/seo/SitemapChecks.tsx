@@ -1,14 +1,15 @@
 import type { TabState } from '@app/specs/browser.spec';
 import { SITEMAP_ERROR_LABELS, type HreflangRunState, type SitemapFileReport, type SitemapRunState } from '@app/specs/seo-checks.spec';
 import { pageRefOf } from '@app/specs/page-ref.spec';
-import { reciprocityText, reciprocityTone } from '../../checks-view';
+import { hreflangLine, reciprocityText, reciprocityTone, sitemapFacts, sitemapRunSaid } from '../../checks-view';
 import { checksActions } from '../../hooks/useChecks';
+import { useSaid } from '../../hooks/usePanelParts';
 import { GlobeIcon, SitemapIcon } from '../../icons';
 import { formatCount } from '../../seo-view';
 import { CheckButton, ChecksNotice } from './LinkChecks';
 import { PageText } from './parts';
 
-// The Indexability panel's checks (acceptance `seo-checks.feature.md`, Panels): the Sitemaps card
+// The Indexability panel's checks (acceptance `seo-checks.feature.md`, Panels): the sitemap step's check
 // ("Check sitemaps": the files read, URLs listed, whether this page is one of them, `lastmod`
 // problems and errors) and, in the hreflang card, "Check return links" with each alternate's
 // outcome. Both on request only; both say the sites can see the requests. Every URL is text.
@@ -18,25 +19,22 @@ function fileState(file: SitemapFileReport): { label: string; tone: 'ok' | 'warn
   return { label: `${file.type === 'index' ? 'Index' : 'Sitemap'} · ${formatCount(file.entries)}`, tone: 'ok' };
 }
 
-export function SitemapChecks({ tab, audited, run }: { readonly tab: TabState; readonly audited: boolean; readonly run: SitemapRunState }) {
-  const running = run.status === 'running';
-  const checked = run.status !== 'idle';
-  const listed = run.listed === null ? { label: run.complete ? 'Unknown' : 'Couldn’t check every sitemap', tone: 'muted' as const } : run.listed ? { label: 'Page is listed', tone: 'ok' as const } : { label: 'Page is not listed', tone: 'warn' as const };
+/** What a check began and came to, said once each. */
+function Said({ run, text }: { readonly run: Pick<SitemapRunState, 'status' | 'startedAt'> | null; readonly text: string }) {
   return (
-    <section className="seo-section seo-index-card seo-checks" data-testid="seo-sitemap-checks" data-status={run.status}>
-      <header className="seo-section-head">
-        <h3 className="seo-section-title seo-index-title">
-          <span className="seo-index-title-icon" aria-hidden="true">
-            <SitemapIcon />
-          </span>
-          Sitemaps
-        </h3>
-        {checked && run.status !== 'running' ? (
-          <span className="seo-pill" data-tone={listed.tone} data-testid="seo-sitemap-listed" data-listed={String(run.listed)}>
-            {listed.label}
-          </span>
-        ) : null}
-      </header>
+    <span className="visually-hidden" role="status">
+      {useSaid(run && `${run.status} ${run.startedAt}`, text)}
+    </span>
+  );
+}
+
+/** `run`: `null` until main has answered. */
+export function SitemapChecks({ tab, audited, run }: { readonly tab: TabState; readonly audited: boolean; readonly run: SitemapRunState | null }) {
+  const running = run?.status === 'running';
+  const checked = run !== null && run.status !== 'idle';
+  const facts = checked ? sitemapFacts(run) : null;
+  return (
+    <div className="seo-checks" data-testid="seo-sitemap-checks" data-status={run?.status ?? 'loading'} data-listed={checked && !running ? String(run.listed) : undefined}>
       <ChecksNotice testId="seo-sitemap-checks-notice" />
       <div className="seo-panel-tools">
         <CheckButton
@@ -49,28 +47,26 @@ export function SitemapChecks({ tab, audited, run }: { readonly tab: TabState; r
           testId="seo-sitemap-checks"
         />
       </div>
-      {!checked ? (
-        <p className="seo-empty-line">Follows sitemap indexes to check whether this page is listed.</p>
-      ) : (
+      <Said run={run} text={run ? sitemapRunSaid(run) : ''} />
+      {checked && facts ? (
         <>
           <dl className="seo-rows">
             <div className="seo-row">
               <dt className="seo-row-label">Files read</dt>
               <dd className="seo-row-value" data-testid="seo-sitemap-files-count">
-                {formatCount(run.files.length)}
-                {run.source === 'fallback' ? ' (no Sitemap line: tried /sitemap.xml)' : ''}
+                {facts.files}
               </dd>
             </div>
             <div className="seo-row">
               <dt className="seo-row-label">URLs listed</dt>
               <dd className="seo-row-value" data-testid="seo-sitemap-url-count">
-                {formatCount(run.urlCount)}
+                {facts.urls}
               </dd>
             </div>
             <div className="seo-row">
               <dt className="seo-row-label">lastmod</dt>
               <dd className="seo-row-value" data-testid="seo-sitemap-lastmod">
-                {run.lastmod.invalid + run.lastmod.future === 0 ? 'No problems' : `${formatCount(run.lastmod.invalid)} not valid, ${formatCount(run.lastmod.future)} in the future`}
+                {facts.lastmod}
               </dd>
             </div>
           </dl>
@@ -109,18 +105,24 @@ export function SitemapChecks({ tab, audited, run }: { readonly tab: TabState; r
                 ))}
             </ul>
           ) : null}
-          {running ? <p className="seo-checks-summary">Reading sitemaps…</p> : null}
+          {facts.notes.map((note) => (
+            <p key={note} className="seo-checks-summary" data-testid="seo-sitemap-note">
+              {note}
+            </p>
+          ))}
         </>
-      )}
-    </section>
+      ) : null}
+    </div>
   );
 }
 
-export function HreflangChecks({ tab, audited, run }: { readonly tab: TabState; readonly audited: boolean; readonly run: HreflangRunState }) {
-  const running = run.status === 'running';
-  const checked = run.status !== 'idle';
+/** `run`: `null` until main has answered. */
+export function HreflangChecks({ tab, audited, run, whole }: { readonly tab: TabState; readonly audited: boolean; readonly run: HreflangRunState | null; /** Every annotation of the page was read. */ readonly whole: boolean }) {
+  const running = run?.status === 'running';
+  const checked = run !== null && run.status !== 'idle';
+  const line = run && hreflangLine(run, whole);
   return (
-    <div className="seo-checks seo-hreflang-checks" data-testid="seo-hreflang-checks" data-status={run.status}>
+    <div className="seo-checks seo-hreflang-checks" data-testid="seo-hreflang-checks" data-status={run?.status ?? 'loading'}>
       <p className="seo-row-label seo-index-sub">
         <GlobeIcon className="seo-inline-icon" /> Return links
       </p>
@@ -136,8 +138,13 @@ export function HreflangChecks({ tab, audited, run }: { readonly tab: TabState; 
           testId="seo-hreflang-checks"
         />
       </div>
-      {checked && run.alternates.length === 0 && !running ? <p className="seo-empty-line">No alternate other than this page to check.</p> : null}
-      {run.alternates.length > 0 ? (
+      <Said run={run} text={line ?? ''} />
+      {line === null ? null : (
+        <p className="seo-checks-summary" data-testid="seo-hreflang-check-line">
+          {line}
+        </p>
+      )}
+      {run && run.alternates.length > 0 ? (
         <ul className="seo-hreflang" data-testid="seo-hreflang-check-rows">
           {run.alternates.map((alternate, index) => (
             <li key={index} className="seo-hreflang-row" data-testid="seo-hreflang-check-row" data-status={alternate.status}>
@@ -158,7 +165,6 @@ export function HreflangChecks({ tab, audited, run }: { readonly tab: TabState; 
           ))}
         </ul>
       ) : null}
-      {run.over > 0 ? <p className="seo-note">and {formatCount(run.over)} more alternates, not checked.</p> : null}
     </div>
   );
 }

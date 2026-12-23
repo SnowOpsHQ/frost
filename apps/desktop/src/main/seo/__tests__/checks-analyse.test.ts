@@ -32,6 +32,16 @@ describe('sitemaps', () => {
     expect(read.children[0]).toBe('https://example.com/s0.xml');
   });
 
+  test('sitemap-index-counts-what-it-left-out', () => {
+    const child = (loc: string) => `<sitemap><loc>${loc}</loc></sitemap>`;
+    const index = (body: string) => parseSitemap(job(`<sitemapindex xmlns="${SITEMAP_NAMESPACE}">${body}</sitemapindex>`));
+    // The same twenty twice, then one more: that one is left out.
+    const twenty = Array.from({ length: 20 }, (_, i) => child(`https://example.com/s${i}.xml`)).join('');
+    expect(index(twenty + twenty)).toMatchObject({ entries: 40, omitted: 0 });
+    expect(index(twenty + twenty + child('https://example.com/last.xml'))).toMatchObject({ omitted: 1 });
+    expect(index(child('https://example.com/a.xml') + child('javascript:alert(1)') + child(`https://example.com/${'x'.repeat(SITEMAP_LIMITS.maxLocChars)}`))).toMatchObject({ children: ['https://example.com/a.xml'], omitted: 2 });
+  });
+
   test('sitemap-dtd-refused', () => {
     const xxe = `<?xml version="1.0"?><!DOCTYPE urlset [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><urlset xmlns="${SITEMAP_NAMESPACE}"><url><loc>&xxe;</loc></url></urlset>`;
     expect(parseSitemap(job(xxe))).toMatchObject({ error: 'dtd-refused', counted: 0, type: null });
@@ -77,6 +87,7 @@ describe('sitemaps', () => {
 });
 
 describe('alternates and robots.txt', () => {
+  const robots = (text: string, outcome = 'ok') => ({ url: 'https://example.com/robots.txt', outcome, status: outcome === 'ok' ? 200 : 404, finalUrl: 'https://example.com/robots.txt', redirects: 0, body: outcome === 'ok' ? encode(text) : new Uint8Array(0), truncated: false });
   test('alternate-return-links', () => {
     const run = (html: string, link: string | null = null) => analyseCheck({ kind: 'hreflang', bytes: encode(html), url: 'https://example.com/de/', link, pageKeys: ['https://example.com/en/'], selfLangs: ['en'] });
     expect(run('<head><link rel="alternate" hreflang="en" href="../en/#top"></head>')).toEqual({ ok: true, kind: 'hreflang', hreflang: { status: 'reciprocal', returnLangs: ['en'] } });
@@ -114,16 +125,48 @@ describe('alternates and robots.txt', () => {
   });
 
   test('robots-job-blocks-and-lists-sitemaps', () => {
-    const robots = (text: string, outcome = 'ok') => ({ url: 'https://example.com/robots.txt', outcome, status: outcome === 'ok' ? 200 : 404, finalUrl: 'https://example.com/robots.txt', redirects: 0, body: outcome === 'ok' ? encode(text) : new Uint8Array(0), truncated: false });
     const text = 'User-agent: Googlebot\nDisallow: /private/\n\nUser-agent: *\nDisallow: /\n\nSitemap: /sitemap_index.xml\nSitemap: https://cdn.example.com/s.xml.gz\nSitemap: ftp://x/y\n';
     expect(analyseCheck({ kind: 'robots', robots: robots(text), urls: ['https://example.com/private/a', 'https://example.com/public', 'https://example.com/'] })).toEqual({
       ok: true,
       kind: 'robots',
-      robots: { blocked: [true, false, false], sitemaps: ['https://example.com/sitemap_index.xml', 'https://cdn.example.com/s.xml.gz'] },
+      robots: { blocked: [true, false, false], sitemaps: ['https://example.com/sitemap_index.xml', 'https://cdn.example.com/s.xml.gz'], omitted: 1, skipped: [], whole: true },
     });
     // No fetched file: nothing blocked, no sitemaps.
     expect(analyseCheck({ kind: 'robots', robots: robots('', 'unavailable'), urls: ['https://example.com/x'] })).toMatchObject({ robots: { blocked: [false], sitemaps: [] } });
     expect(analyseCheck({ kind: 'robots', robots: { not: 'robots' }, urls: [] })).toMatchObject({ ok: true, robots: { blocked: [], sitemaps: [] } });
+  });
+
+  test('robots-job-says-what-it-left-out', () => {
+    const lines = (count: number) => Array.from({ length: count }, (_, i) => `Sitemap: https://example.com/s${i}.xml`).join('\n');
+    const of = (text: string, outcome = 'ok', changes: object = {}) => {
+      const answer = analyseCheck({ kind: 'robots', robots: { ...robots(text, outcome), ...changes }, urls: [] });
+      if (!answer.ok || answer.kind !== 'robots') throw new Error('not a robots answer');
+      return answer.robots;
+    };
+    expect(of(lines(10))).toMatchObject({ omitted: 0, whole: true });
+    expect(of(lines(11)).sitemaps).toHaveLength(10);
+    expect(of(lines(11))).toMatchObject({ omitted: 1, whole: true });
+    // The same one twice is one; one with no address to read is left out.
+    expect(of(`${lines(2)}\n${lines(2)}\nSitemap: ftp://example.com/s.xml`)).toMatchObject({ omitted: 1 });
+    expect(of(lines(1), 'ok', { truncated: true })).toMatchObject({ whole: false });
+    expect(of('', 'unavailable')).toMatchObject({ omitted: 0, whole: true });
+    expect(of('', 'timeout')).toMatchObject({ omitted: 0, whole: false });
+    // The ones with an address are left out by address, to be told from what an index names later.
+    expect(of(lines(12))).toMatchObject({ omitted: 2, skipped: ['https://example.com/s10.xml', 'https://example.com/s11.xml'] });
+    expect(of(`${lines(11)}\nSitemap: ftp://example.com/s.xml`)).toMatchObject({ omitted: 2, skipped: ['https://example.com/s10.xml'] });
+    expect(of(lines(60))).toMatchObject({ omitted: 50 });
+    expect(of(lines(60)).skipped).toHaveLength(40);
+  });
+
+  test('robots-job-refused-is-not-read', () => {
+    // Crawlers treat each as no robots.txt; whether it names sitemaps is known only of one that is not there.
+    const of = (outcome: string, status: number) => {
+      const answer = analyseCheck({ kind: 'robots', robots: { ...robots('', outcome), status }, urls: ['https://example.com/a'] });
+      if (!answer.ok || answer.kind !== 'robots') throw new Error('not a robots answer');
+      return answer.robots;
+    };
+    for (const [outcome, status] of [['forbidden', 401], ['forbidden', 403], ['private-redirect', 302], ['too-many-redirects', 301], ['unavailable', 400]] as const) expect(of(outcome, status), outcome).toMatchObject({ blocked: [false], whole: false });
+    for (const status of [404, 410]) expect(of('unavailable', status)).toMatchObject({ blocked: [false], whole: true });
   });
 
   test('checks-job-validated', () => {

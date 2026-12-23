@@ -61,7 +61,7 @@ describe('Settings palette actions', () => {
     expect(() =>
       registry.register(
         ...builtinPaletteSources(new Proxy({}, { get: () => vi.fn(async () => true) }) as PaletteApi),
-        ...browserPolishPaletteSources({ openFind: yes, reopenClosedTab: vi.fn(async () => 1), showHistory: yes, setSearchEngine: yes }),
+        ...browserPolishPaletteSources({ openFind: yes, coveringSheet: () => null, reopenClosedTab: vi.fn(async () => 1), showHistory: yes, setSearchEngine: yes }),
         ...settingsPaletteSources({ openSettings: vi.fn(), accountStatus: () => 'signed-out', gscConfigured: () => true }),
       ),
     ).not.toThrow();

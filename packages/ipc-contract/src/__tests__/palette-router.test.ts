@@ -31,7 +31,6 @@ function fakes() {
     reload: vi.fn(),
     stop: vi.fn(),
     setPageBounds: vi.fn(),
-    answerPermission: vi.fn(() => false),
     runPageCommand: vi.fn((_command: string) => undefined),
     focusPage: vi.fn(() => true),
     clearBrowsingData: vi.fn(() => undefined),

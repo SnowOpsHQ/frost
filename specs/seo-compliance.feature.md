@@ -39,7 +39,7 @@ Each line maps to one named test.
 - **axe-core runs on request, in its own isolated world** (`A11Y_WORLD_ID`, review focus
   `measurement-runs-isolated`). `axe.min.js` (MPL-2.0, unmodified, licence header kept) is bundled into
   main as a string (`?raw`) and injected with `executeJavaScriptInIsolatedWorld` only when the user
-  presses "Run accessibility check", once per document (a probe asks whether the world has it). The
+  presses "Run check" (for accessibility), once per document (a probe asks whether the world has it). The
   world has the page's DOM but its own globals and prototypes, so a page's `axe`, overridden
   `Element.prototype.matches` or `document.querySelectorAll` change nothing, and the page never sees
   frost's `axe`. Verified in Electron 45: axe 4.14 runs there unchanged (including under a page CSP
@@ -88,12 +88,36 @@ Each line maps to one named test.
   - "Local page" only when nothing above info fails; a warning on a loopback page is "Needs attention".
   - The extractor keeps the last *valid* `<meta name="referrer">` (`META_REFERRER_VALUES`).
   - axe's summaries and descriptions are bidi-isolated text.
-- **Panel.** A verdict card (Secure / Needs attention / Not secure / Unknown / Local page, with HTTPS, mixed
-  content and HSTS signals), the ranked security issues, the security header table (present / weak /
-  missing / unknown / not applicable, the values as text and frost's reading of them), the mixed
-  content list, then the accessibility card: the run button, progress against the time cap (the
+- **Panel** (surface polish 7). The security card: the verdict (Secure / Needs attention / Not secure /
+  Unknown / Local page) with how many errors and warnings there are to fix, over HTTPS, mixed content and HSTS in
+  the order they depend on each other. Each finding is written out on the check it belongs to: frost's
+  fix in view, why it matters one click away. On an http page the other two wait ("Checked once the page
+  is on HTTPS.", "Browsers ignore it until then."); they are never empty and never passed. What the card
+  says follows what was read (`auditCoverage`): "no mixed content or risky settings", and the shield with
+  a check, only when the headers and the page's resources were read whole; else "Nothing risky found" over
+  what was not. HSTS says what browsers do with the header sent: on, on for how long when that is short,
+  turned off by `max-age=0`, ignored when it is not valid, not sent, or not known (not seen, or read in part). Mixed content counts
+  the http addresses the page names, not requests (a script's own are not seen), and says what browsers do
+  with them only when the policy was read whole. It is passed only when the whole page was read, upgraded or not,
+  and then says none was found, not that every address is https (one of this computer is not mixed content). A finding keeps its facts beside its fix (the policies
+  that allow inline scripts, the `max-age`). Under mixed
+  content, its list. Then the headers: "4 security headers to add" with their names, "Advisory" when no
+  finding there is an error or warning; with none to fix it says so of the headers under this list only
+  ("No other security header to fix" while HSTS, on its own check, is to fix), and never of unread ones (HSTS among them).
+  What it names is the policy in effect (`securityFix`), there and where the fix is shown: with a header's `frame-ancestors`
+  that lets any site frame the page it is Content-Security-Policy, never the X-Frame-Options it overrides (nor adding one);
+  with a referrer meta tag in effect that tag, not the header under it; with a meta policy that alone allows inline scripts that
+  one (`security-fix-names-the-policy-in-effect`). It counts policies: a header and a meta tag of one name are two, two
+  things to change in one header are one (`security-fix-counts-policies`). "All 6" opens every header frost reads (present / weak / missing /
+  unknown / not applicable, the values as text and frost's reading of them), with the fix for each one a
+  finding is about. Then the accessibility card, one row at rest: its state in words ("Not run" until
+  the check ran; never a claim of compliance), the run button ("Run check for accessibility", its visible
+  words first and whole; busy, it stays focusable) and what it does; results only of the run that is
+  shown (`ranAt` within it): after a second run, "Scoring" until its own are in the audit;
+  progress against the time cap (the
   card keeps one visually hidden polite live status mounted in every state, empty until a run
-  starts, which then sets it to the running message once, since a region inserted with its text
+  starts, which then sets it to the running message once and, when its results are shown, to how many
+  rules are violated (results that were already there when the panel opened are not announced), since a region inserted with its text
   already in it is often not announced; the message shown on the progress line is hidden from screen
   readers so it is not read twice; the elapsed seconds are plain text outside the live status, so a
   screen reader does not re-announce them every second), then a
@@ -114,7 +138,8 @@ Each line maps to one named test.
 
 ## Headers
 - HSTS parses max-age (quoted too), includeSubDomains, preload; duplicates or a bad max-age make it ignored → `hsts-parser`
-- nosniff is the first token → `frame-options-and-nosniff`
+- nosniff is the first token → `frame-options-and-nosniff`. A first value that was cut before a comma may go on: its row is unknown, never "Present" or "Weak", even when what was kept is `nosniff` → `nosniff-cut-is-unknown`
+- A Content-Security-Policy whose `frame-ancestors` lets any site frame the page is weak, as the finding under it says → `csp-row-open-framing-is-weak`
 - X-Frame-Options by the HTML Standard: one DENY / SAMEORIGIN blocks; several distinct values block if one is DENY, SAMEORIGIN or ALLOWALL; ALLOWALL alone and unknown values allow → `frame-options-html-algorithm`
 - An enforced `frame-ancestors` (a header policy's) overrides X-Frame-Options even when its sources allow framing: with `frame-ancestors *` and `X-Frame-Options: DENY` the page is unprotected (`clickjacking-unprotected` fails), the XFO is not counted, and its row says it is overridden by CSP frame-ancestors; a meta policy's `frame-ancestors` overrides nothing → `frame-ancestors-overrides-frame-options`
 - The referrer policy is the last known header token, a meta tag (legacy values too) wins → `referrer-policy-reading`
@@ -172,12 +197,14 @@ Each line maps to one named test.
 - `seo.runAccessibility` is sender-guarded, validates `{ tabId }` strictly, is a mutation answering a boolean → `seo-procedures-*`
 
 ## Renderer helpers (`apps/desktop/src/renderer/__tests__/compliance-view.test.ts`)
-- The verdict card's summary and signals → `security-card-text`
+- The verdict card's summary → `security-card-text`
+- The three checks and what each says while it waits, or when frost could not see → `security-steps`; HSTS off, ignored, short, not sent or read in part → `security-hsts-says-what-browsers-do`; "Secure" only when all was read → `security-verdict-says-what-was-read`
+- The headers block's title and names → `headers-to-add`
 - Header tones and the "unknown" notes → `header-tones-and-notes`
 - What the accessibility section shows for each run state and report → `a11y-view-states`
-- Upgraded mixed content in the signals; partial and timed-out notes → `compliance-notes`
+- Upgraded mixed content on its step; partial and timed-out notes → `compliance-notes`
 - Progress, impact counts and node lists → `a11y-progress-and-counts`
-- The other status messages: scoring, timed out, failed and invalid are said by the same live status, which stays mounted while its text changes, and are not live regions of their own (`apps/desktop/src/renderer/__tests__/compliance-run-progress.test.ts`) → `a11y-status-messages-announced-by-one-region`
+- The other status messages: scoring, timed out, failed and invalid are said by the same live status, which stays mounted while its text changes, and are not live regions of their own; what the card shows is the text it says, from one function (`apps/desktop/src/renderer/__tests__/compliance-run-progress.test.ts`) → `a11y-status-messages-announced-by-one-region`
 - The run's progress: the card's live status is mounted empty before the run, the same element gets only the running message when the run starts, the ticking elapsed seconds sit outside it (`apps/desktop/src/renderer/__tests__/compliance-run-progress.test.ts`) → `a11y-progress-announced-once`
 
 ## End to end (`apps/desktop/e2e/seo-compliance.e2e.ts`)

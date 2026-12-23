@@ -37,6 +37,15 @@ export function ShieldCheckIcon(props: IconProps) {
   );
 }
 
+/** A plain shield: nothing risky found, and not everything read. */
+export function ShieldIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d={SHIELD} />
+    </Icon>
+  );
+}
+
 /** A shield with an exclamation mark: something weakens it. */
 export function ShieldWarnIcon(props: IconProps) {
   return (

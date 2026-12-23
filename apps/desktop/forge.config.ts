@@ -163,6 +163,8 @@ export function makeForgeConfig(env: NodeJS.ProcessEnv = process.env, run: RunCo
           { entry: { main: 'src/main/index.ts' }, config: 'vite.main.config.ts', target: 'main' },
           { entry: { 'seo-analysis': 'src/main/seo/analysis-worker.ts' }, config: 'vite.main.config.ts', target: 'main' },
           { entry: { preload: 'src/preload/index.ts' }, config: 'vite.preload.config.ts', target: 'preload' },
+          // The floating view's own, smaller preload (.vite/build/floating.cjs; specs/floating-view.feature.md).
+          { entry: { floating: 'src/preload/floating.ts' }, config: 'vite.preload.config.ts', target: 'preload' },
           // The intent utility process (.vite/build/intent-worker.cjs), forked by main with
           // utilityProcess.fork; onnxruntime-node stays external (specs/intent-classifier.feature.md).
           { entry: { 'intent-worker': 'src/workers/intent/index.ts' }, config: 'vite.intent.config.ts', target: 'main' },

@@ -7,6 +7,8 @@ export { skippedHeadingLevels } from './rules/body';
 // What was read of the page, for whoever says that something passed or is missing.
 export { accessibilityReading, auditCoverage, type AccessibilityState, type AuditCoverage, type ReadInput, type Reading } from './coverage';
 export { copyValueOf } from './copy-values';
+// An address the extractor may have cut: no longer one to open, copy or compare.
+export { urlMayBeCut } from './util';
 // The Images, Headings and Speed tables as CSV (Phase 11 Task 1, `seo-exports.spec.ts`).
 export { exportCsv, headingsCsv, imagesCsv, speedCsv, type CsvExport } from './exports';
 export * from './content';
@@ -79,6 +81,7 @@ export {
   matchRobots,
   normaliseRobotsPath,
   parseHreflangCode,
+  noindexOf,
   parseLinkHeader,
   parseRobotsTxt,
   parseXRobotsTag,
@@ -94,6 +97,7 @@ export {
   type IndexabilityReport,
   type LinkValue,
   type NoindexScope,
+  type NoindexTag,
   type RobotsAgentVerdict,
   type RobotsFile,
   type RobotsGroup,

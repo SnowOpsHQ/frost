@@ -1088,18 +1088,20 @@ test('body-sets-the-base-type', () => {
 
   const typeTokens = new Set<string>(SIGNAL_TOKENS.type.map((token) => token.name));
   expect(typeTokens.has(BASE_TYPE.font), BASE_TYPE.font).toBe(true);
-  const css = read(BASE_TYPE.stylesheet);
-  // The body's font is exactly the token, and nothing beside it reshapes the type.
-  const body = parse(css).declarations.filter((d) => d.context.length === 1 && splitSelectors(d.context[0]!).some((s) => s.trim() === BASE_TYPE.selector));
-  const type = body.filter((d) => d.property === 'font' || FONT_LONGHANDS.includes(d.property) || d.property === 'letter-spacing');
-  expect(type.map((d) => `${d.property}: ${d.value}`)).toEqual([`font: var(${BASE_TYPE.font})`]);
+  for (const file of BASE_TYPE.stylesheets) {
+    const css = read(file);
+    // The body's font is exactly the token, and nothing beside it reshapes the type.
+    const body = parse(css).declarations.filter((d) => d.context.length === 1 && splitSelectors(d.context[0]!).some((s) => s.trim() === BASE_TYPE.selector));
+    const type = body.filter((d) => d.property === 'font' || FONT_LONGHANDS.includes(d.property) || d.property === 'letter-spacing');
+    expect(type.map((d) => `${d.property}: ${d.value}`), file).toEqual([`font: var(${BASE_TYPE.font})`]);
+    // Buttons and fields take the font around them (Chromium's own stylesheet would give them a system font).
+    const inherit = parse(css).declarations.filter((d) => d.context.length === 1 && d.property === 'font' && d.value === 'inherit');
+    const inheriting = new Set(inherit.flatMap((d) => splitSelectors(d.context[0]!).map((s) => s.trim())));
+    for (const element of BASE_TYPE.inherit) expect(inheriting.has(element), `${file}: ${element} { font: inherit }`).toBe(true);
+  }
   // No other rule of any renderer stylesheet sets a font on the document's root or body.
   const others = STYLESHEETS.flatMap((file) => rootFontDeclarations(read(file)).map((d) => `${file}: ${d}`));
-  expect(others).toEqual([`${BASE_TYPE.stylesheet}: ${BASE_TYPE.selector} { font: var(${BASE_TYPE.font}) }`]);
-  // Buttons and fields take the font around them (Chromium's own stylesheet would give them a system font).
-  const inherit = parse(css).declarations.filter((d) => d.context.length === 1 && d.property === 'font' && d.value === 'inherit');
-  const inheriting = new Set(inherit.flatMap((d) => splitSelectors(d.context[0]!).map((s) => s.trim())));
-  for (const element of BASE_TYPE.inherit) expect(inheriting.has(element), `${element} { font: inherit }`).toBe(true);
+  expect(others.sort()).toEqual(BASE_TYPE.stylesheets.map((file) => `${file}: ${BASE_TYPE.selector} { font: var(${BASE_TYPE.font}) }`).sort());
   // A font set anywhere names a type token (or inherits): no stylesheet spells out a face, the system stack included.
   const spelled = STYLESHEETS.filter((file) => file !== FONTS_STYLESHEET).flatMap((file) =>
     parse(read(file))
@@ -1870,7 +1872,8 @@ test('narrow-panel-fits-resolve', () => {
     }
     for (const property of fit.absent ?? []) expect(top.filter((d) => d.property === property), `${fit.stylesheet}: ${fit.selector} sets no ${property}`).toEqual([]);
     if (fit.container !== undefined) {
-      const declared = (index.get(fit.container.selector) ?? []).filter((d) => d.outer.length === 0 && d.property === 'container');
+      const home = fit.container.stylesheet === undefined ? index : selectorIndex(read(fit.container.stylesheet));
+      const declared = (home.get(fit.container.selector) ?? []).filter((d) => d.outer.length === 0 && d.property === 'container');
       expect(declared.at(-1)?.value, `${fit.container.selector} is the query's container`).toBe(fit.container.value);
       expect(fit.query, `${fit.selector}: the query names that container`).toMatch(new RegExp(`^@container ${fit.container.value.split(' / ')[0]} \\(`));
     }

@@ -172,6 +172,7 @@ test('link-check-statuses-e2e', async () => {
   const id = await audited(`${site.origin}/links`, 'links');
   await expect(page.getByTestId('seo-link-checks-notice')).toHaveText(CHECKS_VISIBILITY_NOTICE);
   await expect(page.getByTestId('seo-link-checks')).toHaveAttribute('data-status', 'idle');
+  await expect(page.getByTestId('seo-link-checks-summary')).toHaveText(/^\d+ destinations not checked$/);
   // Nothing is fetched until asked.
   expect(checkRequests(['/ok', '/redirect', '/missing', '/nohead'])).toEqual([]);
   await page.getByTestId('seo-link-checks-start').click();
@@ -208,11 +209,13 @@ test('link-check-private-refused-e2e', async () => {
   await audited(`${site.origin}/private-links`, 'links');
   await page.getByTestId('seo-link-checks-start').click();
   await expect(page.getByTestId('seo-link-checks')).toHaveAttribute('data-status', 'done', { timeout: CHECK_WAIT });
-  await expect(row(`127.0.0.1:${site.port}/secret`)).toHaveAttribute('data-status', 'skipped');
-  await expect(row(`127.0.0.1:${site.port}/secret`).getByTestId('seo-link-status')).toHaveText('Skipped: Private address');
-  await expect(row(`localhost:${site.port}/secret-too`)).toHaveAttribute('data-status', 'skipped');
+  // Each is under the site it is on.
+  for (const host of ['127.0.0.1', 'localhost', LAN_HOST]) await expect(page.getByTestId('seo-link-site').filter({ hasText: `${host}:${site.port} · 1 external link` })).toHaveCount(1);
+  await expect(row('/secret')).toHaveAttribute('data-status', 'skipped');
+  await expect(row('/secret').getByTestId('seo-link-status')).toHaveText('Skipped: Private address');
+  await expect(row('/secret-too')).toHaveAttribute('data-status', 'skipped');
   // A public name that resolves to a private address: refused after resolving it, never requested.
-  await expect(row(`${LAN_HOST}:${site.port}/secret-name`)).toHaveAttribute('data-status', 'skipped');
+  await expect(row('/secret-name')).toHaveAttribute('data-status', 'skipped');
   await expect(row('/ok')).toHaveAttribute('data-status', 'ok');
   expect(checkRequests(['/secret', '/secret-too', '/secret-name'])).toEqual([]);
 });
@@ -222,7 +225,8 @@ test('sitemap-index-e2e', async () => {
   await expect(page.getByTestId('seo-sitemap-checks-notice')).toHaveText(CHECKS_VISIBILITY_NOTICE);
   await page.getByTestId('seo-sitemap-checks-start').click();
   await expect(page.getByTestId('seo-sitemap-checks')).toHaveAttribute('data-status', 'done', { timeout: CHECK_WAIT });
-  await expect(page.getByTestId('seo-sitemap-listed')).toHaveAttribute('data-listed', 'true');
+  await expect(page.getByTestId('seo-sitemap-checks')).toHaveAttribute('data-listed', 'true');
+  await expect(page.getByTestId('seo-sitemap-listed')).toHaveText('Page is listed');
   await expect(page.getByTestId('seo-sitemap-files-count')).toHaveText('3');
   await expect(page.getByTestId('seo-sitemap-url-count')).toHaveText('4');
   await expect(page.locator('[data-testid="seo-sitemap-file"][data-type="index"]')).toHaveCount(1);
@@ -232,7 +236,8 @@ test('sitemap-index-e2e', async () => {
   await audited(`${site.origin}/unlisted`, 'indexability');
   await page.getByTestId('seo-sitemap-checks-start').click();
   await expect(page.getByTestId('seo-sitemap-checks')).toHaveAttribute('data-status', 'done', { timeout: CHECK_WAIT });
-  await expect(page.getByTestId('seo-sitemap-listed')).toHaveAttribute('data-listed', 'false');
+  await expect(page.getByTestId('seo-sitemap-checks')).toHaveAttribute('data-listed', 'false');
+  await expect(page.getByTestId('seo-sitemap-listed')).toHaveText('Page is not listed');
   await expect.poll(() => issueIds('[data-testid="seo-index-issues"]'), { timeout: AUDIT_WAIT }).toEqual(expect.arrayContaining(['sitemap-page-not-listed']));
 });
 
@@ -282,6 +287,29 @@ test('checks-send-no-cookies-e2e', async () => {
   for (const entry of checked) expect(entry.cookie, `${entry.method} ${entry.path}`).toBeUndefined();
 });
 
+/** Presses `testId` for the document that was there before: whether it was `aria-disabled` then. */
+async function pressAcrossReload(id: number, testId: string): Promise<string | null> {
+  // The chrome is busy while the same address is loaded again: its press is for the document that was there before.
+  const busy = page.waitForEvent('console', (message) => message.text() === 'busy');
+  const pressed = page.evaluate(([ms, testId]) => {
+    console.log('busy');
+    const until = performance.now() + ms;
+    while (performance.now() < until);
+    const start = document.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
+    start.focus();
+    start.click();
+    return start.getAttribute('aria-disabled');
+  }, [2_000, testId] as const);
+  await busy;
+  await app.evaluate(async ({ webContents }, id) => {
+    const contents = webContents.fromId(id)!;
+    const committed = new Promise((resolve) => contents.once('did-navigate', resolve));
+    contents.reload();
+    await committed;
+  }, id);
+  return pressed;
+}
+
 test('checks-refused-after-a-reload-say-so-e2e', async () => {
   const url = `${site.origin}/links`;
   const id = await audited(url, 'links');
@@ -291,24 +319,7 @@ test('checks-refused-after-a-reload-say-so-e2e', async () => {
   const asked = checkRequests(['/ok', '/missing', '/nohead']).length;
   const flash = page.getByTestId('seo-sheet-flash');
   await expect(flash).toHaveText('');
-  // The chrome is busy while the same address is loaded again: its press is for the document that was there before.
-  const busy = page.waitForEvent('console', (message) => message.text() === 'busy');
-  const pressed = page.evaluate((ms) => {
-    console.log('busy');
-    const until = performance.now() + ms;
-    while (performance.now() < until);
-    const start = document.querySelector<HTMLElement>('[data-testid="seo-link-checks-start"]')!;
-    start.focus();
-    start.click();
-    return start.getAttribute('aria-disabled');
-  }, 2_000);
-  await busy;
-  await app.evaluate(async ({ webContents }, id) => {
-    const contents = webContents.fromId(id)!;
-    const committed = new Promise((resolve) => contents.once('did-navigate', resolve));
-    contents.reload();
-    await committed;
-  }, id);
+  const pressed = pressAcrossReload(id, 'seo-link-checks-start');
   // It was pressed as a button that works: the chrome hadn't heard of the reload.
   expect(await pressed).toBeNull();
   await expect(flash).toHaveText(PAGE_CHANGED_MESSAGE);
@@ -323,6 +334,15 @@ test('checks-refused-after-a-reload-say-so-e2e', async () => {
   await expect(page.getByTestId('seo-link-checks-start')).toBeFocused();
   await page.waitForTimeout(500);
   expect(checkRequests(['/ok', '/missing', '/nohead']).length).toBe(asked);
+});
+
+test('checks-refused-after-a-reload-say-so-e2e: Check sitemaps', async () => {
+  const id = await audited(`${site.origin}/en`, 'indexability');
+  const start = page.getByTestId('seo-sitemap-checks-start');
+  await expect(start).not.toHaveAttribute('aria-disabled', 'true', { timeout: AUDIT_WAIT });
+  expect(await pressAcrossReload(id, 'seo-sitemap-checks-start')).toBeNull();
+  await expect(page.getByTestId('seo-sheet-flash')).toHaveText(PAGE_CHANGED_MESSAGE);
+  await expect(start).toBeFocused({ timeout: AUDIT_WAIT });
 });
 
 test('link-check-cancel-on-navigation-e2e', async () => {

@@ -80,7 +80,8 @@ to one named test.
 - **Approvals.** One card at a time: main's oldest pending request, keyed by its id (never
   reordered under the pointer), "N more waiting" behind it. Allow buttons are disabled for
   `APPROVAL_ENABLE_DELAY_MS` after the card appears (and again after the window regains focus, and
-  while the tab's fullscreen page covers the chrome: the permission bar's arming, with this delay).
+  while the tab's fullscreen page covers the chrome, or the floating view (a site's permission request, Find) lies over any
+  of the card, as it can in a narrow window: `floating-over.ts`, from where main says it is, `BrowserState.floatingAt`).
   Allowing is decided at the click, from what is true then and never from what was last drawn, and only for a
   deliberate press (below). Otherwise nothing is answered and the delay starts again.
   Deny and Escape always work, and so does Stop, in every view of the panel. Escape denies from anywhere in the panel,
@@ -107,7 +108,7 @@ to one named test.
   window focus). A key's repeat never begins a press. Focus leaving the button ends a key's press.
   What starts the delay again ends every press going on: the answers move or change size by 1px or more, the window
   moves, the display's scale changes, the window has focus again, is hidden or is shown again, the tab's page covers the
-  chrome, there is too little room to read, a click is refused, or an answer wasn't taken. A new request starts afresh.
+  chrome, a site's permission request (or Find) comes over the card or goes, there is too little room to read, a click is refused, or an answer wasn't taken. A new request starts afresh.
   What else is down doesn't count, because a browser can't say reliably which keys and pointers are down.
   A request is allowed at most once, unless main says that the answer wasn't taken. Deny and Escape need none of this:
   they answer at once in every state, in the middle of a press and while an Allow is on its way to main (which takes
@@ -417,8 +418,11 @@ to one named test.
   `navigate` that can be always allowed and for a script on a page with a long address: every line of the request
   scrolls to where nothing covers it; both answers stay in the card and where they were while it scrolls and while
   the page rewrites its address.
-- **Scenario: agent-approval-disarms-when-its-answers-move** — the page asks for a permission while an armed card
-  waits over the drawer: the answers move with the panel, and Allow once is live in no painted frame until its delay
+- **Scenario: approval-waits-under-a-permission-request** (`agent-components.test.ts`; end to end
+  **agent-approval-waits-under-a-permission-request**, at 664px) — Allow stays disabled while the site's request lies
+  over any of the card, then waits its whole delay; beside the card, or ending above it in a tall window, it changes nothing. Deny works throughout.
+- **Scenario: agent-approval-disarms-when-its-answers-move** — the drawer under an armed card closes and opens:
+  the answers move with the panel, and Allow once is live in no painted frame until its delay
   has passed again. Pressed before the move and let go after it, it answers nothing; Escape denies with a press going on.
 - **Scenario: agent-approval-answers-only-a-deliberate-press** — real input: a mouse, a finger, Enter, Space and the
   browser's own click with no press each answer one request. Refused: a script's click, a press let go elsewhere, the

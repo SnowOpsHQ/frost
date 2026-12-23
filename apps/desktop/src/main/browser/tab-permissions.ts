@@ -1,4 +1,5 @@
 import type { PermissionDecision } from '@app/specs/permissions.spec';
+import type { FloatingPrompt } from '@app/specs/floating-view.schema';
 import type { PermissionBroker } from './permissions';
 import type { Tab } from './tab-model';
 
@@ -7,11 +8,13 @@ import type { Tab } from './tab-model';
 // when its document goes.
 
 /** What the controller uses of the permission broker. */
-export type TabPermissions = Pick<PermissionBroker, 'promptFor' | 'answer' | 'denyTab' | 'subscribe'>;
+export type TabPermissions = Pick<PermissionBroker, 'promptFor' | 'answer' | 'denyTab' | 'subscribe'> & Partial<Pick<PermissionBroker, 'outlook'>>;
 
 export interface TabPrompts {
   /** The tab's head prompt, or `null` (always `null` without a broker). */
   promptFor(tabId: number): ReturnType<PermissionBroker['promptFor']>;
+  /** The same with what its answers will do, for the floating view (`FloatingPromptSchema`). */
+  cardFor(tabId: number): FloatingPrompt | null;
   /** Answers the tab's prompt `promptId`; `false` without a broker or for any other id. */
   answer(tabId: number, promptId: string, decision: PermissionDecision): boolean;
   /**
@@ -29,6 +32,12 @@ export function createTabPrompts(broker: TabPermissions | undefined, changed: ()
   });
   return {
     promptFor: (tabId) => broker?.promptFor(tabId) ?? null,
+    cardFor(tabId) {
+      const prompt = broker?.promptFor(tabId) ?? null;
+      if (!prompt) return null;
+      const outlook = broker?.outlook?.(tabId) ?? { blockLasts: 'until-cleared', mayAskAgain: true };
+      return { ...prompt, insecure: [prompt.origin, prompt.topLevelOrigin ?? ''].some((origin) => origin.startsWith('http://')), ...outlook };
+    },
     answer: (tabId, promptId, decision) => broker?.answer(tabId, promptId, decision) ?? false,
     deny(tab) {
       if (!broker || broker.promptFor(tab.id) === null) return false;

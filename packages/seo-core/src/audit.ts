@@ -21,6 +21,8 @@ import { relFlags } from './links';
 /** The `security` rules (the Compliance panel's verdict reads their severities). */
 const SECURITY_RULES: ReadonlySet<SeoRuleId> = new Set(RULES.filter((rule) => rule.category === 'security').map((rule) => rule.id));
 
+const NO_CHECK_RUNS: SeoAudit['checkRuns'] = { links: null, sitemaps: null, hreflang: null };
+
 const SEVERITY_RANK: Readonly<Record<SeoSeverity, number>> = { error: 0, warning: 1, info: 2 };
 
 /**
@@ -149,6 +151,7 @@ export function runAudit(snapshot: PageSnapshot, rules: readonly SeoRule[] = RUL
     javascript: javascriptReport(snapshot),
     aiReadiness: aiReadinessReport(snapshot),
     pageType: pageTypeOf(snapshot),
+    checkRuns: snapshot.checks?.startedAt ?? NO_CHECK_RUNS,
   };
   // A rule passed when it applies here, all it reads was read, and it found nothing.
   const coverage = auditCoverage(audit);

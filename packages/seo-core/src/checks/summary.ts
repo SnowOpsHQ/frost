@@ -1,4 +1,4 @@
-import { NO_RETURN_STATUSES, SITEMAP_LIMITS, type CheckRunStatus, type HreflangRunState, type LinkBrokenReason, type LinkRunState, type SitemapRunState } from '@app/specs/seo-checks.spec';
+import { NO_RETURN_STATUSES, SITEMAP_INVALID_ERRORS, SITEMAP_LIMITS, type CheckRunStatus, type HreflangRunState, type LinkBrokenReason, type LinkRunState, type SitemapErrorKind, type SitemapRunState } from '@app/specs/seo-checks.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import type { ChecksContext, PageLink } from '@app/specs/seo-snapshot.spec';
 import { linkTargetKey } from './links';
@@ -39,8 +39,11 @@ export function checksContextOf(runs: { readonly links: LinkRunState; readonly s
     };
   }
   const sitemaps = runs.sitemaps;
+  // Only a sitemap the site names is a broken one (`SITEMAP_INVALID_ERRORS`): what a guessed /sitemap.xml lacks is no fault of it.
+  const guessed = new Set(sitemaps.source === 'fallback' ? sitemaps.files.filter((file) => file.depth === 0).map((file) => file.url) : []);
+  const scoredKind = ({ url, kind }: SitemapRunState['errors'][number]) => (guessed.has(url) && (SITEMAP_INVALID_ERRORS as readonly SitemapErrorKind[]).includes(kind) ? 'not-found' : kind);
   const sitemapPart: ChecksContext['sitemaps'] = FINISHED.has(sitemaps.status)
-    ? { files: Math.min(sitemaps.files.length, SITEMAP_LIMITS.maxFiles), urlCount: Math.min(sitemaps.urlCount, SITEMAP_LIMITS.maxUrls), listed: sitemaps.listed, errors: sitemaps.errors.filter((error) => error.url.length > 0 && error.url.length <= SNAPSHOT_LIMITS.maxUrlChars).slice(0, SITEMAP_LIMITS.maxErrors).map((error) => ({ ...error })) }
+    ? { files: Math.min(sitemaps.files.length, SITEMAP_LIMITS.maxFiles), urlCount: Math.min(sitemaps.urlCount, SITEMAP_LIMITS.maxUrls), listed: sitemaps.listed, errors: sitemaps.errors.filter((error) => error.url.length > 0 && error.url.length <= SNAPSHOT_LIMITS.maxUrlChars).slice(0, SITEMAP_LIMITS.maxErrors).map((error) => ({ url: error.url, kind: scoredKind(error) })) }
     : null;
   const hreflang = runs.hreflang;
   const hreflangPart: ChecksContext['hreflang'] = FINISHED.has(hreflang.status)
@@ -49,5 +52,6 @@ export function checksContextOf(runs: { readonly links: LinkRunState; readonly s
         noReturn: hreflang.alternates.filter((alternate) => NO_RETURN.has(alternate.status) && fits(alternate.url)).map((alternate) => ({ lang: alternate.lang.slice(0, SNAPSHOT_LIMITS.maxHreflangChars), url: alternate.url, status: alternate.status as (typeof NO_RETURN_STATUSES)[number] })),
       }
     : null;
-  return { links: linkPart, sitemaps: sitemapPart, hreflang: hreflangPart };
+  const at = (part: object | null, run: { readonly startedAt: number | null }): number | null => (part === null ? null : run.startedAt);
+  return { links: linkPart, sitemaps: sitemapPart, hreflang: hreflangPart, startedAt: { links: at(linkPart, runs.links), sitemaps: at(sitemapPart, sitemaps), hreflang: at(hreflangPart, hreflang) } };
 }

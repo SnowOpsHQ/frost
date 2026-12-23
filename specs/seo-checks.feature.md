@@ -69,6 +69,7 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - `hreflang-targets-capped` — distinct alternates other than the page, at most 20, and the page's own values.
 - `hreflang-reciprocity` — reciprocal, wrong language, missing return; the canonical counts as the page.
 - `checks-context-of-finished-runs` — only done or stopped runs count; broken and internal redirects summarised.
+- `audit-knows-which-run-its-findings-are-from` — the audit says when each check it scored began (`checkRuns`), `null` where none has finished: a panel can tell its findings from those of the check running now.
 
 ## Rules (one named test per rule; an unchecked page passes all → `checks-rules-pass-unchecked`)
 - `links-broken` · `links-internal-redirect` · `sitemap-page-not-listed` · `sitemap-unreachable` · `hreflang-no-return-link`
@@ -96,6 +97,8 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 ## Worker parsing (`apps/desktop/src/main/seo/__tests__/checks-analyse.test.ts`)
 - `sitemap-urlset-listed` — URLs counted, the page found (fragment aside), `lastmod` problems counted.
 - `sitemap-index-children` — an index's `<sitemap>` locations, at most 20.
+- `sitemap-index-counts-what-it-left-out` — an index's entries past 20 different ones, or with no address frost
+  can read, are counted.
 - `sitemap-dtd-refused` — a DOCTYPE stops the parse.
 - `sitemap-entity-bomb` — a billion-laughs file is refused, and an undefined entity is malformed, quickly.
 - `sitemap-depth-capped` — 40,000 nested elements stop past `maxXmlDepth` (16), fast (`malformed`).
@@ -109,6 +112,9 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
   bases against the alternate's URL; one that does not parse falls back to that URL, one with another
   scheme leaves relative `href`s with no `http(s)` target); the `Link` header's never do.
 - `robots-job-blocks-and-lists-sitemaps` — Googlebot's verdict per URL; only a fetched file blocks.
+- `robots-job-says-what-it-left-out` — `Sitemap:` lines past the tenth or with no address frost can read are
+  counted, the ones with an address by address, and a robots.txt that could not be fetched, or was cut, is not read whole (one
+  that is not there, 404 or 410, is; one that was refused is not: `robots-job-refused-is-not-read`).
 - `checks-job-validated` — anything not a `ChecksJobSchema` job is `invalid-job`.
 
 ## Runs (`apps/desktop/src/main/seo/__tests__/checks.test.ts`)
@@ -127,9 +133,17 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - `clear-browsing-data-cancels-checks` — Clear Browsing Data cancels running checks (their requests aborted).
 - `sitemap-listed-unknown-when-incomplete` — a failed file or a cap hit leaves "listed" unknown
   (`null`, "Couldn’t check every sitemap") unless the page was found; `sitemap-page-not-listed` then passes.
+- `sitemap-sources-left-out-leave-listing-unknown` — eleven declared, the page only in the eleventh: `omitted` 1 and
+  "listed" unknown, so `sitemap-page-not-listed` does not fail; the same for an index's entry with no usable address.
+- `sitemap-left-out-and-reached-later` — eleven declared, the first an index naming the eleventh: all eleven are read, so none is
+  `omitted` and "listed" is known. What is left out with no address to know it by (`unidentified`) may be one that was read.
+- `sitemap-left-out-by-a-cap-is-counted` — sitemaps still queued when the URL budget ends, and errors past the ones kept, are `omitted`.
+- `sitemap-robots-unread-leaves-listing-unknown` — robots.txt that timed out, was refused, could not be asked or was cut may name
+  other sitemaps: `/sitemap.xml` is still tried, and a page not in it is not known to be missing.
 - `sitemap-url-cap-publishes-incomplete` — the URL budget spent with a file still queued: that file is
   `too-many-urls` and "listed" unknown, not "not listed" (the state is published before the run ends).
 - `sitemap-stop-leaves-listing-unknown` — Stop with files unread leaves "listed" unknown (incomplete).
+- `sitemap-stop-before-robots-is-incomplete` — a run starts incomplete with robots.txt unread, so one stopped before robots.txt answers says so.
 - `sitemap-matches-the-canonical` — the page's effective canonical counts as the page.
 - `sitemap-run-byte-budget` — at most `maxRunBytes` downloaded per run; the rest `over-budget`.
 - `sitemap-long-page-url-cannot-run` — a page URL past 2,048 characters fails the run, nothing requested.
@@ -137,9 +151,18 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - `link-run-private-refused` — a public page's links to 127.0.0.1 are never fetched (`link-checks-are-bounded`).
 - `checks-cancel-on-navigation` — a new document or another in-page URL cancels and aborts every request (`link-checks-are-bounded`).
 - `checks-stop-keeps-results` — Stop keeps what was found and re-scores.
+- `sitemap-plan-is-one` (`packages/seo-core/src/__tests__/checks.test.ts`) — which sitemaps of robots.txt a check reads is
+  one function (`sitemapPlan`), for the run and for the words that say what it will do: each address frost can read once
+  (`http(s)`, at most 2,048 characters, without its fragment), the first ten of those.
 - `sitemap-run-follows-index` — robots.txt's sitemaps, an index to depth 2, listed or not, too deep reported.
 - `sitemap-run-fallback-and-errors` — no Sitemap line: `/sitemap.xml`; when it is not there it is
   `not-found` (information, not `sitemap-unreachable`).
+- `sitemap-guessed-and-not-read-whole` — a guessed `/sitemap.xml` that breaks off, or in which the budget ends, is a
+  sitemap not read whole: its error stays, the run is incomplete and "listed" unknown (or listed, when the page was
+  seen). One that times out, cannot be reached or answers an error other than 404 and 410 is not known to be missing.
+  "No sitemap" is for one that is gone, or has another page in its place, read to its end: one over the size limit or
+  the run's budget stays that, whatever type it was sent as. None of it fails `sitemap-unreachable`,
+  which is for sitemaps the site names.
 - `hreflang-run-statuses` — reciprocal, missing return, unreachable, private skipped.
 - `checks-context-and-broken` — `contextFor` only for the same document and URL; the broken highlight's targets.
 
@@ -149,12 +172,57 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - `checks-without-service-fail-closed` — no service: a masked internal error.
 - `checks-watch-long-polls` — answers at once when newer, else on the next push.
 
+## Panels (surface polish 7)
+- The Links panel's check is one bar under the table: its heading is the count not checked, the
+  progress, or the run's result; beside it one button, Check links, Stop or Check again, that keeps the
+  keyboard focus while it changes; the visibility notice under both, always. After a run: a count per
+  outcome, "Broken only", and the check's own issues.
+- A heading counts the links a server was asked for: "Checked 3 of 4 links" when one was skipped or is
+  blocked by robots.txt, "No links checked" when all were, or when the run had none: a run does not know whether the
+  page has links that were not read. Why "Broken only" does nothing says how far that is
+  known ("No broken links so far", "among the 3 checked"); links found broken that the other filters leave out are
+  "No broken links match these filters", never none.
+- Sitemaps and return links say what was read: files read of those tried; URLs and `lastmod` "so far" or "in
+  what was read" until every sitemap was read whole, and nothing counted while none was; how many sitemaps were
+  named and not read, and how many declarations were skipped that cannot be told from the ones read; robots.txt not read. A file
+  read to its end is read, valid or not (its row says what is wrong with it), and one that broke off is read in part: what it
+  gave is counted "in what was read", never "No file read". A run that failed, was stopped or was cancelled says so. A `Sitemap:` line frost
+  cannot follow (`ftp:`) is a line, not none: the step says robots.txt names one but not at an address frost can
+  read, and the files read say "no usable Sitemap line: tried /sitemap.xml".
+- Return links are counted by outcome ("Of 3 alternates, 1 links back, 1 links back with another language, 1 was
+  not checked."): only a link back in the page's own language is one, and what was not asked is never "checked".
+- **Whose answer it is.** A check's findings come from the run the audit scored (`checkRuns`). While another
+  run shows (running, failed, or not scored yet) they are under "From the check before this one", and the closed
+  Language alternatives row leaves them out.
+- **Not answered is not idle.** Until main has answered for the tab (each time a panel opens), its checks are loading, not "Not
+  checked": the path's step and a link's destination say "Loading…", the heading "Loading the link check…", and nothing is said
+  aloud. A "Broken only" that was on stays on and lists nothing yet. What main then says of a run that began or ended before is shown, not
+  said again (`checks-loading-is-not-idle`, `checks-watch-hook.test.ts`).
+- **Said once.** Each check has one live line: that it began, then its result. It is cleared, unsaid, as soon as what it said is
+  no longer so (`said-is-cleared-when-out-of-date`). Progress and rows that come
+  and go while it runs are not announced; what a filter leaves is, when the reader changes the filter.
+- **One text.** What a live line says of a run's state or result is what the panel shows of it, from the same
+  function.
+- A link's destination is in its row: the status and why in words with a mark, "Checking…" while its
+  run goes on, else "Not checked" (after a stop, for the ones not reached, too).
+- The sitemap check is a step on Indexability's path (`seo-indexability.feature.md`, Panel): what it will
+  read (robots.txt's sitemaps, else /sitemap.xml), the notice, then its button; after a run the step says
+  "Page is listed", "Page is not listed" or "Couldn’t check every sitemap" over the files read.
+
 ## Panels and palette (`apps/desktop/src/renderer/__tests__/checks-view.test.ts`, `checks-palette.test.ts`)
 - `checks-start-waits-for-this-documents-audit` (`checks-start.test.ts`) — until the sheet has the audit of the document
   the tab shows, each start button is `aria-disabled` (it keeps focus), says why and does nothing.
 - `checks-button-keeps-focus-through-a-run` — each check's Start and Stop are one button, the same element from start
   through running to stopped or done, so keyboard focus stays on it; only Start waits for the audit.
 - `checks-view-labels` — status chips, tones and run summaries.
+- `check-summaries-count-what-was-asked` — skipped and blocked links are not "checked"; the broken-only reason per state.
+- `sitemap-facts-say-what-was-read` — per state: files read of those tried, URLs, `lastmod`, what was left out, robots.txt unread.
+- `sitemap-check-is-said-as-it-shows`, `checks-are-said-as-they-show` (`seo-page-panels.test.ts`) — the live line has the words on the path and under it, in every state.
+- `return-links-say-each-outcome` — each of the five outcomes, alone and counted.
+- `return-links-line-says-why-none` — "No alternate other than this page to check" only when the run ended and the page's annotations were all read.
+- `findings-know-their-check` (also `seo-page-panels.test.ts`, `checks-findings-from-the-run-before`) — a finding of a run other than the one shown is labelled.
+- `checks-say-their-result-once` (`seo-page-panels.test.ts`) — start and result are announced, progress is not.
+- `check-buttons-keep-the-focus` (`seo-page-panels.test.ts`) — Check sitemaps and Check return links are each one button that starts, stops and checks again.
 - `checks-view-result-index` — a row finds its result by target.
 - `palette-checks-actions` — Check links / sitemaps / hreflang open their panel and start; Stop only while running.
 - `checks-view-forgets-unwatched-tab` — a forgotten tab's last state is gone; other tabs keep theirs.

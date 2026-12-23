@@ -64,9 +64,9 @@ const start = (panel: () => ReactNode, button: string, says: string = PAGE_CHANG
 /** The two sent from elsewhere: the palette's status line (`palette-open-in-asks-first…`) and the Agent panel's notice (`agent-notice…`). */
 const ELSEWHERE: readonly PageSendProcedure[] = ['browser.openTool', 'agent.send'];
 const CONTROLS: Partial<Record<PageSendProcedure, Control>> = {
-  'checks.checkLinks': start(() => createElement(LinkChecks, { tab: TAB, audited: true, run: IDLE_LINK_RUN, findings: [], brokenOnly: false, onBrokenOnly: () => undefined }), 'seo-link-checks-start'),
+  'checks.checkLinks': start(() => createElement(LinkChecks, { tab: TAB, audited: true, run: IDLE_LINK_RUN, findings: [], earlier: new Set<string>(), unchecked: '', brokenOnly: false, onBrokenOnly: () => undefined }), 'seo-link-checks-start'),
   'checks.checkSitemaps': start(() => createElement(SitemapChecks, { tab: TAB, audited: true, run: IDLE_SITEMAP_RUN }), 'seo-sitemap-checks-start'),
-  'checks.checkHreflang': start(() => createElement(HreflangChecks, { tab: TAB, audited: true, run: IDLE_HREFLANG_RUN }), 'seo-hreflang-checks-start'),
+  'checks.checkHreflang': start(() => createElement(HreflangChecks, { tab: TAB, audited: true, run: IDLE_HREFLANG_RUN, whole: true }), 'seo-hreflang-checks-start'),
   'javascript.refetchServed': start(() => createElement(JavaScript, { tab: TAB, audit: audit({ javascript: { status: 'unavailable', reason: 'timeout', httpStatus: null, finalUrl: null } }) }), 'seo-js-refetch'),
   'serp.runProbes': start(() => createElement(Visibility, { tab: TAB, audit: null }), 'visibility-run'),
   'aiChecks.checkNow': start(() => createElement(AiChecksCard, { tab: TAB, audit: audit() }), 'ai-checks-check', AI_CHECKS_COPY.pageChanged),

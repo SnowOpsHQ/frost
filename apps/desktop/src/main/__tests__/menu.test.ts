@@ -6,6 +6,7 @@
 // existing-accelerators-unchanged-and-unique; specs/browser-menu.spec.ts)
 import type { MenuItemConstructorOptions } from 'electron';
 import { describe, expect, test, vi } from 'vitest';
+import { POLISH_MENU_IDS } from '@app/specs/browser-polish.spec';
 import { CLEAR_BROWSING_DATA } from '@app/specs/browser-session-db.spec';
 import { TAB_SHORTCUT_COUNT } from '@app/specs/browser.spec';
 import { SIDEBAR_TOGGLE_MENU_ID } from '@app/specs/seo-sidebar.spec';
@@ -40,6 +41,7 @@ function fakeCommands() {
     openHelpLink: vi.fn(),
     showDiagnostics: vi.fn(),
     showFeedback: vi.fn(),
+    openFind: vi.fn(),
   } satisfies AppMenuCommands;
 }
 
@@ -62,6 +64,14 @@ function click(item: MenuItemConstructorOptions): void {
 }
 
 describe('application menu', () => {
+  // Acceptance: specs/floating-view.feature.md (Focus): the menu's Find is its own, not the palette's (`find.open`).
+  test('find-menu-item-uses-the-focus-as-it-is', () => {
+    const commands = { ...fakeCommands(), find: { open: vi.fn() } };
+    click(itemById(appMenuTemplate(commands, 'linux'), POLISH_MENU_IDS.find));
+    expect(commands.openFind).toHaveBeenCalledTimes(1);
+    expect(commands.find.open).not.toHaveBeenCalled();
+  });
+
   test.each(PLATFORMS)('palette-menu-item (%s)', (platform) => {
     const commands = fakeCommands();
     const template = appMenuTemplate(commands, platform);

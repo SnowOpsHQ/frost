@@ -74,7 +74,7 @@ test('chrome-grid-has-a-row-per-slot', () => {
 // specs/update-client.feature.md, update-notice-in-seo-rail
 test('update-notice-in-seo-rail', () => {
   expect(read('App.tsx')).not.toContain('<UpdateBar');
-  expect(rule('styles.css', '.chrome')).toContain('grid-template-rows: var(--h-chrome) auto auto minmax(0, 1fr) var(--h-status);');
+  expect(rule('styles.css', '.chrome')).toContain('grid-template-rows: var(--h-chrome) minmax(0, 1fr) var(--h-status);');
   expect(rule('styles.css', '.update-notice')).toMatch(/position:\s*absolute;/);
 });
 
@@ -292,9 +292,7 @@ test('only-the-chrome-row-sets-app-region', () => {
 });
 
 test('no-style-drops-a-chrome-slot', () => {
-  // A slot that leaves the layout (display: none) moves every later child up one track: with a sheet
-  // open, the status bar landed in the page's row and the workspace in an `auto` one. Sheets hide what
-  // is inside a slot instead (`.find-slot > *`).
+  // A slot that leaves the layout (display: none) moves every later child up one track.
   expect(CSS_FILES.length).toBeGreaterThanOrEqual(5);
   const offenders: string[] = [];
   for (const file of CSS_FILES)
@@ -303,9 +301,6 @@ test('no-style-drops-a-chrome-slot', () => {
       for (const one of selector.split(',')) if (/\.chrome\b[^>]*>\s*[^\s>]+$/.test(one.trim())) offenders.push(`${file}: ${one.trim()}`);
     }
   expect(offenders).toEqual([]);
-  // The sheets that hide the find bar still do, by its content.
-  expect(rule('help.css', '.chrome:has(.help-sheet) > .find-slot > *')).toMatch(/display:\s*none;/);
-  expect(rule('settings.css', '.chrome:has(.settings-sheet) > .find-slot > *')).toMatch(/display:\s*none;/);
 });
 
 test('agent-text-fields-hold-their-height', () => {
@@ -660,8 +655,6 @@ test('tight-gaps-switch-together', () => {
     ['styles.css', '.seo', 'gap', T],
     ['devtools.css', '.devtools', 'margin-top', T],
     ['devtools.css', '.devtools', 'max-height', `calc(100% - var(--devtools-page-min) - ${T})`],
-    ['styles.css', '.prompt-bar', 'margin', `0 ${T} ${T}`],
-    ['styles.css', '.find-bar', 'margin', `0 ${T} ${T}`],
   ];
   for (const [file, selector, property, value] of pairs) {
     expect(resolved([file], selector).get(property), `${selector} outside`).toBe(value.replaceAll(T, GAP));

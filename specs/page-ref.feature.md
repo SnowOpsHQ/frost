@@ -59,6 +59,7 @@ Not in the table, because main cannot put another page in its place:
   The palette's commands answer the same words.
 - **Scenario: checks-refused-after-a-reload-say-so-e2e** (`seo-checks.e2e.ts`) — the same address is reloaded under a pressed
   "Check again": the sheet says nothing was sent, no link is asked for, and it still says so while the page is audited again.
+  Its button has the focus again; so has Indexability's "Check sitemaps".
 - **Scenario: page-send-waits-then-compares-again** — `aiChecks.checkNow` (service test) and a skill run (session test)
   send nothing when the page changes while they wait for the store, the runtime, the served HTML, a chat, another
   check or a dialog.

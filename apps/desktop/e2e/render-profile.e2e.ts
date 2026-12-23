@@ -17,6 +17,7 @@ import { DEVTOOLS_MENU_ID, MASKED_VALUE } from '@app/specs/devtools.spec';
 import { CSS_OFF_BADGE, DEVICE_PRESETS, GEOLOCATION_PRESETS, RELOAD_TO_APPLY_LABEL } from '@app/specs/render-profile.spec';
 import { SCREENSHOT_REFUSAL_MESSAGES } from '@app/specs/screenshot.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
+import { floatingHelpers } from './floating-helpers';
 import { closeApp, launchApp, launchUndrivenApp, removeDir } from './harness';
 import { chromeHelpers } from './helpers';
 import { RC, renderHelpers, type OverrideOptions, type ProfileOptions } from './render-helpers';
@@ -515,10 +516,9 @@ const ASK_POSITION = 'new Promise((resolve) => navigator.geolocation.getCurrentP
 /** Asks the page for its position, allows frost's prompt, and resolves what the page got. */
 async function askPosition(id: number): Promise<unknown> {
   const asked = h.run(id, ASK_POSITION);
-  const prompt = chrome.getByTestId('permission-prompt');
-  await expect(prompt).toBeVisible();
-  await expect(prompt).toHaveAttribute('data-permission', 'geolocation');
-  await chrome.getByTestId('permission-allow').click();
+  const { request, answer } = floatingHelpers(() => app);
+  await expect((await request()).getByTestId('permission-prompt')).toHaveAttribute('data-permission', 'geolocation');
+  await answer('allow');
   return asked;
 }
 

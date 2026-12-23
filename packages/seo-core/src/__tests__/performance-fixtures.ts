@@ -63,7 +63,7 @@ export function measurement(changes: Partial<PerformanceMeasurement> = {}): Perf
       resource({ url: 'https://example.com/hero.webp', initiator: 'img', contentType: 'image/webp', contentEncoding: '', transfer: 90_300, encoded: 90_000, decoded: 90_000 }),
     ],
     resourceTotal: 3,
-    overflow: { transfer: 0, encoded: 0, decoded: 0, weight: 0 },
+    overflow: { transfer: 0, encoded: 0, decoded: 0, weight: 0, unavailable: 0 },
     resourceOffset: 0,
     resourceEpoch: 0,
     softNavigation: false,

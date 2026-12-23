@@ -228,6 +228,7 @@ test('served-fetch-uses-profile-user-agent', async () => {
   await expect(page.getByTestId('seo-js-user-agent')).toContainText('frost’s own user agent');
   await applyProfile({ userAgent: 'googlebot-smartphone' });
   const before = site.servedFetches('/ua').length;
+  await page.getByTestId('seo-js-fetch').locator('summary').click();
   await page.getByTestId('seo-js-refetch').click();
   await expect.poll(() => site.servedFetches('/ua').length, { timeout: SERVED_WAIT }).toBeGreaterThan(before);
   expect(site.servedFetches('/ua').at(-1)?.userAgent).toContain('Googlebot');

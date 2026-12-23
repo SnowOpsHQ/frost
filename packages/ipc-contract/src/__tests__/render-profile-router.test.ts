@@ -25,7 +25,6 @@ function fakeService() {
     reload: vi.fn(),
     stop: vi.fn(),
     setPageBounds: vi.fn(),
-    answerPermission: vi.fn(() => false),
     runPageCommand: vi.fn(),
     focusPage: vi.fn(() => false),
     clearBrowsingData: vi.fn(),

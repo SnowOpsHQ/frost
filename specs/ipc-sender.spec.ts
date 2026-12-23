@@ -3,7 +3,9 @@
  *
  * Every tRPC procedure in `packages/ipc-contract` passes `enforceSender`, which accepts a call only
  * when it was sent by the **main frame** of a **known app window** whose frame origin is an accepted
- * origin; anything else fails with `IPC_SENDER_ERROR_CODE`. Implemented by
+ * origin; anything else fails with `IPC_SENDER_ERROR_CODE`. One other sender exists, with less: the **floating
+ * view** (`floating-view.spec.ts`), an app view main made over a known window. It may call exactly
+ * `FLOATING_PROCEDURES`, and nothing else may call those. Implemented by
  * `packages/ipc-contract/src/{sender,trpc}.ts`; acceptance list: `ipc-sender.feature.md`.
  */
 import { APP_ORIGIN } from './security-policy.spec';
@@ -34,9 +36,12 @@ export const IPC_SENDER_ERROR_CODE = 'FORBIDDEN' as const;
  * - `no-sender-frame`: `event.senderFrame` is `null` (the frame navigated or was destroyed).
  * - `sender-destroyed`: the frame, its `webContents` or its window is destroyed, or the frame is detached.
  * - `unknown-window`: no owning window, or a window the app did not register as an app window.
- * - `not-window-contents`: the sender `webContents` is not the window's own (e.g. an embedded view/tab).
+ * - `not-window-contents`: the sender `webContents` is neither the window's own nor its registered floating view
+ *   (e.g. a tab).
  * - `not-main-frame`: a subframe, or a top frame that is not the window `webContents`' main frame.
  * - `origin-not-allowed`: the frame origin is not exactly an accepted origin.
+ * - `procedure-not-allowed`: a good sender, the wrong procedure: the floating view asked for one outside
+ *   `FLOATING_PROCEDURES`, or the chrome for one inside it.
  */
 export const IPC_SENDER_REJECTIONS = [
   'no-context',
@@ -46,5 +51,6 @@ export const IPC_SENDER_REJECTIONS = [
   'not-window-contents',
   'not-main-frame',
   'origin-not-allowed',
+  'procedure-not-allowed',
 ] as const;
 export type IpcSenderRejection = (typeof IPC_SENDER_REJECTIONS)[number];

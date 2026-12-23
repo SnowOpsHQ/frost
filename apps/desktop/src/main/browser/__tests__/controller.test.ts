@@ -3,7 +3,7 @@
 // specs/browse-guard.feature.md (Controller), specs/page-commands.feature.md (Controller)
 import type { EventEmitter } from 'node:events';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { FULLSCREEN_BANNER_HEIGHT, FULLSCREEN_EXIT_SETTLE_MS, FULLSCREEN_NOTICE_MS } from '@app/specs/permissions.spec';
+import { FULLSCREEN_BANNER_HEIGHT, FULLSCREEN_EXIT_SETTLE_MS, FULLSCREEN_NOTICE_MS, PERMISSION_DECISIONS, type PermissionDecision } from '@app/specs/permissions.spec';
 import {
   APP_WINDOW_TITLE,
   BrowserStateSchema,
@@ -1085,18 +1085,19 @@ describe('permissions', () => {
     broker.request(b.id, notifications('https://b.test'), answerB);
     const idA = promptOf(a.id)!.id;
     const idB = promptOf(b.id)!.id;
-    // b is active: a's prompt cannot be answered from the chrome.
-    expect(controller.answerPermission(idA, 'allow')).toBe(false);
+    const answer = (promptId: string, decision: PermissionDecision) => controller.floating.answerPermission({ promptId, decision, placement: 0 });
+    // b is active: a's prompt cannot be answered. (When an Allow counts: floating-view.test.ts.)
+    for (const decision of PERMISSION_DECISIONS) expect(answer(idA, decision)).toBe(false);
     expect(answerA).not.toHaveBeenCalled();
     expect(promptOf(a.id)?.id).toBe(idA);
-    expect(controller.answerPermission(idB, 'block')).toBe(true);
+    expect(answer(idB, 'block')).toBe(true);
     expect(answerB).toHaveBeenCalledExactlyOnceWith(false);
     expect(promptOf(b.id)).toBeNull();
     // Single use, and only once its tab is shown.
-    expect(controller.answerPermission(idB, 'allow')).toBe(false);
+    expect(answer(idB, 'block')).toBe(false);
     controller.activateTab(a.id);
-    expect(controller.answerPermission(idA, 'allow')).toBe(true);
-    expect(answerA).toHaveBeenCalledExactlyOnceWith(true);
+    expect(answer(idA, 'dismiss')).toBe(true);
+    expect(answerA).toHaveBeenCalledExactlyOnceWith(false);
   });
 
   test('tab-id-of-contents', () => {

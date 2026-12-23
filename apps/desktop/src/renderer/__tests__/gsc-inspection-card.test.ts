@@ -152,6 +152,44 @@ describe('Search Console inspection card', () => {
     expect(fake.calls.filter((call) => call.path !== 'gsc.inspect')).toEqual([]);
   }, 30_000);
 
+  test('inspect-again-labels-the-earlier-answer', async () => {
+    await mount(gsc());
+    await click(button('inspect'));
+    const pill = () => cards()[0]!.querySelector<HTMLElement>('[data-testid="gsc-inspection-verdict-pill"]')!;
+    expect(pill().dataset.tone).toBe('ok');
+    expect(host.querySelector('[data-testid="gsc-inspection-earlier"]')).toBeNull();
+    // Google has not answered yet.
+    fake.answer = new Promise(() => undefined) as never;
+    const again = button('inspect-again')!;
+    again.focus();
+    await click(again);
+    expect(cards()[0]!.dataset.pending).toBe('true');
+    expect(pill().dataset.tone).toBe('muted');
+    expect(cards()[0]!.querySelector('[data-testid="gsc-inspection-earlier"]')!.textContent).toBe(GSC_INSPECTION_COPY.text.earlier);
+    expect(document.activeElement).toBe(again);
+    expect(again.getAttribute('aria-disabled')).toBe('true');
+    const sent = inspectCalls().length;
+    await click(again);
+    expect(inspectCalls()).toHaveLength(sent);
+  });
+
+  test.each([
+    ['no property', { status: 'unavailable', reason: 'no-property' }, true],
+    ['no longer configured', { status: 'unavailable', reason: 'unconfigured' }, false],
+    ['an answer', OK, true],
+  ] as const)('inspect-keeps-the-focus: %s', async (_, answer, stays) => {
+    await mount(gsc());
+    fake.answer = answer;
+    // The second card, as in Schema: nothing round it renders with it.
+    const card = cards()[1]!;
+    const inspect = card.querySelector<HTMLButtonElement>('[data-action="inspect"]')!;
+    inspect.focus();
+    await click(inspect);
+    if (!stays) return expect(cards()).toEqual([]);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(card.contains(document.activeElement)).toBe(true);
+  }, 30_000);
+
   test('inspect-keeps-its-focus', async () => {
     for (const panel of ['card', 'fallback'] as const) {
       await mount(gsc());

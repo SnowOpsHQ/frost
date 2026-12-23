@@ -17,7 +17,7 @@ const tabId = z.int().positive();
 const visitUrl = z.string().min(1).max(MAX_STORED_URL_LENGTH).refine(isWebUrl, { message: 'not an http(s) URL' });
 
 /**
- * The active tab's open find bar (`BrowserState.find`; `null` while it is closed): the tab it belongs
+ * A tab's open find bar (the floating view's, `floating-view.schema.ts`; the chrome's state has none): the tab it belongs
  * to, the text and the case switch as main last ran them, the match count and the active match's
  * ordinal from the latest `found-in-page` answer (`0` until one came), and `focusSeq`, bumped each
  * time the bar should take keyboard focus (Mod+F again, the menu, the palette).
@@ -37,7 +37,6 @@ export type FindState = z.infer<typeof FindStateSchema>;
  * other features' state fakes need not grow; main always sends them.
  */
 export const BrowserPolishStateShape = {
-  find: FindStateSchema.nullable().optional(),
   /** Bumped each time main asks the chrome to open the History view (menu, Mod+Y, palette). */
   historyViewSeq: z.int().nonnegative().optional(),
   /** How many closed tabs Reopen Closed Tab can bring back (`CLOSED_TABS_MAX` at most). */
@@ -46,15 +45,15 @@ export const BrowserPolishStateShape = {
   searchEngine: z.enum(SEARCH_ENGINE_IDS).optional(),
 } as const;
 
-/** `find.search`: run `text` (a new find session) in the tab; `''` clears the highlights. */
+/** `floating.search`: run `text` (a new find session) in the tab; `''` clears the highlights. */
 export const FindSearchInputSchema = z.strictObject({ tabId, text: z.string().max(FIND_TEXT_MAX_CHARS), matchCase: z.boolean() });
 export type FindSearchInput = z.infer<typeof FindSearchInputSchema>;
 
-/** `find.step`: the next (`forward`) or previous match of the tab's open find bar. */
+/** `floating.step`: the next (`forward`) or previous match of the tab's open find bar. */
 export const FindStepInputSchema = z.strictObject({ tabId, forward: z.boolean() });
 export type FindStepInput = z.infer<typeof FindStepInputSchema>;
 
-/** `find.close`: closes the tab's find bar (`stopFindInPage('clearSelection')`). */
+/** `floating.closeFind`: closes the tab's find bar (`stopFindInPage('clearSelection')`). */
 export const FindCloseInputSchema = z.strictObject({ tabId });
 export type FindCloseInput = z.infer<typeof FindCloseInputSchema>;
 

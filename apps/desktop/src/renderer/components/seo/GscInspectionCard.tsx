@@ -246,7 +246,7 @@ export function GscInspectionCard({
       <header className="seo-section-head">
         <h3 className="seo-section-title">{GSC_INSPECTION_COPY.titles[kind]}</h3>
         {verdict?.known ? (
-          <Pill tone={VERDICT_TONE[verdict.label] ?? 'muted'} testId="gsc-inspection-verdict-pill">
+          <Pill tone={view.pending ? 'muted' : (VERDICT_TONE[verdict.label] ?? 'muted')} testId="gsc-inspection-verdict-pill">
             {verdict.label}
           </Pill>
         ) : null}
@@ -259,6 +259,11 @@ export function GscInspectionCard({
       <p className="gsc-inspect-message" data-testid="gsc-inspection-message">
         {view.copy.message}
       </p>
+      {view.pending ? (
+        <p className="gsc-inspect-message" data-testid="gsc-inspection-earlier">
+          {GSC_INSPECTION_COPY.text.earlier}
+        </p>
+      ) : null}
       <GscInspectionBody kind={kind} view={view} />
       {view.inspected ? (
         <p className="seo-note gsc-inspect-when" data-testid="gsc-inspection-when">

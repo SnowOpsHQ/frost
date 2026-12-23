@@ -91,6 +91,7 @@ async function startSchemaServer() {
     const html = (body: string) => response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(body);
     if (pathname === '/valid') html(VALID_PAGE(origin));
     else if (pathname === '/optional') html(page_('Organization', ld({ ...ORGANIZATION(origin), sameAs: undefined })));
+    else if (pathname === '/many-items') html(page_('A long list', ld({ '@context': 'https://schema.org', '@type': 'ItemList', name: 'Shoes', itemListElement: Array.from({ length: SCHEMA_PANEL_LIMITS.valuesShown + 2 }, (_, i) => ({ '@type': 'ListItem', position: i + 1, name: `Shoe ${i + 1}`, url: `${origin}/shoes/${i + 1}` })) })));
     else if (pathname === '/malformed') html(MALFORMED_PAGE);
     else if (pathname === '/microdata') html(MICRODATA_PAGE);
     else if (pathname === '/hostile') html(HOSTILE_PAGE);
@@ -122,9 +123,20 @@ const sidebar = () => page.getByTestId('seo-sidebar');
 const railItem = (panel: string) => page.locator(`[data-testid="seo-rail-item"][data-panel="${panel}"]`);
 const block = (index: number) => page.locator(`[data-testid="seo-schema-block"][data-block="${index}"]`);
 const entity = (types: string) => page.locator(`[data-testid="seo-entity"][data-types="${types}"]`);
-/** A node's own property row (not a nested node's). */
-const prop = (scope: ReturnType<Page['locator']>, name: string) => scope.locator(`:scope > .seo-entity-body > .seo-props > [data-testid="seo-prop"][data-name="${name}"]`);
-const rawText = (index: number) => block(index).getByTestId('seo-schema-raw').evaluate((pre) => pre.textContent);
+/** An outline line's own button (not the ones of the nodes under it). */
+const line = (item: ReturnType<Page['locator']>) => item.locator(':scope > [data-testid="seo-entity-choose"]');
+/** The chosen node's card. */
+const node = () => page.getByTestId('seo-schema-node');
+const prop = (name: string) => node().locator(`[data-testid="seo-prop"][data-name="${name}"]`);
+const view = (name: 'fields' | 'raw') => node().locator(`[data-testid="seo-schema-view"][data-view="${name}"]`);
+const rawText = () => node().getByTestId('seo-schema-raw').evaluate((pre) => pre.textContent);
+
+/** Chooses an outline line and waits for its card. */
+async function choose(item: ReturnType<Page['locator']>): Promise<void> {
+  await line(item).click();
+  await expect(line(item)).toHaveAttribute('aria-current', 'true');
+  await expect(node()).toHaveAttribute('data-key', (await item.getAttribute('data-key'))!);
+}
 
 async function showPanel(panel: string): Promise<void> {
   if ((await sidebar().getAttribute('data-open')) !== 'true' || (await page.getByTestId('seo-panel').getAttribute('data-panel')) !== panel) await railItem(panel).click();
@@ -174,61 +186,73 @@ test('schema-valid-page-shows-clean-tree', async () => {
   await expect(page.getByTestId('seo-schema-syntaxes')).toHaveText('JSON-LD 3 · Microdata 0 · RDFa 0');
   await expect(page.getByTestId('seo-schema-block')).toHaveCount(3);
   for (let i = 0; i < 3; i++) await expect(block(i)).toHaveAttribute('data-status', 'valid');
-  await expect(page.locator('[data-testid="seo-entity-issue"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="seo-entity-issue"], [data-testid="seo-entity-issue-count"]')).toHaveCount(0);
 
-  // The tree: top-level nodes open, their values as text.
-  const org = entity('Organization');
-  await expect(org).toHaveAttribute('data-open', 'true');
-  await expect(org.getByTestId('seo-entity-name').first()).toHaveText('Loopback Outfitters');
-  await expect(prop(org, 'url').getByTestId('seo-prop-value')).toHaveText(`${site.origin}/`);
-  await expect(prop(org, 'url').getByTestId('seo-schema-open-url')).toBeEnabled();
-  const crumbs = entity('BreadcrumbList');
-  const items = prop(crumbs, 'itemListElement').locator('[data-testid="seo-entity"][data-types="ListItem"]');
+  // The outline: every node under the one that holds it.
+  await expect(page.getByTestId('seo-schema-outline')).toHaveAttribute('data-shown', '8');
+  const items = entity('BreadcrumbList').getByTestId('seo-entity');
   await expect(items).toHaveCount(3);
   expect(await items.getByTestId('seo-entity-name').allTextContents()).toEqual(['Home', 'Shoes', 'Trail shoe']);
-  // A nested node opens to its properties.
-  await page.locator('.block-index button').nth(2).click();
-  await expect(block(2)).toBeVisible();
-  await expect(block(0)).toBeHidden();
-  const offer = prop(entity('Product'), 'offers').locator('[data-testid="seo-entity"][data-types="Offer"]');
-  await expect(offer).toHaveAttribute('data-open', 'false');
-  await offer.getByTestId('seo-entity-toggle').click();
-  await expect(prop(offer, 'price').getByTestId('seo-prop-value')).toHaveText('89.00');
-  await expect(prop(offer, 'priceCurrency').getByTestId('seo-prop-value')).toHaveText('EUR');
+  await expect(entity('Product').locator('[data-testid="seo-entity"][data-types="Offer"]')).toHaveCount(1);
+  // With nothing to fix, the first node is chosen; its values as text.
+  await expect(line(entity('Organization'))).toHaveAttribute('aria-current', 'true');
+  await expect(line(entity('Organization')).getByTestId('seo-entity-name')).toHaveText('Loopback Outfitters');
+  await expect(node().getByTestId('seo-schema-block-status')).toContainText('JSON-LD block 1 of 3 · Valid JSON');
+  await expect(prop('url').getByTestId('seo-prop-value')).toHaveText(`${site.origin}/`);
+  await expect(prop('url').getByTestId('seo-schema-open-url')).toBeEnabled();
+  // A field that holds a node leads to it, and the focus goes with it.
+  await choose(entity('Product'));
+  await prop('offers').getByTestId('seo-schema-follow').click();
+  await expect(line(entity('Offer'))).toHaveAttribute('aria-current', 'true');
+  await expect(node().getByRole('heading', { name: 'Offer' })).toBeFocused();
+  await expect(prop('price').getByTestId('seo-prop-value')).toHaveText('89.00');
+  await expect(prop('priceCurrency').getByTestId('seo-prop-value')).toHaveText('EUR');
 
   // Raw: the block pretty-printed; Copy JSON puts exactly that on the clipboard.
   const pretty = JSON.stringify(PRODUCT(site.origin), null, 2);
-  await block(2).locator('[data-testid="seo-schema-view"][data-view="raw"]').click();
-  await expect(block(2).getByTestId('seo-schema-raw')).toBeVisible();
-  expect(await rawText(2)).toBe(pretty);
+  await view('raw').click();
+  await expect(node().getByTestId('seo-schema-raw')).toBeVisible();
+  expect(await rawText()).toBe(pretty);
   await app.evaluate(({ clipboard }) => clipboard.writeText('before'));
-  await block(2).getByTestId('seo-schema-copy').click();
+  await node().getByTestId('seo-schema-copy').click();
   await expect.poll(clipboardText).toBe(pretty);
   await expect(page.getByTestId('seo-schema-flash')).toHaveText('JSON copied');
-  await block(2).locator('[data-testid="seo-schema-view"][data-view="tree"]').click();
-  await expect(block(2).getByTestId('seo-schema-tree')).toBeVisible();
-  await expect(offer).toHaveAttribute('data-open', 'true');
+  // Back to the same node's fields.
+  await view('fields').click();
+  await expect(prop('price').getByTestId('seo-prop-value')).toHaveText('89.00');
 });
 
-// seo-sheet-workflows.feature.md 07B. The destination tree must be visible when focus moves.
-test('schema-suggestion-leaves-raw-and-focuses-node', async () => {
+// seo-sheet-workflows.feature.md 07B: an optional property is a field that is not set, on its own node.
+test('schema-optional-property-is-a-field', async () => {
   await audit(`${site.origin}/optional`);
-  await block(0).locator('[data-testid="seo-schema-view"][data-view="raw"]').click();
-  await expect(block(0).getByTestId('seo-schema-raw')).toBeVisible();
-  await page.getByRole('button', { name: /Review optional properties/ }).click();
-  const organization = entity('Organization').getByTestId('seo-entity-toggle');
-  await expect(organization).toBeFocused();
-  // 07C. A manual view switch must not replay the suggestion.
-  await organization.click();
-  await expect(organization).toHaveAttribute('aria-expanded', 'false');
-  await block(0).locator('[data-testid="seo-schema-view"][data-view="raw"]').click();
-  const tree = block(0).locator('[data-testid="seo-schema-view"][data-view="tree"]');
-  await tree.click();
-  await expect(tree).toBeFocused();
-  await expect(organization).toHaveAttribute('aria-expanded', 'false');
-  await page.getByRole('button', { name: /Review optional properties/ }).click();
-  await expect(organization).toBeFocused();
-  await expect(organization).toHaveAttribute('aria-expanded', 'true');
+  const tag = entity('Organization').getByTestId('seo-entity-issue-count');
+  await expect(tag).toHaveText('1 optional');
+  const optional = node().getByTestId('seo-prop-optional');
+  await expect(optional).toHaveCount(1);
+  await expect(optional).toHaveAttribute('data-name', 'sameAs');
+  await expect(optional).toContainText('Optional, could be added.');
+  // Once: not an issue on the node, nor in the panel's list.
+  await expect(page.locator('[data-testid="seo-entity-issue"][data-rule-id="schema-recommended-missing"]')).toHaveCount(0);
+  expect(await issueIds()).not.toContain('schema-recommended-missing');
+  // 07C. The view is the reader's: Raw hides it, Fields brings it back.
+  await view('raw').click();
+  await expect(optional).toHaveCount(0);
+  await view('fields').click();
+  await expect(view('fields')).toBeFocused();
+  await expect(optional).toHaveCount(1);
+});
+
+test('schema-show-more-keeps-the-focus', async () => {
+  await audit(`${site.origin}/many-items`);
+  await choose(entity('ItemList'));
+  const values = prop('itemListElement').getByTestId('seo-schema-follow');
+  await expect(values).toHaveCount(SCHEMA_PANEL_LIMITS.valuesShown);
+  await prop('itemListElement').getByTestId('seo-schema-show-more').focus();
+  await page.keyboard.press('Enter');
+  // The button had nothing more to show, so it is gone: focus is on the first value it added.
+  await expect(values).toHaveCount(SCHEMA_PANEL_LIMITS.valuesShown + 2);
+  await expect(prop('itemListElement').getByTestId('seo-schema-show-more')).toHaveCount(0);
+  await expect(values.nth(SCHEMA_PANEL_LIMITS.valuesShown)).toBeFocused();
 });
 
 test('schema-syntax-error-shows-location', async () => {
@@ -236,20 +260,23 @@ test('schema-syntax-error-shows-location', async () => {
   expect(await issueIds()).toContain('schema-json-invalid');
   await expect(railItem('schema')).toHaveAttribute('data-status', 'error');
   await expect(block(0)).toHaveAttribute('data-status', 'invalid');
-  await expect(block(0).getByTestId('seo-schema-block-status')).toHaveText('Invalid JSON');
-  // The raw view is shown at once, with the error's position and its character marked.
-  await expect(block(0)).toHaveAttribute('data-view', 'raw');
-  await expect(block(0).getByTestId('seo-schema-error-location')).toContainText('Line 4, column 3');
-  await expect(block(0).getByTestId('seo-schema-error-location')).toContainText('Expected "," or "}"');
-  await expect(block(0).getByTestId('seo-schema-error-mark')).toHaveText('"');
-  expect(await rawText(0)).toBe(MALFORMED);
-  await expect(block(0).locator('[data-testid="seo-schema-view"][data-view="tree"]')).toBeDisabled();
+  // The block is the outline's line, chosen as the worst one, with its raw text shown at once: the
+  // error's position, and its character marked.
+  await expect(block(0).getByTestId('seo-schema-choose-block')).toHaveText(/Block 1.*Invalid JSON.*1 error/);
+  await expect(node()).toHaveAttribute('data-status', 'invalid');
+  await expect(node().getByTestId('seo-schema-block-status')).toContainText('Invalid JSON');
+  await expect(node()).toHaveAttribute('data-view', 'raw');
+  await expect(node().getByTestId('seo-schema-error-location')).toContainText('Line 4, column 3');
+  await expect(node().getByTestId('seo-schema-error-location')).toContainText('Expected "," or "}"');
+  await expect(node().getByTestId('seo-schema-error-mark')).toHaveText('"');
+  expect(await rawText()).toBe(MALFORMED);
+  await expect(view('fields')).toBeDisabled();
   // The issue's facts name the block and the position.
   const issue = page.locator('[data-testid="seo-issue"][data-rule-id="schema-json-invalid"]');
   await issue.getByTestId('seo-issue-toggle').click();
   await expect(issue.getByTestId('seo-issue-facts')).toContainText('Line 4, column 3');
   // Copy JSON copies the text as written.
-  await block(0).getByTestId('seo-schema-copy').click();
+  await node().getByTestId('seo-schema-copy').click();
   await expect.poll(clipboardText).toBe(MALFORMED);
 });
 
@@ -261,21 +288,19 @@ test('schema-microdata-product-tree', async () => {
   await expect(markup).toBeVisible();
   const product = markup.locator('[data-testid="seo-entity"][data-types="Product"]');
   await expect(product).toHaveAttribute('data-syntax', 'microdata');
-  await expect(product.getByTestId('seo-entity-name').first()).toHaveText('Microdata boot');
-  await expect(prop(product, 'image').getByTestId('seo-prop-value')).toHaveText(`${site.origin}/img/boot.png`);
-  await expect(prop(product, 'sku').getByTestId('seo-prop-value')).toHaveText('MB-7');
-  for (const [name, type] of [
-    ['brand', 'Brand'],
-    ['offers', 'Offer'],
-    ['aggregateRating', 'AggregateRating'],
-  ] as const) {
-    await expect(prop(product, name).locator(`[data-testid="seo-entity"][data-types="${type}"]`)).toHaveCount(1);
-  }
-  const offer = prop(product, 'offers').locator('[data-testid="seo-entity"]');
-  await offer.getByTestId('seo-entity-toggle').click();
+  await expect(line(product).getByTestId('seo-entity-name')).toHaveText('Microdata boot');
+  for (const type of ['Brand', 'Offer', 'AggregateRating']) await expect(product.locator(`[data-testid="seo-entity"][data-types="${type}"]`)).toHaveCount(1);
+  await choose(product);
+  // Markup is on the page itself: no block, no raw view.
+  await expect(node().getByTestId('seo-schema-block-status')).toHaveText('Microdata');
+  await expect(node().getByTestId('seo-schema-view')).toHaveCount(0);
+  await expect(prop('image').getByTestId('seo-prop-value')).toHaveText(`${site.origin}/img/boot.png`);
+  await expect(prop('sku').getByTestId('seo-prop-value')).toHaveText('MB-7');
+  for (const name of ['brand', 'offers', 'aggregateRating']) await expect(prop(name).getByTestId('seo-schema-follow')).toHaveCount(1);
+  await choose(entity('Offer'));
   // The price from `content`, not the shown text; the URL resolved against the page.
-  await expect(prop(offer, 'price').getByTestId('seo-prop-value')).toHaveText('129.50');
-  await expect(prop(offer, 'url').getByTestId('seo-prop-value')).toHaveText(`${site.origin}/boots/microdata`);
+  await expect(prop('price').getByTestId('seo-prop-value')).toHaveText('129.50');
+  await expect(prop('url').getByTestId('seo-prop-value')).toHaveText(`${site.origin}/boots/microdata`);
   expect(await issueIds()).not.toContain('schema-price-invalid');
   expect(await issueIds()).not.toContain('schema-required-missing');
 });
@@ -303,33 +328,57 @@ test('schema-hostile-page-is-bounded', async () => {
   expect(await issueIds()).toContain('schema-over-limit');
   // The 5 MB block was cut (not parsed), the deep one read to its bound, the payload's keys dropped.
   await expect(block(0)).toHaveAttribute('data-status', 'cut');
-  await expect(block(0).getByTestId('seo-schema-block-status')).toHaveText('Not read to its end');
   await expect(block(1)).toHaveAttribute('data-status', 'valid');
   await expect(block(2)).toHaveAttribute('data-status', 'valid');
-  await expect(block(2).getByTestId('seo-schema-dropped')).toHaveText('Ignored 3 keys named __proto__, constructor or prototype.');
-  const proto = block(2).locator('[data-testid="seo-entity"][data-types="Product"]');
-  for (const name of ['__proto__', 'constructor', 'prototype', 'polluted']) await expect(proto.locator(`[data-testid="seo-prop"][data-name="${name}"]`)).toHaveCount(0);
-  await expect(prop(proto, 'name').getByTestId('seo-prop-value')).toHaveText('Proto');
+  const proto = entity('Product');
+  await choose(proto);
+  await expect(node().getByTestId('seo-schema-dropped')).toHaveText('Ignored 3 keys named __proto__, constructor or prototype.');
+  for (const name of ['__proto__', 'constructor', 'prototype', 'polluted']) await expect(prop(name)).toHaveCount(0);
+  await expect(prop('name').getByTestId('seo-prop-value')).toHaveText('Proto');
   const overLimit = page.locator('[data-testid="seo-issue"][data-rule-id="schema-over-limit"]');
   await overLimit.getByTestId('seo-issue-toggle').click();
   await expect(overLimit.getByTestId('seo-issue-samples')).toContainText(`characters (frost reads blocks of up to ${SNAPSHOT_LIMITS.maxJsonLdChars.toLocaleString('en-US')}): not read`);
   await expect(overLimit.getByTestId('seo-issue-samples')).toContainText('nested deeper than 32 levels');
   // The 1 000 shared-@id nodes are one group: its issues sit on its first node only.
   expect(await block(3).locator('[data-testid="seo-entity"][data-status="error"], [data-testid="seo-entity"][data-status="warning"]').count()).toBeLessThanOrEqual(1);
-  // The markup is counted, bounded and rendered bounded: the first nodes open, then "Show more".
-  const markup = page.locator('[data-testid="seo-schema-markup"][data-syntax="microdata"]');
-  await expect(markup).toContainText(`${(DEEP + 400).toLocaleString('en-US')} items`);
-  const tops = markup.locator('[data-testid="seo-schema-tree-microdata"] > [data-testid="seo-entity"]');
-  await expect(tops).toHaveCount(SCHEMA_PANEL_LIMITS.entitiesShown);
-  await expect(markup.locator('[data-testid="seo-schema-tree-microdata"] > [data-testid="seo-entity"][data-open="true"]')).toHaveCount(SCHEMA_PANEL_LIMITS.openTopLevel);
-  await page.locator('.block-index button').filter({ hasText: 'Microdata' }).click();
-  await markup.locator(':scope > [data-testid="seo-schema-show-more"]').click();
-  await expect(tops).toHaveCount(2 * SCHEMA_PANEL_LIMITS.entitiesShown);
-  const markupChars = await markup.getByTestId('seo-prop-value').evaluateAll((values) => values.reduce((sum, v) => sum + (v.textContent ?? '').length, 0));
-  expect(markupChars).toBeLessThanOrEqual(SNAPSHOT_LIMITS.maxMarkupTotalChars);
-  await page.locator('.block-index button').first().click();
+  // The outline is drawn bounded, then as many more when asked; it says how much markup the page has.
+  const outline = page.getByTestId('seo-schema-outline');
+  await expect(outline).toHaveAttribute('data-shown', String(SCHEMA_PANEL_LIMITS.outlineShown));
+  const lines = outline.locator('.schema-line');
+  await expect(lines).toHaveCount(SCHEMA_PANEL_LIMITS.outlineShown);
+  await page.getByTestId('seo-schema-summary').getByTestId('seo-schema-show-more').click();
+  await expect(lines).toHaveCount(2 * SCHEMA_PANEL_LIMITS.outlineShown);
+  await expect(page.getByTestId('seo-schema-microdata-capped')).toContainText(`${(DEEP + 400).toLocaleString('en-US')} Microdata items`);
+  // Every value the audit kept of the markup, node by node: bounded together, of the later ones nothing ("Not read").
+  const kept = await page.getByTestId('seo-schema').evaluate(async (panel) => {
+    const at = (id: string) => panel.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+    const drawn = () => new Promise((resolve) => setTimeout(resolve));
+    for (let more = at('seo-schema-summary')!.querySelector<HTMLElement>('[data-testid="seo-schema-show-more"]'); more; more = at('seo-schema-summary')!.querySelector<HTMLElement>('[data-testid="seo-schema-show-more"]')) {
+      more.click();
+      await drawn();
+    }
+    const found = { items: 0, chars: 0, unread: 0, blank: 0 };
+    for (const line of panel.querySelectorAll<HTMLElement>('[data-testid="seo-entity"][data-syntax="microdata"] > [data-testid="seo-entity-choose"]')) {
+      line.click();
+      await drawn();
+      const values = [...at('seo-schema-node')!.querySelectorAll('[data-testid="seo-prop-value"]')].map((value) => value.textContent ?? '');
+      if (values.length > 0) found.items += 1;
+      const read = values.filter((text) => text !== 'Not read');
+      found.chars += read.reduce((sum, text) => sum + text.length, 0);
+      found.unread += values.length - read.length;
+      found.blank += read.filter((text) => text === '').length;
+    }
+    return found;
+  });
+  expect(kept.items).toBeGreaterThan(SCHEMA_PANEL_LIMITS.outlineShown);
+  expect(kept.unread).toBeGreaterThan(0);
+  expect(kept.blank).toBe(0);
+  expect(kept.chars).toBeGreaterThan(0);
+  expect(kept.chars).toBeLessThanOrEqual(SNAPSHOT_LIMITS.maxMarkupTotalChars);
   // Copy JSON on the cut block copies what was kept, and says so.
-  await block(0).getByTestId('seo-schema-copy').click();
+  await block(0).getByTestId('seo-schema-choose-block').click();
+  await expect(node().getByTestId('seo-schema-block-status')).toContainText('Not read to its end');
+  await node().getByTestId('seo-schema-copy').click();
   await expect(page.getByTestId('seo-schema-flash')).toHaveText('Partial text copied (the block was cut)');
   // Nothing polluted: main, the chrome, and the page's own world.
   expect(await app.evaluate(() => (({}) as Record<string, unknown>)['polluted'])).toBeUndefined();
@@ -347,25 +396,29 @@ test('schema-hostile-page-is-bounded', async () => {
 test('schema-values-are-inert', async () => {
   await audit(`${site.origin}/inert`);
   const org = entity('Organization');
-  await expect(org.getByTestId('seo-entity-name').first()).toHaveText('<img src=x onerror=top.__pwned=1> ‮evil');
-  await expect(prop(org, 'description').getByTestId('seo-prop-value')).toHaveText('<script>top.__pwned=3</script>');
-  await expect(prop(org, '<b>key</b>').getByTestId('seo-prop-value')).toHaveText('<i>v</i>');
+  await choose(org);
+  await expect(line(org).getByTestId('seo-entity-name')).toHaveText('<img src=x onerror=top.__pwned=1> ‮evil');
+  await expect(prop('description').getByTestId('seo-prop-value')).toHaveText('<script>top.__pwned=3</script>');
+  await expect(prop('<b>key</b>').getByTestId('seo-prop-value')).toHaveText('<i>v</i>');
   // javascript: URLs are text that cannot be opened; an https one can.
-  await expect(prop(org, 'url').getByTestId('seo-prop-value')).toHaveText('javascript:top.__pwned=2');
-  await expect(prop(org, 'url').getByTestId('seo-schema-open-url')).toBeDisabled();
-  await expect(prop(org, 'sameAs').getByTestId('seo-schema-open-url')).toBeDisabled();
-  await expect(prop(org, 'logo').getByTestId('seo-schema-open-url')).toBeEnabled();
-  // Every node open, every issue open, and the raw view: still nothing but text.
-  for (let pass = 0; pass < 3; pass++) for (const toggle of await page.locator('[data-testid="seo-entity"][data-open="false"] > [data-testid="seo-entity-toggle"]').all()) await toggle.click();
-  await expect(page.locator('[data-testid="seo-entity"][data-open="false"]')).toHaveCount(0);
+  await expect(prop('url').getByTestId('seo-prop-value')).toHaveText('javascript:top.__pwned=2');
+  await expect(prop('url').getByTestId('seo-schema-open-url')).toBeDisabled();
+  await expect(prop('sameAs').getByTestId('seo-schema-open-url')).toBeDisabled();
+  await expect(prop('logo').getByTestId('seo-schema-open-url')).toBeEnabled();
+  // Every node chosen, every issue open, and the raw view: still nothing but text.
   await expect(page.locator('[data-testid="seo-entity-type"]', { hasText: '<script>top.__pwned=4</script>' })).toHaveCount(1);
+  for (const item of await page.getByTestId('seo-entity').all()) {
+    await choose(item);
+    expect(await sidebarElements()).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
+  }
+  await expect(prop('name').getByTestId('seo-prop-value')).toHaveText('<a href=javascript:top.__pwned=5>F</a>');
   for (const toggle of await page.getByTestId('seo-issue-toggle').all()) await toggle.click();
   expect(await sidebarElements()).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
-  await block(0).locator('[data-testid="seo-schema-view"][data-view="raw"]').click();
-  await expect(block(0).getByTestId('seo-schema-raw')).toContainText('"description": "<script>top.__pwned=3<\\/script>"');
+  await view('raw').click();
+  await expect(node().getByTestId('seo-schema-raw')).toContainText('"description": "<script>top.__pwned=3<\\/script>"');
   // The bidi override shows as a marker in the raw view, never as itself.
-  await expect(block(0).getByTestId('seo-raw-marker')).toHaveText(['U+202E']);
-  expect(await rawText(0)).not.toContain('\u202E');
+  await expect(node().getByTestId('seo-raw-marker')).toHaveText(['U+202E']);
+  expect(await rawText()).not.toContain('\u202E');
   expect(await sidebarElements()).toEqual({ img: 0, script: 0, a: 0, iframe: 0, style: 0 });
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined();
 });

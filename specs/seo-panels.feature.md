@@ -230,44 +230,151 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
 - **Scenario: link-query-is-capped** — the search is cut to `LINK_FILTER_QUERY_MAX_CHARS` without
   splitting a surrogate pair.
 
+## Page panel helpers (`links-view.test.ts`)
+- **Scenario: links-group-by-site** — links are grouped by host in the order the page first names each,
+  document order kept inside a group; a port is part of the host; a link with no web address is in one
+  last group, "Other links"; the heading counts the links it lists by kind ("kitchen.example · 2 internal links").
+- **Scenario: open-link-follows-the-link** (`table-performance.test.ts`) — with "Broken only" on while a check
+  runs, an open row stays the link that was opened when an earlier link is found broken too.
+- **Scenario: same-check-keeps-the-focus** (`table-performance.test.ts`) — pressing the images check that is
+  already chosen changes nothing, and no later update moves the focus.
+- **Scenario: rel-count-of-a-cut-rel** (`links-view.test.ts`) — a link whose `rel` was cut may say more: the count of a
+  flag it does not show ends in "+", and the followed ones are "up to" theirs.
+- **Scenario: link-path-not-address** — a web link shows its path with the query and fragment; any
+  other shows its address as written, and one with no usable URL says so.
+- **Scenario: link-markup-says-what-rules-found** — "OK" only when no markup rule names the link and it
+  has a URL; "No text" and "Script URL" when `links-empty-anchor` and `links-javascript-href` do. A link whose markup
+  was not read to its end (`truncated`: its text or its rel) is "Not read whole" with an empty mark, and its row says
+  "No anchor text read"; its script URL was read and still warns (`link-markup-not-read-whole`, `seo-page-panels.test.ts`).
+- **Scenario: empty-filter-is-not-an-empty-page** (`seo-page-panels.test.ts`) — with links found broken and "Internal" leaving
+  them out, the list says that no broken link matches the filters, not that none is broken.
+- **Scenario: destinations-unchecked-are-counted** — the check bar counts each web target once, as a run
+  does (fragment aside; mail and script links are never asked), and says "in the first N" for a list cut at its limit; a page with none says so, for as far as the list goes.
+- **Scenario: links-say-what-was-read** (`seo-page-panels.test.ts`) — links in the page that were not read are "not read", never none;
+  "Nothing to fix" and the total are scoped to the list.
+- **Scenario: open-link-shows-its-whole-text** (`seo-page-panels.test.ts`) — the opened row has the link's text and target whole, wrapping (its
+  row cuts them), and says when only the start of the text was kept.
+- **Scenario: open-link-is-known-by-its-address** (`seo-page-panels.test.ts`) — as for images; when the open row goes, the
+  focus it held goes to the filter that is on.
+- **Scenario: broken-highlight-can-be-turned-off** (`seo-page-panels.test.ts`) — while a new check has found none yet.
+
+- **Scenario: images-lead-with-the-worst-check** (`images-view.test.ts`) — the check shown first is the worst
+  one that names an image (severity, then the list's order), or none.
+- **Scenario: images-say-each-result** — each check's heading and line in the page's numbers, singular and
+  plural, "in the first 500" for a cut list; an image with no size to judge by is "not measured", and a check
+  has its pass mark only when every image of the page was read and measured. What the extractor marks `unread` is
+  not measured, for the checks that ask for it.
+  A check's heading claims no more than its line: "…, 1 not measured", or only "1 image not measured".
+- **Scenario: image-row-says-what-was-not-measured** (`seo-page-panels.test.ts`) — "Size not read" and "not read", apart
+  from "No layout size" and "not loaded".
+- **Scenario: images-keep-findings-no-check-has** (also `seo-page-panels.test.ts`) — an image finding no check line is
+  about ("Alt text is very long") is listed with its numbers, why and fix: in the first card when no check found
+  anything, which then says "1 notice for 2 images" and not "No problems found"; else in a card of its own.
+- **Scenario: images-total-of-a-cut-list** (`seo-page-panels.test.ts`) — "All images 500 of 900".
+- **Scenario: open-image-is-known-by-its-address** (`seo-page-panels.test.ts`) — the open row stays the image that was
+  opened when a later audit has another image before it; two images with one address are two rows.
+- **Scenario: open-row-is-known-by-all-it-says** (`seo-page-panels.test.ts`) — rows that share an address are told apart by
+  the rest of their markup (a link's text, rel and target; an image's alt text and attributes, then its measured
+  size), so turned round the open one is still the one that was opened; one read whole is not the one that was not.
+  Only rows alike in all of it go by which of them comes first.
+- **Scenario: every-finding-in-every-state** (`page-panels-findings.test.ts`) — every rule of each page panel, in
+  each of its states (a page with everything, with nothing, read in part, not read; each mode and check state): its
+  title, why it matters and the fix are on the panel, in sight or in a row that opens.
+- **Scenario: panel-claims-of-a-page-read-in-part** (`page-panels-findings.test.ts`) — each page panel over the cuts of
+  `coverage-every-claim-on-every-cut` (`seo-rules.feature.md`): of a page something was left out of, a panel ticks
+  nothing, and says no "none", "no …", "all", "same", "good", "weak" or count, that it would not of the page read whole, unless it
+  says in the same words that it speaks of what was read.
+- **Scenario: panel-controls-never-lose-the-focus** (`page-panels-focus.test.ts`; each page panel in the SEO Sheet, every
+  control in turn with every row open) — the whole audit runs again, a rescoring, a page with nothing left to
+  list, an accessibility check that begins and ends, and using the control itself: when the control goes or is
+  disabled, the control before it that is still there has the focus, else the panel's first, else the sheet's Audit.
+- **Scenario: thumbnail-off-screen-keeps-the-focus** (`seo-page-panels.test.ts`) — a thumbnail whose picture is let go
+  keeps the focus and opens nothing until it is back.
+
+- **Scenario: cut-address-is-not-opened-or-copied** (`seo-page-panels.test.ts`) — an address that lost its end is
+  another address: every panel shows it, says that only its start was kept, and neither opens nor copies it. A link's
+  or an image's says so itself (`hrefTruncated`, `srcTruncated`); where no mark is kept (social tags, structured data,
+  the JavaScript lists) one as long as the extractor keeps (`maxUrlChars`) may be cut.
+- **Scenario: address-at-the-limit-is-whole** (`seo-page-panels.test.ts`) — a link's or an image's address exactly at
+  the limit, with no mark, opens and copies.
+
+- **Scenario: social-cards-say-what-they-borrow** (`social-view.test.ts`) — a card's line names the fields it
+  takes from Open Graph or the page, and the ones it has none of; `null` when all are its own. A title or description
+  it would take from the page is "not known" while the page's was not read, there, in the card and in its sources.
+- **Scenario: social-warning-fits-the-value** — an http: image needs a secure URL; a relative one, or
+  another scheme, needs the full https:// address.
+- **Scenario: social-tags-set-are-counted** — a blank tag is not set.
+
 ## Panels (renderer)
 - The rail lists Overview, On-Page, Links, Images, Social, Schema (Task 3: `seo-schema.feature.md`), then the panels
   still to come.
-  Links, Images and Social each start with their own ranked issues (expandable, as in Overview).
-- Links: counts (internal, external, other; nofollow, sponsored, ugc), the highlight toggle, Copy as
-  CSV (the rows shown, "Broken only" included; disabled when none are), a search box, type buttons with counts, a rel select; each row shows the
-  type, anchor text (or "No anchor text"), rel flags, target and href; clicking it offers "Open in
-  new tab" (`http(s)` only) and "Copy URL". Capped: "Showing the first N of M links."
-- Images: counts (missing alt, no width/height, oversized, lazy in the first screen), filter chips;
-  each row shows the alt state, the source, declared attributes, the rendered and file sizes and
-  flags; clicking it offers "Open image in new tab" (`http(s)` only) and "Copy URL".
-- Social: the issues, a large-image card (Open Graph) and a summary card (Twitter card tags) drawn
-  from the tags (bounded image preview, declared size), where each card's title and description came
-  from, each card's image URL with its actions, and every Open Graph and Twitter card field ("Not
-  set" when absent).
+  A panel's issues keep their rule, its why and its fix one step away (surface polish 7: where each sits is
+  said below).
+- Links: one table (Link, Markup, Destination) under the type chips with their counts, the search box
+  and the rel select, whose options carry the rel counts. The links are grouped by site, in the order
+  the page first names each, with the anchor text (or "No anchor text") over the path; a link with no
+  web address is under "Other links" with its address as written. Markup says "OK", or what the markup
+  rules found on that link ("No text", "Script URL"), "No URL" for a link with no usable one. Destination
+  says "Not checked" until a check answered for that target, so unchecked never looks like passed
+  (`seo-checks.feature.md`). Under the path: the rel flags and the target. The chosen row opens its full
+  URL, where a redirect ended, "Open in new tab" (`http(s)` only) and "Copy URL". Under the table:
+  "Highlight on page" and Copy CSV with its number of rows ("Broken only" included; disabled when none
+  are). The markup rules' issues are one section row over the table, only when there are any. Capped:
+  "Showing the first N of M links."
+- Images: the first card leads with a check's result in this page's numbers ("1 of 2 images has no alt
+  text"), its severity, one line of why, the images it names with their actions, and the rule's full why
+  and fix; it takes the place of an Issues card. At first the check is the worst one with something to
+  fix; with none it says no problems were found. The images it does not name follow in a quieter group.
+  Under them the checks are one list, each with its result ("None", "3 of 9", and how many images could
+  not be measured); choosing a line shows only the images that check names, moves the focus to the
+  heading that says so, and sets what Copy CSV exports; "All images" goes back. "Lazy-loaded images" is
+  a count there with its highlight button. The button is away only when every image was read and none is lazy: past
+  the images frost listed the highlighter still finds them, and while it is on it can be turned off
+  (`lazy-highlight-reaches-past-the-list`, `seo-page-panels.test.ts`). Each group shows its first
+  `IMAGES_SHOWN`, then "Show all"; the focus goes to the first one added. A row: the thumbnail, the file
+  name and shown size, the alt text (or "Decorative"), what else is wrong with it, "Open"
+  (`http(s)` only) and "Copy URL"; its name opens the full URL, the attributes, the file's size and `loading`.
+- Social: the share preview comes first, at the panel's width: Open Graph, Twitter or Both in a
+  segmented control, a large-image card (Open Graph) and a summary card (Twitter card tags) drawn from
+  the tags (bounded image preview, declared size). When og:image breaks `og-image-not-https`, the
+  warning is the bottom of the card that shows the image: what the image needs, its URL as written, the
+  fix, why it matters, "Open image" and "Copy URL", and the address those act on stays under each card that uses it when
+  it is not the value as written (`social-warning-keeps-the-address`, `seo-page-panels.test.ts`); otherwise
+  each card's image URL has its actions under the card. In Twitter mode the summary card has the warning when it
+  shows that image, by its own tag or og:image's; when it shows another, the finding is with the other social issues
+  (`social-warning-in-every-mode`, `seo-page-panels.test.ts`). A cut address says so and has neither, and two of them are
+  never called the same image (`social-cut-images-are-not-the-same`, `seo-page-panels.test.ts`). Under
+  the preview: a line per card for what it takes from elsewhere ("The Twitter card takes its title,
+  description and image from Open Graph."), and who asks for the preview images. Then the other social
+  issues, and the two tag lists, which say how many are set while closed ("4 of 8 set") and hold every
+  field ("Not set" when absent) and where each card's title, description and image came from.
 - On-Page's Headings section has the headings highlight toggle.
 - Everything page-derived is React text inside `<bdi>` (`PageText`): no `<a>`, no `<img>`, no
   `style=` props.
 
 ## End to end (`apps/desktop/e2e/seo-panels.e2e.ts`, loopback pages)
-- **Scenario: links-table-and-filters** — counts per type and rel, seven rows, the target shown, the
+- **Scenario: links-table-and-filters** — counts per type and rel, seven rows under their sites in the
+  order the page first links to each, a destination nobody checked saying so, the target shown, the
   rail's Links dot; type, rel, `followed` and search filters narrow the rows; a page with more than
   `maxLinks` links says "Showing the first 1,000 of 1,100 links."
 - **Scenario: links-copy-csv** — Copy as CSV with the external filter puts exactly the header and
   the two external rows on the system clipboard (read in main), quotes and the formula guard
   applied.
-- **Scenario: links-open-in-new-tab** — a row's "Open in new tab" opens a background tab that loads
+- **Scenario: links-open-in-new-tab** — an open row shows its whole URL, and its "Open in new tab" opens a background tab that loads
   the link while the page's tab stays active; "Copy URL" copies the href; `mailto:` and
   `javascript:` rows cannot be opened; the sidebar has no `<a>`.
 - **Scenario: images-table** — an image shown at 100 × 50 from an 800 × 400 file is oversized (8×), a
   lazy image at the top is flagged, one without width/height and one without alt are flagged, a lazy
   image far below is not; `srcset` files are measured as files: a 1600w candidate shown at 400 × 200
   (1,600 × 800, 4×), a 3x candidate (900 × 450, 3×), a `<picture>` source (1,200 × 600, 4×); an image
-  CSS sizes without attributes is not flagged; the filters select them; their rules are listed; the
+  CSS sizes without attributes is not flagged; the worst check leads and its images come first, the
+  others six at a time ("Show all" hands the focus to the first it adds); each check selects its images
+  with its rule and fix; the
   thumbnail opens a modal preview without navigation.
 - **Scenario: social-card-previews** — the Open Graph and Twitter fields, both
   cards from their own chains (the summary card's title from `twitter:title`, the large card's from
-  `og:title`), the declared size and the `og-image-not-https` / `twitter-card-missing` issues are shown,
+  `og:title`), the declared size, how many tags are set, the insecure image's warning with its URL and
+  the `twitter-card-missing` issue are shown,
   and the correct images load from both URLs through main.
 - **Scenario: highlight-links-leaves-no-residue** — on: seven boxes with the right kinds (read in the
   isolated world), one drawing pass for the toggle, nothing visible in the page's own world
@@ -293,3 +400,10 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   `loading`, og and twitter values render as literal text in Links, Images and Social with every row
   and issue opened; the SEO Sheet gains no remote `img`, `script`, `a`, `iframe` or `[style]`; nothing ran
   in the chrome; a `javascript:` link or og:image cannot be opened.
+- **Scenario: page-panels-hold-long-text** (`apps/desktop/e2e/seo-page-panels.e2e.ts`; surface polish 7) — a page of
+  long unbroken words, Japanese and Arabic text, markup and long addresses in every value, its links and
+  accessibility checked: Links, Images, Social, Schema, Indexability, Page Speed, Compliance and
+  JavaScript, every row open, never scroll sideways and cut no text but a one-line page value (which
+  ends in an ellipsis) at the panel's default, narrowest and widest width. A short value
+  (`Not set`, a header's value) is never the one that is cut, and a finding's facts never sit in a
+  column a few letters wide.

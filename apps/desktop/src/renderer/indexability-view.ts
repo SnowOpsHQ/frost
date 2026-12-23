@@ -1,6 +1,9 @@
-import { formatBytes, headerReading, type AuditCoverage, type HreflangEntry, type HttpReport, type IndexabilityReport, type RobotsAgentVerdict, type RobotsReport } from '@app/seo-core';
+import { formatBytes, noindexOf, robotsFileState, sitemapPlan, type AuditCoverage, type CanonicalReport, type HreflangEntry, type HttpReport, type IndexabilityReport, type Reading, type RobotsAgentVerdict, type RobotsReport, type SeoAudit } from '@app/seo-core';
+import type { SitemapRunState } from '@app/specs/seo-checks.spec';
 import { ROBOTS_ALLOW_ALL_OUTCOMES, ROBOTS_OUTCOME_LABELS, type IndexabilityVerdict, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
+import { sitemapAnswer } from './checks-view';
 import { formatCount } from './seo-view';
+import { sectionAnswer, type SectionAnswer } from './sheet-view';
 
 // Pure helpers behind the Indexability panel (acceptance `seo-indexability.feature.md`, Panel):
 // frost's own labels for statuses, sources, robots.txt verdicts and hreflang flags. Every value
@@ -79,18 +82,18 @@ export function robotsVerdictLabel(verdict: Pick<RobotsAgentVerdict, 'allowed'>,
 }
 
 /** Which rule decided (`Line 4 · Disallow: /x`), or why none did. */
-export function robotsRuleText(verdict: RobotsAgentVerdict, robots: Pick<RobotsReport, 'outcome'>): string {
+export function robotsRuleText(verdict: RobotsAgentVerdict, robots: Pick<RobotsReport, 'outcome' | 'status' | 'truncated'>): string {
   if (verdict.rule) return `Line ${formatCount(verdict.rule.line)} · ${verdict.rule.allow ? 'Allow' : 'Disallow'}: ${verdict.rule.raw}`;
   if (robots.outcome === 'pending') return 'Waiting for robots.txt';
-  if (ALLOW_ALL.has(robots.outcome)) return 'No robots.txt: everything may be crawled';
+  if (ALLOW_ALL.has(robots.outcome)) return robotsFileState(robots) === 'absent' ? 'No robots.txt: everything may be crawled' : 'No robots.txt read: crawlers treat it as none, so everything may be crawled';
   if (robots.outcome !== 'ok') return 'robots.txt could not be read: crawlers assume everything is blocked';
-  if (verdict.groupAgents.length === 0) return 'No group applies: everything may be crawled';
-  return 'No rule matches this URL';
+  if (verdict.groupAgents.length === 0) return robots.truncated ? 'No group applies in the part read' : 'No group applies: everything may be crawled';
+  return `No rule matches this URL${robots.truncated ? ' in the part read' : ''}`;
 }
 
 /** Which group a crawler follows (`User-agent: *`), or that it follows none. */
-export function robotsGroupText(verdict: RobotsAgentVerdict): string {
-  if (verdict.groupAgents.length === 0) return 'No group';
+export function robotsGroupText(verdict: RobotsAgentVerdict, robots: Pick<RobotsReport, 'outcome' | 'status' | 'truncated'>): string {
+  if (verdict.groupAgents.length === 0) return ({ pending: 'Groups not read', unread: 'Groups not read', part: 'No group in the part read', full: 'No group', absent: 'No group' } as const)[robotsFileState(robots)];
   const agents = verdict.groupAgents.length > 3 ? [...verdict.groupAgents.slice(0, 3), `+${verdict.groupAgents.length - 3}`] : verdict.groupAgents;
   return `User-agent: ${agents.join(', ')}${verdict.fallback ? ' (fallback)' : ''}`;
 }
@@ -115,52 +118,155 @@ export function hreflangFlags(entry: HreflangEntry): { flag: string; label: stri
   return flags;
 }
 
-/** One signal on the verdict card. */
-export interface Signal {
-  readonly id: 'http' | 'meta' | 'header' | 'robots' | 'canonical';
-  readonly label: string;
+/** What the closed "Language alternatives" row says: how many, what a rule found among them, and what was not read. */
+export function languagesAnswer(audit: Pick<SeoAudit, 'findings' | 'indexability'>, reading: Reading): SectionAnswer {
+  const { total } = audit.indexability.hreflang;
+  const whole = reading.read === 'full';
+  const count = total > 0 ? `${formatCount(total)}${whole ? '' : ', read in part'}` : whole ? 'None' : 'None in the page, Link header not read whole';
+  const answer = sectionAnswer(audit, ['hreflang'], count);
+  return answer.status === null ? answer : { ...answer, text: `${count} · ${answer.text}` };
+}
+
+/** One step on the path to the index. */
+export interface PathStep {
+  readonly id: 'robots' | 'http' | 'indexing' | 'canonical' | 'sitemap' | 'google';
+  readonly title: string;
+  /** What frost read, in short, beside the title. */
   readonly value: string;
+  readonly note: string;
+  /** `muted`: not known, or not checked. */
   readonly tone: Tone;
 }
 
-const NOINDEX = ['noindex', 'none'];
+/** What of the page the steps say something about (`auditCoverage`): without it a step claims nothing. */
+export type PathReadings = Pick<AuditCoverage['inputs'], 'robotsMeta' | 'xRobots' | 'canonical' | 'canonicalHeader' | 'robotsTxt'>;
 
-/** The verdict card's five signals: status, robots meta, X-Robots-Tag, robots.txt for Googlebot, canonical. `read`: a tag or header not read is not "None", and a part of them not "index". */
-export function verdictSignals(report: IndexabilityReport, read?: Pick<AuditCoverage['inputs'], 'robotsMeta' | 'canonical'>): Signal[] {
-  const http = report.http;
-  const metaNoindex = report.robotsMeta.some((meta) => meta.content.split(/[\s,]+/).some((token) => NOINDEX.includes(token)));
-  const headerNoindex = report.xRobotsTag.some((tag) => tag.directives.some((d) => NOINDEX.includes(d)));
-  const googlebot = report.robots?.agents.find((agent) => agent.agent === 'Googlebot');
-  const canonical = report.canonical;
-  const metaRead = read?.robotsMeta.read ?? 'full';
-  const headerRead = headerReading(http, 'x-robots-tag');
-  const noCanonical = read?.canonical.read === 'none' ? 'Not read' : headerReading(http, 'link') !== 'full' ? 'None in HTML' : 'None';
+const NOINDEX_FROM = { meta: 'robots meta tag', header: 'X-Robots-Tag header' } as const;
+const list = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`);
+
+function crawlStep(robots: RobotsReport | null, read: PathReadings): Omit<PathStep, 'id'> {
+  if (!robots) return { title: 'Crawling not checked', value: 'robots.txt', note: 'Not checked for this page.', tone: 'muted' };
+  const googlebot = robots.agents.find((agent) => agent.agent === 'Googlebot');
+  if (robots.outcome === 'pending' || !googlebot) return { title: 'Checking robots.txt', value: 'robots.txt', note: 'Waiting for robots.txt to answer', tone: 'muted' };
+  if (googlebot.allowed === null) return { title: 'Crawling not known', value: 'robots.txt', note: `${robotsFetchText(robots)}. Crawlers assume everything is blocked`, tone: 'warn' };
+  const named = (allowed: boolean) => list(robots.agents.filter((agent) => (agent.allowed === true) === allowed).map((agent) => (agent.agent === '*' ? 'other crawlers' : agent.agent)));
+  if (googlebot.allowed === false) return { title: 'Crawling blocked', value: 'robots.txt', note: `robots.txt stops ${named(false)}`, tone: 'error' };
+  const all = robots.agents.every((agent) => agent.allowed === true);
+  if (!all) return { title: 'Crawling allowed for Googlebot', value: 'robots.txt', note: `robots.txt stops ${named(false)}`, tone: 'warn' };
+  if (read.robotsTxt.read !== 'full') return { title: 'Crawling allowed in the part read', value: 'robots.txt', note: 'The file is longer than crawlers and frost read', tone: 'muted' };
+  return { title: 'Crawling allowed', value: 'robots.txt', note: robots.outcome === 'ok' ? `${named(true)} may fetch it` : robotsFetchText(robots), tone: 'ok' };
+}
+
+/** The redirects before the page's response, or that they were not seen (`RESPONSE_SOURCES`). */
+export function redirectsText(http: HttpReport): string {
+  if (http.source === 'navigation' || http.source === 'in-page') return 'Redirects not seen';
+  if (http.redirectTotal === 0) return http.source === 'cache' ? 'No redirects, from the browser cache' : 'No redirects';
+  return `After ${formatCount(http.redirectTotal)} ${http.redirectTotal === 1 ? 'redirect' : 'redirects'}`;
+}
+
+function fetchStep(http: HttpReport | null): Omit<PathStep, 'id'> {
+  if (!http || http.status === null) return { title: 'Response not known', value: 'HTTP', note: http?.source === 'in-page' ? 'The address changed inside the page. Reload to fetch it' : 'Reload the page to see its response', tone: 'muted' };
+  const tone = statusTone(http.status);
+  return { title: tone === 'ok' ? 'Page responds' : tone === 'warn' ? 'Page redirects' : 'Page answers with an error', value: `HTTP ${http.status}`, note: redirectsText(http), tone };
+}
+
+function indexingStep(report: IndexabilityReport, { robotsMeta, xRobots }: PathReadings): Omit<PathStep, 'id'> {
+  const { blocking, others, unjudged } = noindexOf(report);
+  if (blocking.length > 0) return { title: 'Indexing blocked', value: 'noindex', note: `Asked for by the ${list([...new Set(blocking.map((tag) => NOINDEX_FROM[tag.from]))])}`, tone: 'error' };
+  const metaUnread = robotsMeta.read === 'none' ? 'the robots meta tag was not read' : robotsMeta.read === 'part' ? 'not every robots meta tag was read' : null;
+  const headerUnread = xRobots.read === 'none' ? 'the X-Robots-Tag header was not seen' : xRobots.read === 'part' ? 'the X-Robots-Tag header was read in part' : null;
+  const unread = [metaUnread, headerUnread].filter((part) => part !== null);
+  const known = unread.length === 0;
+  const names = (tags: typeof others) => [...new Set(tags.map((tag) => tag.agent!))];
+  if (others.length > 0) {
+    const seen = `noindex for ${list(names([...others, ...unjudged]))}`;
+    return { title: known ? 'Indexing allowed for Google' : 'Indexing not fully known', value: 'noindex for others', note: known ? seen : `${seen}, but ${unread.join(' and ')}`, tone: 'warn' };
+  }
+  const meta = metaUnread ?? (report.robotsMeta.length === 0 ? 'no robots meta tag' : 'the robots meta tag allows it');
+  const named = names(unjudged);
+  const header = headerUnread ?? (report.xRobotsTag.length === 0 ? 'no X-Robots-Tag header' : named.length > 0 ? `the X-Robots-Tag header’s noindex is for ${named.length === 1 ? 'a crawler' : 'crawlers'} named ${list(named)}` : 'the X-Robots-Tag header allows it');
+  const note = `${meta.charAt(0).toUpperCase()}${meta.slice(1)}${unread.length === 1 ? ', but' : named.length > 0 ? ', and' : ' and'} ${header}`;
+  const seen = named.length > 0 ? 'noindex for others' : null;
+  if (!known) return { title: 'Indexing not fully known', value: seen ?? 'No noindex read', note, tone: 'muted' };
+  return { title: 'Indexing allowed', value: seen ?? (report.robotsMeta.length + report.xRobotsTag.length === 0 ? 'No directives' : 'No noindex'), note, tone: 'ok' };
+}
+
+/** What the page's canonical comes to, as far as it was read: the step and the card's pill say the same. */
+export type CanonicalState = 'none' | 'tag-unread' | 'header-unread' | 'conflict' | 'elsewhere' | 'cut' | 'invalid' | 'self';
+export function canonicalState(canonical: CanonicalReport, read: Pick<PathReadings, 'canonical' | 'canonicalHeader'>): CanonicalState {
+  if (read.canonical.read !== 'full') return 'tag-unread';
+  if (canonical.effective === null) return read.canonicalHeader.read === 'full' ? 'none' : 'header-unread';
+  if (canonical.conflict) return 'conflict';
+  if (canonical.elsewhere) return 'elsewhere';
+  if (canonical.unsure) return 'cut';
+  return canonical.self ? 'self' : 'invalid';
+}
+
+function canonicalStep(canonical: CanonicalReport, read: PathReadings): Omit<PathStep, 'id'> {
+  const state = canonicalState(canonical, read);
+  if (state === 'none') return { title: 'No canonical', value: 'None', note: 'Search engines choose the address to show', tone: 'muted' };
+  if (state === 'tag-unread') return { title: 'Canonical not read', value: 'Not read', note: 'The page has a canonical link frost did not read', tone: 'muted' };
+  if (state === 'header-unread') return { title: 'Canonical not known', value: 'Not known', note: 'No canonical link in the page, and its Link header was not read whole', tone: 'muted' };
+  if (state === 'conflict') return { title: 'Canonicals disagree', value: 'Conflict', note: 'The <link> tag and the Link header name different URLs', tone: 'warn' };
+  const from = canonical.html !== null ? 'canonical link' : 'Link header';
+  if (state === 'elsewhere') return { title: 'Canonical is another page', value: 'Elsewhere', note: `The ${from} points to another URL`, tone: 'warn' };
+  if (state === 'cut') return { title: 'Canonical not known', value: 'Read in part', note: `The ${from}’s address is the same as this page’s as far as frost read them`, tone: 'muted' };
+  if (state === 'invalid') return { title: 'Canonical is not an address', value: 'Not valid', note: `Search engines cannot read the ${from}’s address`, tone: 'warn' };
+  if (read.canonicalHeader.read !== 'full') return { title: 'Canonical is this page', value: 'Self', note: `The ${from} points to this URL. The Link header was not read whole`, tone: 'muted' };
+  return { title: 'Canonical is this page', value: 'Self', note: `The ${from} points to this URL`, tone: 'ok' };
+}
+
+/** The sitemaps robots.txt names and which of them the check reads, by the plan it runs (`sitemapPlan`). */
+function namedSitemaps(robots: RobotsReport): string {
+  const { sitemaps, sitemapTotal: total } = robots;
+  const { sources, over, unusable } = sitemapPlan(sitemaps.map((sitemap) => sitemap.raw), robots.finalUrl ?? robots.url);
+  const listed = sitemaps.length === total;
+  const names = `robots.txt names ${total === 1 ? 'a sitemap' : `${formatCount(total)} sitemaps`}${robots.truncated ? ' in the part read' : ''}`;
+  if (sources.length === 0) return `${names}, ${total === 1 ? 'but not' : listed ? 'none' : `none of the first ${formatCount(sitemaps.length)}`} at an address frost can read, so the check tries /sitemap.xml and follows sitemap indexes.`;
+  const twice = sitemaps.length - unusable - over.length - sources.length;
+  const count = formatCount(sources.length);
+  const reads = twice > 0 ? `${count} of them, each address once,` : unusable > 0 ? (listed && over.length === 0 ? 'the rest' : `${count} of them`) : over.length > 0 || !listed ? `the first ${count}` : total === 1 ? 'it' : 'them';
+  return `${names}${unusable > 0 && listed ? `, ${formatCount(unusable)} of them not at an address frost can read` : ''}. The check reads ${reads} and follows sitemap indexes.`;
+}
+
+function sitemapStep(robots: RobotsReport | null, run: SitemapRunState | null): Omit<PathStep, 'id'> {
+  // What the file names, not what it stops: one that was refused stops nothing.
+  const file = robots === null ? 'pending' : robotsFileState(robots);
+  const note = robots === null || file === 'pending' ? 'No sitemap declaration read yet. The check tries /sitemap.xml and follows sitemap indexes.'
+    : file === 'unread' ? 'robots.txt could not be read, so frost does not know which sitemaps it names. The check tries /sitemap.xml and follows sitemap indexes.'
+    : robots.sitemapTotal > 0 ? namedSitemaps(robots)
+    : `${file === 'absent' ? 'No sitemap is declared' : file === 'part' ? 'robots.txt has no Sitemap line in the part read' : 'robots.txt has no Sitemap line'}, so the check tries /sitemap.xml and follows sitemap indexes.`;
+  return { ...sitemapAnswer(run), note };
+}
+
+/**
+ * The steps a search engine takes, in order: crawl, fetch, index, canonical, sitemap, Google's index.
+ * `google`: the verdict of a URL Inspection the user asked for; without one, frost cannot know. `asking`:
+ * Google is asked again, so that verdict is its earlier one. `sitemaps`: `null` until main has answered.
+ */
+export function indexPath(report: IndexabilityReport, read: PathReadings, sitemaps: SitemapRunState | null, google: string | null = null, asking = false): PathStep[] {
   return [
-    { id: 'http', label: 'HTTP', value: http ? (http.status === null ? 'Unknown' : String(http.status)) : 'Not seen', tone: http ? statusTone(http.status) : 'muted' },
-    { id: 'meta', label: 'Meta robots', value: metaNoindex ? 'noindex' : metaRead !== 'full' ? (metaRead === 'none' ? 'Not read' : 'Partial') : report.robotsMeta.length > 0 ? 'index' : 'None', tone: metaNoindex ? 'error' : metaRead !== 'full' ? 'muted' : 'ok' },
-    {
-      id: 'header',
-      label: 'X-Robots-Tag',
-      value: headerNoindex ? 'noindex' : headerRead !== 'full' ? (headerRead === 'none' ? 'Unknown' : 'Partial') : report.xRobotsTag.length > 0 ? 'index' : 'None',
-      tone: headerNoindex ? 'error' : headerRead !== 'full' ? 'muted' : 'ok',
-    },
-    {
-      id: 'robots',
-      label: 'robots.txt',
-      value: googlebot ? robotsVerdictLabel(googlebot, report.robots?.outcome).label : 'Not checked',
-      tone: googlebot ? robotsVerdictLabel(googlebot, report.robots?.outcome).tone : 'muted',
-    },
-    {
-      id: 'canonical',
-      label: 'Canonical',
-      value: canonical.effective === null ? noCanonical : canonical.conflict ? 'Conflict' : canonical.elsewhere ? 'Elsewhere' : canonical.unsure ? 'Partial' : 'Self',
-      tone: canonical.effective === null ? 'muted' : canonical.conflict ? 'warn' : canonical.elsewhere ? 'warn' : canonical.unsure ? 'muted' : 'ok',
-    },
+    { id: 'robots', ...crawlStep(report.robots, read) },
+    { id: 'http', ...fetchStep(report.http) },
+    { id: 'indexing', ...indexingStep(report, read) },
+    { id: 'canonical', ...canonicalStep(report.canonical, read) },
+    { id: 'sitemap', ...sitemapStep(report.robots, sitemaps) },
+    google === null
+      ? { id: 'google', title: 'In Google’s index', value: 'Not known', note: 'Only Google can confirm this.', tone: 'muted' }
+      : asking
+        ? { id: 'google', title: 'In Google’s index', value: `${google} before`, note: 'Google’s earlier answer. It is being asked again.', tone: 'muted' }
+      : { id: 'google', title: 'In Google’s index', value: google, note: 'Google’s own answer when you asked, shown below.', tone: google === 'Passed' ? 'ok' : google === 'Failed' ? 'error' : 'muted' },
   ];
 }
 
-/** The verdict card's headline under the label. */
-export function verdictSummary(verdict: IndexabilityVerdict): string {
+/** How many steps pass from the start: the line that joins them is solid up to there, dashed after. */
+export function passedSteps(steps: readonly PathStep[]): number {
+  const stop = steps.findIndex((step) => step.tone !== 'ok');
+  return stop === -1 ? steps.length : stop;
+}
+
+/** The verdict card's headline under the label. `whole`: every signal behind it was read. */
+export function verdictSummary(verdict: IndexabilityVerdict, whole = true): string {
   switch (verdict) {
     case 'not-indexable':
       return 'This page has signals that can prevent indexing.';
@@ -169,6 +275,6 @@ export function verdictSummary(verdict: IndexabilityVerdict): string {
     case 'canonicalised':
       return 'This page points search engines to another canonical URL.';
     default:
-      return 'The signals checked on this page permit indexing.';
+      return whole ? 'The signals checked on this page permit indexing.' : 'Nothing frost read prevents indexing, but it could not read every signal.';
   }
 }

@@ -490,8 +490,8 @@ _Filled in as tasks land._
   and the palette's "Toggle AI agent" (plus "AI agent settings", "New AI agent chat"), registered
   from `AgentPanel.tsx`; no keyboard shortcut (the shortcut table is main's menu). Hub lines:
   `App.tsx` one import and `<AgentPanel tab={tab} />` between the page column and the SEO sidebar.
-  Approval cards reuse the permission bar's arming (`createPromptArming` / `usePromptArmed` gained
-  an optional delay, default unchanged) with `APPROVAL_ENABLE_DELAY_MS`: Allow disabled after the
+  Approval cards share the permission prompt's arming (since then one rule for both: `deliberate-press.ts` and
+  `hooks/useAnswersArmed.ts`) with `APPROVAL_ENABLE_DELAY_MS`: Allow disabled after the
   card appears, after the window regains focus and while a fullscreen page covers the chrome; Deny
   and Escape always work. Key fields are password inputs emptied before `setKey` is called; the
   e2e launches with `--password-store=basic` so Linux answers `no-keychain` and no real keychain is

@@ -181,7 +181,7 @@ function headerRows(s: PageSnapshot, f: SecurityFacts, failing: ReadonlySet<SeoR
         const scripts = f.cspPolicies.some((policy) => scriptSources(policy) !== null);
         const note = inline ? "Allows inline scripts ('unsafe-inline')" : scripts ? 'Restricts scripts' : 'Does not restrict scripts';
         const framing = f.frameAncestors ? ' · frame-ancestors set' : f.frameAncestorsSet ? ' · frame-ancestors allows framing' : '';
-        return { ...base, values: shown, fromMeta, state: inline ? 'weak' : 'good', note: `${note}${framing}` };
+        return { ...base, values: shown, fromMeta, state: inline || (f.frameAncestorsSet && !f.frameAncestors) ? 'weak' : 'good', note: `${note}${framing}` };
       }
       case 'x-content-type-options':
         return { ...base, values: shown, state: f.nosniff ? 'good' : 'weak', note: f.nosniff ? null : 'Only nosniff has an effect.' };

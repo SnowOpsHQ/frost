@@ -58,7 +58,7 @@ describe('the Speed live line', () => {
     }
     const draw = (state: SpeedPollState) => createElement(Fragment, null, createElement(LiveLine, { state, report, source: 'live', onResume: () => {} }), createElement(Probe, { state }));
     act(() => root.render(draw(live)));
-    expect(text()).toBe('Live · updated just now');
+    expect(text()).toBe('Updated just now');
     // Five minutes pass while the line is live (no poll lands), then the last poll pauses it.
     vi.setSystemTime(MEASURED_AT + 300_000);
     act(() => root.render(draw(paused)));

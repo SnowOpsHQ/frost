@@ -5,7 +5,7 @@ import type { Finding, SchemaEntity, SeoAudit, SeoAuditResponse } from '@app/seo
 import { TITLE_MAX_CHARS, TITLE_MIN_CHARS } from '@app/specs/seo-rules.spec';
 import { LINK_FILTER_QUERY_MAX_CHARS, SEO_PANELS } from '@app/specs/seo-sidebar.spec';
 import { SCHEMA_PANEL_LIMITS } from '@app/specs/schema-types.spec';
-import { auditKey, currentResponse, declaredSize, entityIndex, errorExcerpt, firstShown, formatSize, moreShown, openByDefault, rawSegments, highlightToClear, isolatedTooltip, lengthIndicator, linkQuery, openableUrl, oversizeRatio, schemaTypeSummary, shownResponse, UNTYPED_LABEL } from '../seo-view';
+import { auditKey, currentResponse, declaredSize, entityIndex, errorExcerpt, firstShown, formatSize, moreShown, rawSegments, highlightToClear, isolatedTooltip, lengthIndicator, linkQuery, openableUrl, oversizeRatio, schemaTypeSummary, shownResponse, UNTYPED_LABEL } from '../seo-view';
 import { railStatuses } from '../overview-view';
 import { audit as cleanAudit } from './ai-readiness-fixtures';
 
@@ -166,10 +166,7 @@ describe('seo view helpers', () => {
   });
 
   test('schema-panel-bounds', () => {
-    const open = Array.from({ length: 10 }, (_, i) => openByDefault(i));
-    expect(open.filter(Boolean)).toHaveLength(SCHEMA_PANEL_LIMITS.openTopLevel);
-    expect(open.slice(0, SCHEMA_PANEL_LIMITS.openTopLevel).every(Boolean)).toBe(true);
-    expect(firstShown(400, SCHEMA_PANEL_LIMITS.entitiesShown)).toBe(SCHEMA_PANEL_LIMITS.entitiesShown);
+    expect(firstShown(400, SCHEMA_PANEL_LIMITS.outlineShown)).toBe(SCHEMA_PANEL_LIMITS.outlineShown);
     expect(firstShown(7, SCHEMA_PANEL_LIMITS.rowsShown)).toBe(7);
     expect(moreShown(SCHEMA_PANEL_LIMITS.rowsShown, 30, SCHEMA_PANEL_LIMITS.rowsShown)).toBe(30);
     expect(moreShown(10, 100, 10)).toBe(20);

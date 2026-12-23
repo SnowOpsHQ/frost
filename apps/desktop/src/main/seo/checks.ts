@@ -129,6 +129,17 @@ function sitemapFetchError(answer: CheckFetchResult): SitemapErrorKind | null {
   }
 }
 
+/**
+ * A guessed /sitemap.xml (robots.txt names none) that is not there, or is another page in its place: there is
+ * none, not a broken one. One that failed to answer, or was not read to its end, says nothing of the kind.
+ */
+function notASitemap(answer: CheckFetchResult, type: SitemapFileReport['type'], error: SitemapErrorKind): boolean {
+  if (answer.outcome !== 'response') return false;
+  if (!is2xx(answer.status)) return answer.status === 404 || answer.status === 410;
+  if (answer.truncated || error === 'too-large' || error === 'over-budget') return false;
+  return type === null && (error === 'not-sitemap' || (answer.headers.contentType ?? '').toLowerCase().includes('html'));
+}
+
 export function createChecks(options: ChecksOptions): Checks {
   const now = options.now ?? Date.now;
   const linkLimits: LinkLimits = { ...LINK_CHECK_LIMITS, ...options.linkLimits };
@@ -280,10 +291,19 @@ export function createChecks(options: ChecksOptions): Checks {
     const robots = await robotsOf(entry.key);
     if (!live()) return;
     let sources: string[] = [];
+    // Sitemaps the site names that this run has not read: by address (an index may name one again), and those known by none. And whether its robots.txt was read whole.
+    const leftOut = new Set<string>();
+    let unidentified = 0;
+    let robotsRead = false;
     if (robots) {
       const answer = await analyse({ kind: 'robots', robots, urls: [] });
       if (!live()) return;
-      if (answer.ok && answer.kind === 'robots') sources = [...answer.robots.sitemaps].slice(0, sitemapLimits.maxSources);
+      if (answer.ok && answer.kind === 'robots') {
+        sources = answer.robots.sitemaps.slice(0, sitemapLimits.maxSources);
+        for (const url of [...answer.robots.sitemaps.slice(sources.length), ...answer.robots.skipped]) leftOut.add(url);
+        unidentified = answer.robots.omitted - answer.robots.skipped.length;
+        robotsRead = answer.robots.whole;
+      }
     }
     const source = sources.length > 0 ? 'robots' : 'fallback';
     if (sources.length === 0) sources = [`${originOf(entry.key)}/sitemap.xml`];
@@ -292,23 +312,26 @@ export function createChecks(options: ChecksOptions): Checks {
     const lastmod = { invalid: 0, future: 0, samples: [] as string[] };
     let urlCount = 0;
     let listed: boolean | null = null;
-    // Every sitemap found was read whole: else a page not found in them is not known to be missing.
-    let complete = true;
+    // Every sitemap reached was read whole.
+    let whole = robotsRead;
     let downloaded = 0;
     const addError = (url: string, kind: SitemapErrorKind): void => {
-      if (kind !== 'not-found') complete = false;
+      if (kind !== 'not-found') whole = false;
       if (errors.length < sitemapLimits.maxErrors) errors.push({ url: url.slice(0, SNAPSHOT_LIMITS.maxUrlChars), kind });
+      else if (!files.some((file) => file.url === url)) leftOut.add(url);
     };
     const publish = (): void => {
+      // Else a page not found in them is not known to be missing.
+      const complete = whole && leftOut.size === 0 && unidentified === 0;
       const shownListed = listed === true ? true : complete ? listed : null;
-      entry.sitemaps = { ...entry.sitemaps, source, files: [...files], urlCount, listed: shownListed, complete, lastmod: { ...lastmod, samples: [...lastmod.samples] }, errors: [...errors] };
+      entry.sitemaps = { ...entry.sitemaps, source, files: [...files], urlCount, listed: shownListed, complete, omitted: leftOut.size + unidentified, unidentified, robotsRead, lastmod: { ...lastmod, samples: [...lastmod.samples] }, errors: [...errors] };
       push(false);
     };
     publish();
     // Stopped or cancelled with files unread: what was read is not every sitemap. `abort` fires before
     // `stop` re-scores, so the audit sees the incomplete state. (Every early `return` below follows an abort.)
     const onAbort = (): void => {
-      complete = false;
+      whole = false;
       if (entries.get(entry.tabId) === entry) publish();
     };
     signal.addEventListener('abort', onAbort, { once: true });
@@ -320,6 +343,7 @@ export function createChecks(options: ChecksOptions): Checks {
       const { url, depth } = queue.shift()!;
       if (urlCount >= sitemapLimits.maxUrls) {
         addError(url, 'too-many-urls');
+        for (const next of queue) leftOut.add(next.url);
         publish();
         break;
       }
@@ -362,17 +386,18 @@ export function createChecks(options: ChecksOptions): Checks {
           lastmod.invalid += read.lastmodInvalid;
           lastmod.future += read.lastmodFuture;
           for (const sample of read.lastmodSamples) if (lastmod.samples.length < sitemapLimits.maxSamples) lastmod.samples.push(sample);
+          unidentified += read.omitted;
           for (const child of read.children) {
             if (seen.has(child)) continue;
             seen.add(child);
+            leftOut.delete(child);
             if (depth + 1 > sitemapLimits.maxDepth) addError(child, 'too-deep');
             else if (files.length + 1 + queue.length >= sitemapLimits.maxFiles) addError(child, 'too-many-files');
             else queue.push({ url: child, depth: depth + 1 });
           }
         }
       }
-      // A guessed /sitemap.xml (robots.txt declares none) that is not a sitemap: there is none, not a broken one.
-      if (error !== null && source === 'fallback' && depth === 0) error = 'not-found';
+      if (error !== null && source === 'fallback' && depth === 0 && notASitemap(answer, file.type, error)) error = 'not-found';
       file.error = error;
       files.push(file);
       if (error !== null) addError(url, error);
@@ -448,7 +473,8 @@ export function createChecks(options: ChecksOptions): Checks {
       entry.pageLinks = audit.page.linkList;
       run = runLinks(entry, controller.signal, tab, again);
     } else if (kind === 'sitemaps') {
-      entry.sitemaps = { ...IDLE_SITEMAP_RUN, ...begun };
+      // Nothing is read yet, robots.txt neither: stopped now, that is what it came to.
+      entry.sitemaps = { ...IDLE_SITEMAP_RUN, ...begun, complete: false, robotsRead: false };
       run = runSitemaps(entry, controller.signal, tab, audit.indexability.canonical.effective);
     } else {
       entry.hreflang = { ...IDLE_HREFLANG_RUN, ...begun };

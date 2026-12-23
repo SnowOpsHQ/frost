@@ -13,7 +13,7 @@ Canonical working vocabulary for every user-facing surface in **frost**. Use the
 │ Chrome Row (doubles as titlebar & window drag region on macOS / Windows)   │
 │  [SEO Projects ‹ › ↻]   [Render Control | Badge | Address Input]    [AI] │
 ├────────────────────────────────────────────────────────────────────────────┤
-│ Chrome Bands (collapsed when inactive): Permission · Find                  │
+│ Floating View (over the page, when needed): Permission · Find              │
 ├─────┬─────────────┬──────────────────────────────────────────┬─────────────┤
 │ SEO │  SEO Sheet  │ Page Sheet                               │ Agent Panel │
 │Rail │ (resizable, │ ┌─ Page Header: [Tab Strip] [+] ───────┐ │ (on-demand, │
@@ -56,7 +56,7 @@ Page Sheet (--r-lg, --bg-sheet)
 | Canonical Term | Definition | Corner / Elevation | Primary File(s) |
 |---|---|---|---|
 | **Chrome Row** | The single top toolbar (`--h-chrome`) holding navigation controls, the Address Bar, the right-side Toggle Group, and the Loading Line. Doubles as the OS titlebar/drag strip on macOS and Windows. | Flat on `--bg-window` | `apps/desktop/src/renderer/components/ChromeRow.tsx` |
-| **Chrome Band** | A full-width transient row between the Chrome Row and the Workspace that opens only when active (**Permission Prompt Bar**, **Find Bar**). | Flat / row band | `apps/desktop/src/renderer/App.tsx` |
+| **Floating View** | The one small native view that floats over the Page Card, at most one per window, for the **Permission Prompt Bar** and the **Find Bar** only. Its own hardened WebContents and page; main decides where it is. | `--r-md`, edge inside, no shadow | `apps/desktop/src/main/browser/floating-view.ts`, `apps/desktop/src/renderer/floating/`, `specs/floating-view.feature.md` |
 | **Workspace** | The horizontal row of floating **Workspace Sheets** sitting on `--bg-window`, separated by `WORKSPACE_GAP`: **SEO Rail**, **SEO Sheet**, **Page Sheet**, and **Agent Panel**. | `--bg-window` canvas | `specs/workspace-layout.feature.md` |
 | **Workspace Sheet** | Any top-level rounded container in the Workspace row (**SEO Rail**, **SEO Sheet**, **Page Sheet**, **Agent Panel**). | `--r-lg`, `--e-sheet` | `specs/workspace-layout.feature.md` |
 | **Page Sheet** | The center Workspace Sheet containing the **Page Header** and **Page Frame**. | `--r-lg`, `--bg-sheet` | `apps/desktop/src/renderer/App.tsx`, `PageHeader.tsx` |
@@ -80,8 +80,8 @@ Page Sheet (--r-lg, --bg-sheet)
 | **Render Control** | Leading button inside the Address Bar that opens the native **Render Popup Menu** for per-tab profiles and overrides. | `RenderControl.tsx` · `render-profile.feature.md` |
 | **Toggle Group** | Right-end Chrome Row controls (`.chrome-tools`): Agent Panel toggle with status/approval badge. | `ChromeRow.tsx`, `AgentToggle.tsx` |
 | **Loading Line** | Indeterminate/active progress bar along the bottom edge of the Chrome Row. | `ChromeRow.tsx` |
-| **Permission Prompt Bar** | Chrome Band asking per-origin Allow / Block for notifications, geolocation, camera/mic, or clipboard-read. | `PermissionBar.tsx` · `permissions.feature.md` |
-| **Find Bar** | Chrome Band for active-tab in-page search (`Mod+F`, next/prev, match count). | `FindBar.tsx` · `browser-polish.feature.md` |
+| **Permission Prompt Bar** | Card in the **Floating View** under the Address Bar asking per-origin Allow / Block / Not now for notifications, geolocation, camera/mic, or clipboard-read, each with how long it lasts. | `floating/PermissionCard.tsx` · `permissions.feature.md` |
+| **Find Bar** | Panel in the **Floating View** at the page's top right corner for active-tab in-page search (`Mod+F`, next/prev, match count, the sentence around each match, whether the words are in the title, description or headings). | `floating/FindPanel.tsx` · `browser-polish.feature.md` |
 | **Status Bar** | Page audit result (opens Overview, runs the audit again) and security, or a status / ephemeral notice; the **Render Chip** (what the tab changes, named or counted; toggles the Render Notes Row), SEO Devtools switch, zoom steps, **Feedback**, and main-process Connection indicator. | `StatusBar.tsx` · `browser-chrome.feature.md` |
 | **Fullscreen Notice** | Floating Esc hint rendered over HTML fullscreen pages. | `FullscreenNotice.tsx` · `permissions.feature.md` |
 

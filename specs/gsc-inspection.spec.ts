@@ -230,6 +230,8 @@ export const GSC_INSPECTION_COPY = Object.freeze({
     openInSearchConsole: 'Open in Search Console',
     noRichResults: 'Google reported no rich results for this page.',
     noIssues: 'No issues',
+    /** Over an answer that stays while Google is asked again. */
+    earlier: 'Below is Google’s earlier answer.',
     /** A rich result item without a name. */
     unnamedItem: 'Unnamed item',
     /** The fact under a canonical mismatch: no rule or score reads it. */

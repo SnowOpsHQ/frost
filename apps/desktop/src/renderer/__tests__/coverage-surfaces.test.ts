@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 // Acceptance: specs/seo-rules.feature.md (What was read), specs/seo-sidebar.feature.md (Overview and On-Page; rail-statuses)
-import { act, createElement } from 'react';
+import { act, createElement, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { auditCoverage, runAudit, type PageSnapshot, type SeoAudit } from '@app/seo-core';
+import { auditCoverage, runAudit, type AuditCoverage, type JavascriptComparison, type PageSnapshot, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { IDLE_A11Y_RUN } from '@app/specs/seo-compliance.spec';
-import { SEO_CATEGORIES } from '@app/specs/seo-rules.spec';
+import { SEO_CATEGORIES, type SeoCategory } from '@app/specs/seo-rules.spec';
 import { SEO_PANELS } from '@app/specs/seo-sidebar.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-snapshot.spec';
 import { okResponse } from '../../../../../packages/seo-core/src/__tests__/fixtures';
@@ -16,7 +16,11 @@ import { aiTileView } from '../ai-readiness-view';
 import { checkAreas, checkLegend, railStatuses } from '../overview-view';
 
 vi.mock('../hooks/useSerp', () => ({ serpActions: {}, useIntentState: () => ['off', () => {}], useProbes: () => null }));
-vi.mock('../hooks/useChecks', () => ({ useChecks: () => null, checksActions: {} }));
+// Main has answered: nothing was checked.
+vi.mock('../hooks/useChecks', async () => {
+  const { IDLE_HREFLANG_RUN, IDLE_LINK_RUN, IDLE_SITEMAP_RUN } = await import('@app/specs/seo-checks.spec');
+  return { useChecks: (tabId: number) => ({ version: 1, tabId, url: '', links: IDLE_LINK_RUN, sitemaps: IDLE_SITEMAP_RUN, hreflang: IDLE_HREFLANG_RUN }), checksActions: {} };
+});
 vi.mock('../ipc', () => {
   const never = () => new Promise<never>(() => undefined);
   const procedure: unknown = new Proxy(() => undefined, { get: (_target, key) => (key === 'then' ? undefined : key === 'query' || key === 'mutate' ? never : procedure) });
@@ -31,8 +35,8 @@ const { Images } = await import('../components/seo/Images');
 const { Schema } = await import('../components/seo/Schema');
 const { Speed } = await import('../components/seo/Speed');
 const { Compliance } = await import('../components/seo/Compliance');
-const { Indexability } = await import('../components/seo/Indexability');
 const { JavaScript } = await import('../components/seo/JavaScript');
+const { Indexability } = await import('../components/seo/Indexability');
 const { SnippetEditor } = await import('../components/seo/SnippetEditor');
 const { IssuesPanel } = await import('../components/devtools/IssuesPanel');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -137,29 +141,114 @@ describe('what was read, on every surface', () => {
     expect(host.querySelector('[data-testid="seo-fact-robots"]')!.closest('.seo-row')!.textContent).toContain('1 of 9 read');
   });
 
-  // The other panels: what each says of an area it calls clean, or of something the page lacks, only where all of it was read.
-  // `said`: how many of those claims the page read whole, or one of the cuts, does make.
+  // The other panels: every heading, answer, mark's words, count and empty line that calls an area clean, or something of the
+  // page's missing. `on`: a page on which it is true. Each is said there, and never where a case leaves
+  // something it takes to say it (`reads`) not read whole.
+  interface Claim {
+    readonly words: RegExp;
+    /** What it takes to say it: everything an area reads, only some of it, or what the function says was read whole. */
+    readonly reads: SeoCategory | readonly (keyof AuditCoverage['inputs'])[] | ((comparison: JavascriptComparison) => boolean);
+    readonly on?: Partial<PageSnapshot>;
+  }
   const none = () => undefined;
-  test.each([
-    { panel: 'Links', said: 0, element: (audit: SeoAudit) => createElement(Links, { audit, audited: true, tab: TAB }), claims: [['links', /This page has no links/]] },
-    { panel: 'Images', said: 1, element: (audit: SeoAudit) => createElement(Images, { audit, tab: TAB }), claims: [['images', /This page has no images|No image issues found\./]] },
-    { panel: 'Schema', said: 1, element: (audit: SeoAudit) => createElement(Schema, { audit, tab: TAB } as never), claims: [['schema', /looks valid|No structured data issues found\./]] },
-    { panel: 'Speed', said: 1, element: (audit: SeoAudit) => createElement(Speed, { audit, tab: TAB } as never), claims: [['performance', /No speed issues on this visit/]] },
-    { panel: 'Compliance', said: 1, element: (audit: SeoAudit) => createElement(Compliance, { audit, tab: TAB, run: IDLE_A11Y_RUN }), claims: [['security', /No security errors or warnings(?! in)|no mixed content or risky settings\./]] },
-    { panel: 'Indexability', said: 0, element: (audit: SeoAudit) => createElement(Indexability, { audit, tab: TAB, shortcut: none } as never), claims: [['indexing', /No robots meta tag|Meta robots None/], ['canonical', /Canonical None(?! in HTML)/], ['hreflang', /Does not list itself|No x-default|No hreflang annotations/]] },
-    { panel: 'Preview', said: 0, element: (audit: SeoAudit) => createElement(SnippetEditor, { audit, tab: TAB, notes: { drafts: [] }, flash: none, hidden: false } as never), claims: [['title', /No title/], ['meta-description', /No description/]] },
-  ] as const)('coverage-panels-claim-only-what-was-read: $panel', ({ element, claims, said: times }) => {
-    const said = new Set<RegExp>();
-    for (const { what, change, areas } of [{ what: 'read whole', change: {}, areas: [] as readonly string[] }, ...COVERAGE_CASES]) {
-      act(() => root.render(element(runAudit(collectedSnapshot(change)))));
-      for (const [area, claim] of claims) {
-        const claimed = claim.test(host.textContent!);
-        if (claimed) said.add(claim);
-        if (areas.includes(area)) expect(claimed, `${area}: ${what}`).toBe(false);
-      }
+  const LINK = collectedSnapshot().links[0]!;
+  const SERVED = collectedSnapshot().served as Extract<NonNullable<PageSnapshot['served']>, { status: 'ready' }>;
+  const PANELS: readonly { readonly name: string; readonly element: (audit: SeoAudit) => ReactElement; readonly claims: readonly Claim[] }[] = [
+    {
+      name: 'Links',
+      element: (audit) => createElement(Links, { audit, audited: true, tab: TAB }),
+      claims: [
+        { reads: ['links'], words: /This page has no links/, on: { links: [], linkTotal: 0 } },
+        { reads: ['links'], words: /No destinations to check(?! in)/, on: { links: [{ ...LINK, href: 'mailto:a@b.example', scheme: 'mailto:', kind: 'other' }], linkTotal: 1 } },
+        { reads: ['links'], words: /Nothing to fix · /, on: { links: [{ ...LINK, rel: 'nofollow' }], linkTotal: 1 } },
+      ],
+    },
+    {
+      name: 'Images',
+      element: (audit) => createElement(Images, { audit, tab: TAB }),
+      claims: [
+        { reads: ['images'], words: /This page has no images/, on: { images: [], imageTotal: 0 } },
+        { reads: ['images'], words: /None(?! in)/ },
+        { reads: 'images', words: /No problems found in \d+ images?(?!s|,| read)/, on: { images: [collectedSnapshot().images[0]!], imageTotal: 1 } },
+      ],
+    },
+    {
+      name: 'Schema',
+      element: (audit) => createElement(Schema, { audit, tab: TAB } as never),
+      claims: [
+        { reads: 'schema', words: /looks valid/ },
+        { reads: 'schema', words: /JSON-LD only/, on: { microdata: [], microdataTotal: 0, rdfa: [], rdfaTotal: 0 } },
+        { reads: 'schema', words: /This page has no JSON-LD/, on: { jsonLd: [], jsonLdTotal: 0, microdata: [], microdataTotal: 0, rdfa: [], rdfaTotal: 0 } },
+      ],
+    },
+    {
+      name: 'Page Speed',
+      element: (audit) => createElement(Speed, { audit, tab: TAB } as never),
+      claims: [
+        { reads: 'performance', words: /No speed issues on this visit/ },
+        { reads: 'performance', words: /IssuesNone(?! in)/ },
+        { reads: ['requests'], words: /Requests\d+ · / },
+        { reads: ['sizes'], words: /Page weight[\d.,]+ (?:B|kB|MB)(?!\+)/ },
+        { reads: ['itemised'], words: /% of requests, \d+% of bytes/ },
+        { reads: ['itemised'], words: /Largest files\d+(?! with| in)/ },
+      ],
+    },
+    {
+      name: 'Compliance',
+      element: (audit) => createElement(Compliance, { audit, tab: TAB, run: IDLE_A11Y_RUN }),
+      claims: [
+        { reads: 'security', words: /SecuritySecure/ },
+        { reads: 'security', words: /no mixed content or risky settings\./ },
+        { reads: ['hsts', 'cspSet', 'csp', 'nosniff', 'framing', 'referrer'], words: /No (?:other )?security header to fix(?! in)/ },
+      ],
+    },
+    {
+      name: 'JavaScript',
+      element: (audit) => createElement(JavaScript, { audit, tab: TAB }),
+      claims: [
+        { reads: ({ fields }) => fields.every((field) => field.servedWhole && field.renderedWhole), words: /fields match(?!, \d+ not read)|Same on both sides/ },
+        { reads: ['comparedLinks'], words: /\d different web address/ },
+        // Added is known where the served side is whole, however much more the page has.
+        { reads: ({ links }) => links.servedWhole, words: /Added by JavaScript/, on: { served: { ...SERVED, snapshot: { ...SERVED.snapshot, links: [], linkTotal: 0 } } } },
+      ],
+    },
+    {
+      name: 'Indexability',
+      element: (audit) => createElement(Indexability, { audit, audited: true, tab: TAB, shortcut: none } as never),
+      claims: [
+        { reads: ['robotsMeta'], words: /No robots meta tag|Meta robotsNone/, on: { metaRobots: [], metaRobotsTotal: 0 } },
+        { reads: ['canonical'], words: /No canonical(?! read)|CanonicalNone/, on: { canonicals: [], canonicalTotal: 0 } },
+        { reads: ['hreflang', 'linkHeader'], words: /Does not list itself|No x-default/, on: { hreflang: [{ hreflang: 'de', href: 'https://example.com/de', resolved: 'https://example.com/de' }], hreflangTotal: 1 } },
+        { reads: ['hreflang', 'linkHeader'], words: /No hreflang annotations/, on: { hreflang: [], hreflangTotal: 0 } },
+        { reads: ['status', 'xRobots', 'robotsMeta', 'effectiveCanonical', 'robotsTxt'], words: /The signals checked on this page permit indexing/ },
+      ],
+    },
+    {
+      name: 'Search preview',
+      element: (audit) => createElement(SnippetEditor, { audit, tab: TAB, notes: { drafts: [] }, flash: none, hidden: false } as never),
+      claims: [
+        { reads: ['title'], words: /No title/, on: { titles: [], titleTotal: 0 } },
+        { reads: ['description'], words: /No description/, on: { metaDescriptions: [], metaDescriptionTotal: 0 } },
+      ],
+    },
+  ];
+  test.each(PANELS.flatMap(({ name, element, claims }) => claims.map((claim) => [`${name}: ${claim.words.source}`, element, claim] as const)))('coverage-panels-claim-only-what-was-read: %s', (_name, element, { reads, words, on }) => {
+    const said = (audit: SeoAudit) => {
+      act(() => root.render(element(audit)));
+      return host.textContent!;
+    };
+    expect(said(runAudit(collectedSnapshot(on)))).toMatch(words);
+    let unread = 0;
+    for (const { what, change } of COVERAGE_CASES) {
+      const audit = runAudit(collectedSnapshot({ ...on, ...change }));
+      const { inputs, areas } = auditCoverage(audit);
+      const report = audit.javascript;
+      const whole = typeof reads === 'string' ? areas[reads].read === 'full' : typeof reads === 'function' ? 'fields' in report && reads(report) : reads.every((input) => inputs[input].read === 'full');
+      if (whole) continue;
+      unread += 1;
+      expect.soft(said(audit), what).not.toMatch(words);
     }
-    // The clean words are still said where all was read.
-    expect(said.size).toBe(times);
+    expect(unread).toBeGreaterThan(0);
   });
 
   // Review round 5: a script and an image over http, and a policy that may upgrade them not read.
@@ -174,7 +263,8 @@ describe('what was read, on every surface', () => {
     expect(unread).not.toMatch(/SecuritySecure|Not secure|o mixed content|Blocked by browsers|Upgraded or blocked/);
     expect(host.querySelector('[data-testid="seo-security-verdict"]')!.getAttribute('data-verdict')).toBe('unknown');
     expect(host.querySelector('[data-testid="seo-security-verdict-label"]')!.textContent).toBe('Unknown');
-    expect(host.querySelector('[data-testid="seo-security-signal-mixed"]')!.textContent).toBe('Mixed contentUnknown');
+    expect(host.querySelector('[data-testid="seo-security-signal-mixed"] .step-note')!.textContent).toBe('2 http addresses, not known whether upgraded.');
+    expect(host.querySelector<HTMLElement>('[data-testid="seo-security-signal-mixed"]')!.dataset.tone).toBe('muted');
     // Both are listed, under the one thing that can be said of them.
     const card = host.querySelector('[data-testid="seo-mixed"]')!;
     expect([...card.querySelectorAll('.seo-index-sub')].map((el) => el.textContent)).toEqual(['What browsers do with these is not known']);
@@ -186,19 +276,19 @@ describe('what was read, on every surface', () => {
   test('indexability-panel-of-headers-not-read', () => {
     const german = { hreflang: [{ hreflang: 'de', href: 'https://example.com/de', resolved: 'https://example.com/de' }], hreflangTotal: 1, canonicals: [], canonicalTotal: 0 };
     const text = (response: PageSnapshot['response']) => {
-      act(() => root.render(createElement(Indexability, { audit: runAudit(collectedSnapshot({ ...german, response })), tab: TAB } as never)));
+      act(() => root.render(createElement(Indexability, { audit: runAudit(collectedSnapshot({ ...german, response })), audited: true, tab: TAB } as never)));
       return host.textContent!;
     };
-    const claims = [/Canonical None(?! in HTML)/, /Link headerNot set/, /X-Robots-Tag None/, /Not sent\./, /Language alternatives 1(?! · partial)/, /Does not list itself/, /No x-default/];
+    const claims = [/No canonicalNone/, /Link headerNot set/, /no X-Robots-Tag header/, /Not sent\./, /Language alternativesWarning: 1(?!, read in part)/, /Does not list itself/, /No x-default/];
     for (const claim of claims) expect(text(okResponse())).toMatch(claim);
     for (const response of [null, okResponse({ source: 'navigation', headersAvailable: false, headers: [] }), okResponse({ headersDropped: ['link', 'x-robots-tag'] })]) {
       for (const claim of claims) expect(text(response)).not.toMatch(claim);
-      expect(host.textContent).toContain('Language alternatives 1 · partial');
+      expect(host.textContent).toContain('Language alternatives1, read in part');
     }
     expect(host.querySelector('[data-testid="seo-index-headers-cut"]')!.textContent).toBe('Read in part: link, x-robots-tag.');
     // Nine values, noindex among those read: said as before.
     const noindex = okResponse({ headers: [...okResponse().headers, { name: 'x-robots-tag', value: 'noindex' }], headersDropped: ['x-robots-tag'] });
-    expect(text(noindex)).toContain('X-Robots-Tag noindex');
+    expect(text(noindex)).toContain('Indexing blockednoindexAsked for by the X-Robots-Tag header');
   });
 
   // Review round 4: an address cut at its limit, the same as this page's as far as it was read.
@@ -209,15 +299,27 @@ describe('what was read, on every surface', () => {
       const canonicals = [{ href: truncated ? cut : url.slice(0, 2000), resolved: truncated ? cut : url.slice(0, 2000), ...(truncated ? { truncated: true as const } : {}) }];
       const hreflang = [{ hreflang: 'en', href: canonicals[0]!.href, resolved: canonicals[0]!.resolved, ...(truncated ? { hrefTruncated: true as const } : {}) }];
       const page = truncated ? { url: cut, truncatedFields: ['url' as const] } : { url: url.slice(0, 2000) };
-      act(() => root.render(createElement(Indexability, { audit: runAudit(collectedSnapshot({ ...page, canonicals, canonicalTotal: 1, hreflang, hreflangTotal: 1 })), tab: TAB } as never)));
+      act(() => root.render(createElement(Indexability, { audit: runAudit(collectedSnapshot({ ...page, canonicals, canonicalTotal: 1, hreflang, hreflangTotal: 1 })), audited: true, tab: TAB } as never)));
       return host.textContent!;
     };
-    for (const claim of [/Points to this page/, /Canonical Self/, /Lists itself/]) {
+    for (const claim of [/Points to this page/, /Canonical is this page/, /Lists itself/]) {
       expect(text(false)).toMatch(claim);
       expect(text(true)).not.toMatch(claim);
     }
     expect(host.querySelector('[data-testid="seo-index-canonical-state"]')!.textContent).toBe('Read in part');
     expect(host.textContent).not.toContain('Does not list itself');
+    // Every annotation was read, so one that is missing is.
+    expect(host.textContent).toContain('No x-default');
+  });
+
+  test('indexability-panel-of-a-cut-language-code', () => {
+    const pills = (change: object) => {
+      const hreflang = [{ hreflang: 'de', href: 'https://example.com/de', resolved: 'https://example.com/de', ...change }];
+      act(() => root.render(createElement(Indexability, { audit: runAudit(collectedSnapshot({ hreflang, hreflangTotal: 1 })), audited: true, tab: TAB } as never)));
+      return host.querySelector('.seo-hreflang-summary')!.textContent;
+    };
+    expect(pills({})).not.toContain('Read in part');
+    expect(pills({ hreflangTruncated: true })).toContain('Read in part');
   });
 
   // Served HTML with another title and canonical, then more text than frost counts.
@@ -235,7 +337,8 @@ describe('what was read, on every surface', () => {
     expect(field('word-count').dataset.status).toBe('unknown');
     expect(field('word-count').textContent).toContain('Not read in full');
     expect(host.querySelector('[data-testid="seo-js-state"]')!.getAttribute('data-js-verdict')).toBe('partly');
-    expect(host.querySelector('.compare-totals')!.textContent).toMatch(/Words[\d,]+\+/);
+    expect(field('word-count').querySelector('[data-testid="seo-js-served-value"]')!.textContent).toMatch(/^[\d,]+\+$/);
+    expect(field('word-count').querySelector('[data-testid="seo-js-rendered-value"]')!.textContent).toMatch(/^[\d,]+$/);
     // Nothing differs in what was read, and not all was: no verdict, and an unread value is not "Not set".
     text({ titles: [], titleTotal: 1, partial: true });
     expect(host.querySelector('[data-testid="seo-js-state"]')!.getAttribute('data-js-verdict')).toBe('unknown');

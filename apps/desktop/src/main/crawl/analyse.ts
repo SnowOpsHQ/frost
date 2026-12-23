@@ -94,7 +94,7 @@ export type CrawlSitemapInput =
 /** The one file this worker holds for the crawl's seeding (bounded: one file, at most `urlBudget` URLs). */
 let held: { readonly key: string; readonly sitemap: SitemapParse; readonly urls: readonly string[] } | null = null;
 
-const EMPTY_SITEMAP: SitemapParse = { type: null, gzip: false, entries: 0, counted: 0, listed: false, children: [], lastmodInvalid: 0, lastmodFuture: 0, lastmodSamples: [], error: null };
+const EMPTY_SITEMAP: SitemapParse = { type: null, gzip: false, entries: 0, counted: 0, listed: false, children: [], omitted: 0, lastmodInvalid: 0, lastmodFuture: 0, lastmodSamples: [], error: null };
 const window = (urls: readonly string[], skip: number, take: number): string[] => urls.slice(skip, skip + take);
 
 /** Runs one sitemap window job (`CrawlSitemapInput`; `take` at most `CRAWL_LIMITS.sitemapUrlsPerJob`); never throws. */

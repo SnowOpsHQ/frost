@@ -2,9 +2,9 @@
 // specs/seo-indexability.spec.ts (verdicts, ISO tables, ROBOTS_AGENTS), specs/seo-snapshot.spec.ts (PageContext)
 // Acceptance: specs/seo-indexability.feature.md (Headers, hreflang, Rules, Verdict)
 import { describe, expect, test } from 'vitest';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { ISO_3166_1_ALPHA_2, ISO_639_1, ROBOTS_PARSE_LIMITS } from '@app/specs/seo-indexability.spec';
 import { FINDING_SAMPLE_LIMIT, NOINDEX_SCORE_CAP, NOT_INDEXABLE_RULES, type SeoRuleId } from '@app/specs/seo-rules.spec';
-import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { auditCoverage, ruleRead } from '../coverage';
 import { aiReadinessOf, analyseIndexability, isValidHreflang, parseHreflangCode, parseLinkHeader, parseXRobotsTag, relFlags, RULES, runAudit, type FindingDetails, type PageSnapshot } from '../index';
 import { cleanSnapshot, header, okResponse, okRobots, page, PAGE_URL, robots } from './fixtures';
@@ -176,6 +176,22 @@ describe('indexability rules', () => {
     passes('robots-txt-no-sitemap', cleanSnapshot());
     // No robots.txt at all: nothing to add a Sitemap line to.
     passes('robots-txt-no-sitemap', page({ robots: okRobots('', { outcome: 'unavailable', status: 404 }) }));
+  });
+
+  test('canonical-self-needs-an-equal-address', () => {
+    const self = (href: string, resolved: string | null, url = PAGE_URL) => analyseIndexability(page({ url, canonicals: [{ href, resolved }], canonicalTotal: 1 })).canonical.self;
+    expect(self(PAGE_URL, PAGE_URL)).toBe(true);
+    expect(self(`${PAGE_URL}#top`, `${PAGE_URL}#top`)).toBe(true);
+    expect(self('https://example.com/other', 'https://example.com/other')).toBe(false);
+    // No address at all: neither here nor elsewhere.
+    const broken = analyseIndexability(page({ canonicals: [{ href: 'http://[', resolved: null }], canonicalTotal: 1 })).canonical;
+    expect(broken).toMatchObject({ effective: 'http://[', elsewhere: false, self: false });
+    expect(analyseIndexability(page({ canonicals: [], canonicalTotal: 0 })).canonical.self).toBe(false);
+    // Two addresses cut at the same place may differ after it; two that are exactly that long do not.
+    const long = `https://example.com/${'a'.repeat(SNAPSHOT_LIMITS.maxUrlChars)}`.slice(0, SNAPSHOT_LIMITS.maxUrlChars);
+    const canonicals = [{ href: long, resolved: long, truncated: true as const }];
+    expect(analyseIndexability(page({ url: long, truncatedFields: ['url'], canonicals, canonicalTotal: 1 })).canonical).toMatchObject({ self: false, unsure: true, elsewhere: false });
+    expect(self(long, long, long)).toBe(true);
   });
 
   test('canonical-elsewhere', () => {

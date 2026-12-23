@@ -10,7 +10,7 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
 - URL Inspection uses the same effective canonical as Indexability. Keep inspection separate during refresh. Return to Indexability when the document changes, without requesting performance data.
 - The SEO Sheet address uses main’s credential-free current address, including its fragment and any text beyond the snapshot limit. The copy action requires a matching ready audit. All other URL copies retain their existing allowlist.
 - Broken links and internal redirects belong to Destination checks. A partial accessibility check must say Partial in both summaries even if no violations were found.
-- A Schema suggestion opens its tree and focuses the node once. Manually switching Raw and Tree preserves expansion and toolbar focus. Changing After keeps a compatible Before selection.
+- A Schema node chosen from another node’s fields moves the focus to its heading. Switching Fields and Raw keeps the chosen node and the toolbar’s focus. Changing After keeps a compatible Before selection.
 
 ## Overview
 
@@ -32,51 +32,51 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
 
 ## Links
 
-- **Scenario: 04A — Distinguish markup checks from destination checks** — Name the local check and show “Destinations unchecked” beside it. Keep the cookie and logging disclosure with Check links.
-- **Scenario: 04B — Use counts as filters** — Merge the repeated type counts into one filter above search. Show relations in the same area and bring both destination rows into view.
+- **Scenario: 04A — Distinguish markup checks from destination checks** — Give each link a Markup and a Destination column. A destination nobody asked for says “Not checked” in its row, and the bar under the table counts them (“2 destinations not checked”) with Check links and the cookie and logging disclosure. (Surface polish 7.)
+- **Scenario: 04B — Use counts as filters** — One row of type chips with their counts, then search and the rel menu, whose options carry the rel counts. Links are grouped by site and show the path; the chosen row opens the full URL and its two actions.
 - **Scenario: 04C — Label the scope of each action** — Put highlight modes in one menu. Label the CSV action with the number of visible rows so page highlights and filtered exports stay distinct.
 
 ## Images
 
-- **Scenario: 05A — Combine counts and filters** — Use the issue totals as selectable filters. Group zero-count filters under More and keep the list in page order.
-- **Scenario: 05B — Lead each row with the filename** — Show the source tail, alt state and rendered size first. Put attributes and natural dimensions in expandable details, with the full URL available.
-- **Scenario: 05C — Bring actions to the file** — Give the affected row a direct Copy URL action and a separate Open action. Keep lazy-image highlighting with its count, away from missing-alt work.
+- **Scenario: 05A — Combine counts and filters** — Lead with the worst check’s result and the images it names, then the rest. Every other check is a line with its result under them; choosing one filters the images. (Surface polish 7.)
+- **Scenario: 05B — Lead each row with the filename** — Show the source tail, rendered size and alt text first. Put attributes and natural dimensions in expandable details, with the full URL available.
+- **Scenario: 05C — Bring actions to the file** — Give every row its own Open and Copy URL actions. Keep lazy-image highlighting on the line that counts lazy images.
 
 ## Social
 
-- **Scenario: 06A — Put the failing tag first** — Name og:image, show the full HTTP address and give the fix and copy action together. Don’t assume an HTTPS version exists.
-- **Scenario: 06B — Use one preview slot** — Switch between Open Graph and Twitter instead of stacking both illustrations. Keep Compare available and flag a shared image.
-- **Scenario: 06C — Show where text came from** — Summarize inherited title, description and image values together. Expand the original tag rows for missing and overridden fields.
+- **Scenario: 06A — Put the failing tag first** — Join the warning to the card that shows the image: what it needs, the full address as written, the fix, Open image and Copy URL together. (Surface polish 7.) Don’t assume an HTTPS version exists.
+- **Scenario: 06B — Use one preview slot** — Open the panel with the preview at full size. Switch between Open Graph, Twitter and Both instead of stacking the illustrations, and flag a shared image.
+- **Scenario: 06C — Show where text came from** — Say in one line per card what it borrows. Say how many tags are set while a list is closed. Expand the original tag rows for missing and overridden fields.
 
 ## Schema
 
-- **Scenario: 07A — Label blocks and nodes separately** — Use three named blocks as the index, with eight nested and top-level nodes counted separately. Show the format for each block.
-- **Scenario: 07B — Attach the notice to its property** — Call sameAs an optional Organization suggestion once. Take the user directly to that node from the summary.
-- **Scenario: 07C — Keep one block in focus** — Use one Tree, Raw and Copy toolbar for the selected block. Keep sibling blocks one row away and preserve per-block expansion.
+- **Scenario: 07A — Label blocks and nodes separately** — Outline every node, nested ones drawn under the node that holds them, a rule between blocks. Count blocks and nodes separately, and show the chosen node’s format and block. (Surface polish 7.)
+- **Scenario: 07B — Attach the notice to its property** — Mark the node in the outline (“1 optional”) and list sameAs once, as a field that is not set.
+- **Scenario: 07C — Keep one block in focus** — Use one Fields, Raw and Copy toolbar for the block that holds the chosen node. Keep every other node one click away in the outline.
 
 ## Indexability
 
-- **Scenario: 08A — Scope the verdict** — Say what the current page permits. Add a separate route to URL Inspection in Search Console for actual Google index status when available.
-- **Scenario: 08B — Connect the sitemap notice to its check** — Place the missing declaration, fallback path and on-demand check together. Explain who sees the request before it runs.
-- **Scenario: 08C — Turn summary cells into evidence rows** — Make each HTTP, robots, canonical and language result expand in place. Keep redirects, raw headers and agent-specific matches one step away.
+- **Scenario: 08A — Scope the verdict** — Say what the current page permits, over the steps a search engine takes: crawl, fetch, index, canonical, sitemap, Google's index. The last is not known from here; a separate route opens URL Inspection in Search Console for the actual status when available.
+- **Scenario: 08B — Connect the sitemap notice to its check** — The sitemap check sits at its place on the path: what robots.txt declares, the fallback path and the on-demand check together. Explain who sees the request before it runs.
+- **Scenario: 08C — Turn summary cells into evidence rows** — Each step keeps its raw value beside it and opens in place. Keep redirects, raw headers and agent-specific matches one step away.
 
 ## Page Speed
 
-- **Scenario: 09A — Show which reading counts** — Place Live and At audit time together. Identify the reading used for health, the SEO Rail and CSV before the metrics.
-- **Scenario: 09B — Use full-width metric rows** — Align labels, values and bands. Give INP a plain instruction, keep thresholds in each detail and distinguish core from supporting metrics.
-- **Scenario: 09C — Bring the live notice forward** — Place the compression notice above a compact diagnostic index. Show useful totals at rest, with full timing and request tables on demand.
+- **Scenario: 09A — Show which reading counts** — The verdict comes first and says how many of the three vitals it rests on. Place Live and At audit time together under it, and say beside the CSV button which reading health, the SEO Rail and CSV use.
+- **Scenario: 09B — Use full-width metric rows** — Each vital sits on its scale with both thresholds always written. INP without an interaction shows an empty dashed scale, "Not measured" and what to do. Core vitals are shown; supporting metrics are one row.
+- **Scenario: 09C — Bring the live notice forward** — One timeline places first byte, load and first paint in order. Under it a compact diagnostic index shows the issues' count and useful totals at rest, with full timing and request tables on demand.
 
 ## Compliance
 
-- **Scenario: 10A — Surface the unchecked test** — Use “Not run” in Overview and beside the security verdict until the test runs. Keep the cost and scoring note next to its button.
-- **Scenario: 10B — Split errors from advice** — Make the HTTPS error the first fix. Put four advisory items in a separate expandable group with a text label for severity.
-- **Scenario: 10C — Unify header evidence** — Combine each notice with the matching header value and remedy. Separate not applicable from missing and retain the raw table.
+- **Scenario: 10A — Surface the unchecked test** — Use “Not run” in Overview and in the accessibility row until the test runs. Keep the cost and scoring note next to its button.
+- **Scenario: 10B — Split errors from advice** — The HTTPS error is the first fix, open, with frost's own fix text; mixed content and HSTS wait below it. Name the advisory headers in one small block, apart from what is to fix.
+- **Scenario: 10C — Unify header evidence** — Combine each notice with the matching header value and remedy. Separate not applicable from missing. Every header frost reads is a click away.
 
 ## JavaScript
 
-- **Scenario: 11A — State the comparison precisely** — Replace the broad “JS-independent” label with a count of matched fields and the two sources. Show the fetching identity with the result.
-- **Scenario: 11B — Collapse unchanged fields** — Put changes first when present. On this page, offer one labeled disclosure for all 14 matches and a short count summary.
-- **Scenario: 11C — Align served and rendered values** — Show totals in two named columns. Put response details and the explicit cookie-free fetch action together, with a logging note.
+- **Scenario: 11A — State the comparison precisely** — State a count of matched fields and the two sources, directly over what it means for crawlers. The fetching identity is with the request.
+- **Scenario: 11B — Collapse unchanged fields** — Every field shows its value and a match mark on one line; the ones that differ come first, and a filter leaves only those.
+- **Scenario: 11C — Align served and rendered values** — Fold the request to its status, size and time. Response details, the explicit cookie-free fetch action and the logging note are together inside.
 
 ## SERP
 

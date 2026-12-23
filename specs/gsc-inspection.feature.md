@@ -110,6 +110,10 @@ The renderer imports only these plain values and the schema module's types.
 ### Card (`apps/desktop/src/renderer/__tests__/gsc-inspection-card.test.ts`, jsdom, IPC faked)
 - `inspect-only-on-click` — mounting both cards calls nothing; one click sends one `gsc.inspect({ page })`
   (the fragment dropped) and both cards show the answer.
+- `inspect-again-labels-the-earlier-answer` — while Google is asked again the answer below is said to be the earlier one and
+  its pill has no pass or fail tone; the button that was pressed stays, `aria-disabled`, and keeps the focus.
+- `inspect-keeps-the-focus` — when Google's answer takes away the button that asked (`no-property`),
+  the focus stays on the card: the card hears the answer itself, whatever panel it is in.
 - `inspect-keeps-its-focus` — the button pressed stays, `aria-disabled`, with the focus while Google is asked and
   becomes the answer's own; an answer with none leaves the focus on its card.
 - `inspect-again-sends-fresh` — "Inspect again" sends `{ page, fresh: true }`.

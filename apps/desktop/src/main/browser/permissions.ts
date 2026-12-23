@@ -1,3 +1,4 @@
+import type { FloatingPrompt } from '@app/specs/floating-view.schema';
 import type { StoredDecision } from '@app/db';
 import type { PermissionPrompt } from '@app/specs/browser.spec';
 import {
@@ -200,6 +201,11 @@ export interface PermissionBroker {
   /** The prompt `tabId` shows: the head of its queue, or `null`. A fresh copy. */
   promptFor(tabId: number): PermissionPrompt | null;
   /**
+   * What answering that prompt would do (`permissions.feature.md`, What each answer lasts): how long a Block is
+   * kept, and whether the site may ask again after one more dismissal. `null` without a prompt.
+   */
+  outlook(tabId: number): Pick<FloatingPrompt, 'blockLasts' | 'mayAskAgain'> | null;
+  /**
    * Answers `promptId` if it is the prompt `tabId` shows (its head); `false` (a no-op) for any
    * other id: another tab's, a queued one, an answered or timed-out one, an unknown one.
    */
@@ -383,6 +389,16 @@ export function createPermissionBroker(options: PermissionBrokerOptions = {}): P
     promptFor(tabId) {
       const head = queues.get(tabId)?.[0];
       return head ? toPrompt(head) : null;
+    },
+
+    outlook(tabId) {
+      const head = queues.get(tabId)?.[0];
+      if (!head) return null;
+      return {
+        // The persistent store never writes a scope with a context (`PERSISTED_DECISIONS`, location tabs).
+        blockLasts: head.scope.context === undefined ? 'until-cleared' : 'until-quit',
+        mayAskAgain: head.undecided.every((permission) => (ignores.get(scopeKey(head.scope, permission)) ?? 0) + 1 < MAX_PROMPT_IGNORES),
+      };
     },
 
     answer(tabId, promptId, decision) {

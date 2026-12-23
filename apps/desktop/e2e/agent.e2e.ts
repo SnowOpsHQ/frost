@@ -57,9 +57,9 @@ import { MCP_PRESET_WORDS, MCP_PRESETS } from '@app/specs/agent-mcp-presets.spec
 import { AGENT_E2E_SCRIPT_SWITCH, APPROVAL_ENABLE_DELAY_MS, EXECUTE_JS_APPROVAL_NOTE } from '@app/specs/agent-session.spec';
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
-import { PERMISSION_PROMPT_LABELS } from '@app/specs/permissions.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { APP_DIR, closeApp, launchApp } from './harness';
+import { floatingHelpers } from './floating-helpers';
 import { chromeHelpers } from './helpers';
 import { selfSignedCertificate } from './tls';
 import { PACK_PATH, PACK_VERSION, SEARCH_HOST, engineAnswer, signedTestPack } from './serp-fixtures';
@@ -579,6 +579,8 @@ test('agent-approval-reads-in-a-short-panel', async () => {
   }
 });
 
+const floatingView = floatingHelpers(() => app!);
+
 /**
  * From now on, every frame: whether Allow once moved, and whether it was live in a painted frame sooner after a move
  * than the arming delay (`early`, in ms after it: none, with no allowance). A frame's callback runs before that
@@ -627,23 +629,22 @@ test('agent-approval-disarms-when-its-answers-move', async () => {
   await launchWith([{ toolCalls: [{ toolName: 'navigate', input: { url: `${tlsSite.origin}/next` } }] }, { text: ['Not opened.'] }], null);
   await go(`${tlsSite.origin}/start`);
   const id = (await contentsIdAt(`${tlsSite.origin}/start`))!;
-  // The page asks for a permission: its bar takes a row above the workspace, and the drawer under the panel gives way.
-  const ask = () => app!.evaluate(({ webContents }, id) => void webContents.fromId(id)!.executeJavaScript('navigator.geolocation.getCurrentPosition(() => {}, () => {}); 0', true), id);
-  const bar = page.getByTestId('permission-prompt');
+  // What moves them: the drawer under the panel goes, and comes.
+  const drawer = page.getByTestId('devtools');
   await page.setViewportSize({ width: 664, height: 560 });
   try {
     await menu(DEVTOOLS_MENU_ID);
-    await expect(page.getByTestId('devtools')).toBeVisible();
+    await expect(drawer).toBeVisible();
     await send('Open the secure next page');
     await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
     await watchAllow();
-    await ask();
-    await expect(bar).toBeVisible();
-    await expectDisarmedByMove('the permission bar opens');
+    await menu(DEVTOOLS_MENU_ID);
+    await expect(drawer).toHaveCount(0);
+    await expectDisarmedByMove('the drawer closes');
     await watchAllow();
-    await bar.getByRole('button', { name: PERMISSION_PROMPT_LABELS.dismiss }).click();
-    await expect(bar).toHaveCount(0);
-    await expectDisarmedByMove('the permission bar closes');
+    await menu(DEVTOOLS_MENU_ID);
+    await expect(drawer).toBeVisible();
+    await expectDisarmedByMove('the drawer opens');
 
     // A press that begins before the move and ends on Allow once where it stands after it, armed again.
     const allow = page.getByTestId('agent-allow-once');
@@ -654,8 +655,8 @@ test('agent-approval-disarms-when-its-answers-move', async () => {
     await over();
     await page.mouse.down();
     await watchAllow();
-    await ask();
-    await expect(bar).toBeVisible();
+    await menu(DEVTOOLS_MENU_ID);
+    await expect(drawer).toHaveCount(0);
     await expectDisarmedByMove('pressed before the move');
     await over();
     await page.mouse.up();
@@ -670,6 +671,45 @@ test('agent-approval-disarms-when-its-answers-move', async () => {
     await expect(approvalCard()).toHaveCount(0);
     await page.mouse.up();
     expect(await urlOf(id)).toBe(`${tlsSite.origin}/start`);
+  } finally {
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+test('agent-approval-waits-under-a-permission-request', async () => {
+  await launchWith([{ toolCalls: [{ toolName: 'navigate', input: { url: `${tlsSite.origin}/next` } }] }, { text: ['Not opened.'] }], null);
+  await go(`${tlsSite.origin}/start`);
+  const id = (await contentsIdAt(`${tlsSite.origin}/start`))!;
+  await page.setViewportSize({ width: 664, height: 560 });
+  try {
+    await send('Open the secure next page');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    // The site asks for a permission: at this width its card lies over the panel.
+    await app!.evaluate(({ webContents }, id) => void webContents.fromId(id)!.executeJavaScript('navigator.geolocation.getCurrentPosition(() => {}, () => {}); 0', true), id);
+    await floatingView.request();
+    const place = (await floatingView.floatingPlace())!;
+    const panel = (await approvalCard().boundingBox())!;
+    expect(place.x + place.width).toBeGreaterThan(panel.x);
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'false');
+    await page.waitForTimeout(APPROVAL_ENABLE_DELAY_MS + 200);
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'false');
+    await floatingView.answer('dismiss');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    // In a tall window it ends well above: Allow has nothing to wait for.
+    await page.setViewportSize({ width: 664, height: 1_000 });
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'false');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    await app!.evaluate(({ webContents }, id) => void webContents.fromId(id)!.executeJavaScript('navigator.geolocation.getCurrentPosition(() => {}, () => {}); 0', true), id);
+    await floatingView.request();
+    const above = (await floatingView.floatingPlace())!;
+    const card = (await approvalCard().boundingBox())!;
+    expect(above.x + above.width).toBeGreaterThan(card.x);
+    expect(above.y + above.height).toBeLessThan(card.y);
+    await page.waitForTimeout(300);
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    await floatingView.answer('dismiss');
+    await page.getByTestId('agent-deny').click();
+    await expect(approvalCard()).toHaveCount(0);
   } finally {
     await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
   }
@@ -1009,6 +1049,8 @@ test('agent-approval-needs-room-to-read', async () => {
       await page.setViewportSize({ width, height });
       // The message box gave way: there is room to read above the answers, so the card arms.
       await expect(page.getByTestId('agent-waiting')).toBeHidden();
+      // Once the panel has taken the new size: the card is still armed from the one before.
+      await expect.poll(async () => (await fit()).above, { message: `${width}x${height}` }).toBeGreaterThanOrEqual(56);
       await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
       const at = await fit();
       expect(at.above, `${width}x${height}`).toBeGreaterThanOrEqual(56);

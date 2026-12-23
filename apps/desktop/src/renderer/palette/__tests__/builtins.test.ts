@@ -65,7 +65,7 @@ function audit(changes: { title?: string | null; description?: string | null; h1
       ],
     },
     indexability: {
-      canonical: { html: URL_A, header: null, effective: URL_A, elsewhere: false, conflict: false },
+      canonical: { html: URL_A, header: null, effective: URL_A, elsewhere: false, self: true, conflict: false },
       http: changes.status === null ? null : { status: changes.status ?? 200, headers: [{ name: 'content-type', value: 'text/html' }] },
       hreflang: { entries: [{ value: 'en', href: URL_A, resolved: URL_A }] },
       xRobotsTag: [{ agent: null, directives: ['noarchive'], value: 'noarchive' }],

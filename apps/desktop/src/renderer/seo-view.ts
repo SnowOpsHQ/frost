@@ -1,9 +1,9 @@
-import type { SchemaEntity, SeoAuditResponse } from '@app/seo-core';
+import { urlMayBeCut, type SchemaEntity, type SeoAuditResponse } from '@app/seo-core';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { TabState } from '@app/specs/browser.spec';
 import { HIGHLIGHT_PANELS, LINK_FILTER_QUERY_MAX_CHARS, type HighlightMode, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
-import { RAW_VIEW_MARKED, SCHEMA_PANEL_LIMITS } from '@app/specs/schema-types.spec';
+import { RAW_VIEW_MARKED } from '@app/specs/schema-types.spec';
 
 // Pure helpers behind the SEO sidebar (spec `seo-sidebar.spec.ts`; acceptance
 // `seo-sidebar.feature.md`, Renderer helpers).
@@ -84,6 +84,39 @@ export function openableUrl(url: string): boolean {
   return isWebUrl(url);
 }
 
+export const CUT_URL = 'Only the start of this address was kept, so it cannot be opened or copied.';
+
+/** Why `url`, as an audit keeps it, does not open; `null` when it does. `cut`: it lost its end, so it is another address. */
+export function openProblem(url: string, cut = urlMayBeCut(url)): string | null {
+  return cut ? CUT_URL : openableUrl(url) ? null : 'Only http and https addresses open in a tab';
+}
+
+/**
+ * What each row is known by, wherever a new list puts it. `rows`: what each says of itself, one text per
+ * level, the most lasting first; a row goes by the first level no other row shares. Only rows alike at
+ * every level are told apart by how many of the same came before.
+ */
+export function rowIds(rows: readonly (readonly string[])[]): readonly string[] {
+  const ids: string[] = [];
+  let open = rows.map((_, index) => index);
+  for (let level = 0; open.length > 0; level += 1) {
+    const name = (index: number) => JSON.stringify(rows[index]!.slice(0, level + 1));
+    const last = (index: number) => level + 1 >= rows[index]!.length;
+    const count = new Map<string, number>();
+    for (const index of open) count.set(name(index), (count.get(name(index)) ?? 0) + 1);
+    const seen = new Map<string, number>();
+    open = open.filter((index) => {
+      const own = name(index);
+      if (count.get(own)! > 1 && !last(index)) return true;
+      const before = seen.get(own) ?? 0;
+      seen.set(own, before + 1);
+      ids[index] = `${before}:${own}`;
+      return false;
+    });
+  }
+  return ids;
+}
+
 /** `w × h` (CSS px), or `null` for no size. */
 export function formatSize(size: { readonly width: number; readonly height: number } | null): string | null {
   return size ? `${formatCount(size.width)} × ${formatCount(size.height)}` : null;
@@ -129,6 +162,9 @@ export function schemaTypeSummary(entities: readonly Pick<SchemaEntity, 'types' 
   return [...counts].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count);
 }
 
+/** `schemaTypeSummary` in one line: "Product ×2 · Offer". */
+export const typesLine = (types: ReturnType<typeof schemaTypeSummary>): string => types.map(({ type, count }) => `${type}${count > 1 ? ` ×${formatCount(count)}` : ''}`).join(' · ');
+
 /**
  * `text` split around the error at `offset` (clamped to the text): what comes before, the character
  * at it (a whole code point; `''` at the end), and what comes after.
@@ -151,11 +187,6 @@ export function entityIndex(entities: readonly SchemaEntity[]): Map<number, Sche
     for (const property of entity.properties) for (const value of property.values) if (value.kind === 'entity') stack.push(value.entity);
   }
   return index;
-}
-
-/** Whether the top-level node at `index` of a card starts open (`SCHEMA_PANEL_LIMITS.openTopLevel`). */
-export function openByDefault(index: number): boolean {
-  return index < SCHEMA_PANEL_LIMITS.openTopLevel;
 }
 
 /** How many of `total` rows a list shows at first (`step` of them at most). */

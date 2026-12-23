@@ -12,7 +12,7 @@
 import { z } from 'zod';
 import { MAX_TABS, NOTICE_KINDS } from './tabs.spec';
 import { PageAuditSummarySchema } from './audit-summary.schema';
-import { MEDIA_TYPES, PERMISSION_DECISIONS, PROMPTABLE_PERMISSIONS } from './permissions.spec';
+import { MEDIA_TYPES, PROMPTABLE_PERMISSIONS } from './permissions.spec';
 import { HIGHLIGHT_MODES } from './seo-sidebar.spec';
 import { HIGHLIGHT_PHRASE_MAX_CHARS } from './seo-limits.spec';
 import { PALETTE_RETURN_FOCUS } from './command-palette.spec';
@@ -158,17 +158,6 @@ export const PermissionPromptSchema = z.strictObject({
   mediaTypes: z.array(z.enum(MEDIA_TYPES)).min(1).max(MEDIA_TYPES.length).optional(),
 });
 export type PermissionPrompt = z.infer<typeof PermissionPromptSchema>;
-
-/**
- * `browser.answerPermission` input. Answers the prompt the **active** tab shows; an id that is not
- * that prompt's (another tab's, a queued one, an answered, timed-out or unknown one) is a no-op
- * answering `false`. A malformed id or decision is rejected (`BAD_REQUEST`).
- */
-export const AnswerPermissionInputSchema = z.strictObject({
-  promptId: z.uuid(),
-  decision: z.enum(PERMISSION_DECISIONS),
-});
-export type AnswerPermissionInput = z.infer<typeof AnswerPermissionInputSchema>;
 
 /** One tab as the chrome sees it. An empty tab (nothing loaded yet) has `url === ''`. */
 export const TabStateSchema = z.strictObject({
@@ -356,6 +345,20 @@ export const BrowserStateSchema = z.strictObject({
    * (`PALETTE_RETURN_FOCUS`), so closing the palette can put it back.
    */
   commandPalette: z.strictObject({ seq: z.int().nonnegative(), returnFocus: z.enum(PALETTE_RETURN_FOCUS) }),
+  /**
+   * What the floating view shows on screen right now (`floating-view.feature.md`): the visible tab's permission
+   * request, its Find Bar, or nothing. All the chrome knows of the view: what is in it stays between main and
+   * the view. Main always sends it; optional so that older state fixtures stay valid.
+   */
+  floating: z.enum(['prompt', 'find']).nullable().optional(),
+  /** Where the floating view is on screen, in window content px (as main placed it); `null` while it is away. */
+  floatingAt: z.strictObject({ x: z.int(), y: z.int(), width: z.int().positive(), height: z.int().positive() }).nullable().optional(),
+  /**
+   * Goes up each time Find's shortcut or menu item is used while something of the chrome's covers the page: main opens
+   * nothing under it, and the chrome closes the palette for Find, or says what has to be closed first
+   * (`floating-view.feature.md`, Focus). Main always sends it; optional so that older state fixtures stay valid.
+   */
+  findAskedSeq: z.int().nonnegative().optional(),
   notice: NoticeSchema.nullable(),
   /**
    * The content notes' generation (`seo-content.feature.md`): main raises it by one each time every
@@ -364,7 +367,7 @@ export const BrowserStateSchema = z.strictObject({
    * changes. Main always sends it; optional so that older state fixtures stay valid.
    */
   contentNotesGeneration: z.int().nonnegative().optional(),
-  // Browser polish (Phase 2.5 Task 6, `browser-polish.schema.ts`): the active tab's find bar, the
+  // Browser polish (Phase 2.5 Task 6, `browser-polish.schema.ts`): the
   // History view request, the closed-tab count and the search engine.
   ...BrowserPolishStateShape,
 });
@@ -397,6 +400,13 @@ export const PageBoundsSchema = z.strictObject({
   y: z.number(),
   width: z.number(),
   height: z.number(),
+  /**
+   * For the floating view (`floating-view.feature.md`, Its place): `covered` while the chrome has something of its
+   * own over the page column (a sheet, the command palette, an image preview), so the view goes; `addressX` where the
+   * Address Bar starts, which a permission request hangs under (clamped to the window).
+   */
+  covered: z.boolean().optional(),
+  addressX: z.number().optional(),
 });
 export type PageBounds = z.infer<typeof PageBoundsSchema>;
 

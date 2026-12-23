@@ -29,6 +29,8 @@ export interface CanonicalReport {
   readonly effective: string | null;
   /** `effective` names another URL than the page's (fragment aside). */
   readonly elsewhere: boolean;
+  /** `effective` is the page's URL (fragment aside), both read to their end: only then is the canonical this page. */
+  readonly self: boolean;
   /** Whether it does is not known: as far as they were read the two are the same, and one of them was cut. */
   readonly unsure: boolean;
   /** Both exist and name different URLs. */

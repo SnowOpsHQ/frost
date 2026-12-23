@@ -124,6 +124,31 @@ describe('javascript report', () => {
     expect(capped.links.addedTotal).toBe(many.length);
   });
 
+  test('js-says-which-sides-were-read-whole', () => {
+    const page = cleanSnapshot();
+    /** The fields and lists one side of which was not read to its end. */
+    const of = (rendered: Partial<PageSnapshot>, served: Partial<ServedSnapshot> = {}, fetch: Partial<ServedFetch> = {}) => {
+      const report = comparison(withServed({ ...page, ...rendered }, served, fetch));
+      const part = (entry: { readonly servedWhole: boolean; readonly renderedWhole: boolean }) => !entry.servedWhole || !entry.renderedWhole;
+      return [report.fields.filter(part).map((field) => field.id), ...(['links', 'headings', 'structuredData'] as const).filter((list) => part(report[list]))];
+    };
+    expect(of({})).toEqual([[]]);
+    // One list past its limit, on either side.
+    expect(of({}, { linkTotal: 4_000 })).toEqual([[], 'links']);
+    expect(of({ linkTotal: 4_000 })).toEqual([[], 'links']);
+    expect(of({}, { headingTotal: 900 })).toEqual([['h1'], 'headings']);
+    expect(of({}, { hreflangTotal: 301 })).toEqual([['hreflang']]);
+    expect(of({}, { jsonLdTotal: 60 })).toEqual([[], 'structuredData']);
+    expect(of({ metaRobotsTotal: 9 })).toEqual([['robots']]);
+    expect(of({}, { textTruncated: true })).toEqual([['word-count']]);
+    // The served HTML read in part: its end may hold more of every list and count.
+    for (const [served, fetch] of [[{ partial: true }, {}], [{}, { truncated: true }]] as const) {
+      const [fields, ...lists] = of({}, served, fetch);
+      expect(fields).toEqual(expect.arrayContaining(['title', 'canonical', 'h1', 'word-count', 'links', 'images']));
+      expect(lists).toEqual(['links', 'headings', 'structuredData']);
+    }
+  });
+
   test('js-verdict-thresholds', () => {
     const t = JS_VERDICT_THRESHOLDS;
     const page = { ...cleanSnapshot(), wordCount: 1_000 };

@@ -6,7 +6,7 @@ import { CHECKS_RULE_SPECS, HREFLANG_CHECK_LIMITS, IDLE_HREFLANG_RUN, IDLE_LINK_
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { FINDING_SAMPLE_LIMIT, SEO_RULE_SPECS, type SeoRuleId } from '@app/specs/seo-rules.spec';
 import type { ChecksContext } from '@app/specs/seo-snapshot.spec';
-import { alternateHead, checksContextOf, classifyLink, headHreflangLinks, hreflangTargets, lastmodIssue, lastmodTime, linkTargetKey, needsGetFallback, originNeedsGet, reciprocityOf, RULES, type FindingDetails, type HreflangReport, type PageLink, type PageSnapshot } from '../index';
+import { alternateHead, checksContextOf, classifyLink, headHreflangLinks, hreflangTargets, lastmodIssue, lastmodTime, linkTargetKey, needsGetFallback, originNeedsGet, reciprocityOf, RULES, runAudit, sitemapPlan, type FindingDetails, type HreflangReport, type PageLink, type PageSnapshot } from '../index';
 import { cleanSnapshot, page } from './fixtures';
 
 const NOW = Date.UTC(2026, 9, 27, 12, 0, 0);
@@ -73,6 +73,18 @@ describe('classification', () => {
     expect(lastmodIssue('2026-10-28T11:00:00+12:00', NOW)).toBeNull();
   });
 
+  test('sitemap-plan-is-one', () => {
+    const base = 'https://example.com/robots.txt';
+    const ten = Array.from({ length: 10 }, (_, i) => `https://example.com/${i}.xml`);
+    // A line it cannot use takes none of the ten places.
+    expect(sitemapPlan(['ftp://example.com/a.xml', ...ten], base)).toEqual({ sources: ten, over: [], unusable: 1 });
+    expect(sitemapPlan([...ten, 'https://example.com/last.xml', 'http://['], base)).toEqual({ sources: ten, over: ['https://example.com/last.xml'], unusable: 1 });
+    // Relative to robots.txt, once each, without the fragment.
+    expect(sitemapPlan(['/a.xml', 'https://example.com/a.xml#top', 'b.xml'], base)).toEqual({ sources: ['https://example.com/a.xml', 'https://example.com/b.xml'], over: [], unusable: 0 });
+    // Longer than frost keeps of an address: not that address.
+    expect(sitemapPlan([`https://example.com/${'a'.repeat(2_048)}`], base)).toEqual({ sources: [], over: [], unusable: 1 });
+  });
+
   test('head-hreflang-bounded-read', () => {
     const html = `<!doctype html><html><head>
       <!-- <link rel="alternate" hreflang="xx" href="/commented"> -->
@@ -109,6 +121,12 @@ describe('classification', () => {
     expect(alternateHead('<head><!-- <base href="/c/"> --><script><base href="/s/"></script></head><base href="/after/">', 10).baseHref).toBeNull();
     expect(alternateHead('<head></head><body><base href="/body/">', 10).baseHref).toBeNull();
     expect(alternateHead('<head><div><base href="/div/">', 10).baseHref).toBeNull();
+  });
+
+  test('audit-knows-which-run-its-findings-are-from', () => {
+    const runs = { links: { ...IDLE_LINK_RUN, status: 'done' as const, startedAt: 7 }, sitemaps: { ...IDLE_SITEMAP_RUN, status: 'running' as const, startedAt: 8 }, hreflang: IDLE_HREFLANG_RUN };
+    expect(runAudit(page({ checks: checksContextOf(runs, []) })).checkRuns).toEqual({ links: 7, sitemaps: null, hreflang: null });
+    expect(runAudit(page()).checkRuns).toEqual({ links: null, sitemaps: null, hreflang: null });
   });
 });
 
@@ -149,7 +167,7 @@ describe('hreflang reciprocity', () => {
       result('https://other.test/d', { kind: 'skipped', status: null, reason: 'over-cap', method: null }),
     ];
     const running = checksContextOf({ links: { ...IDLE_LINK_RUN, status: 'running', results }, sitemaps: IDLE_SITEMAP_RUN, hreflang: IDLE_HREFLANG_RUN }, links);
-    expect(running).toEqual({ links: null, sitemaps: null, hreflang: null });
+    expect(running).toEqual({ links: null, sitemaps: null, hreflang: null, startedAt: { links: null, sitemaps: null, hreflang: null } });
     const done = checksContextOf(
       {
         links: { ...IDLE_LINK_RUN, status: 'stopped', results },

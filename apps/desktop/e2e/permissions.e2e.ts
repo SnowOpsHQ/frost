@@ -10,8 +10,10 @@ import {
   FULLSCREEN_NOTICE_MS,
   FULLSCREEN_NOTICE_TEXT,
   PERMISSION_PROMPT_ACTIONS,
+  permissionQuestion,
   PROMPT_ARMING_DELAY_MS,
 } from '@app/specs/permissions.spec';
+import { floatingHelpers, recordCards, type CardEvent } from './floating-helpers';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
 
@@ -73,6 +75,8 @@ const { contentsIdAt, runInFrame: run, menu, strip, activeTab, address, chromeCa
   () => app,
   () => page,
 );
+const { floatingPlace, request, noRequest, answer } = floatingHelpers(() => app);
+let recorded: Awaited<ReturnType<typeof recordCards>>;
 /** Sites opened by the current test (fresh origins per test: decisions last the app session). */
 let sites: Awaited<ReturnType<typeof startSite>>[] = [];
 
@@ -87,37 +91,8 @@ test.beforeAll(async () => {
   // machine with no devices (it still asks: this is not the fake *UI* switch, which would not).
   ({ app, page } = await launchApp(['--use-fake-device-for-media-stream']));
   await page.waitForLoadState('domcontentloaded');
-  // Counts every prompt bar the chrome ever renders (so "no prompt" means none, not "none now"),
-  // and logs, with the renderer's own clock, each bar's mount and every change of its arming.
-  await page.evaluate(() => {
-    const record = globalThis as unknown as { __promptsShown: number; __promptLog: PromptLogEntry[] };
-    record.__promptsShown = 0;
-    record.__promptLog = [];
-    const log = (bar: Element, event: 'mount' | 'change') =>
-      record.__promptLog.push({
-        at: performance.now(),
-        event,
-        bar: record.__promptsShown,
-        armed: bar.getAttribute('data-armed') === 'true',
-        covered: bar.getAttribute('data-covered') === 'true',
-      });
-    new MutationObserver((records) => {
-      for (const mutation of records) {
-        if (mutation.type === 'attributes') {
-          if (mutation.target instanceof Element && mutation.target.matches('[data-testid="permission-prompt"]')) log(mutation.target, 'change');
-          continue;
-        }
-        for (const node of mutation.addedNodes) {
-          const bar = node instanceof Element ? (node.matches('[data-testid="permission-prompt"]') ? node : node.querySelector('[data-testid="permission-prompt"]')) : null;
-          if (bar) {
-            record.__promptsShown += 1;
-            log(bar, 'mount');
-          }
-        }
-      }
-    }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-armed', 'data-covered'] });
-    addEventListener('pointerdown', () => ((globalThis as unknown as { __pointerDownAt: number }).__pointerDownAt = performance.now()), true);
-  });
+  // Every card the floating view ever draws (so "no prompt" means none, not "none now"), with its arming.
+  recorded = await recordCards(app);
   // When the window or a tab last had a fullscreen event (see `windowSettled`).
   await app.evaluate(({ app: electronApp, BrowserWindow }) => {
     const record = globalThis as unknown as { __fullscreenEventAt: number };
@@ -139,32 +114,16 @@ test.afterAll(async () => {
   await closeApp(app);
 });
 
-const promptsShown = () => page.evaluate(() => (globalThis as unknown as { __promptsShown: number }).__promptsShown);
-
-/** A prompt bar's mount or a change of its `data-armed` / `data-covered`, at the renderer's `performance.now()`. */
-interface PromptLogEntry {
-  at: number;
-  event: 'mount' | 'change';
-  /** Which bar (the `__promptsShown` count when it mounted). */
-  bar: number;
-  armed: boolean;
-  covered: boolean;
-}
-const promptLog = () => page.evaluate(() => (globalThis as unknown as { __promptLog: PromptLogEntry[] }).__promptLog);
-
-/** The latest bar's log (its mount and every arming change since). */
-async function latestBarLog(): Promise<PromptLogEntry[]> {
-  const log = await promptLog();
-  const bar = log.at(-1)?.bar;
-  return log.filter((entry) => entry.bar === bar);
-}
+const promptsShown = () => recorded.cards();
 
 /** Resolves `'pending'` if `promise` has not settled within `ms`. */
 function settledWithin<T>(promise: Promise<T>, ms: number): Promise<T | 'pending'> {
   return Promise.race([promise, new Promise<'pending'>((resolve) => setTimeout(() => resolve('pending'), ms))]);
 }
 
-const prompt = () => page.getByTestId('permission-prompt');
+/** The view's page with the request on screen (set by `expectPrompt`). */
+let view: Page;
+const prompt = () => view.getByTestId('permission-prompt');
 /** Loads `url` in the active tab; answers its WebContents id once it committed with `title`. */
 async function open(url: string, title: string): Promise<number> {
   await address().click();
@@ -184,7 +143,7 @@ const askMedia = (constraints: { video?: true; audio?: true }) =>
   }, (error) => error.name)`;
 const ASK_GEOLOCATION = 'new Promise((resolve) => navigator.geolocation.getCurrentPosition(() => resolve("position"), (error) => resolve(`error ${error.code}`)))';
 
-/** The prompt bar shows `origin` (embedded in `embedder`, if given) asking for `kind`. */
+/** The card shows `origin` (embedded in `embedder`, if given) asking for `kind`. */
 async function expectPrompt(
   origin: string,
   host: string,
@@ -192,32 +151,36 @@ async function expectPrompt(
   embedder?: { origin: string; host: string },
 ): Promise<void> {
   const sentence = embedder ? `${host} (embedded in ${embedder.host}) wants to ${PERMISSION_PROMPT_ACTIONS[kind]}` : `${host} wants to ${PERMISSION_PROMPT_ACTIONS[kind]}`;
-  await expect(prompt()).toBeVisible();
+  view = await request();
   await expect(prompt()).toHaveAttribute('data-origin', origin);
   await expect(prompt()).toHaveAttribute('data-permission', kind);
   if (embedder) await expect(prompt()).toHaveAttribute('data-top-level-origin', embedder.origin);
   else await expect(prompt()).not.toHaveAttribute('data-top-level-origin');
-  await expect(page.getByTestId('permission-prompt-origin')).toHaveText(host);
-  await expect(page.getByTestId('permission-prompt-text')).toHaveText(sentence);
+  await expect(view.getByTestId('permission-prompt-origin')).toHaveText(host);
+  await expect(view.getByTestId('permission-prompt-text')).toHaveText(sentence);
   await expect(prompt()).toHaveAttribute('role', 'dialog');
-  await expect(prompt()).toHaveAccessibleName(sentence);
+  await expect(prompt()).toHaveAccessibleName(permissionQuestion(kind));
+  await expect(prompt()).toHaveAccessibleDescription(sentence);
+  // The chrome says it too: the card never takes the focus.
+  await expect(page.getByTestId('permission-announcement')).toContainText(sentence);
 }
 
-/** Answers the shown prompt with Allow, once it has armed (the click waits for the button to enable). */
-const allow = () => page.getByTestId('permission-allow').click();
-const block = () => page.getByTestId('permission-block').click();
+/** Allows the shown prompt, once it has armed. */
+const allow = () => answer('allow');
+const block = () => answer('block');
+const dismiss = () => answer('dismiss');
 
 /** Asks for geolocation in `id` and allows it (the position itself may never come: no provider). */
 async function allowGeolocation(id: number, origin: string, host: string): Promise<void> {
   void run(id, ASK_GEOLOCATION).catch(() => undefined);
   await expectPrompt(origin, host, 'geolocation');
   await allow();
-  await expect(prompt()).toHaveCount(0);
+  await noRequest();
 }
 
 test.beforeEach(async () => {
   await closeAllTabs();
-  await expect(prompt()).toHaveCount(0);
+  await noRequest();
 });
 
 test.afterEach(async () => {
@@ -228,58 +191,58 @@ test.afterEach(async () => {
 test('allow-grants-and-is-remembered-e2e', async () => {
   const a = await site();
   const id = await open(`${a.origin}/notify`, 'Page NOTIFY');
-  const shown = await promptsShown();
+  const pageBounds = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.contentView.children[0]!.getBounds());
+  const before = await pageBounds();
+  const shown = promptsShown();
   const asked = run(id, ASK_NOTIFICATIONS);
   await expectPrompt(a.origin, a.host, 'notifications');
-  // The page area shrank to make room: the tab's view starts below the bar, never over it.
-  const bar = (await prompt().boundingBox())!;
-  await expect
-    .poll(() => app.evaluate(({ BrowserWindow }) => (BrowserWindow.getAllWindows()[0]!.contentView.children[0] as Electron.WebContentsView).getBounds().y))
-    .toBeGreaterThanOrEqual(Math.floor(bar.y + bar.height));
-  await page.getByTestId('permission-allow').click();
+  // The page didn't move to make room: the card lies over it, above its view.
+  expect(await pageBounds()).toEqual(before);
+  expect((await floatingPlace())!.onTop).toBe(true);
+  await allow();
   await expect(asked).resolves.toBe('granted');
-  await expect(prompt()).toHaveCount(0);
-  expect(await promptsShown()).toBe(shown + 1);
+  await noRequest();
+  expect(promptsShown()).toBe(shown + 1);
   // Remembered: asked again, granted with no prompt; the page's own check agrees.
   await expect(run(id, ASK_NOTIFICATIONS)).resolves.toBe('granted');
   await expect(run(id, 'Notification.permission')).resolves.toBe('granted');
-  expect(await promptsShown()).toBe(shown + 1);
+  expect(promptsShown()).toBe(shown + 1);
 });
 
 test('block-denies-and-is-remembered-e2e', async () => {
   const a = await site();
   const id = await open(`${a.origin}/notify`, 'Page NOTIFY');
-  const shown = await promptsShown();
+  const shown = promptsShown();
   const asked = run(id, ASK_NOTIFICATIONS);
   await expectPrompt(a.origin, a.host, 'notifications');
-  await page.getByTestId('permission-block').click();
+  await block();
   await expect(asked).resolves.toBe('denied');
-  await expect(prompt()).toHaveCount(0);
+  await noRequest();
   await expect(run(id, ASK_NOTIFICATIONS)).resolves.toBe('denied');
-  expect(await promptsShown()).toBe(shown + 1);
+  expect(promptsShown()).toBe(shown + 1);
 });
 
 test('dismiss-denies-and-asks-again-e2e', async () => {
   const a = await site();
   const id = await open(`${a.origin}/notify`, 'Page NOTIFY');
-  const shown = await promptsShown();
+  const shown = promptsShown();
   const first = run(id, ASK_NOTIFICATIONS);
   await expectPrompt(a.origin, a.host, 'notifications');
-  await page.getByTestId('permission-dismiss').click();
+  await dismiss();
   await expect(first).resolves.toBe('denied');
-  await expect(prompt()).toHaveCount(0);
-  // Nothing remembered: the next request prompts again; Esc inside the bar dismisses it too.
+  await noRequest();
+  // Nothing remembered: the next request prompts again; Esc inside the card dismisses it too.
   const second = run(id, ASK_NOTIFICATIONS);
   await expectPrompt(a.origin, a.host, 'notifications');
-  expect(await promptsShown()).toBe(shown + 2);
-  await page.getByTestId('permission-dismiss').focus();
-  await page.keyboard.press('Escape');
+  expect(promptsShown()).toBe(shown + 2);
+  await view.getByTestId('permission-dismiss').focus();
+  await view.keyboard.press('Escape');
   await expect(second).resolves.toBe('denied');
-  await expect(prompt()).toHaveCount(0);
+  await noRequest();
   // Still nothing remembered.
   const third = run(id, ASK_NOTIFICATIONS);
   await expectPrompt(a.origin, a.host, 'notifications');
-  await page.getByTestId('permission-dismiss').click();
+  await dismiss();
   await expect(third).resolves.toBe('denied');
 });
 
@@ -297,19 +260,19 @@ test('prompt-names-requesting-origin-e2e', async () => {
   await block();
   await expect(framed).resolves.toBe('error 1');
   // Remembered for the iframe's origin under this page: asking again is denied at once…
-  const shown = await promptsShown();
+  const shown = promptsShown();
   await expect(run(id, ASK_GEOLOCATION, embedded.origin)).resolves.toBe('error 1');
-  expect(await promptsShown()).toBe(shown);
+  expect(promptsShown()).toBe(shown);
   // …while the top-level page asking for itself still prompts, for its own origin…
   const own = run(id, ASK_GEOLOCATION);
   await expectPrompt(top.origin, top.host, 'geolocation');
-  await page.getByTestId('permission-dismiss').click();
+  await dismiss();
   await expect(own).resolves.toBe('error 1');
   // …and the iframe's origin as a top-level page is asked afresh (the decision was scoped).
   const alone = await open(`${embedded.origin}/frame`, 'Page FRAME');
   const asked = run(alone, ASK_GEOLOCATION);
   await expectPrompt(embedded.origin, embedded.host, 'geolocation');
-  await page.getByTestId('permission-dismiss').click();
+  await dismiss();
   await expect(asked).resolves.toBe('error 1');
 });
 
@@ -322,7 +285,7 @@ test('sandboxed-document-denied', async () => {
   await allow();
   await expect(asked).resolves.toBe('granted');
   await allowGeolocation(id, a.origin, a.host);
-  const shown = await promptsShown();
+  const shown = promptsShown();
 
   // The same origin's page under CSP `sandbox`: an opaque origin, not the URL's.
   const sandboxed = await open(`${a.origin}/sandboxed`, 'Sandboxed');
@@ -334,34 +297,31 @@ test('sandboxed-document-denied', async () => {
   await expect(run(host, 'self.origin', `${a.origin}/plain`)).resolves.toBe('null');
   await expect(run(host, ASK_GEOLOCATION, `${a.origin}/plain`)).resolves.toBe('error 1');
   await chromeCaughtUp();
-  expect(await promptsShown()).toBe(shown);
-  await expect(prompt()).toHaveCount(0);
+  expect(promptsShown()).toBe(shown);
+  await noRequest();
 });
 
 test('prompt-buttons-arm-after-delay-e2e', async () => {
   const a = await site();
   const id = await open(`${a.origin}/notify`, 'Page NOTIFY');
   const asked = run(id, ASK_NOTIFICATIONS);
-  await expect(prompt()).toBeVisible();
-  // A click on Allow while it is still disarmed (e.g. a click the page lured onto where the bar
-  // appears) does nothing. When it landed is read from the renderer's clock (its pointerdown).
-  await expect(page.getByTestId('permission-allow')).toBeDisabled();
-  await expect(page.getByTestId('permission-block')).toBeDisabled();
-  const box = (await page.getByTestId('permission-allow').boundingBox())!;
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  const clickedAt = await page.evaluate(() => (globalThis as unknown as { __pointerDownAt: number }).__pointerDownAt);
-  // Once armed, the same click answers (nothing answered the early one: the bar is still there).
+  await expectPrompt(a.origin, a.host, 'notifications');
+  // A click on Allow while it is still disarmed (e.g. a click the page lured onto where the card
+  // appears) does nothing, and starts the wait again. Block and Not now never wait: they only deny.
+  await expect(view.getByTestId('permission-allow')).toBeDisabled();
+  await expect(view.getByTestId('permission-block')).toBeEnabled();
+  await expect(view.getByTestId('permission-dismiss')).toBeEnabled();
+  const box = (await view.getByTestId('permission-allow').boundingBox())!;
+  await view.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  // Once armed, the same click answers (nothing answered the early one: the card is still there).
   await expect(prompt()).toHaveAttribute('data-armed', 'true');
-  const log = await latestBarLog();
-  const mounted = log.find((entry) => entry.event === 'mount')!;
-  const armed = log.find((entry) => entry.armed)!;
-  expect(mounted.armed).toBe(false);
-  expect(clickedAt).toBeGreaterThan(mounted.at);
-  expect(clickedAt).toBeLessThan(armed.at);
+  await expect.poll(() => recorded.latest().map((entry) => entry.event).filter((event) => event === 'armed' || event === 'press')).toEqual(['press', 'armed']);
+  const log = recorded.latest();
+  const at = (event: CardEvent['event']) => log.find((entry) => entry.event === event)!.at;
   // setTimeout never fires early; the observer reports both changes alike (a few ms of slack).
-  expect(armed.at - mounted.at).toBeGreaterThanOrEqual(PROMPT_ARMING_DELAY_MS - 20);
-  await expect(prompt()).toBeVisible();
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  expect(at('armed') - at('mount')).toBeGreaterThanOrEqual(PROMPT_ARMING_DELAY_MS - 20);
+  expect(at('armed') - at('press')).toBeGreaterThanOrEqual(PROMPT_ARMING_DELAY_MS - 20);
+  await view.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(asked).resolves.toBe('granted');
 });
 
@@ -373,26 +333,26 @@ test('navigate-away-denies-pending-e2e', async () => {
   await expectPrompt(a.origin, a.host, 'notifications');
   await run(id, `location = '/other'; 0`);
   await expect(activeTab()).toHaveAttribute('title', 'Page OTHER');
-  await expect(prompt()).toHaveCount(0);
+  await noRequest();
   // Nothing was remembered: the new document's request prompts afresh.
-  const shown = await promptsShown();
+  const shown = promptsShown();
   const again = run(id, ASK_NOTIFICATIONS);
   await expectPrompt(a.origin, a.host, 'notifications');
-  expect(await promptsShown()).toBe(shown + 1);
-  await page.getByTestId('permission-allow').click();
+  expect(promptsShown()).toBe(shown + 1);
+  await allow();
   await expect(again).resolves.toBe('granted');
 });
 
 test('non-promptable-denied-without-prompt-e2e', async () => {
   const a = await site();
   const id = await open(`${a.origin}/notify`, 'Page NOTIFY');
-  const shown = await promptsShown();
+  const shown = promptsShown();
   await expect(run(id, 'navigator.requestMIDIAccess().then(() => "granted", (error) => error.name)')).resolves.toBe('NotAllowedError');
   await expect(run(id, 'navigator.requestMIDIAccess({ sysex: true }).then(() => "granted", (error) => error.name)')).resolves.toBe('NotAllowedError');
   await expect(run(id, 'navigator.storage.persist()')).resolves.toBe(false);
   await chromeCaughtUp();
-  expect(await promptsShown()).toBe(shown);
-  await expect(prompt()).toHaveCount(0);
+  expect(promptsShown()).toBe(shown);
+  await noRequest();
 });
 
 test('background-tab-prompt-shows-dot-e2e', async () => {
@@ -405,12 +365,12 @@ test('background-tab-prompt-shows-dot-e2e', async () => {
   const firstTab = strip().nth(0);
   await expect(firstTab.getByTestId('tab-permission-dot')).toBeVisible();
   await expect(firstTab).toHaveAccessibleName(/asking for a permission/);
-  await expect(prompt()).toHaveCount(0);
+  await noRequest();
   await firstTab.click();
   await expect(firstTab).toHaveAttribute('aria-selected', 'true');
   await expectPrompt(a.origin, a.host, 'notifications');
   await expect(firstTab.getByTestId('tab-permission-dot')).toHaveCount(0);
-  await page.getByTestId('permission-dismiss').click();
+  await dismiss();
   await expect(asked).resolves.toBe('denied');
 });
 
@@ -422,7 +382,7 @@ test('clearing-decisions-reevaluates-narrowed-prompts-e2e', async () => {
   await expectPrompt(a.origin, a.host, 'camera');
   await allow();
   await expect(camera).resolves.toBe('video');
-  await expect(prompt()).toHaveCount(0);
+  await noRequest();
   const both = run(id, askMedia({ video: true, audio: true }));
   await expectPrompt(a.origin, a.host, 'microphone');
 
@@ -447,21 +407,21 @@ test('clearing-decisions-reevaluates-narrowed-prompts-e2e', async () => {
   // Allowing the microphone does not grant the camera the request also asked for.
   await allow();
   await expect(both).resolves.toBe('NotAllowedError');
-  await expect(prompt()).toHaveCount(0);
+  await noRequest();
   await expect(run(id, askMedia({ audio: true }))).resolves.toBe('audio');
   const cameraAgain = run(id, askMedia({ video: true }));
   await expectPrompt(a.origin, a.host, 'camera');
-  await page.getByTestId('permission-dismiss').click();
+  await dismiss();
   await expect(cameraAgain).resolves.toBe('NotAllowedError');
 });
 
 test('app-session-stays-deny-all-e2e', async () => {
-  const shown = await promptsShown();
+  const shown = promptsShown();
   await expect(page.evaluate(() => Notification.requestPermission())).resolves.toBe('denied');
   await expect(page.evaluate(() => navigator.permissions.query({ name: 'notifications' }).then((status) => status.state))).resolves.toBe('denied');
   await chromeCaughtUp();
-  expect(await promptsShown()).toBe(shown);
-  await expect(prompt()).toHaveCount(0);
+  expect(promptsShown()).toBe(shown);
+  await noRequest();
 });
 
 /** The app window's content size, its OS fullscreen state, and the shown view's bounds. */
@@ -535,7 +495,7 @@ test('html-fullscreen-fills-window-e2e', async () => {
       return view !== null && view.x === 0 && view.y === 0 && view.width === content.width && view.height === content.height;
     })
     .toBe(true);
-  await expect(prompt()).toHaveCount(0);
+  await noRequest();
   await run(id, 'document.exitFullscreen().then(() => 0)');
   await expect.poll(async () => (await windowLayout()).view?.y ?? 0).toBeGreaterThan(0);
   await expect.poll(async () => (await windowLayout()).fullScreen).toBe(false);
@@ -548,9 +508,9 @@ test('esc-leaves-fullscreen-e2e', async () => {
   const id = await open(`${a.origin}/fullscreen`, 'Fullscreen');
   await enterFullscreen(id);
   // A prompt could not be seen over the page: a request while fullscreen is denied at once.
-  const shown = await promptsShown();
+  const shown = promptsShown();
   await expect(run(id, ASK_NOTIFICATIONS)).resolves.toBe('denied');
-  expect(await promptsShown()).toBe(shown);
+  expect(promptsShown()).toBe(shown);
   // The page swallows every Escape keydown it sees, but never sees this one: main takes it.
   await app.evaluate(({ webContents }, id) => {
     const contents = webContents.fromId(id)!;
@@ -563,7 +523,7 @@ test('esc-leaves-fullscreen-e2e', async () => {
   // Out of fullscreen, the page may ask again (and is prompted).
   const asked = run(id, ASK_NOTIFICATIONS);
   await expectPrompt(a.origin, a.host, 'notifications');
-  await page.getByTestId('permission-dismiss').click();
+  await dismiss();
   await expect(asked).resolves.toBe('denied');
 });
 
@@ -573,26 +533,21 @@ test('prompt-disarms-after-fullscreen-e2e', async () => {
   const asked = run(id, ASK_NOTIFICATIONS);
   await expectPrompt(a.origin, a.host, 'notifications');
   await expect(prompt()).toHaveAttribute('data-armed', 'true');
-  // The page goes fullscreen over the bar: covered, and disarmed.
+  // The page goes fullscreen: the card is away, and disarmed.
   await enterFullscreen(id);
-  await expect(prompt()).toHaveAttribute('data-covered', 'true');
+  await expect.poll(floatingPlace).toBeNull();
   await expect(prompt()).toHaveAttribute('data-armed', 'false');
+  // Back over the page: armed again only a whole delay after it could be seen, so after the key that ends fullscreen.
+  const left = Date.now();
   await app.evaluate(({ webContents }, id) => {
     const contents = webContents.fromId(id)!;
     contents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     contents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' });
   }, id);
-  // Back from under the page: armed again only a whole delay after it was uncovered.
-  await expect(prompt()).toHaveAttribute('data-covered', 'false');
+  await expect.poll(floatingPlace).not.toBeNull();
   await expect(prompt()).toHaveAttribute('data-armed', 'true');
-  const log = await latestBarLog();
-  const coveredAt = log.findIndex((entry) => entry.covered);
-  expect(coveredAt).toBeGreaterThan(0);
-  expect(log.slice(coveredAt).some((entry) => entry.armed && entry.covered)).toBe(false);
-  const uncovered = log.findIndex((entry, index) => index > coveredAt && !entry.covered);
-  expect(log[uncovered]!.armed).toBe(false);
-  const rearmed = log.find((entry, index) => index > uncovered && entry.armed)!;
-  expect(rearmed.at - log[uncovered]!.at).toBeGreaterThanOrEqual(PROMPT_ARMING_DELAY_MS - 20);
+  await expect.poll(() => recorded.latest().at(-1)?.event).toBe('armed');
+  expect(recorded.latest().at(-1)!.at - left).toBeGreaterThanOrEqual(PROMPT_ARMING_DELAY_MS - 20);
   await windowSettled();
   await allow();
   await expect(asked).resolves.toBe('granted');

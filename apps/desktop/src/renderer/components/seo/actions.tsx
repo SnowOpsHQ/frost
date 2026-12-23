@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { auditCoverage, type Finding, type SeoAudit } from '@app/seo-core';
+import { auditCoverage, urlMayBeCut, type Finding, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import type { SeoCategory } from '@app/specs/seo-rules.spec';
 import type { HighlightMode } from '@app/specs/seo-sidebar.spec';
 import { CopyIcon, HighlightIcon, OpenTabIcon } from '../../icons';
 import { actions } from '../../ipc';
-import { formatCount, openableUrl } from '../../seo-view';
+import { EARLIER_FINDINGS } from '../../checks-view';
+import { CUT_URL, formatCount, openProblem } from '../../seo-view';
 import { Issue } from './Overview';
 
 // Shared parts of the Links, Images and Social panels (acceptance `seo-panels.feature.md`): the
@@ -20,11 +21,13 @@ export function PanelIssues({
   clean,
   testId,
   exclude,
+  earlier,
 }: {
   readonly audit: SeoAudit;
   readonly categories: readonly SeoCategory[];
   readonly clean: string;
   readonly exclude?: string;
+  readonly earlier?: ReadonlySet<string>;
   readonly testId?: string;
 }) {
   const mine = audit.findings.filter((finding) => categories.includes(finding.category) && finding.ruleId !== exclude);
@@ -39,19 +42,35 @@ export function PanelIssues({
       {mine.length === 0 ? (
         <p className={whole ? 'seo-empty-line seo-all-clear-line' : 'seo-empty-line'}>{whole ? clean : 'No issues found in what frost read.'}</p>
       ) : (
-        <IssueList findings={mine} />
+        <IssueList findings={mine} earlier={earlier} />
       )}
     </section>
   );
 }
 
-export function IssueList({ findings }: { readonly findings: readonly Finding[] }) {
-  return (
+/** `earlier`: the rules whose findings are of an earlier run of a check than the one that shows (`earlierFindings`): under a label that says so. */
+export function IssueList({ findings, earlier }: { readonly findings: readonly Finding[]; readonly earlier?: ReadonlySet<string> }) {
+  const before = findings.filter((finding) => earlier?.has(finding.ruleId));
+  const now = before.length === 0 ? findings : findings.filter((finding) => !before.includes(finding));
+  const list = (mine: readonly Finding[]) => (
     <ol className="seo-issue-list">
-      {findings.map((finding) => (
+      {mine.map((finding) => (
         <Issue key={finding.ruleId} finding={finding} />
       ))}
     </ol>
+  );
+  return (
+    <>
+      {now.length > 0 && list(now)}
+      {before.length > 0 && (
+        <>
+          <p className="seo-note" data-testid="seo-checks-earlier">
+            {EARLIER_FINDINGS}
+          </p>
+          {list(before)}
+        </>
+      )}
+    </>
   );
 }
 
@@ -81,48 +100,63 @@ export function auditRef(audit: SeoAudit): { url: string; takenAt: number } {
   return { url: audit.url, takenAt: audit.takenAt };
 }
 
-/** A row's actions on `url` (from `audit`): open it in a background tab (only `http(s)`), copy it. */
+/** Beside an address the audit cut: it is not whole, and does not open. */
+export function CutNote({ url, cut = url !== null && urlMayBeCut(url) }: { readonly url: string | null; readonly cut?: boolean }) {
+  return cut ? (
+    <span className="seo-url-cut" data-testid="seo-url-cut">
+      {CUT_URL}
+    </span>
+  ) : null;
+}
+
+/** A row's actions on `url` (from `audit`): open it in a background tab (only `http(s)`), copy it. `cut`: only its start was kept, so neither. */
 export function UrlActions({
   tabId,
   audit,
   url,
   openLabel = 'Open in new tab',
+  icons,
+  cut = urlMayBeCut(url),
   flash,
 }: {
   readonly tabId: number;
   readonly audit: SeoAudit;
   readonly url: string;
   readonly openLabel?: string;
+  /** Their names as tooltips only, beside the URL they act on. */
+  readonly icons?: boolean;
+  readonly cut?: boolean;
   readonly flash: (message: string) => void;
 }) {
-  const openable = openableUrl(url);
+  const problem = openProblem(url, cut);
   return (
-    <div className="seo-row-actions" data-testid="seo-row-actions">
+    <div className={icons ? 'sheet-icon-actions' : 'seo-row-actions'} data-testid="seo-row-actions">
       <button
         type="button"
         className="seo-action"
         data-testid="seo-open-url"
-        disabled={!openable}
-        title={openable ? undefined : 'Only http and https addresses open in a tab'}
+        disabled={problem !== null}
+        title={problem ?? (icons ? openLabel : undefined)}
         onClick={() => {
           // A page of the audited site: it renders under the tab's own profile (`render-profile.feature.md`).
           void actions.openBackgroundTab(url, { inherit: true }).then((id) => flash(id === null ? 'Could not open a tab' : 'Opened in a background tab'));
         }}
       >
         <OpenTabIcon />
-        <span>{openLabel}</span>
+        <span className={icons ? 'visually-hidden' : undefined}>{openLabel}</span>
       </button>
       <button
         type="button"
         className="seo-action"
         data-testid="seo-copy-url"
-        disabled={url === ''}
+        disabled={url === '' || cut}
+        title={cut ? CUT_URL : icons ? 'Copy URL' : undefined}
         onClick={() => {
           void actions.copyUrl(tabId, auditRef(audit), url).then((ok) => flash(ok ? 'URL copied' : 'Nothing to copy'));
         }}
       >
         <CopyIcon />
-        <span>Copy URL</span>
+        <span className={icons ? 'visually-hidden' : undefined}>Copy URL</span>
       </button>
     </div>
   );

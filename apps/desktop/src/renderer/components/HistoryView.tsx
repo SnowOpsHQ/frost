@@ -19,6 +19,7 @@ import type { PageAuditSummary } from '@app/specs/audit-summary.spec';
 import { PROJECTS_UNREAD_TEXT, type ProjectSummary } from '@app/specs/projects.spec';
 import { auditMark, auditTime, auditWords } from '../audit-summary-view';
 import { browserPolishPaletteSources } from '../browser-polish-palette';
+import { coveringSheet } from '../covering-sheet';
 import { dayLabel, groupByDay, monogram, visitAddress, visitLabel, visitTime } from '../history-view';
 import { useHistoryListing } from '../hooks/useHistoryView';
 import { focusHeld } from '../focus-held';
@@ -40,7 +41,7 @@ import '../history.css';
 // title and URL is React text, bidi-isolated: rendered inert, no links, no favicons.
 
 // Browser polish's palette actions (find, reopen tab, history, search engine), once per module instance.
-const unregisterPolishActions = registerPaletteActions(...browserPolishPaletteSources(actions));
+const unregisterPolishActions = registerPaletteActions(...browserPolishPaletteSources({ ...actions, coveringSheet }));
 import.meta.hot?.dispose(unregisterPolishActions);
 
 /** How long typing settles before the search runs. */

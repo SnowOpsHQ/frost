@@ -22,7 +22,7 @@ function measurement(): PerformanceMeasurement {
     navigation: null,
     resources: [],
     resourceTotal: 0,
-    overflow: { transfer: 0, encoded: 0, decoded: 0, weight: 0 },
+    overflow: { transfer: 0, encoded: 0, decoded: 0, weight: 0, unavailable: 0 },
     resourceOffset: 0,
     resourceEpoch: 0,
     softNavigation: false,

@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AGENT_ATTACH_MESSAGES, AGENT_ATTACH_WORDS, AGENT_ATTACHMENT_STATE_LABELS } from '@app/specs/agent-panel.spec';
 import { AGENT_APPROVAL_BUTTONS, AGENT_APPROVAL_WORDS, AGENT_POLISH_TEST_IDS, AGENT_REASONING_HINT, AGENT_REASONING_LABELS, AGENT_REASONING_UNAVAILABLE, AGENT_SET_KEY_MESSAGES } from '@app/specs/agent-panel.spec';
 import { APPROVAL_ENABLE_DELAY_MS, EXECUTE_JS_APPROVAL_NOTE, type AgentActiveChatView } from '@app/specs/agent-session.spec';
+import type { FloatingRect } from '@app/specs/floating-view.spec';
 import { skillChatNote } from '@app/specs/skills.spec';
 import { modelOptionGroups } from '../agent-view';
 import { approval, card, jsApproval, setup, SKILLS } from './agent-fixtures';
@@ -108,6 +109,43 @@ describe('agent panel components', () => {
     render(createElement(AgentApprovalCard, { approval: { request: approval(), queued: 0 }, covered: true }));
     act(() => vi.advanceTimersByTime(APPROVAL_ENABLE_DELAY_MS * 4));
     expect((byTestId('agent-allow-once') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test('approval-waits-under-a-permission-request', () => {
+    vi.useFakeTimers();
+    // This card, and main's view over it or beside it (`BrowserState.floatingAt`).
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(500, 300, 300, 200));
+    const OVER = { x: 200, y: 100, width: 380, height: 210 };
+    try {
+      const show = (floatingAt: FloatingRect | null) => render(createElement(AgentApprovalCard, { approval: { request: approval(), queued: 0 }, covered: false, floatingAt }));
+      const allow = () => byTestId('agent-allow-once') as HTMLButtonElement;
+      const later = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+      show(null);
+      later(APPROVAL_ENABLE_DELAY_MS);
+      expect(allow().disabled).toBe(false);
+      // The site's request comes, over this one: even before anything is drawn again, Allow gives nothing.
+      show(OVER);
+      click(allow());
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+      later(APPROVAL_ENABLE_DELAY_MS * 4);
+      expect(allow().disabled).toBe(true);
+      expect((byTestId('agent-deny') as HTMLButtonElement).disabled).toBe(false);
+      // It goes: a whole delay from then.
+      show(null);
+      later(100);
+      later(APPROVAL_ENABLE_DELAY_MS - 101);
+      expect(allow().disabled).toBe(true);
+      later(101);
+      expect(allow().disabled).toBe(false);
+      // Beside this one (a wide window), or in the same columns and ending above it (a tall one), it changes nothing.
+      for (const beside of [{ ...OVER, x: 100 }, { ...OVER, height: 200 }]) {
+        show(beside);
+        later(200);
+        expect(allow().disabled).toBe(false);
+      }
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test('approval-escape-denies-and-no-always-unless-grantable', async () => {

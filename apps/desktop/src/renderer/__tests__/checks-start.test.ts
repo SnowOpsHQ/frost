@@ -22,9 +22,9 @@ beforeEach(() => {
 
 const tab = { id: 7, url: 'https://example.com/', documentSeq: 2 } as TabState;
 const panels = {
-  links: (audited: boolean, status: CheckRunStatus = 'idle') => createElement(LinkChecks, { tab, audited, run: { ...IDLE_LINK_RUN, status }, findings: [], brokenOnly: false, onBrokenOnly: () => undefined }),
+  links: (audited: boolean, status: CheckRunStatus = 'idle') => createElement(LinkChecks, { tab, audited, run: { ...IDLE_LINK_RUN, status }, findings: [], earlier: new Set<string>(), unchecked: '', brokenOnly: false, onBrokenOnly: () => undefined }),
   sitemaps: (audited: boolean, status: CheckRunStatus = 'idle') => createElement(SitemapChecks, { tab, audited, run: { ...IDLE_SITEMAP_RUN, status } }),
-  hreflang: (audited: boolean, status: CheckRunStatus = 'idle') => createElement(HreflangChecks, { tab, audited, run: { ...IDLE_HREFLANG_RUN, status } }),
+  hreflang: (audited: boolean, status: CheckRunStatus = 'idle') => createElement(HreflangChecks, { tab, audited, run: { ...IDLE_HREFLANG_RUN, status }, whole: true }),
 };
 
 test.each(Object.entries(panels))('checks-start-waits-for-this-documents-audit: %s', (_name, panel) => {

@@ -63,7 +63,7 @@ import { handleSquirrelEvent } from './update/squirrel-events';
 import { startUpdateService } from './update/service';
 import { startSyncService } from './sync/service';
 import { createTelemetryMain } from './telemetry/main';
-import { createMainWindow, createTabView, loadRenderer, setWindowTheme } from './window';
+import { createFloatingView, createMainWindow, createTabView, loadFloatingView, loadRenderer, setWindowTheme } from './window';
 import { createAgentService } from './agent/wire';
 import { aiSearchAdapter, gscAdapter, intentAdapter, probesAdapter, serpAdapter } from './agent/ports';
 import { setupAiSearch } from './ai-search';
@@ -336,6 +336,12 @@ function start(): void {
     // Cookies off (Phase 11 Task 6): the blocking pair only ever on a browse-class session, the tab's own.
     tabOverrides: { cookieBlock: createCookieBlock({ isBrowseClass: isBrowseClassSession }) },
     openWindow: () => openMainWindow(),
+    // The one view over the page (specs/floating-view.feature.md): registered before it loads, so app:// and the sender guard know it.
+    floatingView: {
+      create: createFloatingView,
+      load: (view) => loadFloatingView(view, { devServerUrl }),
+      register: (win, view) => windows.trackFloating(win as BrowserWindow, view.webContents),
+    },
     permissions,
     session: sessionStore.writer,
     contextMenu: showContextMenu,
@@ -539,8 +545,11 @@ function start(): void {
       policy: senderPolicy,
       ipcMain,
       fromWebContents: (contents) => BrowserWindow.fromWebContents(contents),
+      floatingOwner: (contents) => windows.floatingOwner(contents) as BrowserWindow | null,
       services: {
         browser,
+        // The floating view's (specs/floating-view.feature.md): find in page and the visible tab's permission request.
+        floating: browser.floating,
         seo: browser.seo,
         // The JavaScript panel's "Fetch again" (specs/seo-javascript.feature.md): the tab's served HTML
         // for its current URL is forgotten and the tab audited again.
@@ -559,7 +568,7 @@ function start(): void {
         content,
         // The SEO devtools drawer (specs/devtools.feature.md).
         devtools,
-        // Browser polish (specs/browser-polish.feature.md): find in page, the History view (local
+        // Browser polish (specs/browser-polish.feature.md): opening find in page, the History view (local
         // visits; "Clear all history" asks in main first), Reopen Closed Tab and the search engine.
         find: browser.find,
         history: createHistoryService({

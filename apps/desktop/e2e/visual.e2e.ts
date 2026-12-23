@@ -48,6 +48,7 @@ import { AI_FIXTURE_WATCHED_DOMAIN, OPENAI_FIXTURE, PERPLEXITY_FIXTURE } from '.
 import { startFakeDataApi, type FakeDataApi } from './fake-data-api';
 import { startFakeBackend, type FakeBackend } from './fake-backend';
 import { startFakeGoogle, type FakeGoogle } from './fake-google';
+import { floatingHelpers } from './floating-helpers';
 import { APP_DIR, closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
 import { RC, renderHelpers } from './render-helpers';
@@ -195,6 +196,7 @@ const { go, contentsIdAt, menu, press, run, activeTab, closeAllTabs, chromeCaugh
   () => app!,
   () => page,
 );
+const floating = floatingHelpers(() => app!);
 const renders = renderHelpers(
   () => app!,
   () => page,
@@ -331,9 +333,10 @@ const VISUAL_CSS = readFileSync(path.join(path.dirname(fileURLToPath(import.meta
  */
 const TICKING = [
   '.seo-speed-live-text',
-  '.speed-load-time',
+  '.speed-moments',
+  '[data-testid="seo-speed-supporting-answer"]',
+  '[data-testid="seo-speed-navigation-row-answer"]',
   '[data-testid="seo-speed-metric-value"]',
-  '[data-testid="seo-speed-navigation"] .seo-badge',
   '[data-testid="seo-speed-navigation"] dd',
   '[data-testid="seo-speed-large"] .seo-speed-num + .seo-speed-num',
 ];
@@ -428,6 +431,19 @@ async function capture(name: CaptureName, options: { readonly keepFocus?: boolea
   } finally {
     await app!.evaluate(({ BrowserWindow }, key) => BrowserWindow.getAllWindows()[0]!.webContents.removeInsertedCSS(key), key);
     await page.emulateMedia({ colorScheme: null });
+  }
+}
+
+/** The floating view's page (specs/floating-view.feature.md), a WebContents of its own that no capture of the chrome shows. */
+async function captureFloating(name: CaptureName, view: Page): Promise<void> {
+  try {
+    for (const scheme of THEMES) {
+      await view.emulateMedia({ colorScheme: scheme });
+      await expect(view.locator('html')).toHaveAttribute('data-theme', scheme);
+      await expect.soft(view).toHaveScreenshot(`${name}-${scheme}.png`, STRICT);
+    }
+  } finally {
+    await view.emulateMedia({ colorScheme: null });
   }
 }
 
@@ -561,8 +577,8 @@ test.describe('page surfaces', () => {
   test('seo-images', async () => {
     await audit('/guide');
     await showPanel('images');
-    await expect(page.getByTestId('seo-images-table').locator('.seo-table-row')).toHaveCount(2);
-    await expect(page.locator('.image-thumbnail:enabled')).toHaveCount(2);
+    await expect(page.getByTestId('seo-image-row')).toHaveCount(2);
+    await expect(page.locator('.image-thumbnail:not([aria-disabled])')).toHaveCount(2);
     await capture('seo-images');
   });
 
@@ -609,9 +625,9 @@ test.describe('page surfaces', () => {
     // The measured times themselves are hidden by visual.css (their values, meter markers, the
     // Navigation card's numbers, the largest requests' durations, the "updated … ago" line).
     await capture('seo-page-speed');
-    // Below the fold, almost three screens in all: one screen down (the vitals' end, Issues,
-    // Navigation timing, Requests), then the end (Requests, Largest requests, Hosts, DOM).
-    for (const disclosure of await page.locator('.seo-speed .evidence-list summary').all()) await disclosure.click();
+    // Below the fold, every row open, almost three screens in all: one screen down (Page load, Issues,
+    // Supporting metrics, Navigation), then the end (Requests, Largest files, Hosts, DOM elements).
+    for (const disclosure of await page.locator('.seo-speed .sheet-section-head').all()) await disclosure.click();
     await capture('seo-page-speed-middle', { scroll: { selector: '.seo-body', top: 600 } });
     await capture('seo-page-speed-lower', { scroll: { selector: '.seo-body', to: 'end' } });
   });
@@ -683,8 +699,9 @@ test.describe('page surfaces', () => {
     await showPanel('javascript');
     // The guide's served HTML reads the same as the page: a slow or failed fetch fails here, by name.
     await expect(page.getByTestId('seo-js-state')).toHaveAttribute('data-state', 'identical', { timeout: AUDIT_WAIT });
-    await expect(page.getByTestId('seo-js-duration')).toBeVisible();
-    await expect(page.getByTestId('seo-js-duration')).toHaveText(/^[\d,]+ ms$/);
+    // The stylesheet hides the duration: it is there to be hidden.
+    await expect(page.getByTestId('seo-js-fetch-answer')).toBeVisible();
+    await expect(page.getByTestId('seo-js-fetch-answer')).toHaveText(/ · [\d,]+ ms$/);
     await capture('seo-javascript');
   });
 
@@ -741,13 +758,14 @@ test.describe('page surfaces', () => {
     const id = await audit('/find');
     await app!.evaluate(({ webContents }, id) => webContents.fromId(id)!.focus(), id);
     await press(id, 'F', ['mod']);
-    await expect(page.getByTestId('find-bar')).toBeVisible();
-    await expect(page.getByTestId('find-input')).toBeFocused();
-    await page.getByTestId('find-input').fill('tea');
-    await expect(page.getByTestId('find-count')).toHaveText('1 of 3');
-    await capture('find-bar', { keepFocus: true });
-    await page.getByTestId('find-input').press('Escape');
-    await expect(page.getByTestId('find-bar')).toHaveCount(0);
+    const view = await floating.findBar();
+    await expect(view.getByTestId('find-input')).toBeFocused();
+    await view.getByTestId('find-input').fill('tea');
+    await expect(view.getByTestId('find-count')).toHaveText('1 of 3');
+    await expect(view.getByTestId('find-match')).toHaveCount(3);
+    await captureFloating('find-bar', view);
+    await view.getByTestId('find-input').press('Escape');
+    await expect.poll(floating.floatingPlace).toBeNull();
   });
 
   test('command-palette', async () => {
@@ -917,13 +935,12 @@ test.describe('page surfaces', () => {
     const id = await audit('/notify', PERM_ORIGIN);
     await expect(activeTab()).toHaveAttribute('title', 'Page NOTIFY');
     const asked = run(id, 'Notification.requestPermission()').catch(() => undefined);
-    const prompt = page.getByTestId('permission-prompt');
-    await expect(prompt).toBeVisible();
-    await expect(page.getByTestId('permission-prompt-text')).toHaveText(`${PERM_HOST} wants to ${PERMISSION_PROMPT_ACTIONS.notifications}`);
-    await expect(prompt).toHaveAttribute('data-armed', 'true');
-    await capture('permission-bar');
-    await page.getByTestId('permission-block').click();
-    await expect(prompt).toHaveCount(0);
+    const view = await floating.request();
+    await expect(view.getByTestId('permission-prompt-text')).toHaveText(`${PERM_HOST} wants to ${PERMISSION_PROMPT_ACTIONS.notifications}`);
+    await expect(view.getByTestId('permission-prompt')).toHaveAttribute('data-armed', 'true');
+    await captureFloating('permission-bar', view);
+    await floating.answer('block');
+    await expect.poll(floating.floatingPlace).toBeNull();
     await asked;
   });
 
@@ -1383,7 +1400,7 @@ test('every capture has a baseline', () => {
   // A plain text search: it guards against leftover names, not against a call that is commented
   // out or skipped, and it expects the name on the same line as `capture(`.
   const source = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-  expect(CAPTURES.filter((name) => !source.includes(`capture('${name}'`)), 'CAPTURES entries no capture() call uses').toEqual([]);
+  expect(CAPTURES.filter((name) => !source.includes(`capture('${name}'`) && !source.includes(`captureFloating('${name}'`)), 'CAPTURES entries no capture() call uses').toEqual([]);
   const expected = baselineFiles();
   const dir = path.dirname(test.info().snapshotPath(expected[0]!, { kind: 'screenshot' }));
   // No orphans (a renamed or removed state's images), here and in CI.

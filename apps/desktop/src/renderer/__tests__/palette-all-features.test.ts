@@ -47,7 +47,7 @@ function everySource(): PaletteSource[] {
     ...contentPaletteSources({ copySnippetHtml: yes, clearAllNotes: yes }),
     ...javascriptPaletteSources({ refetchServed: started }),
     ...devtoolsPaletteSources(() => undefined),
-    ...browserPolishPaletteSources({ openFind: yes, reopenClosedTab: vi.fn(async () => 1), showHistory: yes, setSearchEngine: yes }),
+    ...browserPolishPaletteSources({ openFind: yes, coveringSheet: () => null, reopenClosedTab: vi.fn(async () => 1), showHistory: yes, setSearchEngine: yes }),
     ...checksPaletteSources({ checkLinks: started, checkSitemaps: started, checkHreflang: started, stop: yes, known: () => undefined }),
     ...updatePaletteSources({ check: vi.fn(async () => null), setChecks: vi.fn(async () => null), known: () => undefined }),
     ...serpPaletteSources({ setOutlines: yes, checkPackUpdate: vi.fn(async () => 'not-newer' as const), enableIntent: vi.fn(async () => 'ready' as const), refreshIntent: yes, runProbes: started, stopProbes: yes, openEditor: vi.fn(), openDestination: vi.fn(async () => null), knownSerp: () => undefined, knownProbes: () => undefined, knownIntent: () => undefined }),

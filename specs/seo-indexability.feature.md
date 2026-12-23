@@ -107,14 +107,42 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   `ISO_15924_COMMON` (the scripts pages commonly name; a rare one is reported invalid) and an ISO
   3166-1 alpha-2 or UN M.49 area region (`es-419`). `Intl.getCanonicalLocales` accepts any
   well-formed tag, so it is not used. Reciprocity (return links) needs fetching every alternate and is out of scope.
-- **Panel.** A verdict card (the label, the reasons, five signals), the ranked issues of the
-  `indexing`, `indexability` and `hreflang` categories, then cards for the HTTP response (status,
-  redirect chain, source note, kept headers as text), robots directives (meta and X-Robots-Tag),
-  the canonical (HTML and header), robots.txt (how the fetch went, each bot's verdict with its rule
-  and group, sitemaps, "Open robots.txt", "View robots.txt" showing the text inert in a `<pre>` with
-  invisible characters marked, at most `maxViewChars`) and hreflang (each annotation with its flags).
-  "Open" buttons go through `browser.openBackgroundTab` (`http(s)` only, disabled otherwise). The
-  panel draws its own icons (inline SVG), uses no `style=` and loads nothing.
+- **Panel** (surface polish 7). One card: the verdict and its reasons over the path a search engine
+  takes, each step with what was read in short, a line of words and, opened, the evidence:
+  1. crawl: robots.txt (how the fetch went, each bot's verdict with its rule and group, "Open
+     robots.txt", "View robots.txt" showing the text inert in a `<pre>` with invisible characters
+     marked, at most `maxViewChars`);
+  2. fetch: the HTTP response (status, redirect chain, source note, kept headers as text);
+  3. index: the robots directives (meta and X-Robots-Tag);
+  4. canonical (HTML and header);
+  5. the sitemaps robots.txt names and the check, with its notice above its button
+     (a declared sitemap is known by its address: `open-sitemap-is-known-by-its-address`, `seo-page-panels.test.ts`)
+     (`seo-checks.feature.md`): "Not checked" until it ran. What it says the check will read is the check's own plan
+     (`sitemapPlan`): lines with no usable address, or with one named before, are not among them, with none usable it
+     tries /sitemap.xml, and the count is of "the part read" for a robots.txt that was cut (`index-path-sitemap-plan`);
+  6. Google's index: "Not known", since only Google can confirm it; once the user asked for a URL
+     Inspection, Google's verdict, named as Google's.
+  A step's mark is a check, a warning, an error, or an empty ring for what is not known or not checked. A
+  solid line joins the steps while every one so far passes; it is dashed from the first that does not. A
+  step's words follow the audit's own reading (`noindexOf`, which the rules and the path share: another crawler's noindex does
+  not block Googlebot, and a header's `robots: noindex` is addressed to a crawler of that name, not to every one; a header's
+  noindex for a crawler frost does not judge is said, and is no warning: `index-path-reads-noindex-as-the-audit-does`) and never claim what was not seen (`auditCoverage`: each step names the inputs it
+  reads): without the response's headers, or with a robots meta tag not read, indexing is "not fully
+  known", also when another crawler's noindex was found; a noindex that was seen blocks indexing however much was not,
+  but the last word of a tag that was cut may go on, so it is none. A header sent and not kept is "Sent, but not read",
+  not "Not sent", and the response's evidence names the headers read in part; a page from the back/forward cache has
+  "Redirects not seen"; with no canonical link and the Link header not read whole, a canonical is "Not
+  known", not "None"; robots.txt that could not be read is not one without a Sitemap line:
+  whether crawlers may fetch the page and whether the file's sitemaps are known are two questions (`robotsFileState`). One that
+  answers 403, redirects too often or to a private address stops no crawler, and may name sitemaps all the same; only one that is
+  not there (404, 410) names none (`index-path-robots-refused-is-not-none`). "Canonical is
+  this page" needs an address that parses and equals the page's (`CanonicalReport.self`; neither may have
+  been cut): one that is no address says so. The verdict's own mark is a check only when all of it was read.
+  Under the card: Google's view, the ranked issues of the `indexing`, `indexability` and `hreflang`
+  categories, and "Language alternatives" with their count, also beside a finding ("12 · Invalid hreflang
+  code"), and with what was not read; "Does not list itself" and "No x-default" only when every annotation
+  was read (each hreflang annotation with its flags, the return-link check). "Open" buttons go through `browser.openBackgroundTab` (`http(s)` only, disabled
+  otherwise). The panel draws its own icons (inline SVG), uses no `style=` and loads nothing.
 
 ## robots.txt parser (`packages/seo-core/src/__tests__/robots.test.ts`)
 - **Scenario: robots-groups-and-consecutive-agents** — frost's rewrite of RFC 9309's example:
@@ -157,7 +185,7 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   **hreflang-duplicate**, **hreflang-relative-url**. Past the list's limit, or with a Link header or a robots.txt
   cut, an hreflang or Sitemap line may follow: the three rules about a missing one then report nothing.
   An address that was cut and is the same as this page's as far as it was read may be either: the canonical is then
-  `unsure` (the panel says "Partial" and "Read in part", not "Self") and hreflang `selfUnsure`. One that differs before the cut is another.
+  `unsure` (the panel says "Read in part", not "Self") and hreflang `selfUnsure`. One that differs before the cut is another.
   In a Link header cut at its limit the links before the cut are whole, and so is a quoted parameter with its closing quote,
   and a whole `canonical` or `alternate` in a quoted `rel` without one. A canonical in a later header is not known to be the first.
   Equal language codes are duplicates as they were kept, cut or not; a longer code is no duplicate of a cut one that
@@ -165,10 +193,13 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
 - **Scenario: a-later-link-header-does-not-answer-for-a-cut-one**, **cut-hreflang-codes-are-compared-as-kept** (`indexability.test.ts`).
 - **Scenario: indexability-panel-of-a-cut-address** (`coverage-surfaces.test.ts`) — the page's address and its
   canonical both cut at the limit: neither "Points to this page" nor "Does not list itself".
+- **Scenario: indexability-panel-of-a-cut-language-code** (`coverage-surfaces.test.ts`) — the languages say "Read in part".
 - **Scenario: verdict-indexable**, **verdict-not-indexable-caps-the-score** (each of
   `NOT_INDEXABLE_RULES`, with its reason), **verdict-other-crawlers-do-not-cap**,
   **verdict-pending-while-robots-is-fetched**, **verdict-reads-non-utf8-robots**,
   **verdict-canonicalised**, **robots-report-for-the-panel**, **http-report-for-the-panel**.
+- **Scenario: canonical-self-needs-an-equal-address** — `self` is true for the page's own address (fragment
+  aside), false for another, for `http://[`, for none, and when either is marked as cut (then `unsure`).
 
 ## Main (`apps/desktop/src/main/seo/__tests__/indexability.test.ts`)
 - **Scenario: web-request-observers-compose** — one Electron listener per event, every observer
@@ -177,7 +208,7 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
 - **Scenario: indexability-headers-not-read-in-full** (`indexability.test.ts`), **indexability-panel-of-headers-not-read**
   (`coverage-surfaces.test.ts`) — capture names each header it dropped a value of (`headersDropped`) or cut. One
   German alternate with unknown headers, or a Link header read in part, is not said to miss itself or
-  `x-default`; the panel says "None in HTML", "Not read" and "partial"; nine X-Robots-Tag values with `noindex`
+  `x-default`; the panel says that the canonical is "Not known", the header "Not read" and the alternatives "read in part"; nine X-Robots-Tag values with `noindex`
   last pass nothing.
 - **Scenario: response-headers-are-capped**, **response-from-cache-or-restored**,
   **response-in-page-url-has-none**, **response-attributed-to-its-tab-only**,
@@ -203,8 +234,11 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
 - **Scenario: extractor-reads-head-hreflang**, **extractor-caps-hreflang**.
 
 ## Renderer helpers (`apps/desktop/src/renderer/__tests__/indexability-view.test.ts`)
+- A crawler with no group or rule in a robots.txt that was cut has none "in the part read"; with the file not read,
+  "Groups not read" (`robots-labels`).
 - **Scenario: status-labels-and-tones**, **source-notes**, **robots-labels**, **hreflang-flag-labels**,
-  **verdict-signals**.
+  **index-path**, **index-path-says-what-was-not-read**, **index-path-names-whose-rule-it-is**,
+  **index-path-sitemap-check**, **index-path-sitemap-plan**, **index-path-google-asked-again** (the earlier verdict, called earlier, without its tone), **index-path-canonical-states**, **languages-answer-keeps-the-count**.
 - **Google's view** (Phase 9 Task 4; `gsc-inspection.feature.md`, Card): a card with Google's URL
   Inspection of the page, read only when the user clicks "Inspect in Search Console" (never on load),
   hidden when Search Console is unconfigured. It changes no rule, score or verdict here.

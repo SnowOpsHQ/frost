@@ -72,7 +72,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   stylesheet sets to a value that reads it (one level), at any nesting. That wider match (the first
   round of review; it had read only an exact `color: var(--ok)`) found two more icon tiles colouring
   their icon through `color`: the verdict icon of Indexability, Compliance and JavaScript
-  (`.seo-verdict-icon`, `--verdict`) and of Page Speed (`.seo-speed-verdict-icon`, `--band`); they set
+  (`.seo-verdict-icon`, `--verdict`) and Page Speed's own (gone since surface polish 7); they set
   the icon's `stroke` now (its only `currentColor`), the same pixels. Under forced colours a mark
   coloured by `stroke` keeps its token, where `color` gave `CanvasText`: the lock and the verdict icons
   stay above 3:1 on the forced `Canvas` only because Chromium makes `prefers-color-scheme` follow the
@@ -105,7 +105,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   `tokens.css`. The fonts were applied surface by surface, as each surface PR moved its text onto the
   `--text-*` tokens (the command palette first), and since the base face (below) the body draws Geist
   too, so Geist 400 is drawn from launch.
-- **The base face.** `body` sets `font: var(--text-body)` (`BASE_TYPE`): the canvas's base, whose boards
+- **The base face.** `body` sets `font: var(--text-body)` (`BASE_TYPE`; in `styles.css` and in the floating view's `floating.css`, its page's only other stylesheet): the canvas's base, whose boards
   set Geist 13px/1.45 on their root and `font: inherit` on their buttons. It was `13px/1.4` in the system
   stack (`--font-ui`, now `removed`): the same size, a line height of 1.45 for 1.4, Geist for the system
   face. No other rule sets a font on `html`, `:root` or `body`, and no rule anywhere spells out a face: a
@@ -359,7 +359,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   Focus is `--focus-ring` beside a transparent 2px outline on the tabs, the tools, the new-tab button,
   the address (`:focus-within`) and the prompt's buttons, after the hovers, whose state checks sit in
   `:where()` (`FOCUS_RING_RULES`); the active tab also keeps a transparent 1px outline, so forced colours
-  mark it. The permission prompt is the canvas's band slot: an `--accent-soft` band at `--r-md`
+  mark it. The permission prompt was the canvas's band slot (now a card in the floating view, below): an `--accent-soft` band at `--r-md`
   (`--bg-prompt`: "band slot fill") inset by `--space-3` under the toolbar, with no edge or shadow
   (`--prompt-edge` and `--shadow-prompt`: none; a transparent border stays for forced colours), its icon
   a bare `--accent` glyph where it sat on a tinted tile, its question `--text-muted` with the origin
@@ -517,7 +517,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   canvas's: an `--r-pill` track on `--bg-subtle` with `--space-1` inside and between, its segments
   `--h-chip` pills in `--text-muted` (`--text` hovered), the chosen one raised (`--bg-surface`, `--e-raised`,
   `--text`; it was `--seo-card` with a literal shadow), each count `--text-faint`; a disabled segment
-  (Schema's Tree for a block that did not parse) is `--text-faint`, where it faded. **Filter chips** are
+  (Schema's Fields for a block that did not parse) is `--text-faint`, where it faded. **Filter chips** are
   the canvas's chips: `--h-chip` pills on `--bg-subtle` (they were outlined by `--border-field`) in
   `--text-muted`, pressed `--accent` on `--accent-soft`. **Rows** (a link, an image) are ruled by
   `--divider`, each an `--r-sm` button, `--bg-hover` hovered or open, its title `--text-body` at weight
@@ -604,7 +604,14 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   (they were 2px `--accent` outlines), after the hovers, whose state checks sit in `:where()`
   (`FOCUS_RING_RULES`). A disabled button is the token sheet's "--text-faint on --bg-subtle, no
   shadow" (it faded), `GrayText` under forced colours (`FORCED_COLOURS_BUSY`).
-  **Bands.** The render-profile editor bar and Find Bar use the same band slot as the permission
+  **The floating view** (`floating-view.feature.md`; `.floating-*`, `.find-*`, `.permission-*` in
+  `floating/floating.css`). One panel on `--bg-surface` at `--r-md`, edge to edge in its view, so its edge is a 1px
+  `--track` line inside it and it casts no shadow. The request's three answers weigh the same: rows on
+  `--bg-surface` at `--r-sm` with `--e-raised`, the name in `--text` (`--text-faint` while Allow isn't armed), what
+  it lasts in `--text-muted`; "Not secure" is `--warn-ink`. Find's field, count and tools keep the values below; its sentences are
+  `--text-small` rows, the match in bold, the current one on `--accent-soft` with `aria-current`. The band
+  slot described next held both until then.
+  **Bands.** The render-profile editor bar and Find Bar used the same band slot as the permission
   prompt, inset by `--space-3` with `--accent-soft` fill, `--r-md` corners and a 44px minimum height.
   **Update Notice.** The SEO Rail trigger uses `--accent` on `--accent-soft` and the error
   state uses the danger tokens. The pop-up uses `--bg-surface`, `--r-md` and `--e-overlay`,
@@ -1285,6 +1292,16 @@ update notice's track each have their own stylesheet (`page-fallback.css`, `rend
    scores, counts and "Highlight everything" are one summary card (`seo-sidebar.feature.md`, Overview,
    the summary). Surface polish 6 replaced that card with the frame's `.sheet-card`: one score line, the
    check areas as a `ResultStrip` and the AI-readiness row (`.overview-*` in `seo-sheet.css`).
+10. Surface polish 7, the SEO Panels about the page: Links, Images, Social, Schema, Indexability, Page
+   Speed, Compliance and JavaScript take the frame's cards and sections, and what is their own is in
+   `seo-page.css` (`SEO panels: the page`): Links' table by site, Images' named rows and check list,
+   Social's cards and warning, Schema's outline and chosen node, the marks on a line that Indexability's
+   path and Compliance's steps share (`.step-*`), Page Speed's scales and load timeline, JavaScript's
+   compared fields. The parts they replace left `styles.css` with their entries here: the shared table of
+   rows, a link's kind and an image's alt badge, Schema's tree, status dot and references, the signals'
+   dots, and Page Speed's metric tiles. A step's mark is a check when it passes and the shared
+   `StatusMark` otherwise, so its shape says its tone. A `.seo-toggle` can be `aria-disabled` (it keeps
+   focus): the disabled colours, `GrayText` under forced colours.
 
 ## Unit (`apps/desktop/src/__tests__/design-tokens.test.ts`)
 - **Scenario: tokens-stylesheet-holds-only-root-tokens** — `tokens.css` has only `:root` blocks
@@ -1325,8 +1342,8 @@ update notice's track each have their own stylesheet (`page-fallback.css`, `rend
   sets to it (one level). Fixtures: a plain rule, `@media`, `@supports`, native nesting, a custom property,
   `var( --ok )`, `!important`, `-webkit-text-fill-color` and `color-mix()` are caught; `--ok-ink`, a
   `stroke`, a border and a custom property only a `stroke` reads are not.
-- **Scenario: body-sets-the-base-type** — `BASE_TYPE.font` is a type token; `body`'s rule in `styles.css`
-  sets exactly `font: var(--text-body)` and no other font longhand or letter-spacing; it is the only rule
+- **Scenario: body-sets-the-base-type** — `BASE_TYPE.font` is a type token; `body`'s rule in each of `BASE_TYPE.stylesheets`
+  (`styles.css` and the floating view's) sets exactly `font: var(--text-body)` and no other font longhand or letter-spacing; they are the only rules
   in any renderer stylesheet setting a font on `:root`, `html` or `body` (a selector whose subject is one of
   them or `*`, also inside `:where()` or `:is()`, never a pseudo-element; fixtures: `:where(body)` with a
   font and with a line height, `*` with a size, `:is(html)` and `body` in a list are caught; `body .x`, `.body`,

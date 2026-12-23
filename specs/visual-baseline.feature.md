@@ -55,15 +55,15 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `seo-overview` | seo-overview | the guide page, Overview with ranked fixes, notices, health and AI readiness | `seo-sidebar` good-page-scores-high |
 | `narrow-window` | narrow-window | the same at the window's 664px minimum (the chrome laid out 664 × 800, as `tabs` narrowest-window-keeps-the-row-whole does): the SEO sheet 280px wide, the agent collapsed (its toggle a chrome-row tool, no rail) | `workspace` narrow-window-keeps-the-sheets-whole |
 | `seo-on-page` | seo-on-page | On-Page facts and headings | `seo-sidebar` |
-| `seo-links` | seo-links | Links: the guide's two links, their counts, tools and table | `seo-panels` |
-| `seo-images` | seo-images | Images: the guide's two images, one without alt | `seo-panels` |
-| `seo-social` | seo-social | Social: the insecure image finding and the Open Graph preview | `seo-panels` |
-| `seo-schema` | seo-schema | Schema: three JSON-LD blocks and the selected tree | `seo-schema` schema-valid-page-shows-clean-tree |
-| `seo-indexability` | seo-indexability | Indexability: the guide indexable, its signals, issues and HTTP response | `seo-indexability` indexable-page-e2e |
+| `seo-links` | seo-links | Links: the guide's two links by site, their markup and destinations (not checked) | `seo-panels` |
+| `seo-images` | seo-images | Images: the one image without alt text leading, the other, the checks | `seo-panels` |
+| `seo-social` | seo-social | Social: the Open Graph card with the insecure image warning under it | `seo-panels` |
+| `seo-schema` | seo-schema | Schema: the outline of three JSON-LD blocks and the chosen node's fields | `seo-schema` schema-valid-page-shows-clean-tree |
+| `seo-indexability` | seo-indexability | Indexability: the guide indexable, the path to the index, the sitemap and Google steps not checked | `seo-indexability` indexable-page-e2e |
 | `seo-page-speed` | seo-page-speed | Page Speed, live: LCP, CLS, FCP and TTFB measured, all good | `seo-speed` `measure` |
-| `seo-page-speed-middle` | seo-page-speed | diagnostics open, `.seo-body` at 600 px, including navigation timing | |
-| `seo-page-speed-lower` | seo-page-speed | the same, `.seo-body` at its end: Requests, Largest requests, Hosts, DOM | |
-| `seo-compliance` | seo-compliance | Compliance: the guide's security verdict, issues and headers, the check not run | `seo-compliance` missing-headers-show-issues-e2e |
+| `seo-page-speed-middle` | seo-page-speed | every row open, `.seo-body` at 600 px: Page load, Issues, Supporting metrics, Navigation | |
+| `seo-page-speed-lower` | seo-page-speed | the same, `.seo-body` at its end: Requests, Largest files, Hosts, DOM elements | |
+| `seo-compliance` | seo-compliance | Compliance: the guide's security verdict and steps, the headers to add, the check not run | `seo-compliance` missing-headers-show-issues-e2e |
 | `seo-search-console` | seo-search-console | Search Console connected to the fake Google: this page, 28 days, the clicks chart | `gsc-panel` not-connected, page-totals-and-chart |
 | `seo-search-console-lower` | seo-search-console | the same at its end: the top queries, the freshness line | |
 | `seo-changes` | seo-changes | Changes: two captures, the diff by region | `changes` capture-first-version, diff-by-region |
@@ -77,7 +77,7 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `seo-visibility-table` | seo-visibility-table | Visibility after a probe run on the probe site's page, `.seo-body` from the run's summary down: the crawler chips (Googlebot, GPTBot and ClaudeBot marked as differing) and the table comparing Googlebot (the first that differs, chosen) with the browser in three columns (Fact, Browser (frost), Googlebot smartphone, its noindex cell marked), its rows from HTTP status to Visible text, the modelled-directives note, robots.txt as read | `visibility` visibility-probes-per-agent |
 | `seo-inspector` | seo-inspector | the Inspector on the guide: the DOM tree, its root open (head and body) | `inspector` inspector-tree-expands-to-h1 |
 | `devtools-drawer` | devtools-drawer | the SEO devtools drawer on Console | `devtools` |
-| `find-bar` | find-bar | the find bar, "tea", 1 of 3 | `browser-polish` find-counts-steps-and-clears |
+| `find-bar` | find-bar | the floating view's own page: the find bar, "tea", 1 of 3, its three sentences (the first current) and where else the words are | `browser-polish` find-counts-steps-and-clears |
 | `command-palette` | command-palette | the palette with "zoom" typed: the matches over the related commands, Zoom in selected, its preview pane (the level before and after, the scale, its shortcut, its undo and its group) | `command-palette`, `update` |
 | `settings` | settings | the Settings sheet, every section answered | `settings` |
 | `settings-lower` | settings | the same, `.settings-content` at its end: AI checks' end, Telemetry | |
@@ -92,7 +92,7 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `render-on-notes` | render-on-notes | the guide with the phone preset and Googlebot smartphone and cookies off for the tab (Browser menu items clicked by id in main, `render-helpers.ts`), not reloaded: the address bar's render control "on" with its "Render" label, the status bar's one render chip ("3 render changes · Reload to apply"), the notes row opened by cookies off (a cell each for the phone, the crawler with "Not the real crawler", and cookies off) over Limits and exceptions, Reload to apply and its close button, the device outline in the page area | `render-control` crawler-tag-with-notes-closed, notes-open-rule-across-a-tab-switch |
 | `render-control-narrow` | render-on-notes | the same at the window's 664px minimum (as `narrow-window`): the render control's label dropped (icon and chevron), the status bar's render chip inside the window, the notes row open, its cells stacked and scrolling over its foot | `render-control` render-label-drops-in-a-narrow-address-bar, status-bar-fits-the-narrowest-window |
 | `render-custom-field` | render-custom-field | the render menu's Custom location… (a spy answers `Menu.popup`, opened from the address bar's render control): the page header replaced by the location field, the empty position grid, the cities, latitude focused, longitude, accuracy, Set location, Cancel | `render-control` custom-field-set-cancel-escape |
-| `permission-bar` | permission-bar | the notification prompt bar, armed | `permissions` allow-grants-and-is-remembered-e2e |
+| `permission-bar` | permission-bar | the floating view's own page: the notification request, armed, over plain http | `permissions` allow-grants-and-is-remembered-e2e |
 | `page-error` | page-error | a load Chromium refuses (port 9, `ERR_UNSAFE_PORT`), the Error View stopped at its first step (Address), with Edit address and Try again, and On-Page showing Audit unavailable, including when run alone | `browse-guard` connection-refused-shows-error-panel-e2e |
 | `update-bar` | update-bar | the SEO Rail Update Notice offering 99.0.0 (signed fake feed over TLS): both versions, the three-step track at Download, Download and Release notes | `update` update-available-download-verify-show |
 | `agent-empty` | agent-empty | the Agent Panel open, the page's audit card above the starter prompts, and the default lab's logo beside the model name | `agent` `launchWith` |
@@ -163,6 +163,8 @@ fails by name rather than as an image difference. Then every capture waits until
 - **No pointer or focus noise.** Focus leaves the chrome (except where the focused field is the
   state: find bar, palette, the custom field) and the pointer rests on the status bar. `animations: 'disabled'`,
   `caret: 'hide'`.
+- **The floating view** (`floating-view.feature.md`) is a WebContents of its own over the chrome's: its two captures
+  are of its page, at the size main gave it, not of the window.
 - **Hidden, not masked.** A mask paints an element's own box, and a box sized by date or clock text
   changes size from one day to the next. Instead `visual.css` is inserted into the chrome from main
   (`webContents.insertCSS`) for each capture: Playwright's `stylePath` would inject a `<style>`
@@ -173,7 +175,7 @@ fails by name rather than as an image difference. Then every capture waits until
   - every state: the audit footer’s time and expandable read duration;
   - Changes: the shared capture date and the times in History, Before and After;
   - History: the visit times (a fixed column);
-  - JavaScript: the served HTML fetch duration (a single value in its own column). Check that
+  - JavaScript: the served HTML fetch duration (at the end of its row's answer, and a value in the closed row). Check that
     the duration is visible in milliseconds before applying the screenshot stylesheet.
   - Search Console: the single-line range summary, "Through <date>", the chart's date ticks, and the freshness line (also clipped to
     one line, as its three dates could change how it wraps);

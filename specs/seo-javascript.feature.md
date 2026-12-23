@@ -51,6 +51,20 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
 - **A rail panel, "JavaScript"** (last), with its own `javascript` category, so On-Page does not
   repeat its rules. "Fetch again" is `javascript.refetchServed` (`enforceSender`-first, for the page shown: `page-ref.feature.md`); the palette
   gets "Open JavaScript panel" and "Fetch served HTML again".
+- **Panel** (surface polish 7). The number of fields that match, directly over what that means for
+  crawlers (`JS_CRAWLER_NOTE`) and, when the served HTML was read in part, that; the issues; then every
+  compared field on a line with its value and a match mark, the ones that differ first, with both sides
+  and how. "All" and "Different" count and filter them. Then what JavaScript added or removed, and one
+  row for the request: status, size and time at rest; opened, who it was fetched as, who answered, the
+  redirects, that the site can see it, and "Fetch again without cookies".
+- **What was seen to differ stands; a match needs both sides whole** (`JS_FIELD_STATUSES`). A difference is shown as one
+  whatever else was not read. A field that is `unknown` never has a match mark: "Not read in full" with both sides, or one
+  line with an empty mark when they read the same, and the count says how many ("12 of 14 fields match, 2 not read in
+  full"). A side that was not read is "Not read", not "Not set"; a value that was cut says "Read in part"; a count of
+  a side not read to its end is the least it has ("1,000+"). A list one side of which was not read to its end says so
+  under its differences, and also when none is known.
+- **Both totals.** A count shows zero as 0. Words that match within the tolerance show both numbers; Links also
+  how many different web addresses each side has ("1,000+" when not every address was read, also when the links were counted); a list compared on less than its total says on how many.
 - **Sites can see it.** The panel says so (`FETCH_DISCLOSURE`): frost requests each audited page a
   second time, with no cookies, and with the user agent named above.
 
@@ -178,6 +192,8 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
 - **Scenario: js-diff-lists** — links added and removed (by URL, as a set, http(s) only), headings
   and JSON-LD blocks (by JSON, so formatting does not count) with counts, capped at `maxListItems`
   with totals.
+- **Scenario: js-says-which-sides-were-read-whole** — `servedWhole` and `renderedWhole` of each field and list: one past its
+  limit on either side, text cut, and a served page read in part.
 - **Scenario: js-verdict-thresholds** — `heavily`, `partly` and `independent` at the documented
   thresholds.
 - **Scenario: js-hidden-h1-is-not-js** — an H1 the rendered page hides is compared as present: the
@@ -197,7 +213,7 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
   a relative canonical is not another one, an absolute one is; cut in the body both are.
 - **Scenario: js-a-heading-not-read-is-not-an-empty-one** — "(heading text not read)", not "(empty heading)".
 - **Scenario: javascript-panel-of-a-page-read-in-part** (`coverage-surfaces.test.ts`) — "Not read" for the side
-  that was not, "Not known" for a verdict nothing proves, and never "Identical".
+  that was not, how many fields were "not read in full", and never "Same on both sides".
 
 ## Router (`javascript-router.test.ts`)
 - **Scenario: javascript-refetch-is-guarded** — `javascript.refetchServed` checks the sender before
@@ -208,6 +224,29 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
 - **Scenario: javascript-palette-actions** — "Open JavaScript panel" opens the panel (its own jump,
   `FEATURE_PANEL_JUMPS`); "Fetch served HTML again" is offered on a web page with a ready audit and
   calls `refetchServed` with that page.
+
+## Panel focus (`javascript-panel.test.ts`)
+- **Scenario: js-show-more-keeps-the-focus** — when "Show more" has nothing left to show it goes away and
+  the focus is on the first item it added.
+- **Scenario: js-fetch-again-keeps-the-focus**, **js-fetch-again-never-takes-the-focus-back** — "Fetch again"
+  goes away with the comparison: the state card has the focus while the page is fetched and once it
+  answered, unless the user moved it meanwhile.
+- **Scenario: js-fetch-again-through-the-whole-audit** (`page-panels-focus.test.ts`) — in the SEO Sheet, where main audits the
+  whole page again: the focus is never lost while the panel is away; once it is back, the closed
+  "Served HTML" row, which holds the button, has it.
+
+## Panel words (`javascript-panel.test.ts`)
+- **Scenario: js-totals-of-both-sides** — 100 and 103 words match and both show; no images on either side is 0.
+- **Scenario: js-part-claims-no-match** — with the served HTML cut: "Not read" and not "Not set", no "Same on both sides", no
+  "Added by JavaScript"; with only the headings cut, the other fields keep their marks.
+- **Scenario: js-same-only-when-identical** — "Same on both sides" is for the comparison (`identical`), not for its fields:
+  with links added and removed, or not all read, and every field alike, the bar says that every field matches.
+- **Scenario: js-cut-value-is-no-match** — two titles the same up to the limit have an empty mark and are not counted as a match.
+- **Scenario: js-distinct-addresses-past-the-list** — 1,001 links on both sides: "1,000+ different web addresses" and that
+  there may be differences, though none was found.
+- **Scenario: js-seen-difference-stands** — a changed title and added links are said as such with other parts not read; they
+  come first, then what is not known, then the matches.
+- **Scenario: js-cut-address-does-not-open** — an added link whose address the audit cut has no "Open" and says why.
 
 ## End to end (`e2e/seo-javascript.e2e.ts`, loopback)
 - **Scenario: js-injected-title-canonical-links** — a page whose title, canonical and links are
