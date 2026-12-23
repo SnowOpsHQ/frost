@@ -290,12 +290,12 @@
   margin-inline-start: auto;
 }
 
-/* The render chips take the free room before them. */
+/* The render chip takes the free room before them. */
 .status-render-profile + .status-end {
   margin-inline-start: 0;
 }
 
-/* STATUS_BAR_FOLD_PX: what the groups need beside both Render Chips. */
+/* STATUS_BAR_FOLD_PX: what the groups need beside the Render Chip. */
 @container chrome (width < 1200px) {
   .status-label {
     display: none;

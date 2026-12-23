@@ -1,14 +1,20 @@
 import { formatBytes as seoFormatBytes } from '@app/seo-core';
 import {
-  UPDATE_ERROR_MESSAGES,
+  UPDATE_ERROR_STEPS,
   UPDATE_PALETTE_MESSAGES,
   UPDATE_REQUIRED_TEXT,
+  UPDATE_STEP_LABELS,
+  UPDATE_STEP_NOTES,
+  UPDATE_STEPS,
   updateAvailableText,
   updateDownloadingText,
+  updateErrorText,
   updateReadyManualText,
   updateReadyRestartText,
   type UpdateErrorReason,
   type UpdateState,
+  type UpdateStepId,
+  type UpdateStepState,
 } from '@app/specs/update-client.spec';
 
 // What the Update Notice shows for an `UpdateState` (spec `update-client.spec.ts`, Chrome; acceptance
@@ -82,10 +88,70 @@ export function updateBarView(state: UpdateState | null): UpdateBarView {
     case 'error':
       // Keyed by the state's version: an error after a new check (or any change) is a new notice, even
       // when the chrome never saw the states in between.
-      return { kind: 'error', key: `error:${status.reason}:${state.version}`, reason: status.reason, text: UPDATE_ERROR_MESSAGES[status.reason] };
+      return { kind: 'error', key: `error:${status.reason}:${state.version}`, reason: status.reason, text: updateErrorText(status) };
     default:
       return HIDDEN;
   }
+}
+
+export interface UpdateStep {
+  readonly id: UpdateStepId;
+  readonly label: string;
+  readonly note: string;
+  readonly state: UpdateStepState;
+}
+
+/** The way from the running version to the offered one, and where it stands. */
+export interface UpdateTrack {
+  readonly from: string;
+  readonly to: string;
+  readonly steps: readonly UpdateStep[];
+}
+
+/** The notice's track for `state`; `null` when no version is on its way (`UPDATE_ERROR_STEPS`). */
+export function updateTrack(state: UpdateState | null): UpdateTrack | null {
+  const status = state?.status;
+  if (!state || !status) return null;
+  let at: UpdateStepId;
+  let downloadNote: string = UPDATE_STEP_LABELS.download;
+  let restarts = state.canStage;
+  switch (status.kind) {
+    case 'available':
+      at = 'download';
+      downloadNote = formatBytes(status.size);
+      break;
+    case 'downloading':
+      at = 'download';
+      downloadNote = `${downloadPercent(status.bytes, status.total)}%`;
+      break;
+    case 'ready':
+      at = 'install';
+      restarts = status.install === 'restart';
+      break;
+    case 'error': {
+      const step = UPDATE_ERROR_STEPS[status.reason];
+      if (step === undefined || status.version === undefined) return null;
+      at = step;
+      // Staging is what failed, and main offers no more of it: the step was still a restart.
+      restarts = restarts || step === 'install';
+      break;
+    }
+    default:
+      return null;
+  }
+  const failed = status.kind === 'error';
+  const index = UPDATE_STEPS.indexOf(at);
+  const todo: Record<UpdateStepId, string> = { download: downloadNote, check: UPDATE_STEP_NOTES.check, install: UPDATE_STEP_NOTES.install };
+  const done: Record<UpdateStepId, string> = { download: UPDATE_STEP_NOTES.downloaded, check: UPDATE_STEP_NOTES.checked, install: UPDATE_STEP_NOTES.install };
+  const labels: Record<UpdateStepId, string> = { download: UPDATE_STEP_LABELS.download, check: UPDATE_STEP_LABELS.check, install: restarts ? UPDATE_STEP_LABELS.restart : UPDATE_STEP_LABELS.showFile };
+  return {
+    from: state.currentVersion,
+    to: status.version!,
+    steps: UPDATE_STEPS.map((id, i) => {
+      const step: UpdateStepState = i < index ? 'done' : i > index ? 'todo' : failed ? 'failed' : 'current';
+      return { id, label: labels[id], note: step === 'failed' ? UPDATE_STEP_NOTES.failed : step === 'done' ? done[id] : todo[id], state: step };
+    }),
+  };
 }
 
 /** What the palette's "Check for Updates" reports for the state its check answered (`null`: the check failed to run). */
@@ -98,13 +164,15 @@ export function checkOutcome(state: UpdateState | null): string {
     case 'up-to-date':
       return UPDATE_PALETTE_MESSAGES.upToDate;
     case 'error':
-      return UPDATE_ERROR_MESSAGES[status.reason];
+      return updateErrorText(status);
     case 'downloading':
     case 'ready':
       return UPDATE_PALETTE_MESSAGES.busy;
     case 'disabled':
       return UPDATE_PALETTE_MESSAGES.failed;
-    default:
+    case 'checking':
       return UPDATE_PALETTE_MESSAGES.checking;
+    default:
+      return UPDATE_PALETTE_MESSAGES.recent;
   }
 }

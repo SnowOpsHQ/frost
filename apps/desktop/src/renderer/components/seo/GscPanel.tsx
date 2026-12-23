@@ -19,6 +19,7 @@ import {
   type GscPanelMetric,
 } from '@app/specs/gsc-panel.spec';
 import { GSC_DEVICES, GSC_QUERY_SCOPES, GSC_RANGE_DAYS, type GscDateRange, type GscDevice } from '@app/specs/gsc.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import { chartModel } from '../../gsc-chart';
 import { gscPaletteSources } from '../../gsc-palette';
 import {
@@ -520,7 +521,7 @@ export function GscPanel({ tab, inspection, auditCanonical }: { readonly inspect
         <h3 className="seo-section-title gsc-inspection-title" tabIndex={-1}>
           URL Inspection
         </h3>
-        <GscInspectionCard kind="index" url={tab.url} auditCanonical={auditCanonical} />
+        <GscInspectionCard kind="index" page={pageRefOf(tab)} auditCanonical={auditCanonical} />
       </div>
     );
   const act = (action: GscPanelAction) => {

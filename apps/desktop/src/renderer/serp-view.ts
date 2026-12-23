@@ -8,6 +8,7 @@ import { SERP_NOT_SERP_MESSAGE, SERP_OUTLINE_STYLES } from '@app/specs/serp-serv
 import { answersFor, samePage, type ShownPage } from './page-identity';
 import { formatCount } from './seo-view';
 import { SERP_DEVICE_LABELS, SERP_TRUNCATED_NOTE, SERP_UNREADABLE_MESSAGES, type SerpUnreadableReason } from '@app/specs/serp.spec';
+import { pageRefOf, type PageRef } from '@app/specs/page-ref.spec';
 
 // The SERP panel's view model (acceptance `serp-panels.feature.md`, SERP panel view model): pure
 // functions from main's `SerpTabState` to what the panel shows. Page-derived strings pass through
@@ -48,6 +49,18 @@ export function readAtText(at: number, now: number, locale?: string): string {
   return `read ${new Intl.DateTimeFormat(locale, { ...day, hour: 'numeric', minute: '2-digit' }).format(date)}`;
 }
 
+export interface SearchShown {
+  readonly page: PageRef;
+  readonly engine: string;
+  readonly query: string;
+}
+/** The page and the search a reading is of: what "Open in" an AI engine is about (`null`: no search). */
+export function searchShown(state: SerpState): SearchShown | null {
+  const params = serpParams(state);
+  if (params === null || !('documentSeq' in state)) return null;
+  return { page: pageRefOf({ id: state.tabId, documentSeq: state.documentSeq, url: state.url }), engine: params.engine, query: params.query };
+}
+
 /** The search parameters a state knows (`null` for a page that is no result page, or none validated). */
 export function serpParams(state: SerpState): SearchParams | null {
   switch (state.status) {
@@ -71,22 +84,6 @@ export function serpIsCurrent(state: SerpState, tab: ShownPage): boolean {
   if (state.status === 'disabled') return true;
   if (state.status === 'not-serp') return answersFor(state.url, tab.url);
   return state.documentSeq === tab.documentSeq && samePage(state.url, tab.url);
-}
-
-/** The search a reading is of: what "Open in" says it sends, so what it must be asked for by. */
-export interface ReadSearch {
-  readonly tabId: number;
-  readonly documentSeq: number;
-  readonly url: string;
-  readonly engine: string;
-  readonly query: string;
-}
-
-/** The search a state knows, with the page it was read from (`null`: none). */
-export function readSearch(state: SerpState): ReadSearch | null {
-  const params = serpParams(state);
-  if (params === null || state.status === 'disabled' || state.status === 'not-serp') return null;
-  return { tabId: state.tabId, documentSeq: state.documentSeq, url: state.url, engine: params.engine, query: params.query };
 }
 
 /** `value` (0–1) as a whole percent. */

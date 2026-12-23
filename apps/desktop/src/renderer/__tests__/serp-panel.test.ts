@@ -134,7 +134,7 @@ panelCases('serp', {
     await show(tabAt(searchUrl('tea')));
     await say(readingOf(snapshotOf('tea', FIVE), 1));
     await press(one('serp-open-in-perplexity'));
-    expect(main.open).toHaveBeenCalledWith({ tabId: 1, destination: 'perplexity' });
+    expect(main.open).toHaveBeenCalledWith({ tabId: 1, documentSeq: 1, url: searchUrl('tea'), destination: 'perplexity', engine: 'google', query: 'tea' });
     // Pressed again while it opens: one request.
     await press(one('serp-open-in-chatgpt') ?? one('serp-open-in-perplexity'));
     expect(main.open).toHaveBeenCalledTimes(1);

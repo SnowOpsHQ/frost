@@ -46,8 +46,8 @@ beforeEach(() => {
     asked.push({ input, answer, fail });
     return promise;
   });
-  main.run.mockReset().mockResolvedValue(true);
-  main.stop.mockReset().mockResolvedValue(true);
+  main.run.mockReset().mockResolvedValue('started');
+  main.stop.mockReset().mockResolvedValue('started');
 });
 
 panelCases('visibility', {
@@ -66,7 +66,7 @@ panelCases('visibility', {
     await act(async () => asked[0]!.fail(new Error('gone')));
     // Not "Not run": that is not known. A run can still be asked for; one that does not start says so.
     expect(one('visibility-summary')!.textContent).toBe('Looking for a run of this page…');
-    main.run.mockResolvedValue(false);
+    main.run.mockResolvedValue('not-started');
     await press(one('visibility-run'));
     expect(one('visibility-summary')!.textContent).toBe('The probes could not start on this tab.');
     // It was that page's: another page's says nothing of it.
@@ -112,27 +112,27 @@ panelCases('visibility', {
   },
   'answer-after-another-choice': async () => {
     // Stopped, then an answer of the run that was still going: main's word is the last one, whichever it is.
-    const started = later<boolean>();
+    const started = later<string>();
     main.run.mockReturnValue(started.promise);
     await show(tabAt(PAGE));
     await say(run(1, 'idle'));
     await press(one('visibility-run'));
     // The tab goes to another page, whose own run is asked for and starts, before the first is refused.
     await show(tabAt('https://tea.example/other', 2));
-    main.run.mockResolvedValue(true);
+    main.run.mockResolvedValue('started');
     await press(one('visibility-run'));
-    await act(async () => started.answer(false));
+    await act(async () => started.answer('not-started'));
     expect(text()).not.toContain('could not start');
     await say(run(2, 'running', {}, 'https://tea.example/other'));
     expect(focused()).toBe(one('visibility-stop'));
     // On one page: a press refused after a later one started says nothing of it.
-    const first = later<boolean>();
+    const first = later<string>();
     await say(run(3, 'done', {}, 'https://tea.example/other'));
     main.run.mockReturnValue(first.promise);
     await press(one('visibility-run'));
-    main.run.mockResolvedValue(true);
+    main.run.mockResolvedValue('started');
     await press(one('visibility-run'));
-    await act(async () => first.answer(false));
+    await act(async () => first.answer('not-started'));
     expect(text()).not.toContain('could not start');
   },
   'navigation-while-waiting': async () => {

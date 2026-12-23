@@ -141,7 +141,7 @@ describe('what was read, on every surface', () => {
   // `said`: how many of those claims the page read whole, or one of the cuts, does make.
   const none = () => undefined;
   test.each([
-    { panel: 'Links', said: 0, element: (audit: SeoAudit) => createElement(Links, { audit, tab: TAB }), claims: [['links', /This page has no links/]] },
+    { panel: 'Links', said: 0, element: (audit: SeoAudit) => createElement(Links, { audit, audited: true, tab: TAB }), claims: [['links', /This page has no links/]] },
     { panel: 'Images', said: 1, element: (audit: SeoAudit) => createElement(Images, { audit, tab: TAB }), claims: [['images', /This page has no images|No image issues found\./]] },
     { panel: 'Schema', said: 1, element: (audit: SeoAudit) => createElement(Schema, { audit, tab: TAB } as never), claims: [['schema', /looks valid|No structured data issues found\./]] },
     { panel: 'Speed', said: 1, element: (audit: SeoAudit) => createElement(Speed, { audit, tab: TAB } as never), claims: [['performance', /No speed issues on this visit/]] },

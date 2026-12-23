@@ -438,9 +438,10 @@ export const RELOAD_TO_APPLY_LABEL = 'Reload to apply' as const;
  * menu button at the address bar's leading end (a `CHROME_ROW` entry, `tabs.spec.ts`), always present,
  * that pops the render menu up; `label` its visible "Render", which drops in a narrow address bar;
  * `warning` its warning mark while the profile or the overrides failed; `status` the visually hidden
- * `role="status"` announcer. The summary is the status bar's alone: its profile chip
- * (`status-render-profile`) and overrides chip (`status-tab-overrides`) toggle the notes row (`notes`,
- * closed by `notesClose`); the profile chip carries the crawler tag (`crawler`) and the pin mark (`pin`).
+ * `role="status"` announcer. The summary is the status bar's alone: its one render chip
+ * (`status-render-profile`) toggles the notes row (`notes`, closed by `notesClose`) and carries what is
+ * still to do (`reload`) and the pin mark (`pin`); the row's cell for the crawler carries the crawler tag
+ * (`crawler`), its foot the full notes' disclosure (`notesLimits`) and Reload to apply (`notesReload`).
  * `customField` is the group that replaces the page header's content for a Custom… request, with its
  * inputs (`customUserAgent`, or `customLatitude` / `customLongitude` / `customAccuracy`), `customSet`
  * and `customCancel`.
@@ -454,6 +455,8 @@ export const RENDER_CONTROL_TEST_IDS = {
   pin: 'render-pin-mark',
   reload: 'render-reload-mark',
   notes: 'render-notes',
+  notesLimits: 'render-notes-limits',
+  notesReload: 'render-notes-reload',
   notesClose: 'render-notes-close',
   customField: 'render-custom-field',
   customUserAgent: 'render-custom-user-agent',
@@ -464,8 +467,12 @@ export const RENDER_CONTROL_TEST_IDS = {
   customCancel: 'render-custom-cancel',
 } as const;
 
-/** Shown when the profile could not be applied. */
-export const PROFILE_FAILED_NOTE = 'This profile could not be applied; the page is shown without it.' as const;
+/**
+ * Shown when a render command failed while a profile was applied. Main sends a tab's commands as one list and
+ * hears only that not all of them worked: some may be in effect, and it does not know which, so this says no
+ * more than that (nor does the mark beside each change, `RENDER_UNCONFIRMED`).
+ */
+export const PROFILE_FAILED_NOTE = 'Part of this render profile may not be applied: a setting failed and frost can’t tell which. The page may still see the others.' as const;
 
 /** The lab-data caveat of page speed under a profile (the Speed panel's `LAB_DATA_NOTE` otherwise). */
 export function profileLabDataNote(profile: RenderProfile): string {
@@ -577,12 +584,18 @@ export const COOKIES_OFF_HINT =
  * Shown in the render notes row and in the status-bar chip's title when the overrides' CDP part could not
  * be applied (`TabState.overridesStatus` `failed`; whole-branch review).
  */
-export const TAB_OVERRIDES_FAILED_NOTE = 'Cookies off or the location could not be applied in this tab: the page may get its cookies or your real location.' as const;
+export const TAB_OVERRIDES_FAILED_NOTE = 'frost couldn’t confirm cookies off or the location in this tab: the page may get its cookies or your real location.' as const;
 
-/** The chip and badge suffix of overrides that were not applied (as a failed profile's `· not applied`). */
-export const TAB_OVERRIDES_NOT_APPLIED = 'not applied' as const;
+/**
+ * The mark of a change whose group (the profile, or the overrides) failed, in its cell, the chip, the badge and
+ * the control's name: it may or may not be in effect (`PROFILE_FAILED_NOTE`).
+ */
+export const RENDER_UNCONFIRMED = 'unconfirmed' as const;
 
-export const GEOLOCATION_HINT = 'What this tab’s pages get from the browser’s location API, once you allow it. Search results, your IP address, time zone and language are unchanged.' as const;
+export const GEOLOCATION_HINT = 'Changes only what this tab’s pages get from the browser’s location API, once you allow it. Your IP address, time zone and language stay the same.' as const;
+
+/** The custom location field's line: the same limits, for a value not set yet. */
+export const GEOLOCATION_FIELD_NOTE = 'Sets the browser’s location API for this tab, once you allow location. IP address, time zone and language stay the same.' as const;
 
 /** Where a value names the location (`48.85660, 2.35220`): five decimals, as entered. */
 export function geolocationText(geolocation: GeolocationOverride): string {
@@ -606,8 +619,8 @@ export function tabOverridesSummary(overrides: TabOverrides): string {
  * chevron, then a hairline divider. It pops the render menu up at its bottom-left
  * (`browser.popupRenderMenu`); what the menu does is `browser-menu.spec.ts`'s. It shows no summary: it is
  * "on" (`--accent` on `--accent-soft`) while the tab has a profile or any override, and carries a warning
- * mark while either failed to apply. The summary is written in the status bar only, whose two chips open
- * and close the notes row.
+ * mark while either failed to apply. The status bar's one render chip counts the changes, and opens and
+ * closes the notes row that names each.
  *
  * `RenderControlTab` is what it reads of the active tab (a `TabState` fits); `RenderControlProps` its
  * props.
@@ -626,7 +639,7 @@ export interface RenderControlProps {
 }
 
 /**
- * The notes row's toggle, which the status bar's chips are (`aria-expanded`, `aria-controls`): whether the
+ * The notes row's toggle, which the status bar's render chip is (`aria-expanded`, `aria-controls`): whether the
  * active tab's row is open, and the click that opens or closes it. The chrome keeps the open state per tab.
  */
 export interface RenderNotesToggle {
@@ -634,15 +647,15 @@ export interface RenderNotesToggle {
   readonly toggle: () => void;
 }
 
-/** The notes row's DOM id: the status chips' `aria-controls`. */
+/** The notes row's DOM id: the status chip's `aria-controls`. */
 export const RENDER_NOTES_ID = 'render-notes' as const;
 
 /** The pin mark's accessible text and the notes row's line while the profile is this site's pin (the frame's tag before). */
 export const PINNED_TO_SITE_LABEL = 'Pinned to this site' as const;
 
 /**
- * The crawler tag while a crawler user agent is in effect (the frame's tag before): on the status bar's
- * profile chip, wherever the summary names a crawler. It never truncates: the summary does first.
+ * The crawler tag while a crawler user agent is in effect: in the notes row, beside the crawler it
+ * qualifies, and after a crawler's name wherever the status chip shows one.
  */
 export const NOT_THE_REAL_CRAWLER_LABEL = 'Not the real crawler' as const;
 
@@ -652,8 +665,8 @@ export const NOT_THE_REAL_CRAWLER_LABEL = 'Not the real crawler' as const;
  */
 export const RENDER_STATUS_TEXT = {
   crawler: NOT_THE_REAL_CRAWLER_LABEL,
-  profileFailed: 'Render profile not applied',
-  overridesFailed: 'Tab overrides not applied',
+  profileFailed: 'Part of the render profile may not be applied',
+  overridesFailed: 'Tab overrides may not be applied',
 } as const;
 
 /**
@@ -692,9 +705,41 @@ export const RENDER_NOTES_LABEL = 'Render notes' as const;
 export const RENDER_NOTES_CLOSE_LABEL = 'Close render notes' as const;
 
 /**
- * The notes the row lists, in this order, whichever apply to the active tab: this site's pin, the crawler
+ * What the row answers: what this tab pretends, one cell per change in force, in this order. Each cell is
+ * the change's name (its real value) and one short line; the longer limits are the notes below.
+ */
+export const RENDER_CHANGE_KEYS = ['device', 'user-agent', 'network', 'javascript', 'cache', 'css', 'cookies', 'location'] as const;
+export type RenderChangeKey = (typeof RENDER_CHANGE_KEYS)[number];
+export const RENDER_CHANGE_NOTES = {
+  device: 'The page is laid out at this size.',
+  crawler: 'Only the user agent changes. Requests still come from your network and frost renders the page.',
+  mobile: 'Pages are told this is a mobile browser.',
+  /** Before the custom user agent itself. */
+  custom: 'This tab says it is:',
+  network: 'Loading is slowed to this speed.',
+  offline: 'Pages load as if there were no network.',
+  javascript: 'Pages load without running their scripts.',
+  cache: 'Files are fetched again, not read from the cache.',
+  css: 'The top page’s stylesheets are off. Inline styles and frames keep theirs.',
+  cookies: 'This tab sends none and keeps none, with exceptions. Slightly slows loading in all tabs.',
+  location: 'Pages get this position once you allow location.',
+} as const;
+
+/** The name of the row's scrolling part: the cells and the notes. */
+export const RENDER_CHANGES_LABEL = 'What this tab changes' as const;
+
+/** The disclosure in the row's foot that opens the full notes of the changes that have one. */
+export const RENDER_NOTES_LIMITS_LABEL = 'Limits and exceptions' as const;
+
+/** The status chip: one change is named, more are counted; the suffix when only some of them are unconfirmed (`RENDER_UNCONFIRMED`). */
+export const RENDER_CHANGES_COUNT = '{count} render changes' as const;
+export const RENDER_PARTLY_UNCONFIRMED = 'some unconfirmed' as const;
+
+/**
+ * The full notes, in this order, whichever apply to the active tab: this site's pin, the crawler
  * caveat, the profile's failure, CSS off (with its hint), cookies off, the location's hint while one is
- * set, and the overrides' failure. The text wraps; nothing is truncated.
+ * set, and the overrides' failure. The row shows the failures above its cells and the pin in its foot; the
+ * others are what `RENDER_NOTES_LIMITS_LABEL` opens. The text wraps; nothing is truncated.
  */
 export const RENDER_NOTE_KEYS = ['pinned', 'crawler', 'profile-failed', 'css-off', 'cookies-off', 'location', 'overrides-failed'] as const;
 export type RenderNoteKey = (typeof RENDER_NOTE_KEYS)[number];
@@ -702,17 +747,27 @@ export type RenderNoteKey = (typeof RENDER_NOTE_KEYS)[number];
 /**
  * The notes that must not be missed: the row opens by itself each time one of them starts to apply to a
  * tab (absent, then present), also while that tab is in the background (the row is open when it is
- * shown). The others are behind the status bar's chips.
+ * shown). The others are behind the status bar's chip.
  */
 export const RENDER_NOTES_THAT_OPEN = ['profile-failed', 'cookies-off', 'overrides-failed'] as const satisfies readonly RenderNoteKey[];
 
-/** The notes row's tallest: `min(30%, 120px)` of the page frame (the box it is in); its list scrolls inside, reachable by keyboard. */
-export const RENDER_NOTES_MAX_HEIGHT = { percent: 30, px: 120 } as const;
+/** The notes row's tallest: `min(40%, 240px)` of the page frame (the box it is in); it scrolls inside, reachable by keyboard. */
+export const RENDER_NOTES_MAX_HEIGHT = { percent: 40, px: 240 } as const;
+
+/**
+ * The row's height (CSS px) from which its foot stays in view over what scrolls: the foot (37, or 69 on two lines
+ * in a narrow sheet) and at least three lines of notes. A shorter row (46 under a devtools drawer at its tallest,
+ * `DEVTOOLS_HEIGHT.pageMinVisible`) starts with the notes, and its foot scrolls with them.
+ */
+export const RENDER_NOTES_FOOT_STAYS_FROM = 120;
 
 /**
  * The custom field's group name, by the Custom… item that asked for it (`BrowserState.renderCustomRequest`'s
  * `kind`), and its two buttons.
  */
 export const RENDER_CUSTOM_FIELD_LABELS = { 'user-agent': 'Custom user agent', location: 'Custom location' } as const;
-export const RENDER_CUSTOM_SET_LABEL = 'Set' as const;
+export const RENDER_CUSTOM_SET_LABELS = { 'user-agent': 'Set', location: 'Set location' } as const;
 export const RENDER_CUSTOM_CANCEL_LABEL = 'Cancel' as const;
+/** The custom location's city chips (`GEOLOCATION_PRESETS`: a starting point, applied by Set location), and its position grid. */
+export const RENDER_CUSTOM_CITIES_LABEL = 'Start from a city' as const;
+export const RENDER_CUSTOM_GRID = { width: 120, height: 84, label: 'Position on a latitude and longitude grid', empty: 'no position yet' } as const;

@@ -1,13 +1,15 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { SeoAuditResponse } from '@app/seo-core';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import {
   OPEN_IN_BACK_LABEL,
+  PALETTE_CONFIRM_STALE_MESSAGE,
   PALETTE_EMPTY_MESSAGE,
   PALETTE_FAILED_MESSAGE,
   PALETTE_GROUPS,
   PALETTE_QUERY_MAX_CHARS,
+  PALETTE_SCROLL_HINT,
   PALETTE_STATUS_MS,
   PALETTE_TOO_SHORT_MESSAGE,
 } from '@app/specs/command-palette.spec';
@@ -16,14 +18,16 @@ import { useSeqChange } from '../hooks/useSeqChange';
 import { actions } from '../ipc';
 import { builtinPaletteSources } from '../palette/builtins';
 import { createConsentStore } from '../palette/consent';
+import { previewNote } from '../palette/preview';
 import { PaletteIcon, PaletteMark, SearchGlyph } from '../palette/icons';
 import { paletteKey, resolveActive, shortcutLabel } from '../palette/keys';
 import { closesForFullscreen, columnContentHeight, paletteFits } from '../palette/layout';
-import { paletteSections, rankActions, type RankedAction } from '../palette/match';
+import { paletteSections, rankActions, relatedActions, type RankedAction } from '../palette/match';
 import { pushRecent, readRecents, writeRecents } from '../palette/recents';
-import { paletteRegistry, registerPaletteActions, type PaletteAction, type PaletteConfirm, type PaletteContext, type PanelJump } from '../palette/registry';
-import { isolatedTooltip } from '../seo-view';
+import { focusFell, pageFocus } from '../page-focus';
+import { paletteRegistry, registerPaletteActions, type PaletteAction, type PaletteConfirm, type PaletteContext, type PalettePreview, type PanelJump } from '../palette/registry';
 import { exportPaletteSources } from '../export-palette';
+import '../command-palette.css';
 
 // The command palette (spec `command-palette.spec.ts`; acceptance `command-palette.feature.md`).
 // Main opens it (Mod+K is reserved in `before-input-event`, View › Command Palette…) by bumping
@@ -88,36 +92,48 @@ function Highlighted({ label, indices }: { readonly label: string; readonly indi
   );
 }
 
-/** One option row. */
+/** What `read` answers of an action, or `null` (a reader that throws never breaks the palette). */
+function safely<T>(read: () => T | null | undefined): T | null {
+  try {
+    return read() ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** An action's description and detail in `ctx`. */
+function wordsOf(action: PaletteAction, ctx: PaletteContext): { readonly description: string | null; readonly detail: string | null } {
+  return {
+    description: safely(() => (typeof action.description === 'function' ? action.description(ctx) : action.description)),
+    detail: safely(() => action.detail?.(ctx)),
+  };
+}
+
+/** One option row. The preview pane says what it does. */
 function Option({
   id,
   item,
-  ctx,
   selected,
   showGroup,
+  previewId,
   onHover,
   onRun,
 }: {
   readonly id: string;
   readonly item: RankedAction<PaletteAction>;
-  readonly ctx: PaletteContext;
   readonly selected: boolean;
   readonly showGroup: boolean;
+  readonly previewId: string;
   readonly onHover: (x: number, y: number) => void;
   readonly onRun: () => void;
 }) {
   const { action } = item;
-  let detail: string | null = null;
-  try {
-    detail = action.detail?.(ctx) ?? null;
-  } catch {
-    detail = null;
-  }
   return (
     <div
       id={id}
       role="option"
       aria-selected={selected}
+      aria-describedby={selected ? previewId : undefined}
       className="palette-option"
       data-testid="command-palette-option"
       data-action={action.id}
@@ -134,17 +150,132 @@ function Option({
         <span className="palette-option-label">
           <Highlighted label={action.label} indices={item.indices} />
         </span>
-        {detail ? (
-          <bdi className="palette-option-detail" dir="auto" title={isolatedTooltip(detail)} data-testid="command-palette-detail">
-            {detail}
-          </bdi>
-        ) : null}
       </span>
       {showGroup ? <span className="palette-option-group">{GROUP_LABELS[action.group]}</span> : null}
       {action.shortcut ? <kbd className="palette-kbd">{shortcutLabel(action.shortcut, MAC)}</kbd> : null}
     </div>
   );
 }
+
+/** Where a value sits on the scale of values frost steps through: a bar per step, now and next marked. */
+function Scale({ change }: { readonly change: Extract<PalettePreview, { kind: 'change' }> }) {
+  const last = change.scale.length - 1;
+  return (
+    <div className="palette-scale" aria-hidden="true">
+      <svg viewBox={`0 0 ${change.scale.length * 14 - 3} 30`} preserveAspectRatio="none" focusable="false">
+        {change.scale.map((step, i) => {
+          const height = 6 + (24 * i) / last;
+          return <rect key={step} className="palette-scale-step" data-mark={i === change.next ? 'next' : i === change.now ? 'now' : undefined} x={i * 14} y={30 - height} width={11} height={height} rx={2} />;
+        })}
+      </svg>
+      <span>{change.scale[0]}</span>
+      <span>{change.scale[last]}</span>
+    </div>
+  );
+}
+
+/** What the selected command does (`command-palette.feature.md`, The effect is shown before running). */
+function Preview({
+  id,
+  action,
+  ctx,
+  pane,
+  onScrolls,
+}: {
+  readonly id: string;
+  readonly action: PaletteAction;
+  readonly ctx: PaletteContext;
+  readonly pane: RefObject<HTMLDivElement | null>;
+  /** Whether the pane holds more than it shows. */
+  readonly onScrolls: (scrolls: boolean) => void;
+}) {
+  const { description, detail } = wordsOf(action, ctx);
+  const preview = safely(() => action.preview?.(ctx));
+  const undo = safely(() => action.undo?.(ctx));
+  const text = preview?.kind === 'text' ? preview.text : null;
+  const note = preview?.kind === 'text' ? previewNote(preview) : null;
+  // With a preview it says what that is, so it stands above it.
+  const more = detail ? (
+    <bdi className="palette-preview-note palette-preview-detail" dir="auto" data-testid="command-palette-preview-detail">
+      {detail}
+    </bdi>
+  ) : null;
+  // Another command, or the same one with other text, starts at its top.
+  useLayoutEffect(() => {
+    if (pane.current) pane.current.scrollTop = 0;
+  }, [pane, action.id, text]);
+  useLayoutEffect(() => {
+    const measure = () => onScrolls(pane.current !== null && pane.current.scrollHeight > pane.current.clientHeight + 1);
+    measure();
+    if (!pane.current || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane.current);
+    return () => observer.disconnect();
+  }, [pane, onScrolls, action.id, text, description, detail]);
+  return (
+    // A press here must not take focus from the search box (that closes the palette).
+    <div ref={pane} id={id} className="palette-preview" data-testid="command-palette-preview" data-preview-of={action.id} onMouseDown={(event) => event.preventDefault()}>
+      <p className="palette-preview-title" aria-hidden="true">
+        {action.label}
+      </p>
+      {preview ? more : null}
+      {preview?.kind === 'change' ? (
+        <>
+          <p className="palette-change" data-testid="command-palette-change">
+            <span>{preview.before}</span> <span aria-hidden="true">→</span>
+            <span className="visually-hidden"> to </span> <strong>{preview.after}</strong>
+          </p>
+          <Scale change={preview} />
+        </>
+      ) : null}
+      {preview?.kind === 'text' ? (
+        <>
+          <bdi className="palette-preview-text" dir="auto" data-testid="command-palette-preview-text">
+            {preview.text}
+          </bdi>
+          {note !== null ? <p className="palette-preview-note">{note}</p> : null}
+        </>
+      ) : null}
+      {description ? <p className="palette-preview-note">{description}</p> : null}
+      {preview ? null : more}
+      <dl className="palette-preview-facts">
+        {action.shortcut ? (
+          <div>
+            <dt>Shortcut</dt>
+            <dd>
+              <kbd className="palette-kbd">{shortcutLabel(action.shortcut, MAC)}</kbd>
+            </dd>
+          </div>
+        ) : null}
+        {undo ? (
+          <div>
+            <dt>Undo with</dt>
+            <dd>
+              <kbd className="palette-kbd">{shortcutLabel(undo, MAC)}</kbd>
+            </dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>Group</dt>
+          <dd>{GROUP_LABELS[action.group]}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+/** The question `action` asks now (`null`: none). One that cannot be put together is never skipped: nothing runs. */
+function questionOf(action: PaletteAction, ctx: PaletteContext): PaletteConfirm | null | 'failed' {
+  try {
+    return action.confirm?.(ctx) ?? null;
+  } catch {
+    return 'failed';
+  }
+}
+
+/** Whether what the user is reading is still what would be asked. */
+const sameQuestion = (shown: PaletteConfirm, now: PaletteConfirm | null | 'failed'): boolean =>
+  now !== null && now !== 'failed' && shown.message === now.message && (shown.note ?? null) === (now.note ?? null) && shown.subject === now.subject;
 
 export function CommandPalette({
   quickOpen,
@@ -167,8 +298,10 @@ export function CommandPalette({
   const [query, setQuery] = useState('');
   // The active option, by action id (`null`: the first row).
   const [activeId, setActiveId] = useState<string | null>(null);
-  // An action waiting for the user's answer to its question (`PaletteConfirm`).
-  const [pending, setPending] = useState<{ readonly item: RankedAction<PaletteAction>; readonly step: PaletteConfirm } | null>(null);
+  // An action waiting for the user's answer to its question (`PaletteConfirm`), and the page it asked about.
+  const [pending, setPending] = useState<{ readonly item: RankedAction<PaletteAction>; readonly step: PaletteConfirm; readonly page: string } | null>(null);
+  const page = tab ? `${tab.id} ${tab.documentSeq} ${tab.url}` : '';
+  const [previewScrolls, setPreviewScrolls] = useState(false);
   const [recents, setRecents] = useState<string[]>([]);
   const [status, setStatus] = useState('');
   const openRef = useRef(false);
@@ -176,11 +309,13 @@ export function CommandPalette({
   const input = useRef<HTMLInputElement>(null);
   const anchor = useRef<HTMLSpanElement>(null);
   const acceptButton = useRef<HTMLButtonElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
   const jumps = useRef(0);
   const statusTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pointer = useRef<{ x: number; y: number } | null>(null);
   const baseId = useId();
   const listId = `${baseId}-list`;
+  const previewId = `${baseId}-preview`;
 
   useEffect(() => () => clearTimeout(statusTimer.current), []);
   const flash = (message: string) => {
@@ -210,13 +345,22 @@ export function CommandPalette({
   const inputs = useSyncExternalStore(open ? paletteRegistry.subscribe : subscribeNothing, paletteRegistry.version);
   const available = useMemo(() => (open ? paletteRegistry.resolve(ctx) : []), [open, ctx, inputs]);
   const ranked = useMemo(() => rankActions(query, available, recents), [query, available, recents]);
-  const sections = useMemo(() => paletteSections(query, ranked), [query, ranked]);
+  const sections = useMemo(() => paletteSections(query, ranked, relatedActions(query, ranked, available)), [query, ranked, available]);
   const flat = useMemo(() => sections.flatMap((section) => section.items), [sections]);
   const current = resolveActive(
     flat.map((item) => item.action.id),
     activeId,
   );
   const optionId = (index: number) => `${baseId}-option-${index}`;
+
+  /** Gives focus back to where the palette was opened from; that can be gone by now, or never have been a control (`pageFocus`). */
+  const giveBack = (from: Origin) => {
+    if (from.kind === 'chrome' && from.element?.isConnected) {
+      from.element.focus();
+      if (document.activeElement === from.element) return;
+    }
+    pageFocus()?.focus();
+  };
 
   const close = (restore: boolean) => {
     if (!openRef.current) return;
@@ -225,9 +369,7 @@ export function CommandPalette({
     setPending(null);
     const from = origin.current;
     origin.current = null;
-    if (!restore || !from) return;
-    if (from.kind === 'page') void actions.focusPage();
-    else if (from.element?.isConnected) from.element.focus();
+    if (restore && from) giveBack(from);
   };
 
   /** The page column (the anchor's parent) and whether its content box holds the palette's sheet. */
@@ -240,7 +382,7 @@ export function CommandPalette({
     // Never open invisible: a page column too short for the sheet says so instead.
     if (!columnFits()) {
       flash(PALETTE_TOO_SHORT_MESSAGE);
-      if (fromPage) void actions.focusPage();
+      if (fromPage) pageFocus()?.focus();
       return;
     }
     const focused = document.activeElement;
@@ -263,6 +405,14 @@ export function CommandPalette({
     if (open && pending === null) input.current?.focus();
     else if (open) acceptButton.current?.focus();
   }, [open, pending]);
+  // A question is about the page it was asked on: once the tab, its document or its URL changed, or the
+  // question would now read otherwise, it closes before that change is painted, and running the action asks again.
+  const stale = pending !== null && (pending.page !== page || !sameQuestion(pending.step, questionOf(pending.item.action, ctx)));
+  useLayoutEffect(() => {
+    if (!stale) return;
+    setPending(null);
+    flash(PALETTE_CONFIRM_STALE_MESSAGE);
+  }, [stale]);
   // While open, the column can shrink under the palette (a band, the DevTools drawer, a shorter window):
   // once it no longer holds the sheet, close as Esc does and say why. The observer goes with the palette.
   const closeRef = useRef(close);
@@ -291,44 +441,41 @@ export function CommandPalette({
 
   /** Runs `item`, or asks its question first (`PaletteConfirm`). */
   const run = (item: RankedAction<PaletteAction>) => {
-    let step: PaletteConfirm | null = null;
-    try {
-      step = item.action.confirm?.(ctx) ?? null;
-    } catch {
-      step = null;
-    }
-    if (step) setPending({ item, step });
-    else execute(item);
+    const step = questionOf(item.action, ctx);
+    if (step === 'failed') return flash(PALETTE_FAILED_MESSAGE);
+    if (step) setPending({ item, step, page });
+    else execute(item, null);
   };
 
   const accept = () => {
-    if (!pending) return;
-    try {
-      pending.step.accept();
-    } catch {
-      // The answer is not kept; the action still runs this once.
-    }
-    execute(pending.item);
+    if (pending && !stale) execute(pending.item, pending.step);
   };
 
   const back = () => {
     setPending(null);
   };
 
-  const execute = (item: RankedAction<PaletteAction>) => {
+  const execute = (item: RankedAction<PaletteAction>, answered: PaletteConfirm | null) => {
     const { action } = item;
     const next = pushRecent(recents, action.id);
     setRecents(next);
     writeRecents(storage(), next);
     const context = ctx;
+    const from = origin.current;
     close(action.focus !== 'handler');
+    // A handler that was to take focus and opened nothing leaves it nowhere: back to where it was.
+    const failed = (message: string) => {
+      flash(message);
+      if (action.focus === 'handler' && from !== null && document.hasFocus() && focusFell()) giveBack(from);
+    };
     void Promise.resolve()
-      .then(() => action.run(context))
+      .then(() => action.run(context, answered))
       .then(
         (outcome) => {
-          if (typeof outcome === 'string' && outcome !== '') flash(outcome);
+          if (typeof outcome === 'object' && outcome !== null) failed(outcome.refused);
+          else if (typeof outcome === 'string' && outcome !== '') flash(outcome);
         },
-        () => flash(PALETTE_FAILED_MESSAGE),
+        () => failed(PALETTE_FAILED_MESSAGE),
       );
   };
 
@@ -338,6 +485,7 @@ export function CommandPalette({
     if (result === null) return;
     event.preventDefault();
     if (result.type === 'move') setActiveId(flat[result.index]?.action.id ?? null);
+    else if (result.type === 'scroll' && pane.current) pane.current.scrollTop += (result.by * pane.current.clientHeight) / 2;
     else if (result.type === 'close') close(true);
     else if (result.type === 'run' && current >= 0) run(flat[current]!);
   };
@@ -363,6 +511,8 @@ export function CommandPalette({
     close(false);
   };
 
+  // Matches only: the related commands under them are not what was asked for.
+  const counted = ranked.length === 1 ? '1 command' : `${ranked.length} commands`;
   let index = -1;
   const renderItems = (items: readonly RankedAction<PaletteAction>[], showGroup: boolean) =>
     items.map((item) => {
@@ -373,9 +523,9 @@ export function CommandPalette({
           key={item.action.id}
           id={optionId(at)}
           item={item}
-          ctx={ctx}
           selected={at === current}
           showGroup={showGroup}
+          previewId={previewId}
           onHover={(x, y) => {
             // Only a pointer that really moved picks an option (not the list scrolling under a still one).
             const last = pointer.current;
@@ -451,19 +601,18 @@ export function CommandPalette({
                 </div>
               </div>
             ) : null}
-            <div className="palette-list" id={listId} role="listbox" aria-label="Commands" data-testid="command-palette-list" hidden={pending !== null}>
-              {sections.map((section) =>
-                section.label === null ? (
-                  renderItems(section.items, true)
-                ) : (
+            <div className="palette-body" hidden={pending !== null}>
+              <div className="palette-list" id={listId} role="listbox" aria-label="Commands" data-testid="command-palette-list">
+                {sections.map((section) => (
                   <div key={section.id} role="group" aria-labelledby={`${baseId}-group-${section.id}`} className="palette-group" data-testid="command-palette-group" data-group={section.id}>
                     <div id={`${baseId}-group-${section.id}`} className="palette-group-label" role="presentation">
                       {section.label}
                     </div>
-                    {renderItems(section.items, false)}
+                    {renderItems(section.items, section.id === 'results' || section.id === 'related')}
                   </div>
-                ),
-              )}
+                ))}
+              </div>
+              {current >= 0 ? <Preview id={previewId} action={flat[current]!.action} ctx={ctx} pane={pane} onScrolls={setPreviewScrolls} /> : null}
             </div>
             {flat.length === 0 && pending === null ? (
               <div className="palette-empty" data-testid="command-palette-empty">
@@ -481,16 +630,25 @@ export function CommandPalette({
                 <kbd className="palette-kbd">↵</kbd>
                 <span className="palette-foot-label">{pending ? 'to confirm' : 'to run'}</span>
               </span>
-              <span className="palette-foot-hint">
-                <kbd className="palette-kbd">Esc</kbd>
-                <span className="palette-foot-label">{pending ? 'to go back' : 'to close'}</span>
-              </span>
+              {pending ? (
+                <span className="palette-foot-hint">
+                  <kbd className="palette-kbd">Esc</kbd>
+                  <span className="palette-foot-label">to go back</span>
+                </span>
+              ) : null}
+              {previewScrolls && current >= 0 ? (
+                <span className="palette-foot-hint palette-foot-list" data-testid="command-palette-scroll-hint">
+                  <kbd className="palette-kbd">{shortcutLabel('Alt+Up', MAC)}</kbd>
+                  <kbd className="palette-kbd">↓</kbd>
+                  <span className="palette-foot-label">{PALETTE_SCROLL_HINT}</span>
+                </span>
+              ) : null}
               <span className="palette-foot-count palette-foot-list" data-testid="command-palette-count">
-                {flat.length === 1 ? '1 command' : `${flat.length} commands`}
+                {counted}
               </span>
             </footer>
             <span className="visually-hidden" role="status" aria-live="polite">
-              {flat.length === 0 ? PALETTE_EMPTY_MESSAGE : `${flat.length} commands`}
+              {flat.length === 0 ? PALETTE_EMPTY_MESSAGE : counted}
             </span>
           </div>
         </div>

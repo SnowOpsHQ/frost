@@ -18,6 +18,7 @@ export function aiAnswersPaletteSources(api: AiAnswersPaletteApi): PaletteSource
     {
       id: 'ai-answers.ask',
       label: 'Ask AI engines…',
+      description: 'Opens AI answers at the question field. Nothing is sent until you ask.',
       group: 'browser',
       keywords: [...KEYWORDS, 'ask', 'question', 'query', 'search'],
       icon: 'robot',
@@ -27,6 +28,7 @@ export function aiAnswersPaletteSources(api: AiAnswersPaletteApi): PaletteSource
     {
       id: 'ai-answers.show',
       label: 'Show AI answers',
+      description: 'Opens the answers kept on this computer, with the sources each one cites.',
       group: 'browser',
       keywords: [...KEYWORDS, 'show', 'open', 'kept', 'history', 'delete', 'retention'],
       icon: 'robot',

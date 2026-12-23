@@ -35,7 +35,7 @@ import {
   rememberSerp,
   readAtText,
   resultRows,
-  readSearch,
+  searchShown,
   searchContext,
   serpFooter,
   serpIsCurrent,
@@ -133,8 +133,8 @@ describe('SERP panel view model', () => {
     expect(serpIsCurrent({ status: 'not-serp', tabId: 1, url: '' }, tab)).toBe(true);
     expect(serpIsCurrent({ status: 'disabled', tabId: 1, reason: 'pack-invalid' }, tab)).toBe(true);
     // What "Open in" stands for.
-    expect(readSearch(pending)).toEqual({ tabId: 1, documentSeq: 4, url: PARAMS.url, engine: 'google', query: 'green tea' });
-    expect(readSearch({ status: 'not-serp', tabId: 1, url: PARAMS.url })).toBeNull();
+    expect(searchShown(pending)).toEqual({ page: { tabId: 1, documentSeq: 4, url: PARAMS.url }, engine: 'google', query: 'green tea' });
+    expect(searchShown({ status: 'not-serp', tabId: 1, url: PARAMS.url })).toBeNull();
   });
 
   test('serp-composition-segments', () => {

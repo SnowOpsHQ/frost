@@ -236,6 +236,11 @@ to one named test.
   palette, settings focuses the settings button and a skill run (or a new chat) the composer (its
   skill picker while a skill is picked, again when the run's turn ends), with the panel closed or
   already open on that view; focus is never left on `<body>`.
+- **Scenario: agent-refusal-shows-beside-the-composer-in-every-view** (`agent-panel.test.ts`) — a refused send or skill
+  run says why right above the message box, in the chat and Chats; in Agent settings and its pages, where the box steps
+  aside, it does so with it and is there on the way back. While a request waits it stands above the line with Stop, in
+  every view. In a panel too low for the thread, the message box and what stands with it, their part scrolls; a picked
+  skill's page line is right above Run, so the two show together. Dismissing it hides that one everywhere and moves the focus to the message box.
 - **Scenario: settings-key-field-never-keeps-the-key** — password input, emptied, never in the DOM.
 - **Scenario: reasoning-select-sends-set-reasoning-effort** (Phase 8 Task 9; `agent-components.test.ts`)
   — choosing a level in the Reasoning select (under Model, labelled "Reasoning") calls
@@ -279,8 +284,8 @@ to one named test.
   At least 56px to read in stay between the head and the answers: where they don't fit together, the head scrolls with
   the rest. In a panel lower than 380px (the devtools drawer open, a low window) the whole request is one scroll, its
   closing note in it, and the answers stand on one row under it. What isn't the request gives way to it, by the
-  panel's height alone: under 560px the ChatGPT notice, under 380px the plan's usage line, under 240px the message
-  box's waiting line with its Stop (Deny and Escape stay). Hidden only: all of it, the notice not dismissed, is back
+  panel's height alone: under 560px the ChatGPT notice and a refused send's, under 380px the plan's usage line, under 240px the message
+  box's waiting line with its Stop (Deny and Escape stay). Hidden only: all of it, the notices not dismissed, is back
   once the request is answered. If 56px to read in still isn't left above the answers and the request doesn't show
   whole, the Allow buttons stay disabled and the card says why (`AGENT_APPROVAL_WORDS.noRoom`,
   `agent-approval-no-room`); when there is room again the delay starts from there.
@@ -428,6 +433,10 @@ to one named test.
   were, with Stop in view; Escape on Back denies, and held on leaves the next request; Stop there ends the turn.
 - **Scenario: agent-focus-stays-in-the-panel** — real focus: Back during a turn is on Stop, which a held Space doesn't press, a sent message's field has it
   again after the turn, and a deleted chat's row leaves it in the list, where Tab goes on.
+- **Scenario: agent-notice-and-skill-page-fit-a-short-panel** — the drawer open, at 1280×680 and 664×560: a refusal,
+  and a picked skill's other-tab line together with Run, can each be read whole. Refused with Run in view and in focus,
+  the refusal comes into view by itself, and the focus stays on Run (`agent-refusal-comes-into-view`). While a request waits the refusal
+  gives way to it (two lines of the request, Deny in view) and is back once it is answered.
 - **Scenario: agent-approval-needs-room-to-read** — the drawer as tall as it goes, at 1280×680 and 664×560: the message
   box gives way, at least 56px to read in, every line of the address readable. In a window too low even so: the
   reason and Deny in view and no Allow; made taller, the whole delay.

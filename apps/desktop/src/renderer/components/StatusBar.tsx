@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
-import { ZOOM_FACTORS, ZOOM_TOLERANCE } from '@app/specs/page-commands.spec';
+import { zoomMoves } from '@app/specs/page-commands.spec';
 import type { RenderNotesToggle } from '@app/specs/render-profile.spec';
 import { NOTICE_MESSAGES, UNRESPONSIVE_STATUS, type NoticeKind } from '@app/specs/tabs.spec';
+import { useFocusKept } from '../hooks/useFocusKept';
 import type { Connection } from '../hooks/usePing';
 import { auditTime, auditWords, severityCount } from '../audit-summary-view';
 import { requestDevtools } from '../devtools-palette';
@@ -10,18 +11,17 @@ import { requestHelpSheet } from '../help-palette';
 import { DrawerIcon, FeedbackIcon, LockIcon, MinusIcon, NotSecureIcon, PlusIcon, ReloadIcon } from '../icons';
 import { actions } from '../ipc';
 import { panelHost } from '../page-error';
-import { renderNotes } from '../render-control-view';
 import { formatCount } from '../seo-view';
-import { StatusOverridesChip, StatusProfileChip } from './RenderProfile';
+import { StatusRenderChip } from './RenderProfile';
 import { hostOf, tabSecurity } from '../security';
 import { zoomLabel } from '../zoom-label';
 import { StatusMark } from './StatusMark';
 import '../chrome.css';
 
 // The status bar of the browser chrome (`App.tsx`; spec `browser-chrome.feature.md`, The status bar): the page's
-// findings and security, or a message in their place, the render chips (the only place the render summary is
-// written; they toggle the render notes row, `render-profile.feature.md`, The status bar's render chips), the SEO
-// Devtools switch, the zoom, Feedback and the connection. It is never wider than the window: its text and chips
+// findings and security, or a message in their place, the render chip (what the tab
+// changes, named or counted; it toggles the render notes row, `render-profile.feature.md`, The status bar's render
+// chip), the SEO Devtools switch, the zoom, Feedback and the connection. It is never wider than the window: its text and chip
 // shrink with an ellipsis, its groups fold. Styling is the bundled styles.css and chrome.css only (strict CSP).
 
 type AuditedTab = TabState & { readonly auditSummary: NonNullable<TabState['auditSummary']> };
@@ -80,8 +80,7 @@ function PageSecurity({ security }: { readonly security: 'secure' | 'insecure' }
 
 /** The page's zoom, a step down and a step up (`page-commands.feature.md`, Zoom). */
 function PageZoom({ zoom }: { readonly zoom: number }) {
-  const least = zoom <= ZOOM_FACTORS[0] + ZOOM_TOLERANCE;
-  const most = zoom >= ZOOM_FACTORS[ZOOM_FACTORS.length - 1]! - ZOOM_TOLERANCE;
+  const [least, most] = [!zoomMoves(zoom, 'out'), !zoomMoves(zoom, 'in')];
   return (
     <div className="status-group status-zoom" role="group" aria-label="Page zoom">
       <button type="button" aria-label="Zoom out" title="Zoom out" aria-disabled={least || undefined} onClick={() => void (least ? undefined : actions.pageCommand('zoom-out'))}>
@@ -107,7 +106,7 @@ export function StatusBar({
   onOpenOverview,
 }: {
   readonly tab: TabState | undefined;
-  /** The active tab's notes row: its chips toggle it while the tab has any note. */
+  /** The active tab's notes row: its chip toggles it. */
   readonly notes: RenderNotesToggle;
   readonly notice: NoticeKind | null;
   readonly ping: string;
@@ -115,6 +114,9 @@ export function StatusBar({
   readonly devtoolsOpen: boolean;
   readonly onOpenOverview: () => void;
 }) {
+  // Its groups and its chip come and go with the page: focus on one that goes moves to the switch that is always here.
+  const bar = useRef<HTMLElement>(null);
+  useFocusKept(bar, () => bar.current?.querySelector<HTMLElement>('.status-devtools'));
   const url = tab?.url ?? '';
   const host = hostOf(url);
   const security = tabSecurity(tab);
@@ -125,9 +127,9 @@ export function StatusBar({
   else if (tab?.error) message = `Couldn\u2019t load ${panelHost(tab.error.url)}`;
   else if (!host) message = 'Ready';
   // No toggle in HTML fullscreen: the notes row is not rendered there, so there is nothing to control.
-  const toggle = tab?.fullscreen === null && renderNotes(tab).length > 0 ? notes : null;
+  const toggle = tab?.fullscreen === null ? notes : null;
   return (
-    <footer className="status-bar" data-testid="status-bar">
+    <footer ref={bar} className="status-bar" data-testid="status-bar">
       {notice !== null ? (
         <span className="status-text status-notice" data-testid="status-notice" role="status">
           {NOTICE_MESSAGES[notice]}
@@ -144,8 +146,7 @@ export function StatusBar({
           {security === 'none' ? null : <PageSecurity security={security} />}
         </>
       )}
-      {tab?.renderProfile ? <StatusProfileChip state={tab.renderProfile} notes={toggle} /> : null}
-      {tab ? <StatusOverridesChip tab={tab} notes={toggle} /> : null}
+      {tab ? <StatusRenderChip tab={tab} notes={toggle} /> : null}
       <div className="status-end">
         <div className="status-group">
           <button type="button" className="status-devtools" data-testid="status-devtools" aria-label="SEO Devtools" title={`${devtoolsOpen ? 'Hide' : 'Show'} SEO Devtools (Ctrl/⌘+Shift+D)`} aria-pressed={devtoolsOpen} onClick={() => requestDevtools({ kind: 'toggle' })}>

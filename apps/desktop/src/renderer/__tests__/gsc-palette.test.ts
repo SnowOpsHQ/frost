@@ -81,7 +81,7 @@ describe('Search Console palette actions', () => {
   test('gsc-palette-inspect', async () => {
     const status = (changes: Partial<GscStatus> = {}): GscStatus => ({ configured: true, entitled: true, connected: true, connecting: false, keychain: 'persistent', error: null, version: 1, ...changes });
     function inspectSetup(current: GscStatus | null, context: Partial<PaletteContext> = {}) {
-      const api = { status: () => current, inspect: vi.fn() };
+      const api = { status: () => current, inspect: vi.fn(async () => null) };
       const registry = createPaletteRegistry();
       registry.register(...gscInspectPaletteSources(api));
       const active = 'tab' in context ? context.tab : tab();
@@ -94,7 +94,7 @@ describe('Search Console palette actions', () => {
     // Nothing is sent until it runs.
     expect(api.inspect).not.toHaveBeenCalled();
     await action()!.run(ctx);
-    expect(api.inspect).toHaveBeenCalledWith(URL_A);
+    expect(api.inspect).toHaveBeenCalledWith({ tabId: 3, documentSeq: 1, url: URL_A });
     expect(chrome.openPanel).toHaveBeenCalledWith('indexability', { focus: false });
     // Offered before main answered (the card then shows what main says).
     expect(inspectSetup(null).ids()).toEqual(['search-console.inspect-page']);

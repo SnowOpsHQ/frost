@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ABOUT_TEXT } from '@app/specs/help.spec';
 import { UPDATE_BAR_LABELS, UPDATE_PALETTE_LABELS, UPDATE_PALETTE_MESSAGES, type UpdateState } from '@app/specs/update-client.spec';
 // Type-only from the Zod spec (its schemas must stay out of this bundle: strict Trusted Types).
 import type { ReleaseNote } from '@app/specs/whats-new.schema';
-import { requestHelpSheet } from '../help-palette';
+import { onHelpSheetRequest, requestHelpSheet, takeReleaseNotesRequest } from '../help-palette';
+import { useFocusKept } from '../hooks/useFocusKept';
 import { updateActions, useUpdateSnapshot } from '../hooks/useUpdate';
 import { CopyIcon, FrostAppIcon } from '../icons';
 import { ipc } from '../ipc';
@@ -75,6 +76,20 @@ export function AboutContent() {
   const [releases, setReleases] = useState<readonly ReleaseNote[] | null>();
   const [notesFor, setNotesFor] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The Update Notice's Release notes: this view opens, or is already open, with the offer's notes unfolded.
+  const offered = state?.status.kind === 'available' ? state.status.version : null;
+  const updates = useRef<HTMLElement>(null);
+  const primaryButton = useRef<HTMLButtonElement>(null);
+  const [notesAsked, setNotesAsked] = useState(0);
+  useEffect(() => {
+    const show = () => {
+      if (!takeReleaseNotesRequest() || offered === null) return;
+      setNotesFor(offered);
+      setNotesAsked((n) => n + 1);
+    };
+    show();
+    return onHelpSheetRequest(show);
+  }, [offered]);
   const [failure, setFailure] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
@@ -85,6 +100,13 @@ export function AboutContent() {
       live = false;
     };
   }, []);
+  const ready = state !== null && releases !== undefined;
+  // Skip and Release notes go with the offer, whoever ends it: focus moves to the button that stays.
+  useFocusKept(updates, () => primaryButton.current, ready);
+  // In a narrow window Updates is below the version card: the notes asked for come into view.
+  useEffect(() => {
+    if (ready && notesAsked > 0) updates.current?.scrollIntoView({ block: 'start' });
+  }, [ready, notesAsked]);
   if (!state || releases === undefined) return <p className="help-note" role="status">Loading version information…</p>;
   const release = releases?.find(({ version }) => version === state.currentVersion);
   const view = updateBarView(state);
@@ -114,14 +136,14 @@ export function AboutContent() {
         <VersionCard versions={{ frost: state.currentVersion, Chromium: state.chromiumVersion, Electron: state.electronVersion }} />
         <div className="about-details">
           {release ? <InThisVersion release={release} /> : null}
-          <section className="about-updates" aria-labelledby="about-updates-title">
+          <section ref={updates} className="about-updates" aria-labelledby="about-updates-title">
             <div className="about-updates-row">
               <div>
                 <h2 className="about-heading" id="about-updates-title">Updates</h2>
                 <p role="status">{failure ?? message}</p>
               </div>
               <div className="update-actions">
-                <button type="button" className="update-button update-primary" disabled={disabled}
+                <button ref={primaryButton} type="button" className="update-button update-primary" disabled={disabled}
                   aria-disabled={busy || status === 'checking' || status === 'downloading'}
                   onClick={() => {
                     if (status !== 'checking' && status !== 'downloading') void act(primary.run, 'Couldn’t complete the update action.');
@@ -129,7 +151,7 @@ export function AboutContent() {
                   {primary.label}
                 </button>
                 {view.kind === 'available' && view.canSkip && (
-                  <button type="button" className="update-button" data-testid="update-skip" disabled={busy}
+                  <button type="button" className="update-button" data-testid="update-skip" aria-disabled={busy}
                     onClick={() => void act(updateActions.skip, 'Couldn’t skip this version.')}>
                     {UPDATE_BAR_LABELS.skip}
                   </button>
@@ -150,7 +172,7 @@ export function AboutContent() {
             )}
             {!disabled && (
               <label className="about-automatic">
-                <input type="checkbox" checked={state.checks === 'on'} disabled={busy}
+                <input type="checkbox" checked={state.checks === 'on'} aria-disabled={busy}
                   onChange={() => void act(() => updateActions.setChecks(state.checks === 'on' ? 'off' : 'on'), UPDATE_PALETTE_MESSAGES.settingFailed)} />
                 {state.canStage ? 'Automatically check for updates and prepare them for the next restart' : 'Automatically check for updates'}
               </label>

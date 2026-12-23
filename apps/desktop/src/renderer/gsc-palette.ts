@@ -1,6 +1,7 @@
 import type { TabState } from '@app/specs/browser.spec';
 import type { GscQueryScope, GscStatus } from '@app/specs/gsc.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import { PAGE_CHANGED_MESSAGE, pageRefOf, type PageRef } from '@app/specs/page-ref.spec';
 import type { PaletteAction, PaletteSource } from './palette/registry';
 
 // The Search Console panel in the command palette (Phase 4 Task 10; acceptance `gsc-panel.feature.md`,
@@ -30,6 +31,7 @@ function scopeAction(api: GscPaletteApi, scope: GscQueryScope): PaletteAction {
   return {
     id: scope === 'property' ? 'search-console.whole-property' : 'search-console.this-page',
     label: scope === 'property' ? 'Search Console: whole property' : 'Search Console: this page',
+    description: scope === 'property' ? 'Shows the Search Console figures of the whole property this page belongs to.' : 'Shows the Search Console figures of this page only.',
     group: 'panels',
     keywords: [...KEYWORDS, scope === 'property' ? 'site' : 'page', 'scope'],
     icon: 'panel-search-console',
@@ -47,6 +49,7 @@ export function gscPaletteSources(api: GscPaletteApi): PaletteSource[] {
     {
       id: 'panel.search-console',
       label: 'Open Search Console panel',
+      description: 'Opens the SEO sidebar on Search Console: clicks, impressions and positions in Google Search.',
       group: 'panels',
       keywords: [...KEYWORDS, 'go to', 'show', 'sidebar'],
       icon: 'panel-search-console',
@@ -58,6 +61,7 @@ export function gscPaletteSources(api: GscPaletteApi): PaletteSource[] {
     {
       id: 'search-console.clear-filters',
       label: 'Search Console: clear filters',
+      description: 'Shows the figures for all countries and all devices again.',
       group: 'panels',
       keywords: [...KEYWORDS, 'filter', 'country', 'device', 'reset'],
       icon: 'panel-search-console',
@@ -73,8 +77,8 @@ export function gscPaletteSources(api: GscPaletteApi): PaletteSource[] {
 export interface GscInspectPaletteApi {
   /** `gsc.watch` as last answered (`null`: not yet). */
   status(): GscStatus | null;
-  /** Asks main about the page (`gsc.inspect({ url })`, the shared entry the cards show). */
-  inspect(url: string): void;
+  /** Asks main about the page (`gsc.inspect({ page })`, the shared entry the cards show); `page-changed` when it was not asked for that. */
+  inspect(page: PageRef): Promise<'page-changed' | null>;
 }
 
 /**
@@ -86,6 +90,7 @@ export function gscInspectPaletteSources(api: GscInspectPaletteApi): PaletteSour
     {
       id: 'search-console.inspect-page',
       label: 'Inspect this page in Search Console',
+      description: 'Asks Google what its index holds for this address, and shows the answer in the Indexability panel.',
       group: 'panels',
       keywords: [...KEYWORDS, 'url inspection', 'inspect', 'indexed', 'index', 'canonical', 'rich results', 'crawl'],
       icon: 'panel-search-console',
@@ -94,9 +99,11 @@ export function gscInspectPaletteSources(api: GscInspectPaletteApi): PaletteSour
         const status = api.status();
         return status === null || (status.configured && status.connected);
       },
-      run: (ctx) => {
-        api.inspect(ctx.tab!.url);
+      run: async (ctx) => {
+        const asked = api.inspect(pageRefOf(ctx.tab!));
         ctx.chrome.openPanel('indexability', { focus: false });
+        // The card shows what Google answered; that Google was not asked only this line can say.
+        return (await asked) === 'page-changed' ? PAGE_CHANGED_MESSAGE : undefined;
       },
     },
   ];

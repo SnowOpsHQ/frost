@@ -16,7 +16,7 @@ import { MAX_ENVELOPE_BYTES, UPDATE_PUBLIC_KEYS, type UpdateArtifact, type Updat
 import { downloadArtifact, pruneDownloads, type DownloadFailure } from './download';
 import { getBytes, type UpdateGetDeps, type UpdateGetFailure, type UpdateHop, type UpdateResolve } from './fetch';
 import { checkFreshness, compareVersions, decide, verifyEnvelope } from './manifest';
-import type { StageUpdate } from './install';
+import { UpdateChangedError, type StageUpdate } from './install';
 import type { UpdatePrefsStore } from './prefs';
 
 // The update client (spec `update-client.spec.ts`; acceptance `update-client.feature.md`, Client).
@@ -318,7 +318,7 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
       offer = null;
       if (disposed) return snapshot();
       if (!result.ok) {
-        set({ kind: 'error', reason: downloadReason(result.reason), version: target });
+        set({ kind: 'error', reason: downloadReason(result.reason), version: target, ...(result.deleted === undefined ? {} : { deleted: result.deleted }) });
         return snapshot();
       }
       if (stage) {
@@ -326,8 +326,14 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
           const action = await stage({ file: result.file, version: target, artifact: held.artifact, signal: lifetime.signal });
           if (disposed) return snapshot();
           restart = action;
-        } catch {
+        } catch (error) {
           if (disposed) return snapshot();
+          if (error instanceof UpdateChangedError) {
+            // Not what was verified any more: the check failed, and nothing of the file is kept (or the notice says it may be).
+            const left = await pruneDownloads(deps.userData, null);
+            set({ kind: 'error', reason: 'hash-mismatch', version: target, deleted: left !== null && !left.has(target) });
+            return snapshot();
+          }
           // Never present a raw NuGet package as an installer. A retry gets the manual format.
           stage = undefined;
           if (deps.platformKey === 'win32-x64-squirrel') platformKey = 'win32-x64';

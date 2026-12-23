@@ -25,7 +25,12 @@ export type DownloadFailure = UpdateGetFailure | 'size-mismatch' | 'hash-mismatc
 /** The part of a `FileHandle` the download writes through. */
 export type DownloadFileHandle = Pick<FileHandle, 'write' | 'sync' | 'close'>;
 
-export type DownloadResult = { readonly ok: true; readonly file: string } | { readonly ok: false; readonly reason: DownloadFailure };
+export type DownloadResult = { readonly ok: true; readonly file: string } | {
+  readonly ok: false;
+  readonly reason: DownloadFailure;
+  /** On `hash-mismatch` only: whether the file that failed its check was seen to go. */
+  readonly deleted?: boolean;
+};
 
 export interface DownloadInput {
   readonly userData: string;
@@ -85,22 +90,31 @@ async function realDirectory(dir: string): Promise<boolean> {
 
 /**
  * Removes every entry in `userData/updates` but `keepVersion`'s directory (all of them for
- * `null`). Never rejects; a missing directory is fine, and anything but a real directory there (a
- * symbolic link) is left alone.
+ * `null`), and answers the names of those it could not remove. Never rejects; a missing directory is
+ * fine, and anything but a real directory there (a symbolic link) is left alone: `null`, nothing removed.
  */
-export async function pruneDownloads(userData: string, keepVersion: string | null): Promise<void> {
+export async function pruneDownloads(userData: string, keepVersion: string | null): Promise<ReadonlySet<string> | null> {
   const dir = downloadsDir(userData);
   let names: string[];
   try {
     // Only a real directory: never what a symbolic link in its place points to.
     const info = await lstat(dir);
-    if (!info.isDirectory() || info.isSymbolicLink()) return;
+    if (!info.isDirectory() || info.isSymbolicLink()) return null;
     names = await readdir(dir);
-  } catch {
-    return;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? new Set() : null;
   }
-  await Promise.all(names.filter((name) => name !== keepVersion).map((name) => rm(path.join(dir, name), { recursive: true, force: true }).catch(() => undefined)));
+  const left = new Set<string>();
+  await Promise.all(names.filter((name) => name !== keepVersion).map((name) => rm(path.join(dir, name), { recursive: true, force: true }).catch(() => void left.add(name))));
+  return left;
 }
+
+/** Whether `file` is gone: removed here, or not there any more. */
+const removed = (file: string): Promise<boolean> =>
+  unlink(file).then(
+    () => true,
+    (error: NodeJS.ErrnoException) => error.code === 'ENOENT',
+  );
 
 export async function downloadArtifact(input: DownloadInput): Promise<DownloadResult> {
   const { userData, version, platformKey, artifact } = input;
@@ -168,11 +182,7 @@ export async function downloadArtifact(input: DownloadInput): Promise<DownloadRe
     // Stopped: a write may still be pending (a hung disk), and `close()` waits for it, so it is not
     // awaited. The partial goes now (POSIX unlinks an open file), else once the handle has closed.
     const closing = handle.close().catch(() => undefined);
-    const removed = await unlink(partial).then(
-      () => true,
-      (error: NodeJS.ErrnoException) => error.code === 'ENOENT',
-    );
-    if (!removed) void closing.then(() => unlink(partial).catch(() => undefined));
+    if (!(await removed(partial))) void closing.then(() => unlink(partial).catch(() => undefined));
     return result;
   }
   try {
@@ -191,8 +201,8 @@ export async function downloadArtifact(input: DownloadInput): Promise<DownloadRe
     }
   }
   if (!result.ok) {
-    await unlink(partial).catch(() => undefined);
-    return result;
+    const deleted = await removed(partial);
+    return result.reason === 'hash-mismatch' ? { ...result, deleted } : result;
   }
   await pruneDownloads(userData, version);
   return result;

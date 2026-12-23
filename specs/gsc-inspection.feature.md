@@ -74,9 +74,10 @@ The renderer imports only these plain values and the schema module's types.
   results verdict, the types, their items and each item's issues by severity). Both show the same
   answer: one shared request per page (the tab's URL without its fragment).
 - **Only on a click.** Mounting either card, or switching tabs, sends nothing. "Inspect in Search
-  Console" (or the palette's "Inspect this page in Search Console") sends `gsc.inspect({ url })`;
-  "Inspect again" sends `{ url, fresh: true }`; Try again (after `quota`, `network`, `invalid`) sends
-  `{ url }`. While a request for the page runs, no second one is sent.
+  Console" (or the palette's "Inspect this page in Search Console") sends `gsc.inspect({ page })`
+  (`page-ref.feature.md`); "Inspect again" sends `{ page, fresh: true }`; Try again (after `quota`, `network`, `invalid`) sends
+  `{ page }`. While a request for the page runs, no second one is sent. `page-changed` (the tab shows another
+  page by then; nothing was sent) leaves the page's entry as it was.
 - **Configured, connected.** The card follows the Search Console panel's reading of `gsc.watch`: hidden
   until main answers and when this build is unconfigured; `not-connected` (also while connecting) and
   `auth-expired` offer Settings' Search Console. A new connection drops every held answer.
@@ -107,11 +108,13 @@ The renderer imports only these plain values and the schema module's types.
   (`<bdi dir="auto">`, the full value in an isolated tooltip): no element, `href` or `style` comes from them.
 
 ### Card (`apps/desktop/src/renderer/__tests__/gsc-inspection-card.test.ts`, jsdom, IPC faked)
-- `inspect-only-on-click` — mounting both cards calls nothing; one click sends one `gsc.inspect({ url })`
+- `inspect-only-on-click` — mounting both cards calls nothing; one click sends one `gsc.inspect({ page })`
   (the fragment dropped) and both cards show the answer.
 - `inspect-keeps-its-focus` — the button pressed stays, `aria-disabled`, with the focus while Google is asked and
-  becomes the answer's own; an answer with none leaves the focus on the Search Console panel's heading.
-- `inspect-again-sends-fresh` — "Inspect again" sends `{ url, fresh: true }`.
+  becomes the answer's own; an answer with none leaves the focus on its card.
+- `inspect-again-sends-fresh` — "Inspect again" sends `{ page, fresh: true }`.
+- `inspection-of-a-page-gone-by-leaves-the-entry` (`gsc-inspection-view.test.ts`) — `page-changed` gives back the earlier
+  answer, or none.
 - `open-in-search-console-uses-main` — "Open in Search Console" calls `gsc.openInspectionLink({ url })`
   with the page URL; the link never appears in the DOM (no `href`, no text, no attribute) and the chrome
   never opens it (`window.open` untouched); main's answer is shown as a status line,

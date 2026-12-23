@@ -16,7 +16,7 @@ function ctx(changes: Partial<PaletteContext> = {}): PaletteContext {
 }
 
 function action(id: string, changes: Partial<PaletteAction> = {}): PaletteAction {
-  return { id, label: `Label ${id}`, group: 'page', run: () => undefined, ...changes };
+  return { id, label: `Label ${id}`, description: `What ${id} does.`, group: 'page', run: () => undefined, ...changes };
 }
 
 describe('palette registry', () => {
@@ -50,6 +50,14 @@ describe('palette registry', () => {
     // A dynamic source's bad ids, and ids another action already has, are dropped (never thrown).
     registry.register(() => [action('dyn.ok'), action('Bad Id'), action('ok.id'), action('dyn.ok'), action('dyn.label', { label: '' })]);
     expect(registry.resolve(ctx()).map((a) => a.id)).toEqual(['ok.id', 'dyn.ok']);
+  });
+
+  test('registry-needs-a-description', () => {
+    const registry = createPaletteRegistry();
+    expect(() => registry.register(action('no.words', { description: ' ' }))).toThrow(/no description/);
+    expect(() => registry.register(action('nothing', { description: undefined as unknown as string }))).toThrow(/no description/);
+    registry.register(() => [action('dyn.words', { description: () => 'From the state.' }), action('dyn.none', { description: '' })]);
+    expect(registry.resolve(ctx()).map((a) => a.id)).toEqual(['dyn.words']);
   });
 
   test('registry-resolves-dynamic-sources', () => {

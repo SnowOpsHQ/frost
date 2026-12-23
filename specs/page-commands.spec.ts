@@ -58,6 +58,27 @@ export const DEFAULT_ZOOM = 1;
 /** Within this of a factor counts as that factor, for a step and at either end (Chromium hands back a float: 4.999999999999999). */
 export const ZOOM_TOLERANCE = 1e-3;
 
+export type ZoomDirection = 'in' | 'out' | 'reset';
+
+/**
+ * The zoom factor after one step from `factor`: the next `ZOOM_FACTORS` entry above (`in`) or
+ * below (`out`) it, clamped to the first and last entries; `reset` (or a factor that is not a
+ * finite number) is `DEFAULT_ZOOM`. Main zooms by it, the command palette previews it, and a direction
+ * it does not move in (`zoomMoves`) is unavailable in the status bar and not offered by the palette.
+ */
+export function stepZoom(factor: number, direction: ZoomDirection): number {
+  if (direction === 'reset' || !Number.isFinite(factor)) return DEFAULT_ZOOM;
+  const first = ZOOM_FACTORS[0];
+  const last = ZOOM_FACTORS[ZOOM_FACTORS.length - 1]!;
+  if (direction === 'in') return ZOOM_FACTORS.find((step) => step > factor + ZOOM_TOLERANCE) ?? Math.max(first, Math.min(last, factor));
+  return [...ZOOM_FACTORS].reverse().find((step) => step < factor - ZOOM_TOLERANCE) ?? Math.max(first, Math.min(last, factor));
+}
+
+/** Whether a step from `factor` moves the page's zoom: false at an end (or at 100 % for `reset`), within `ZOOM_TOLERANCE`. */
+export function zoomMoves(factor: number, direction: ZoomDirection): boolean {
+  return Math.abs(stepZoom(factor, direction) - factor) > ZOOM_TOLERANCE;
+}
+
 /** Fixed labels of the page context menu (frost's own strings, never page text). */
 export const CONTEXT_MENU_LABELS = {
   back: 'Back',

@@ -54,7 +54,7 @@ export interface TabOverridesStore {
   /**
    * Whether the tab has cookies off but the cookie block refused its WebContents (its session is not
    * browse-class, or the pair could not be registered): its cookies flow, so the controller reports
-   * `TabState.overridesStatus` `failed` (the chip's "not applied" and `TAB_OVERRIDES_FAILED_NOTE`).
+   * `TabState.overridesStatus` `failed` (the chip's "unconfirmed" and `TAB_OVERRIDES_FAILED_NOTE`).
    */
   cookiesFailed(tab: Tab): boolean;
 }

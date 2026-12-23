@@ -1,4 +1,4 @@
-import { useSheetStatus } from './sheet-status';
+import { useSheetFlash, useSheetStatus } from './sheet-status';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import type { SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
@@ -7,6 +7,7 @@ import { PROBE_DISCLOSURE, type ProbeAgentId } from '@app/specs/visibility-probe
 import type { ProbesState } from '@app/specs/visibility-probes.schema';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { useFocusKept } from '../../hooks/useFocusKept';
+import { PAGE_CHANGED_MESSAGE, pageRefOf } from '@app/specs/page-ref.spec';
 import { serpActions, useIntentState, useProbes } from '../../hooks/useSerp';
 import { RobotIcon, SearchIcon, StopIcon, WarningGlyph } from '../../icons';
 import { intentChip } from '../../serp-view';
@@ -263,6 +264,7 @@ function Probes({ tab, probes }: { readonly tab: TabState; readonly probes: Prob
   /** Which press of Run is the last: an earlier one that ends later says nothing. */
   const presses = useRef(0);
   const refused = refusedPage === page;
+  const say = useSheetFlash();
   const onWebPage = isWebUrl(tab.url) && tab.error === null && !tab.crashed;
   const running = probes?.status === 'running';
   const table = probes ? probeTable(probes) : null;
@@ -298,10 +300,11 @@ function Probes({ tab, probes }: { readonly tab: TabState; readonly probes: Prob
               setRefusedPage(null);
               pressed.current = page;
               const press = ++presses.current;
-              void serpActions.runProbes(tab.id).then((started) => {
-                if (started || press !== presses.current) return;
+              void serpActions.runProbes(pageRefOf(tab)).then((outcome) => {
+                if (outcome === 'page-changed') say(PAGE_CHANGED_MESSAGE);
+                if (outcome === 'started' || press !== presses.current) return;
                 pressed.current = null;
-                setRefusedPage(page);
+                if (outcome === 'not-started') setRefusedPage(page);
               });
             }}
           >

@@ -6,11 +6,12 @@ import type { SerpTabState } from '@app/specs/serp-service.schema';
 import { focusHeld } from '../../focus-held';
 import { serpActions } from '../../hooks/useSerp';
 import { actions, ipc } from '../../ipc';
-import { readSearch, type ReadSearch } from '../../serp-view';
+import { searchShown, type SearchShown } from '../../serp-view';
 import { onSerpEditorRequest, serpEditorModel, takeSerpEditorRequest, editorApply, editorFieldRows, trackAnswerText, trackProjectChoices, trackView, unsupportedNote, type SerpEditorMode, type SerpEditorModel } from '../../serp-editor-view';
 import { notifyProjectsChanged, openProjects } from '../changes/projects-sheet';
 import { Flash, useFlash } from './actions';
 import { KeptDetails } from './SheetSection';
+import { useSheetFlash } from './sheet-status';
 
 // The SERP panel's "Edit search" and "Track this search…" (acceptance `serp-panels.feature.md`, Edit
 // search; spec `serp-param-editor.spec.ts`). The editor offers closed menus only and builds the URL
@@ -20,20 +21,20 @@ import { KeptDetails } from './SheetSection';
 // (Phase 6's validated path: main builds and reads the URL again), or says why it cannot.
 // `OpenInAi` (Phase 10 Task 10; `serp-panels.feature.md`, Open in an AI engine) is the "Open in" row:
 // one button per AI destination, the note stated before any click; a click sends main the tab id and
-// the destination id only (`serp.openDestination`), and main builds the URL from the tab's own search.
+// the destination id, and the page and search it is drawn for, which main compares before it builds the
+// URL from the tab's own search (`serp.openDestination`).
 
 /**
  * "Open in" an AI engine: a button per `AI_SEARCH_DESTINATIONS` entry, with `AI_DESTINATION_NOTE`.
  * It opens only on a click (nothing here runs on mount or on a new reading). `testId` prefixes each
  * hook (`serp-open-in` in the panel: `serp-open-in-perplexity` …; `serp-edit-open-in` in the editor).
  *
- * `search`: the reading it stands beside, which the panel shows only while it is of the tab's page. Main still
- * builds the URL from the tab's own search, by the tab alone; once `serp.openDestination` takes the reading's
- * `documentSeq`, `url`, `engine` and `query`, they are passed here, so it refuses a search other than the one shown.
+ * `search`: the reading it stands beside, which the panel shows only while it is of the tab's page.
  */
-export function OpenInAi({ search, testId }: { readonly search: ReadSearch; readonly testId: string }) {
+export function OpenInAi({ search, testId }: { readonly search: SearchShown; readonly testId: string }) {
   const [busy, setBusy] = useState(false);
   const [message, flash] = useFlash();
+  const say = useSheetFlash();
   const noteId = useId();
   return (
     <div className="serp-open-in" data-testid={testId} role="group" aria-label="Open this search in an AI engine" aria-describedby={noteId}>
@@ -51,9 +52,11 @@ export function OpenInAi({ search, testId }: { readonly search: ReadSearch; read
             onClick={() => {
               if (busy) return;
               setBusy(true);
-              void serpActions.openDestination(search.tabId, destination.id).then((result) => {
+              void serpActions.openDestination(search, destination.id).then((result) => {
                 setBusy(false);
-                flash(openDestinationMessage(destination, result));
+                // The page that changed may take this row with it: said on the sheet.
+                const changed = result?.status === 'refused' && result.reason === 'search-changed';
+                (changed ? say : flash)(openDestinationMessage(destination, result));
               });
             }}
           >
@@ -70,7 +73,7 @@ export function OpenInAi({ search, testId }: { readonly search: ReadSearch; read
 }
 
 /** The editor: one labelled menu per field, Apply (disabled while there is no URL) and Cancel. `onClose`: whether the focus goes back to what opened it. */
-function Editor({ model, search, onClose }: { readonly model: SerpEditorModel; readonly search: ReadSearch | null; readonly onClose: (focus: boolean) => void }) {
+function Editor({ model, search, onClose }: { readonly model: SerpEditorModel; readonly search: SearchShown | null; readonly onClose: (focus: boolean) => void }) {
   const [state, setState] = useState<EditorState>(model.initial);
   const [busy, setBusy] = useState(false);
   const [message, flash] = useFlash();
@@ -331,7 +334,7 @@ export function SearchTools({ state, open, onOpen, children, tools }: { readonly
         >
           Edit
         </button>,
-        mode === 'edit' && model.fields.length > 0 ? <Editor key={pageKey} model={model} search={readSearch(state.serp)} onClose={close} /> : null,
+        mode === 'edit' && model.fields.length > 0 ? <Editor key={pageKey} model={model} search={searchShown(state.serp)} onClose={close} /> : null,
       )}
       <KeptDetails id="serp-tools" ref={toolbox} start={open} className="sheet-details serp-toolbox" onShown={onOpen}>
         <summary>Tools · Tracking, engines, intent and selectors</summary>

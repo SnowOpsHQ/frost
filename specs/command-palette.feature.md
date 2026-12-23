@@ -44,15 +44,35 @@ named test.
   the value as inert text.
 - **"Open in" is a fixed `https:` table** (`OPEN_IN_TEMPLATES`): fixed origin and path, the page
   URL (without credentials or fragment) only as one URL-encoded query value. Main builds and opens
-  it (`browser.openTool({ tool })`): from the table and the active tab's own URL, refusing a page
-  whose main-frame response came from a non-public IP address (the webRequest `ip` the response
+  it (`browser.openTool({ tool, page, agreed })`): from the table and the active tab's own URL, refusing a
+  tab that no longer shows `page`, the page the user was asked about (`page-ref.feature.md`), a yes that was
+  for another tool or another site, an address with a query string when the question did not say so (`agreed`), and a page whose main-frame response came from a non-public IP address (the webRequest `ip` the response
   recorder keeps), since a public-looking name can resolve to a LAN host. Offered only for public
   host names (`isPublicHost`, `open-in.spec.ts`). Each row's label ends with the destination host
-  (matched, highlighted, read out); the first use of each host asks once, as an inline palette step,
-  and the answer is kept in the chrome's `localStorage` (a preference: Clear Browsing Data leaves
-  it); a page URL with a query string says the query is sent too. The site's own robots.txt and
+  (matched, highlighted, read out); the first use of each tool on each site asks once, as an inline palette step,
+  which says what a yes covers; the answer is kept in the chrome's `localStorage` (a preference: Clear Browsing Data leaves
+  it), once a tool really opened. **A kept answer covers that tool on that site** (host and port), never another tool at
+  the same address or another site; answers an older frost kept per host are dropped. **Nor does it cover an address
+  with a query string**: that one asks every time, says that the query is sent too, and its yes is not kept. A user name or password never reaches this: a tab's URL has
+  none, and the address to send is stripped of them again. The question ends with what it was about: a change of
+  tab, document or URL, or of what it would now ask, closes the step. The site's own robots.txt and
   sitemap.xml (`SITE_FILES`) are opened on the active tab's own origin
   (`browser.openBackgroundTab`).
+- **The effect is shown before running.** Beside the list a pane says what the selected command does:
+  its description (every action has one), the detail its row used to carry (what a check or an "Open in"
+  sends), its group and its shortcut. A command with a value shows it now and after: zoom on the scale
+  frost steps through (`stepZoom`, the function main zooms by) with how far the change reaches (every
+  page on the host, as Chromium keeps zoom; kept for later visits, except in a location tab, whose
+  session ends with frost) and the key that undoes it. A copy shows the text it would copy, built by the
+  functions main copies with. The pane is the selected option's accessible description. It holds no
+  control, and a press in it keeps focus in the search box; Alt+↑/↓ scroll it, a hint in the foot says so while
+  it holds more than it shows, and another command or text starts at its top. In a palette too narrow for
+  two columns the pane is under the list: every word stays (a command that sends something says so before it runs),
+  the name, the scale and the facts go, and its height is the same for every command, so no row moves.
+- **Few matches leave no empty list.** Under a query's matches ("Matches"), related commands fill the
+  list up to `PALETTE_RELATED_FILL` rows: the ones available now in the best match's group (Page and
+  Audit count as one). They never come before a match, the count says matches only, and a query that
+  matches nothing still says so.
 - **The selection follows the action, not the row.** The active option is kept as an action id and
   found again in each new list (a page can change the list under it: `pushState` toggles "Go
   back"); only when that action is gone does the first row become active. Enter runs exactly the
@@ -70,9 +90,12 @@ named test.
   (returns focus to the page) and `browser.clearBrowsingData` (the menu's Clear Browsing Data…,
   which still asks first in main's own dialog). All `enforceSender` first.
 - **Keyboard.** ARIA combobox (the search box) controlling a listbox (`aria-activedescendant`), in a
-  labelled dialog. ↑/↓ and Tab/Shift+Tab move (wrapping), PageUp/PageDown jump, Enter runs, Esc
+  labelled dialog. ↑/↓ and Tab/Shift+Tab move (wrapping), PageUp/PageDown jump, Alt+↑/↓ scroll the preview, Enter runs, Esc
   closes; focus stays in the search box. Closing (Esc, Mod+K again, a click outside) puts focus back
-  where it was; commands that move focus themselves (new tab, close tab, a panel jump) keep theirs.
+  where it was; commands that move focus themselves (new tab, close tab, a panel jump) keep theirs. When
+  where it was has gone (an error panel's button whose load has since worked), focus goes to the page, else the
+  main action of the panel in its place, else the Address Bar (`pageFocus`, the rule `browse-guard.feature.md`
+  has for a panel that goes); so it does when a command that was to move focus did nothing or failed.
 - **No network.** The palette makes no requests: no web suggestions, no remote icons
   (`PALETTE_WEB_SUGGESTIONS = false`). Icons are frost's own inline SVG; styling is `styles.css`.
 
@@ -90,6 +113,14 @@ named test.
 - **Scenario: open-tool-refuses-private-addresses** — when the document's recorded response address
   is private, loopback, link-local or otherwise not public → `private-address` and no tab opens; a
   public or unrecorded address opens.
+- **Scenario: open-tool-refuses-a-page-that-changed** — after a `pushState` that adds a query, another
+  document (a reload of the same URL too) or another active tab, `openTool` with the page agreed to before
+  is `page-changed`: no tab opens and nothing loads. A new fragment alone, which is never sent, opens.
+- **Scenario: open-in-refuses-a-query-the-user-was-not-told-about** — for the page shown, with a query string,
+  `agreed.query: false` is `query-not-shown` and no tab opens; with `true` it opens. An address without a query (a
+  bare `?` too) opens either way.
+- **Scenario: open-tool-refuses-more-than-was-agreed-to** — a yes for another tool (also one at the same address),
+  another site, the parent site or another port is `not-agreed` and no tab opens.
 - **Scenario: response-recorder-keeps-the-address** (`command-palette.test.ts`) — the committed
   response keeps its webRequest `ip`, kept across in-page navigations, dropped with a new document
   without one, a forgotten tab or Clear Browsing Data.
@@ -127,8 +158,9 @@ named test.
 - **Scenario: copy-value-validates-input** — a key outside `COPY_VALUE_KEYS`, a missing or malformed
   audit, extra fields, or a text to copy are `BAD_REQUEST`, and call nothing.
 - **Scenario: page-command-validates-input** — only `PAGE_COMMANDS`, no extra fields.
-- **Scenario: open-tool-validates-input** — only `OPEN_IN_TEMPLATES` ids; a URL, an extra field or a
-  site file id is `BAD_REQUEST`; it calls `openTool` and answers its result.
+- **Scenario: open-tool-validates-input** — only `OPEN_IN_TEMPLATES` ids, with a whole `page` (a positive tab id,
+  a document count, a URL of at most `PAGE_REF_URL_MAX_LENGTH` characters) and a whole `agreed` (a tool id, a site, whether the query was mentioned); a URL to open, an extra field, a missing or
+  malformed `page` or a site file id is `BAD_REQUEST`; it calls `openTool` and answers its result.
 - **Scenario: palette-procedures-call-service** — each calls its service method and answers what it
   answers (`null` for the commands without an answer).
 
@@ -166,6 +198,12 @@ named test.
   first (most recent first), then every group in `PALETTE_GROUPS` order.
 - **Scenario: ranking-recent-boost** — with a query a recent action gets `PALETTE_RECENT_BOOST`, but a
   clearly better match still ranks first.
+- **Scenario: related-commands-fill-a-short-list** — with a query, the matches under
+  `PALETTE_MATCHES_LABEL`; fewer than `PALETTE_RELATED_FILL` of them are followed by unmatched actions of
+  the best match's group, in registration order, under `PALETTE_RELATED_LABEL`, up to that many rows in
+  all; enough matches, or none, add nothing.
+- **Scenario: registry-needs-a-description** — an action without a description is rejected like one
+  without a label.
 - **Scenario: recents-parse-defensively** — malformed JSON, non-arrays, non-strings, bad ids,
   duplicates and entries past `PALETTE_RECENT_MAX` are dropped.
 - **Scenario: recents-push-dedupes-and-caps** — running an action moves it to the front, capped.
@@ -195,9 +233,18 @@ named test.
 - **Scenario: open-in-backlink-entries-are-fixed-https-templates** (Phase 11 Task 1, Decision 2; also
   `main/browser/__tests__/command-palette.test.ts`) — the backlink entries (`backlinks-*`) are fixed
   `https://` origins of their vendor's host, the page URL goes only in their `urlParam`, and a first use
-  asks consent for their host like every other entry; main opens them through `browser.openTool`.
-- **Scenario: consent-remembers-hosts** (`consent.test.ts`) — granted hosts are kept (deduplicated,
-  capped at `OPEN_IN_CONSENT_MAX`, malformed storage ignored, storage errors swallowed).
+  asks consent like every other entry; main opens them through `browser.openTool`.
+- **Scenario: consent-remembers-a-tool-on-a-site** (`consent.test.ts`) — a grant is one tool and one site; no other
+  tool, site, parent or port has it. Grants are kept (deduplicated, capped at `OPEN_IN_CONSENT_MAX`, malformed storage
+  ignored, storage errors swallowed).
+- **Scenario: consent-forgets-the-oldest-past-the-cap-at-once** — there is one list of grants, in storage or, when that
+  can't be written, in memory: a site pushed out past `OPEN_IN_CONSENT_MAX` is asked about again at once, not after a restart.
+- **Scenario: consent-keeps-every-site-that-can-be-asked-about** — a grant is kept for every site `isPublicHost` lets
+  through, in the one form `openInSite` gives (`example.com.` is `example.com`).
+- **Scenario: palette-question-fits-the-smallest-palette** (`command-palette.e2e.ts`) — a site with a 63-character label,
+  asked about in a palette 300px wide and `PALETTE_SHEET_MIN_HEIGHT` high: no line runs past the edges, and the question's
+  first line can be scrolled to.
+- **Scenario: consent-drops-the-old-answers-per-host** — `OPEN_IN_OLD_CONSENT_STORAGE_KEY` is removed and grants nothing.
 - **Scenario: sheet-sizes-match-styles** (`apps/desktop/src/__tests__/palette-styles.test.ts`) —
   `tokens.css` declares `PALETTE_SHEET_HEIGHT`, `PALETTE_PAGE_MIN_VISIBLE` and
   `PALETTE_SHEET_MIN_HEIGHT`, and the sheet's height in `styles.css` is built from them.
@@ -223,14 +270,37 @@ named test.
   stop only while loading; zoom reset only off 100 %; next / previous only with two tabs; page and
   audit actions only for a tab showing a web page with a ready audit; show / hide by the sidebar.
 - **Scenario: copy-actions-need-a-value** — a copy action is offered only for a ready audit whose
-  value exists, and previews it (cut to `PALETTE_DETAIL_MAX_CHARS`).
+  value exists. A JSON-LD block's detail names its types (cut to `PALETTE_DETAIL_MAX_CHARS`).
 - **Scenario: handlers-call-procedures** — each handler calls its procedure with the active tab and
-  the shown audit's ref (copy), the built URL (open in), the command (page), and answers a status line.
-- **Scenario: open-in-asks-once-per-host** — an "Open in" action for a host not yet granted has a
-  confirmation step (`OPEN_IN_CONSENT_MESSAGE` with its host, `OPEN_IN_QUERY_NOTE` when the URL has a
-  query); accepting it grants that host (and only it); a granted host has none.
-- **Scenario: open-in-calls-main-and-reports-refusals** — the handler calls `openTool(id)`, never
-  with a URL, and says `OPEN_TOOL_REFUSAL_MESSAGES[reason]` for a refusal.
+  the shown audit's ref (copy), the tool's id and the page asked about (open in), the command (page), and
+  answers a status line.
+- **Scenario: zoom-previews-before-and-after** — zoom in / out / reset preview the percentage now and
+  the one `stepZoom` gives, their places on `ZOOM_FACTORS` (none for a factor off the scale), the host
+  the change reaches, "remembered" only where Chromium keeps it (not at 100 %, not in a location tab),
+  and the opposite step as its undo only from a factor on the scale.
+- **Scenario: zoom-ends-by-the-status-bar-tolerance** — at an end of the scale, or a float within
+  `ZOOM_TOLERANCE` of it (Chromium answers 4.999999999999999), the step that would not move (`zoomMoves`, as in the
+  Status Bar) is not offered and has no undo; Reset is not offered at such a 100 %.
+- **Scenario: copies-preview-the-text** — a copy previews what `copyValueOf` gives; a longer text is cut
+  to `PALETTE_PREVIEW_MAX_LINES` and `PALETTE_PREVIEW_MAX_CHARS` and says so. "Copy snippet as HTML",
+  the CSV exports and the JSON-LD blocks preview the text main's own builder gives.
+- **Scenario: palette-json-ld-preview-says-what-the-block-is** (`command-palette-view.test.ts`) — above the text of a
+  JSON-LD block the pane names its types and whether it is JSON, invalid JSON or cut short. A long block says that only its
+  start is shown and more is copied; one frost read only part of (also inside "Copy the JSON-LD blocks", and there when
+  the page has more blocks than frost keeps) says `PALETTE_PREVIEW_PARTIAL_NOTE` instead. No note says all of it is copied.
+- **Scenario: open-in-asks-once-per-tool-and-site** — an "Open in" action not yet granted for the page's site has a
+  confirmation step (`OPEN_IN_CONSENT_MESSAGE` with its host, `OPEN_IN_REMEMBER_NOTE` with the site); a run after a yes
+  grants that tool on that site and only it; a granted one has none.
+- **Scenario: open-in-a-query-asks-every-time** — an address with a query string has the step, with
+  `OPEN_IN_QUERY_NOTE`, however often the tool was agreed to, and its yes grants nothing. `openTool` gets whether the question the user said
+  yes to had that note, not whether the page has a query now: agreeing on a page without one and running on a page
+  with one tells main `query: false`.
+- **Scenario: open-in-tells-main-what-was-agreed-to** — the site main hears is the one the question named, also when the
+  tab shows another by then; a run without any yes is not sent to main at all.
+- **Scenario: open-in-keeps-an-answer-only-once-something-was-sent** — a run main refused right after the
+  question, or one that failed, grants nothing, so the next one asks again; an earlier grant stays.
+- **Scenario: open-in-calls-main-and-reports-refusals** — the handler calls `openTool(id, page, agreed)`, never
+  with a URL to open, and says `OPEN_TOOL_REFUSAL_MESSAGES[reason]` for a refusal.
 - **Scenario: highlight-opens-the-owning-panel** — a highlight action opens `HIGHLIGHT_PANELS[mode]`
   first, so the chrome does not turn the overlay off again.
 - **Scenario: highlight-sentences-action** (Phase 8) — "Highlight difficult sentences"
@@ -238,9 +308,27 @@ named test.
   it opens the Content panel, then asks main, which says no (a status line) when the audit has no
   difficult sentence.
 - **Scenario: palette-keys** (`keys.test.ts`) — ↑/↓, Tab/Shift+Tab wrap; PageUp/PageDown jump and
-  clamp; Enter runs the active option; Esc closes; other keys are the search box's.
+  clamp; Alt+↑/↓ scroll the preview; Enter runs the active option; Esc closes; other keys are the search box's.
 - **Scenario: shortcut-labels-per-platform** — `Mod+Shift+R` reads `⇧⌘R` on macOS and
   `Ctrl+Shift+R` elsewhere.
+
+## Palette component (`renderer/__tests__/command-palette-view.test.ts`)
+- **Scenario: palette-confirmation-ends-with-the-page-it-was-about** — with the "Open in" question open, a new
+  URL (a `pushState` that adds a query), a new document or another active tab closes it, says
+  `PALETTE_CONFIRM_STALE_MESSAGE` and gives the search box focus, and nothing was sent; a new title or loading state
+  leaves it. Asked again, it is about the page now shown (`OPEN_IN_QUERY_NOTE`), and that page is what main is told.
+- **Scenario: palette-confirmation-ends-when-it-would-ask-something-else** — on the same page, a question whose words
+  or subject (a search) would now differ closes the same way. The run gets the question the user said yes to. A
+  question that cannot be put together runs nothing (`PALETTE_FAILED_MESSAGE`).
+- **Scenario: palette-gives-focus-back-when-its-origin-is-gone** — opened from an error panel's button whose load works
+  while the palette is open, Esc and a command that keeps focus give it to the page, else to the replacement panel's
+  main action, else to the Address Bar.
+- **Scenario: palette-gives-focus-back-when-a-command-opened-nothing** — a command that was to move focus itself, and
+  answers that it did nothing (`refused`) or throws, gives focus back the same way.
+- **Scenario: palette-preview-scrolls-by-keyboard-and-starts-at-the-top** — Alt+↓ and Alt+↑ scroll the pane by half
+  its height, with the selection and the search box's focus kept; the foot says so (`PALETTE_SCROLL_HINT`) only
+  while the pane holds more than it shows. Another command, or the same one with other text, starts at the top; a
+  render of the same text keeps its place.
 
 ## End to end (`apps/desktop/e2e/command-palette.e2e.ts`)
 - **Scenario: palette-opens-with-mod-k-even-from-a-greedy-page** — Mod+K from a page that cancels
@@ -257,12 +345,19 @@ named test.
   sidebar on it, and the palette is gone.
 - **Scenario: palette-copy-writes-main-clipboard** — "Copy title" puts the audit's title on the
   system clipboard (read in main), and a status line says so.
+- **Scenario: palette-narrow-says-what-a-command-sends** — in a palette of 540px or less, "Run skill: Audit this page"
+  shows under the list, inside the pane, that it sends the AI provider the page's address with its query and its title;
+  the pane keeps its height from command to command.
+- **Scenario: palette-previews-the-effect** — with "Zoom in" selected the pane shows 100% → 110%, the
+  page's host and both keys; running it zooms to 110 %. Moving to "Zoom out" shows 100% → 90%. A press
+  in the pane leaves the palette open with the search box focused. The page's bounds never change while
+  the list and the pane do.
 - **Scenario: palette-open-in-asks-first-and-opens** — on a page with a public name and no recorded
   private address (served in the test by a browse-session protocol handler), the "Open in" row names
   its host; running it asks first (with the query note for a URL with a query); Back sends nothing;
   confirming opens one background tab whose request is the expected `https:` URL (requests to the
-  tool's host are cancelled in the test), the active tab staying active; the same host is not asked
-  again. The site's robots.txt opens on the page's own origin.
+  tool's host are cancelled in the test), the active tab staying active; the same host is asked
+  again while the address carries a query, and not for one without. The site's robots.txt opens on the page's own origin.
 - **Scenario: palette-open-in-refuses-a-private-page** — a public-looking name that resolved to a
   loopback address: confirming opens nothing and the status line says why.
 - **Scenario: palette-selection-survives-list-changes** — with "Zoom in" selected, the page's
@@ -271,7 +366,7 @@ named test.
   while the palette is open: the palette closes and nothing in the chrome takes focus.
 - **Scenario: palette-clear-browsing-data-asks-once** — with main's message box answering Cancel,
   the palette's Clear Browsing Data… asks exactly once and clears nothing (a site cookie stays);
-  answering Clear clears it, and the granted "Open in" hosts are still remembered.
+  answering Clear clears it, and the "Open in" answers are still remembered.
 - **Scenario: palette-esc-closes-and-restores-focus** — Esc closes it; focus is back in the page it
   was opened from (or the address bar it was opened from).
 - **Scenario: palette-makes-no-network-requests** — typing and browsing the list requests nothing:
@@ -301,3 +396,6 @@ Features register their own actions with `registerPaletteActions` in their own r
 - **Scenario: palette-features-register-together** (`renderer/__tests__/palette-all-features.test.ts`)
   — the built-ins and every feature's sources register in one registry without a duplicate static
   id, and for a web page with a ready audit no action id is offered twice.
+- **Scenario: palette-every-command-says-what-it-does** (same file) — every action any source offers has
+  a description of its own (not its label), a sentence of at most `PALETTE_DESCRIPTION_MAX_CHARS`
+  characters that names no platform.

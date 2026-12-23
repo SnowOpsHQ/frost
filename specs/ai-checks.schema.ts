@@ -19,6 +19,7 @@ import { PAGE_TYPES } from './page-type.spec';
 import { TARGET_QUERY_MAX_CHARS } from './seo-content.spec';
 import { SNAPSHOT_LIMITS } from './seo-limits.spec';
 import { isWebUrl } from './web-url.spec';
+import { PageRefSchema } from './page-ref.schema';
 
 const count = z.int().nonnegative().max(SNAPSHOT_LIMITS.maxCount);
 const tabId = z.int().positive();
@@ -113,5 +114,5 @@ export type AiChecksSetModeInput = z.infer<typeof AiChecksSetModeInputSchema>;
 /** `aiChecks.setMode`'s answer: the mode in effect afterwards (`off` still when the dialog was cancelled). */
 export const AiChecksModeSchema = z.enum(AI_CHECK_MODES);
 /** `aiChecks.checkNow`: "Check this page" (`again`: "Check again", past a cached answer). */
-export const AiChecksCheckNowInputSchema = z.strictObject({ tabId, again: z.boolean().optional() });
+export const AiChecksCheckNowInputSchema = z.strictObject({ page: PageRefSchema, again: z.boolean().optional() });
 export type AiChecksCheckNowInput = z.infer<typeof AiChecksCheckNowInputSchema>;

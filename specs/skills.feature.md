@@ -88,6 +88,30 @@ one named test.
   skill is answered `not-allowed`.
 - **Scenario: skill-run-shows-name-and-note** — the chat shows the skill and the note; the history
   holds the rendered text with the tab's URL and title in the data block.
+- **Scenario: skill-page-of-a-tab** (`tab-page.test.ts`) — `skillTabPage`, as main calls it: an open tab without live
+  contents (a new tab, a restored one, one whose page went) is there with its own sequence and no URL or title; only
+  a closed tab is `null`; a page's live address counts, not the tab strip's copy.
+- **Scenario: service-skill-runs-from-an-empty-tab** (`service.test.ts`) — from a fresh Start View a skill runs, its page slots empty.
+- **Scenario: skill-says-what-it-sends** (`skill-page-note.test.ts`) — `skillPageNote` names the page data a run sends the
+  AI provider: what its template uses is sent, what its tools can answer with may be (`SKILL_TOOL_SENDS`, one row for
+  every tool: the address with any query string, the title, what else it reads). The palette's preview and the composer
+  show it before the skill runs, worded as what this skill adds: its chat may hold more.
+- **Scenario: skill-note-tells-of-the-chat-it-runs-in** (`skill-page-note.test.ts`, `session-skills.test.ts`,
+  `agent-palette.test.ts`, `agent-components.test.ts`) — a second turn sends the chat so far, an earlier audit and address
+  included, and the origins of its attached tabs in the system prompt: `skillChatNote` says so, in
+  the composer and in the palette's preview (for the chat it would run in). A new chat has neither, and it says nothing.
+  A stored chat says it before its messages are read too (`session-data.test.ts`): a turn waits for them and sends them.
+- **Scenario: built-in-skills-say-what-they-send** (`skill-page-note.test.ts`) — every built-in names the address with
+  its query string and the title when its template or one of its tools gives them away: "Analyse the search results"
+  has no slot for either, but `page_data` answers with both.
+- **Scenario: skill-tool-sends-match-the-answers** (`page-tools.test.ts`) — the page tools' answers hold the address and
+  the title exactly where `SKILL_TOOL_SENDS` says so.
+- **Scenario: composer-skill-names-its-page** (`agent-components.test.ts`) — a chat stays on its own tab, so a picked
+  skill's "this page" may not be the one on screen: while the chat works on another tab the composer names that page
+  (title and address), and when the page is no longer the one the skill was picked for it names the page there now. The
+  run sends the page that is named. On the tab on screen, unchanged, it adds nothing.
+- **Scenario: skill-refused-before-main-asked-says-so** — a run the router refuses (the page had already changed) shows
+  the same `page-changed` notice as one refused after a wait.
 - **Scenario: skill-run-cleans-invisible-characters** — an emoji sequence and a soft hyphen in a
   note run (cleaned), as the chat shows and the model reads.
 - **Scenario: skill-run-refusals** — an unknown skill, an input the skill doesn't declare, the
@@ -108,7 +132,7 @@ one named test.
   the cap too); a missing old id or a taken new id writes nothing and answers `false`.
 
 ## Router (`packages/ipc-contract/src/__tests__/agent-router.test.ts`)
-- **Scenario: agent-send-skill-input-bounds** — a skill id, a note and a query within bounds pass (a
+- **Scenario: agent-send-skill-input-bounds** — a skill id, the page it is for (`page-ref.feature.md`), a note and a query within bounds pass (a
   note with an emoji sequence or a soft hyphen too: main cleans it); a bad id, an over-long note,
   text beside a skill or an unknown key is refused before the service.
 
@@ -129,6 +153,8 @@ one named test.
 ## End to end (`apps/desktop/e2e/agent.e2e.ts`)
 - **Scenario: agent-skill-narrows-tools** — a skill run whose script calls `navigate` (outside the
   skill): no approval card, no tool card, the tab stays; the chat shows the skill's name.
+- **Scenario: agent-skill-names-the-tab-it-is-about** — a chat started on one tab, another tab on screen: the picked
+  skill names the chat's page and its address; with that tab on screen again it adds nothing.
 - **Scenario: agent-skill-pack-listed** — the composer's picker lists the fourteen built-ins under
   their category headings ("This page", "Content", "Technical", "Search"), each skill under its
   `BUILTIN_SKILL_CATEGORY`. (The palette offers one "Run skill: {name}" per listed skill:

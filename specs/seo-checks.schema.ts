@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { CHECK_KINDS, HREFLANG_CHECK_LIMITS, LINK_BROKEN_REASONS, LINK_CHECK_LIMITS, NO_RETURN_STATUSES, SITEMAP_ERROR_KINDS, SITEMAP_LIMITS } from './seo-checks.spec';
 import { SNAPSHOT_LIMITS } from './seo-limits.spec';
 import { isWebUrl } from './web-url.spec';
+import { PageRefSchema } from './page-ref.schema';
 
 const urlText = z.string().max(SNAPSHOT_LIMITS.maxUrlChars);
 const webUrl = urlText.min(1).refine(isWebUrl, { message: 'not an http(s) URL' });
@@ -19,8 +20,8 @@ const tabId = z.int().positive();
 // ---- Procedures ---------------------------------------------------------------------------------
 
 /** `checks.checkLinks` / `checkSitemaps` / `checkHreflang` input: the tab (its ready audit is what main checks). */
-export const ChecksTabInputSchema = z.strictObject({ tabId });
-export type ChecksTabInput = z.infer<typeof ChecksTabInputSchema>;
+export const ChecksPageInputSchema = z.strictObject({ page: PageRefSchema });
+export type ChecksPageInput = z.infer<typeof ChecksPageInputSchema>;
 
 /** `checks.watch` input: the tab, and the last version the chrome has (`-1`: none yet, answered at once). */
 export const ChecksWatchInputSchema = z.strictObject({ tabId, sinceVersion: z.int().min(-1).max(Number.MAX_SAFE_INTEGER) });

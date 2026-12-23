@@ -32,12 +32,12 @@ import {
   packStatusText,
   packUpdateLine,
   readAtText,
-  readSearch,
   resultRows,
   searchContext,
   serpFooter,
   truncatedNote,
   serpIsCurrent,
+  searchShown,
   serpParams,
   serpStateView,
   type SerpStateView,
@@ -418,9 +418,9 @@ export function Serp({ tab }: { readonly tab: TabState }) {
     );
   }
   const params = serpParams(state.serp);
+  const shown = searchShown(state.serp);
   const view = serpStateView(state.serp);
   const ready = state.serp.status === 'ready' ? state.serp : null;
-  const read = readSearch(state.serp);
   const search = params ? `${tab.id}\n${params.engine}\n${params.query}` : null;
   return (
     <div ref={panel} className="serp" data-testid="serp-panel" data-state={state.serp.status}>
@@ -430,7 +430,7 @@ export function Serp({ tab }: { readonly tab: TabState }) {
         onOpen={setToolsOpen}
         tools={
           <>
-            {read && <OpenInAi key={`${read.documentSeq}\n${read.url}`} search={read} testId="serp-open-in" />}
+            {shown && <OpenInAi key={`${shown.page.documentSeq}\n${shown.page.url}`} search={shown} testId="serp-open-in" />}
             {params && <IntentLine state={state} intentState={intentState} onEnabled={refreshIntent} />}
             <PackCard pack={state.pack} />
           </>

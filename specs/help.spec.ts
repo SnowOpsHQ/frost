@@ -296,14 +296,14 @@ export const MAX_PENDING_HELP_WATCHES = 4;
 
 /** The palette's Help actions (group `browser`). */
 export const HELP_PALETTE_ACTIONS = [
-  { id: 'help.explore', label: 'Explore frost', keywords: ['help', 'sample', 'audit', 'getting started', 'headings'] },
-  { id: 'help.shortcuts', label: 'Keyboard shortcuts', keywords: ['keys', 'hotkeys', 'help', 'cheat sheet'] },
-  { id: 'help.whats-new', label: 'What’s new in frost', keywords: ['release notes', 'changelog', 'changes', 'version', 'help'] },
-  { id: 'help.about', label: 'About frost', keywords: ['version', 'chromium', 'electron', 'updates', 'help'] },
-  { id: 'help.open-help', label: 'frost Help', keywords: ['docs', 'documentation', 'readme', 'support'] },
-  { id: 'help.feedback', label: 'Send feedback', keywords: ['feature request', 'idea', 'suggestion', 'improvement', 'github'] },
-  { id: 'help.report-issue', label: 'Report an issue', keywords: ['bug report', 'report a bug', 'support', 'github'] },
-  { id: 'help.diagnostics', label: 'Export diagnostics…', keywords: ['bug report', 'logs', 'support', 'debug', 'report'] },
+  { id: 'help.explore', label: 'Explore frost', description: 'Opens a built-in practice page to try an audit on. Your own page isn’t touched.', keywords: ['help', 'sample', 'audit', 'getting started', 'headings'] },
+  { id: 'help.shortcuts', label: 'Keyboard shortcuts', description: 'Lists every shortcut frost has.', keywords: ['keys', 'hotkeys', 'help', 'cheat sheet'] },
+  { id: 'help.whats-new', label: 'What’s new in frost', description: 'Shows what changed in each version of frost.', keywords: ['release notes', 'changelog', 'changes', 'version', 'help'] },
+  { id: 'help.about', label: 'About frost', description: 'Shows this version of frost, what it is built with, and its updates.', keywords: ['version', 'chromium', 'electron', 'updates', 'help'] },
+  { id: 'help.open-help', label: 'frost Help', description: 'Opens frost’s help page in your default browser.', keywords: ['docs', 'documentation', 'readme', 'support'] },
+  { id: 'help.feedback', label: 'Send feedback', description: 'Opens a form to write to us. You review the text before you post it on GitHub, where it is public.', keywords: ['feature request', 'idea', 'suggestion', 'improvement', 'github'] },
+  { id: 'help.report-issue', label: 'Report an issue', description: 'Opens a form for a bug report. You review the text before you post it on GitHub, where it is public.', keywords: ['bug report', 'report a bug', 'support', 'github'] },
+  { id: 'help.diagnostics', label: 'Export diagnostics…', description: 'Shows a report about this copy of frost to read first, then lets you save it as a file.', keywords: ['bug report', 'logs', 'support', 'debug', 'report'] },
 ] as const;
 
 /** Status lines a palette Help link answers (`HelpOpenResult` other than `opened`). */
