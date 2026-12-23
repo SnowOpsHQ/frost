@@ -7,6 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { GscInspectionAnswer } from '@app/specs/gsc-inspection.schema';
 import { GSC_INSPECTION_COPY } from '@app/specs/gsc-inspection.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import type { GscStatus } from '@app/specs/gsc.spec';
 
 const LINK = 'https://search.google.com/search-console/inspect?resource_id=https%3A%2F%2Fwww.example.com%2F&id=secret-ish';
@@ -71,6 +72,9 @@ const OK: GscInspectionAnswer = {
   link: LINK,
 };
 
+/** The page as main compares it: its address without the fragment. */
+const SHOWN = { tabId: 1, documentSeq: 1, url: PAGE };
+
 let root: Root;
 let host: HTMLDivElement;
 
@@ -80,8 +84,9 @@ async function mount(status: GscStatus, url = `${PAGE}#section`): Promise<void> 
   fake.generation += 1;
   vi.resetModules();
   const { GscInspectionCard } = await import('../components/seo/GscInspectionCard');
+  const page = pageRefOf({ id: 1, documentSeq: 1, url });
   await act(async () => {
-    root.render(createElement(Fragment, null, createElement(GscInspectionCard, { kind: 'index', url, auditCanonical: PAGE }), createElement(GscInspectionCard, { kind: 'rich', url })));
+    root.render(createElement(Fragment, null, createElement(GscInspectionCard, { kind: 'index', page, auditCanonical: PAGE }), createElement(GscInspectionCard, { kind: 'rich', page })));
   });
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1_000);
@@ -140,7 +145,7 @@ describe('Search Console inspection card', () => {
 
     // One click: one request for the page (without its fragment), and both cards show the answer.
     await click(button('inspect'));
-    expect(inspectCalls()).toEqual([{ path: 'gsc.inspect', input: { url: PAGE } }]);
+    expect(inspectCalls()).toEqual([{ path: 'gsc.inspect', input: { page: SHOWN } }]);
     expect(cards().map((card) => card.dataset.state)).toEqual(['ok', 'ok']);
     expect(host.querySelector('[data-testid="gsc-inspection-coverage"]')?.textContent).toBe('Submitted and indexed');
     expect(host.querySelector('[data-testid="gsc-inspection-rich-type"]')?.textContent).toBe('Breadcrumbs');
@@ -150,15 +155,15 @@ describe('Search Console inspection card', () => {
   test('inspect-again-sends-fresh', async () => {
     await mount(gsc());
     await click(button('inspect'));
-    expect(inspectCalls()).toEqual([{ path: 'gsc.inspect', input: { url: PAGE } }]);
+    expect(inspectCalls()).toEqual([{ path: 'gsc.inspect', input: { page: SHOWN } }]);
     // Each card offers Inspect again; either asks once, past main's cache.
     const again = host.querySelectorAll<HTMLButtonElement>('[data-testid="gsc-inspection-action"][data-action="inspect-again"]');
     expect(again).toHaveLength(2);
     expect(again[0]!.textContent).toBe('Inspect again');
     await click(again[1]!);
     expect(inspectCalls()).toEqual([
-      { path: 'gsc.inspect', input: { url: PAGE } },
-      { path: 'gsc.inspect', input: { url: PAGE, fresh: true } },
+      { path: 'gsc.inspect', input: { page: SHOWN } },
+      { path: 'gsc.inspect', input: { page: SHOWN, fresh: true } },
     ]);
     // A failure offers Try again, which asks with the page only.
     fake.answer = { status: 'unavailable', reason: 'network' };
@@ -166,8 +171,18 @@ describe('Search Console inspection card', () => {
     expect(cards().map((card) => card.dataset.state)).toEqual(['network', 'network']);
     fake.answer = OK;
     await click(button('retry'));
-    expect(inspectCalls().at(-1)).toEqual({ path: 'gsc.inspect', input: { url: PAGE } });
+    expect(inspectCalls().at(-1)).toEqual({ path: 'gsc.inspect', input: { page: SHOWN } });
     expect(cards().map((card) => card.dataset.state)).toEqual(['ok', 'ok']);
+  }, 30_000);
+
+  test('inspect-keeps-focus', async () => {
+    // The button goes while Google is asked: focus stays on its card, and is not taken back later.
+    await mount(gsc());
+    fake.answer = new Promise(() => undefined);
+    button('inspect')!.focus();
+    await click(button('inspect'));
+    expect(cards()[0]!.dataset.state).toBe('inspecting');
+    expect(document.activeElement).toBe(cards()[0]);
   }, 30_000);
 
   test('open-in-search-console-uses-main', async () => {

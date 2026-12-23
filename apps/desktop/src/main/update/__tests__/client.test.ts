@@ -1,5 +1,6 @@
 // Spec: specs/update-client.spec.ts · Acceptance: specs/update-client.feature.md (Client)
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { chmod, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -15,6 +16,7 @@ import {
 } from '@app/specs/update-client.spec';
 import { MAX_ENVELOPE_BYTES, artifactFileName } from '@app/specs/update-manifest.spec';
 import { createUpdateClient, type UpdateClient, type UpdateClientDeps, type UpdateTimers } from '../client';
+import { UpdateChangedError } from '../install';
 import { createPrefsStore, type UpdatePrefsStore } from '../prefs';
 import { artifactBytes, manifestFor, nodeTransport, sha256Hex, signEnvelope, startFakeFeed, tableResolver, testSigningKey, type FakeFeed } from './fake-feed';
 
@@ -424,7 +426,7 @@ describe('update client', () => {
     const { client } = await makeClient();
     serve(manifest('1.3.0'));
     await client.checkNow();
-    expect((await client.download()).status).toEqual({ kind: 'error', reason: 'hash-mismatch', version: '1.3.0' });
+    expect((await client.download()).status).toEqual({ kind: 'error', reason: 'hash-mismatch', version: '1.3.0', deleted: true });
     expect(client.readyFile()).toBeNull();
     expect(await readdir(path.join(userData, UPDATE_DOWNLOADS_DIR, '1.3.0'))).toEqual([]);
     // No retry from the error: download() needs a fresh offer.
@@ -617,6 +619,51 @@ test('stage-verified-only', async () => {
   expect(bad.client.state().status).toMatchObject({ kind: 'error', reason: 'hash-mismatch' });
   expect(stage).toHaveBeenCalledOnce();
   expect(bad.client.restart()).toBe(false);
+});
+
+test('stage-check-failure-is-not-an-install-failure', async () => {
+  // The file changed between the download's check and staging's own: Check failed, whatever the first one said.
+  let file = '';
+  const { client, timers } = await makeClient({
+    isPackaged: true, feed: { url: `https://${HOST}/feed.json` },
+    stage: async (input) => {
+      file = input.file;
+      expect(existsSync(file)).toBe(true);
+      throw new UpdateChangedError('Update digest changed');
+    },
+  });
+  serve(manifest());
+  timers.fire();
+  await settle(client);
+  expect(client.state().status).toEqual({ kind: 'error', reason: 'hash-mismatch', version: '1.3.0', deleted: true });
+  expect(existsSync(file)).toBe(false);
+  expect(client.readyFile()).toBeNull();
+  expect(client.restart()).toBe(false);
+  // Nothing was wrong with the install: it still stages the next good download.
+  expect(client.state().canStage).toBe(true);
+});
+
+test.runIf(process.platform !== 'win32' && process.getuid?.() !== 0)('deleted-only-when-removed', async () => {
+  // Staging finds the file cut short, and its folder no longer lets it go: main says that it is still there.
+  let file = '';
+  const { client, timers } = await makeClient({
+    isPackaged: true, feed: { url: `https://${HOST}/feed.json` },
+    stage: async (input) => {
+      file = input.file;
+      await chmod(path.dirname(file), 0o500);
+      throw new UpdateChangedError('Incomplete update');
+    },
+  });
+  serve(manifest());
+  timers.fire();
+  await settle(client);
+  try {
+    expect(client.state().status).toEqual({ kind: 'error', reason: 'hash-mismatch', version: '1.3.0', deleted: false });
+    expect(existsSync(file)).toBe(true);
+    expect(client.readyFile()).toBeNull();
+  } finally {
+    await chmod(path.dirname(file), 0o700);
+  }
 });
 
 test('stage failure recovers with the manual installer', async () => {

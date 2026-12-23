@@ -36,7 +36,7 @@ describe('browser polish palette actions', () => {
     // No find on an empty tab or an error / crash panel.
     expect(setup(tab({ url: '' })).ids()).not.toContain('page.find');
     expect(setup(tab({ crashed: true })).ids()).not.toContain('page.find');
-    expect(setup(tab({ error: { code: -105, description: 'ERR_NAME_NOT_RESOLVED', url: 'https://x.example/' } })).ids()).not.toContain('page.find');
+    expect(setup(tab({ error: { code: -105, description: 'ERR_NAME_NOT_RESOLVED', url: 'https://x.example/', offlinePreset: false } })).ids()).not.toContain('page.find');
     // A closed tab: reopen; another engine in use: Google is offered.
     const later = setup(tab(), { closedTabCount: 2, searchEngine: 'duckduckgo' });
     expect(later.ids()).toEqual(['page.find', 'tab.reopen-closed', 'browser.history', 'settings.search-engine.google', 'settings.search-engine.bing']);
@@ -52,7 +52,7 @@ describe('browser polish palette actions', () => {
     expect(plain.api.showHistory).toHaveBeenCalledOnce();
     expect(await later.get('tab.reopen-closed').run(later.ctx)).toBeNull();
     const none = setup(tab(), { closedTabCount: 1 }, { reopen: null });
-    expect(await none.get('tab.reopen-closed').run(none.ctx)).toBe(REOPEN_NOTHING);
+    expect(await none.get('tab.reopen-closed').run(none.ctx)).toEqual({ refused: REOPEN_NOTHING });
     expect(await plain.get('settings.search-engine.duckduckgo').run(plain.ctx)).toBe(SEARCH_ENGINE_SET_MESSAGE.replace('{engine}', 'DuckDuckGo'));
     expect(plain.api.setSearchEngine).toHaveBeenCalledWith('duckduckgo');
     const refused = setup(tab(), {}, { engine: false });

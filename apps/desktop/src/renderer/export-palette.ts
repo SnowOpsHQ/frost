@@ -1,8 +1,9 @@
-import type { SeoAudit } from '@app/seo-core';
+import { exportCsv, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { MISSING_ALT_EXPORT_LABEL, SEO_EXPORT_LABELS, type SeoExportKind } from '@app/specs/seo-exports.spec';
 import type { ImageFilter } from '@app/specs/seo-sidebar.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import { textPreview } from './palette/preview';
 import { readyAudit, type PaletteAction, type PaletteSource } from './palette/registry';
 
 // The SEO table exports in the command palette (Phase 11 Task 1, Decision 1; acceptance
@@ -41,6 +42,11 @@ function exportAction(api: ExportPaletteApi, id: string, label: string, kind: Se
     id,
     label,
     group: 'copy',
+    description: 'Puts this table on the clipboard as CSV, for a spreadsheet, from the audit shown.',
+    preview: (ctx) => {
+      const audit = readyAudit(ctx);
+      return textPreview((audit && exportCsv(audit, kind, filter)?.csv) ?? null);
+    },
     keywords: ['clipboard', 'csv', 'export', 'spreadsheet', ...keywords],
     icon: 'copy',
     available: (ctx) => {

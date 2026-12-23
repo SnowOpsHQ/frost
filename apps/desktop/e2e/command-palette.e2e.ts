@@ -12,10 +12,13 @@ import {
   OPEN_IN_CONSENT_MESSAGE,
   OPEN_IN_CONSENT_STORAGE_KEY,
   OPEN_IN_QUERY_NOTE,
+  OPEN_IN_REMEMBER_NOTE,
   OPEN_IN_TEMPLATES,
   OPEN_TOOL_REFUSAL_MESSAGES,
+  PALETTE_CONFIRM_STALE_MESSAGE,
   PALETTE_SHEET_MIN_HEIGHT,
   PALETTE_TOO_SHORT_MESSAGE,
+  PALETTE_RELATED_FILL,
 } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { QUICK_RENDER_PROFILES, RENDER_CONTROL_TEST_IDS } from '@app/specs/render-profile.spec';
@@ -224,6 +227,59 @@ test('palette-sits-above-the-page-view', async () => {
   }
 });
 
+test('palette-narrow-says-what-a-command-sends', async () => {
+  const pageUrl = `${site.origin}/page`;
+  await go(pageUrl);
+  await contentsIdAt(pageUrl);
+  const preview = page.getByTestId('command-palette-preview');
+  // Zoomed, as above, until the palette is too narrow for two columns.
+  const chrome = (zoom: number) => app.evaluate(({ BrowserWindow }, zoom) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(zoom), zoom);
+  const cssWidth = await page.evaluate(() => innerWidth);
+  try {
+    if ((await sidebar().getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
+    await chrome(cssWidth / 700);
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(702);
+    await press('chrome', 'K', ['mod']);
+    // Measured once its opening animation (6px up, slightly scaled) is over.
+    await palette().evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+    await input().fill('audit this page');
+    const skill = page.locator('[data-testid="command-palette-option"][data-action="agent.skill.audit-this-page"]');
+    await expect(skill).toBeVisible();
+    for (let step = 0; step < 12 && (await activeOption().getAttribute('data-action')) !== 'agent.skill.audit-this-page'; step += 1) await input().press('ArrowDown');
+    await expect(activeOption()).toHaveAttribute('data-action', 'agent.skill.audit-this-page');
+    expect(await palette().evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(540);
+    // Before it runs: what goes to the AI provider, on screen without scrolling, with the row above it.
+    const disclosure = preview.getByText('This skill sends your AI provider this page’s address, with any query string');
+    await expect(disclosure).toBeVisible();
+    const inside = await disclosure.evaluate((el) => {
+      // Up to the title; a line more may need a scroll in the shortest palette, and the foot says so.
+      const range = document.createRange();
+      range.setStart(el.firstChild!, 0);
+      range.setEnd(el.firstChild!, el.textContent!.indexOf('and its title.') + 'and its title.'.length);
+      const words = range.getBoundingClientRect();
+      const pane = el.closest('[data-testid="command-palette-preview"]')!.getBoundingClientRect();
+      const row = document.querySelector('[data-testid="command-palette-option"][data-active="true"]')!.getBoundingClientRect();
+      return { words: words.top >= pane.top && words.bottom <= pane.bottom && words.left >= pane.left && words.right <= pane.right, row: row.bottom <= pane.top + 0.5 };
+    });
+    expect(inside).toEqual({ words: true, row: true });
+    const end = () => preview.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+    if ((await end()) > 1) {
+      await expect(page.getByTestId('command-palette-scroll-hint')).toBeVisible();
+      for (let step = 0; step < 6; step += 1) await input().press('Alt+ArrowDown');
+      await expect.poll(end).toBeLessThanOrEqual(1);
+    }
+    // The pane keeps its height from command to command, so no row moves under the pointer.
+    const height = async () => (await preview.boundingBox())!.height;
+    const before = await height();
+    await input().fill('zoom');
+    await expect(preview).toContainText('and is remembered.');
+    expect(await height()).toBe(before);
+    await input().press('Escape');
+  } finally {
+    await chrome(1);
+  }
+});
+
 test('palette-opens-beside-the-devtools-drawer', async () => {
   await go(`${site.origin}/page`);
   await contentsIdAt(`${site.origin}/page`);
@@ -304,8 +360,9 @@ test('palette-copy-writes-main-clipboard', async () => {
   await press('chrome', 'K', ['mod']);
   await input().fill('copy title');
   await expect(activeOption()).toHaveAttribute('data-action', 'copy.title');
-  // The row previews the value, as text.
-  await expect(activeOption().getByTestId('command-palette-detail')).toHaveText(TITLE);
+  // The pane shows the text to be copied, as text.
+  await expect(page.getByTestId('command-palette-preview-text')).toBeVisible();
+  await expect(page.getByTestId('command-palette-preview-text')).toHaveText(TITLE);
   await input().press('Enter');
   await expect.poll(() => app.evaluate(({ clipboard }) => clipboard.readText())).toBe(TITLE);
   await expect(page.getByTestId('command-palette-status')).toHaveText('Copied the title');
@@ -361,9 +418,11 @@ test('palette-open-in-asks-first-and-opens', async () => {
     await expect(activeOption()).toHaveAttribute('data-action', 'open-in.rich-results');
     await expect(activeOption()).toContainText('Rich results test — search.google.com');
     await expect(activeOption().locator('mark').filter({ hasText: /google/i })).toHaveCount(1);
-    await expect(activeOption().getByTestId('command-palette-detail')).toContainText('query string');
+    // The pane says what is sent, before anything is.
+    await expect(page.getByTestId('command-palette-preview-detail')).toBeVisible();
+    await expect(page.getByTestId('command-palette-preview-detail')).toContainText('query string');
 
-    // First use of the host: asked, inline, with the query note; Back sends nothing.
+    // First use of the tool on this site: asked, inline, with the query note; Back sends nothing.
     await input().press('Enter');
     const confirm = page.getByTestId('command-palette-confirm');
     await expect(confirm).toBeVisible();
@@ -378,6 +437,21 @@ test('palette-open-in-asks-first-and-opens', async () => {
     expect(await tools.seen()).toEqual([]);
     await expect(strip()).toHaveCount(1);
 
+    // The page moves (no new document) while the question is open: the question was about the old address,
+    // so it closes, says why, and nothing is sent or remembered.
+    const inPage = (script: string) => app.evaluate(({ webContents }, [host, code]) => webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(host!))!.executeJavaScript(code!), [`http://${PUBLIC_HOST}/`, script] as const);
+    await input().press('Enter');
+    await expect(page.getByTestId('command-palette-confirm-accept')).toBeFocused();
+    await inPage("history.pushState(null, '', '/article?private=value'); 0");
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByTestId('command-palette-status')).toHaveText(PALETTE_CONFIRM_STALE_MESSAGE);
+    await expect(input()).toBeFocused();
+    expect(await tools.seen()).toEqual([]);
+    expect(await page.evaluate((key) => localStorage.getItem(key), OPEN_IN_CONSENT_STORAGE_KEY)).toBeNull();
+    await inPage("history.replaceState(null, '', '/article?topic=tea'); 0");
+    await expect(page.getByTestId('command-palette-preview-detail')).toContainText('query string');
+    await contentsIdAt(pageUrl);
+
     // Confirmed: one background tab, the page's tab still active, its request exactly the template's URL.
     await input().press('Enter');
     await expect(page.getByTestId('command-palette-confirm-accept')).toBeFocused();
@@ -389,24 +463,96 @@ test('palette-open-in-asks-first-and-opens', async () => {
     const expected = `https://search.google.com/test/rich-results?url=${encodeURIComponent(pageUrl)}`;
     await expect.poll(tools.seen).toEqual([expected]);
     await expect(page.getByTestId('command-palette-status')).toHaveText('Opened search.google.com in a background tab');
-    expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]') as unknown, OPEN_IN_CONSENT_STORAGE_KEY)).toEqual(['search.google.com']);
+    // That yes was for this address and its query, this once: nothing is kept.
+    const kept = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '[]') as unknown, OPEN_IN_CONSENT_STORAGE_KEY);
+    expect(await kept()).toEqual([]);
 
-    // The same host again: no question.
+    // The same tool again, and the address still carries a query: asked again, with its warning.
     await press('chrome', 'K', ['mod']);
     await input().fill('rich results');
     await input().press('Enter');
+    await expect(page.getByTestId('command-palette-confirm-note')).toHaveText(OPEN_IN_QUERY_NOTE);
+    expect(await tools.seen()).toEqual([expected]);
+    await page.keyboard.press('Escape');
+    // Without a query the question says what a yes covers from then on: this tool, on this site.
+    await inPage("history.replaceState(null, '', '/article'); 0");
+    await expect(page.getByTestId('command-palette-preview-detail')).not.toContainText('query string');
+    await input().press('Enter');
+    await expect(page.getByTestId('command-palette-confirm-note')).toHaveText(OPEN_IN_REMEMBER_NOTE.replace('{site}', PUBLIC_HOST));
+    await page.getByTestId('command-palette-confirm-accept').press('Enter');
     await expect(palette()).toHaveCount(0);
     await expect(strip()).toHaveCount(3);
-    await expect.poll(async () => (await tools.seen()).length).toBe(2);
+    const plain = `https://search.google.com/test/rich-results?url=${encodeURIComponent(`http://${PUBLIC_HOST}/article`)}`;
+    await expect.poll(tools.seen).toEqual([expected, plain]);
+    await expect.poll(kept).toEqual([{ tool: 'rich-results', site: PUBLIC_HOST }]);
+    // So the next one asks nothing, and another tool still does.
+    await press('chrome', 'K', ['mod']);
+    await input().fill('html validator');
+    await expect(activeOption()).toHaveAttribute('data-action', 'open-in.html-validator');
+    await input().press('Enter');
+    await expect(page.getByTestId('command-palette-confirm-accept')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await input().fill('rich results');
+    await expect(activeOption()).toHaveAttribute('data-action', 'open-in.rich-results');
+    await input().press('Enter');
+    await expect(palette()).toHaveCount(0);
+    await expect(strip()).toHaveCount(4);
+    await expect.poll(tools.seen).toEqual([expected, plain, plain]);
   } finally {
     await tools.stop();
     await app.evaluate(({ session }, partition) => session.fromPartition(partition).protocol.unhandle('http'), BROWSE_PARTITION);
   }
 });
 
+test('palette-question-fits-the-smallest-palette', async () => {
+  const host = `${'a'.repeat(63)}.frost-e2e.net`;
+  await app.evaluate(({ session }, partition) => {
+    session.fromPartition(partition).protocol.handle('http', () => new Response('<!doctype html><html lang="en"><title>A long name</title><h1>Article</h1></html>', { headers: { 'content-type': 'text/html; charset=utf-8' } }));
+  }, BROWSE_PARTITION);
+  await page.evaluate((key) => localStorage.removeItem(key), OPEN_IN_CONSENT_STORAGE_KEY);
+  try {
+    await go(`http://${host}/article`);
+    await contentsIdAt(`http://${host}/article`);
+    await expect(activeTab()).toHaveAttribute('title', 'A long name');
+    await press('chrome', 'K', ['mod']);
+    await palette().evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+    // As in the narrowest window and the shortest column.
+    await page.getByTestId('command-palette-sheet').evaluate((el, height) => {
+      el.style.width = '300px';
+      el.style.height = `${height}px`;
+    }, PALETTE_SHEET_MIN_HEIGHT);
+    await input().fill('rich results');
+    await expect(activeOption()).toHaveAttribute('data-action', 'open-in.rich-results');
+    await input().press('Enter');
+    await expect(page.getByTestId('command-palette-confirm-note')).toHaveText(OPEN_IN_REMEMBER_NOTE.replace('{site}', host));
+    const fit = await page.getByTestId('command-palette-confirm').evaluate((el) => {
+      const pane = el.getBoundingClientRect();
+      el.scrollTop = 0;
+      const first = el.firstElementChild!.getBoundingClientRect();
+      const out = [...el.querySelectorAll<HTMLElement>('*')].filter((part) => {
+        const box = part.getBoundingClientRect();
+        return box.left < pane.left - 0.5 || box.right > pane.right + 0.5;
+      });
+      return { width: pane.width, scrolls: el.scrollHeight > el.clientHeight, sideways: el.scrollWidth > el.clientWidth, firstLine: first.top >= pane.top, out: out.map((part) => part.className) };
+    });
+    expect(fit.width).toBeLessThanOrEqual(300);
+    expect(fit).toMatchObject({ scrolls: true, sideways: false, firstLine: true, out: [] });
+    // Both answers can be reached.
+    for (const id of ['command-palette-confirm-back', 'command-palette-confirm-accept']) {
+      await page.getByTestId(id).scrollIntoViewIfNeeded();
+      await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+    }
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(palette()).toHaveCount(0);
+  } finally {
+    await app.evaluate(({ session }, partition) => session.fromPartition(partition).protocol.unhandle('http'), BROWSE_PARTITION);
+  }
+});
+
 test('palette-open-in-refuses-a-private-page', async () => {
   // A public-looking name that resolved to a loopback address.
-  await page.evaluate((key) => localStorage.setItem(key, JSON.stringify(['search.google.com'])), OPEN_IN_CONSENT_STORAGE_KEY);
+  await page.evaluate(([key, value]) => localStorage.setItem(key!, value!), [OPEN_IN_CONSENT_STORAGE_KEY, JSON.stringify([{ tool: 'rich-results', site: new URL(site.origin).host }])]);
   const pageUrl = `${site.origin}/page`;
   await go(pageUrl);
   await contentsIdAt(pageUrl);
@@ -433,6 +579,42 @@ test('palette-open-in-refuses-a-private-page', async () => {
   await expect(strip()).toHaveCount(2);
   await contentsIdAt(`${site.origin}/robots.txt`);
   await expect(strip().nth(0)).toHaveAttribute('aria-selected', 'true');
+});
+
+test('palette-previews-the-effect', async () => {
+  const pageUrl = `${site.origin}/page`;
+  await go(pageUrl);
+  const id = await contentsIdAt(pageUrl);
+  const preview = page.getByTestId('command-palette-preview');
+  const change = page.getByTestId('command-palette-change');
+  await press('chrome', 'K', ['mod']);
+  await input().fill('zoom');
+  await expect(activeOption()).toHaveAttribute('data-action', 'page.zoom-in');
+  // Now and after, where it reaches, and the pane is what the option is described by.
+  await expect(change).toHaveText(/100%.*110%/);
+  await expect(preview).toContainText(`Applies to every page on ${new URL(pageUrl).hostname}, and is remembered.`);
+  await expect(preview.locator('kbd')).toHaveCount(2);
+  await expect(activeOption()).toHaveAccessibleDescription(/100%.*110%/);
+  // Two matches, then related commands under their own heading; the count is the matches'.
+  await expect(page.getByTestId('command-palette-group')).toHaveCount(2);
+  await expect(options()).toHaveCount(PALETTE_RELATED_FILL);
+  await expect(page.getByTestId('command-palette-count')).toHaveText('2 commands');
+  // The page keeps its place while the selection and the pane change.
+  const area = await page.getByTestId('page-area').boundingBox();
+  await input().press('ArrowDown');
+  await expect(preview).toHaveAttribute('data-preview-of', 'page.zoom-out');
+  await expect(change).toHaveText(/100%.*90%/);
+  expect(await page.getByTestId('page-area').boundingBox()).toEqual(area);
+  // A press in the pane keeps the palette open and the search box focused.
+  await preview.click({ position: { x: 40, y: 20 } });
+  await expect(input()).toBeFocused();
+  // What it said is what happens.
+  await input().press('ArrowUp');
+  await input().press('Enter');
+  const zoom = () => app.evaluate(({ webContents }, id) => webContents.fromId(id)!.getZoomFactor(), id);
+  await expect.poll(zoom).toBeCloseTo(1.1, 5);
+  await menu('zoom-reset');
+  await expect.poll(zoom).toBe(1);
 });
 
 test('palette-selection-survives-list-changes', async () => {
@@ -500,7 +682,7 @@ test('palette-clear-browsing-data-asks-once', async () => {
     url: site.origin,
   });
   expect(await cookie()).toBe(1);
-  await page.evaluate((key) => localStorage.setItem(key, JSON.stringify(['search.google.com'])), OPEN_IN_CONSENT_STORAGE_KEY);
+  await page.evaluate((key) => localStorage.setItem(key, JSON.stringify([{ tool: 'rich-results', site: 'www.example.com' }])), OPEN_IN_CONSENT_STORAGE_KEY);
   // Main's message box answers for the test (Cancel, then Clear); every question is counted.
   const answer = (index: number) =>
     app.evaluate(({ dialog }, index) => {
@@ -534,7 +716,7 @@ test('palette-clear-browsing-data-asks-once', async () => {
     await expect.poll(cookie).toBe(0);
     expect(await asked()).toBe(1);
     // The "Open in" answers are a preference, not browsing data: still remembered.
-    expect(await page.evaluate((key) => localStorage.getItem(key), OPEN_IN_CONSENT_STORAGE_KEY)).toBe(JSON.stringify(['search.google.com']));
+    expect(await page.evaluate((key) => localStorage.getItem(key), OPEN_IN_CONSENT_STORAGE_KEY)).toBe(JSON.stringify([{ tool: 'rich-results', site: 'www.example.com' }]));
   } finally {
     await app.evaluate(({ dialog }) => {
       const holder = globalThis as { __paletteBox?: typeof dialog.showMessageBox };
@@ -618,7 +800,7 @@ test('palette-runs-a-render-profile', async () => {
   // On the tab, in the status bar and on the address bar's render control ("on", its name the profile's);
   // the toolbar's Reload applies it: the page then sees the crawler's user agent.
   await expect(badge()).toHaveAttribute('data-status', 'active');
-  await expect(chip()).toContainText('Googlebot smartphone');
+  await expect(chip()).toHaveAttribute('title', /Googlebot smartphone/);
   await expect(page.getByTestId(RENDER_CONTROL_TEST_IDS.control)).toHaveAccessibleName(/Googlebot smartphone/);
   await page.getByTestId('reload').click();
   await expect.poll(() => run(id, 'navigator.userAgent')).toContain('Googlebot');

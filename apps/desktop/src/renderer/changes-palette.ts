@@ -33,10 +33,10 @@ export function onPageCaptured(listener: (answer: CaptureAnswer | null) => void)
 const KEYWORDS = ['changes', 'capture', 'history', 'versions', 'diff', 'snapshot', 'seo'];
 const SHOT_KEYWORDS = ['screenshot', 'capture', 'image', 'picture', 'png', 'evidence'];
 
-const SCREENSHOT_ACTIONS: readonly { readonly kind: ScreenshotKind; readonly label: string; readonly keywords: readonly string[] }[] = [
-  { kind: 'viewport', label: 'Screenshot viewport', keywords: ['visible', 'screen', 'window'] },
-  { kind: 'full', label: 'Screenshot full page', keywords: ['whole', 'entire', 'scroll', 'long', 'stitched'] },
-  { kind: 'area', label: 'Screenshot an area', keywords: ['select', 'region', 'part', 'crop', 'drag'] },
+const SCREENSHOT_ACTIONS: readonly { readonly kind: ScreenshotKind; readonly label: string; readonly description: string; readonly keywords: readonly string[] }[] = [
+  { kind: 'viewport', label: 'Screenshot viewport', description: 'Saves a picture of the part of the page you can see now.', keywords: ['visible', 'screen', 'window'] },
+  { kind: 'full', label: 'Screenshot full page', description: 'Saves a picture of the page from top to bottom. A very long page may be cut.', keywords: ['whole', 'entire', 'scroll', 'long', 'stitched'] },
+  { kind: 'area', label: 'Screenshot an area', description: 'Lets you drag over a part of the page, then saves a picture of it.', keywords: ['select', 'region', 'part', 'crop', 'drag'] },
 ];
 
 /** The palette's Changes actions, calling `api`. */
@@ -45,6 +45,7 @@ export function changesPaletteSources(api: ChangesPaletteApi): PaletteSource[] {
     {
       id: 'panel.changes',
       label: 'Open Changes panel',
+      description: 'Opens the SEO sidebar on Changes: the versions of this page you captured, and what differs between them.',
       group: 'panels',
       keywords: [...KEYWORDS, 'go to', 'show', 'compare', 'sidebar'],
       icon: 'panel-changes',
@@ -54,6 +55,7 @@ export function changesPaletteSources(api: ChangesPaletteApi): PaletteSource[] {
     {
       id: 'changes.capture',
       label: 'Capture this page',
+      description: 'Saves this page’s SEO data as a version, so you can compare it with earlier or later ones.',
       group: 'page',
       keywords: [...KEYWORDS, 'save', 'record', 'track', 'now'],
       icon: 'panel-changes',
@@ -66,9 +68,10 @@ export function changesPaletteSources(api: ChangesPaletteApi): PaletteSource[] {
       },
     },
     ...SCREENSHOT_ACTIONS.map(
-      ({ kind, label, keywords }): PaletteSource => ({
+      ({ kind, label, description, keywords }): PaletteSource => ({
         id: `changes.screenshot-${kind}`,
         label,
+        description,
         group: 'page',
         keywords: [...SHOT_KEYWORDS, ...keywords],
         icon: 'panel-changes',

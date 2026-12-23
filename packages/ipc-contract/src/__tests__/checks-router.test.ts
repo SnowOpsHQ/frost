@@ -1,4 +1,4 @@
-// Spec: specs/seo-checks.schema.ts (ChecksTabInputSchema, ChecksWatchInputSchema, ChecksStopInputSchema),
+// Spec: specs/seo-checks.schema.ts (ChecksPageInputSchema, ChecksWatchInputSchema, ChecksStopInputSchema),
 // specs/seo-checks.spec.ts (ChecksState), specs/ipc-sender.spec.ts, specs/browser.spec.ts (WATCH_TIMEOUT_MS)
 // Acceptance: specs/seo-checks.feature.md (Router)
 import { TRPCError } from '@trpc/server';
@@ -9,6 +9,7 @@ import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { APP_ORIGIN } from '@app/specs/security-policy.spec';
 import { IDLE_HREFLANG_RUN, IDLE_LINK_RUN, IDLE_SITEMAP_RUN, type ChecksState } from '@app/specs/seo-checks.spec';
 import { appRouter, createSenderPolicy, type ChecksService, type IpcContext } from '../index';
+import { browserShowing, PAGE } from './page-fixture';
 
 afterEach(() => vi.useRealTimers());
 
@@ -39,7 +40,7 @@ function ctxFor(checks: ChecksService | undefined, origin: string = APP_ORIGIN):
   return {
     sender: { origin, live: true, windowId: WINDOW_ID, isWindowContents: true, isMainFrame: true },
     policy: createSenderPolicy({ knownWindowIds: new Set([WINDOW_ID]) }),
-    services: checks === undefined ? {} : { checks },
+    services: checks === undefined ? {} : { checks, browser: browserShowing() },
   };
 }
 
@@ -61,9 +62,9 @@ async function errorOf(run: Promise<unknown>): Promise<TRPCError> {
 
 const VALID_INPUT: Record<string, unknown> = {
   watch: { tabId: 1, sinceVersion: -1 },
-  checkLinks: { tabId: 1 },
-  checkSitemaps: { tabId: 1 },
-  checkHreflang: { tabId: 1 },
+  checkLinks: { page: PAGE },
+  checkSitemaps: { page: PAGE },
+  checkHreflang: { page: PAGE },
   stop: { tabId: 1, check: 'links' },
 };
 const PROCEDURES = Object.keys(VALID_INPUT);
@@ -89,9 +90,9 @@ describe('checks router', () => {
   test('checks-inputs-validated', async () => {
     const bad: Record<string, unknown[]> = {
       watch: [{ tabId: 1 }, { tabId: 1, sinceVersion: -2 }, { tabId: 1, sinceVersion: 1.5 }, { tabId: 0, sinceVersion: 0 }, { tabId: 1, sinceVersion: 0, extra: 1 }, undefined],
-      checkLinks: [{ tabId: 0 }, { tabId: -1 }, { tabId: '1' }, { tabId: 1, links: ['http://127.0.0.1/'] }, {}, undefined],
-      checkSitemaps: [{ tabId: 0 }, { tabId: 1, url: 'https://evil.test/sitemap.xml' }, undefined],
-      checkHreflang: [{ tabId: 1.5 }, { tabId: 1, alternates: [] }, undefined],
+      checkLinks: [{ page: { ...PAGE, tabId: 0 } }, { page: { ...PAGE, tabId: '1' } }, { tabId: 1 }, { page: PAGE, links: ['http://127.0.0.1/'] }, {}, undefined],
+      checkSitemaps: [{ page: null }, { page: PAGE, url: 'https://evil.test/sitemap.xml' }, undefined],
+      checkHreflang: [{ page: { ...PAGE, tabId: 1.5 } }, { page: PAGE, alternates: [] }, undefined],
       stop: [{ tabId: 1 }, { tabId: 1, check: 'all' }, { tabId: 1, check: 'links', extra: true }, undefined],
     };
     for (const name of PROCEDURES) {
@@ -106,9 +107,10 @@ describe('checks router', () => {
   test('checks-without-service-fail-closed', async () => {
     for (const name of PROCEDURES) expect((await errorOf(procedure(ctxFor(undefined), name)(VALID_INPUT[name]))).code, name).toBe(IPC_INTERNAL_ERROR_CODE);
     const { checks } = fakeChecks();
-    await expect(procedure(ctxFor(checks), 'checkLinks')({ tabId: 1 })).resolves.toBe(true);
-    await expect(procedure(ctxFor(checks), 'checkSitemaps')({ tabId: 2 })).resolves.toBe(false);
-    await expect(procedure(ctxFor(checks), 'checkHreflang')({ tabId: 1 })).resolves.toBe(true);
+    await expect(procedure(ctxFor(checks), 'checkLinks')({ page: PAGE })).resolves.toBe('started');
+    checks.checkSitemaps.mockReturnValueOnce(false);
+    await expect(procedure(ctxFor(checks), 'checkSitemaps')({ page: PAGE })).resolves.toBe('not-started');
+    await expect(procedure(ctxFor(checks), 'checkHreflang')({ page: PAGE })).resolves.toBe('started');
     await expect(procedure(ctxFor(checks), 'stop')({ tabId: 1, check: 'sitemaps' })).resolves.toBe(true);
     expect(checks.stop).toHaveBeenCalledWith(1, 'sitemaps');
   });

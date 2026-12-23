@@ -1,11 +1,11 @@
 // The render settings in e2e (specs/render-profile.feature.md, The render control; specs/browser-menu.feature.md):
 // inputs go through the Browser menu, its items clicked by id in main as a real click does (native menus cannot be
-// driven by a pointer here); outputs are read on the address bar's render control, the status bar's render chips, the
+// driven by a pointer here); outputs are read on the address bar's render control, the status bar's render chip, the
 // notes row and the tab's state.
 import { expect, type ElectronApplication, type Page } from '@playwright/test';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import { BROWSER_MENU_IDS, type BrowserMenuLocationChoice } from '@app/specs/browser-menu.spec';
-import { RENDER_CONTROL_TEST_IDS, type DevicePresetId, type NetworkPresetId, type UserAgentId } from '@app/specs/render-profile.spec';
+import { RENDER_CONTROL_LABEL, RENDER_CONTROL_TEST_IDS, type DevicePresetId, type NetworkPresetId, type UserAgentId } from '@app/specs/render-profile.spec';
 
 const ids = BROWSER_MENU_IDS;
 export const RC = RENDER_CONTROL_TEST_IDS;
@@ -113,31 +113,22 @@ export function renderHelpers(app: () => ElectronApplication, page: () => Page) 
     app().evaluate(() => structuredClone((globalThis as unknown as { __renderPopups?: { x: number; y: number; labels: string[] }[] }).__renderPopups ?? []));
 
   const control = () => page().getByTestId(RC.control);
-  /** The status bar's render chips: the profile's and the overrides'. */
-  const profileChip = () => page().getByTestId('status-render-profile');
-  const overridesChip = () => page().getByTestId('status-tab-overrides');
+  /** The status bar's one render chip: what the tab changes, named (one) or counted (more). */
+  const chip = () => page().getByTestId('status-render-profile');
 
   /**
-   * The render summary, which only the status bar writes: its chips' text (the profile's, then the
-   * overrides'), joined by " · ", is exactly `text` or contains it. Each chip's title holds its whole text,
-   * so a chip cut by an ellipsis still says it.
+   * The whole render summary (the profile's, then the overrides', joined by " · ") is exactly `text` or
+   * contains it: the first line of the status bar chip's title, which says it however short the chip is.
    */
   const expectChips = async (text: string, match: 'exact' | 'contains' = 'exact'): Promise<void> => {
     const read = () =>
-      page().evaluate(() =>
-        ['status-render-profile', 'status-tab-overrides'].flatMap((id) => {
-          const chip = document.querySelector(`[data-testid="${id}"]`);
-          if (!chip) return [];
-          const text = chip.querySelector('.status-render-profile-text')?.textContent ?? '';
-          // The title's pin words sit inside the summary ("X (pinned to this site) · Reload to apply"), the text has the pin mark instead.
-          return [{ text, titled: (chip.getAttribute('title') ?? '').replace(' (pinned to this site)', '').includes(text) }];
-        }),
-      );
-    const joined = async () => (await read()).map((chip) => chip.text).join(' · ');
-    if (match === 'exact') await expect.poll(joined, { message: 'the status bar\'s render chips' }).toBe(text);
-    else await expect.poll(joined, { message: 'the status bar\'s render chips' }).toContain(text);
-    expect((await read()).every((chip) => chip.titled)).toBe(true);
+      page().evaluate((label) => {
+        const title = document.querySelector('[data-testid="status-render-profile"]')?.getAttribute('title') ?? '';
+        return title.split('\n')[0]!.replace(`${label}: `, '').replace(' (pinned to this site)', '');
+      }, RENDER_CONTROL_LABEL);
+    if (match === 'exact') await expect.poll(read, { message: 'the status bar\'s render chip' }).toBe(text);
+    else await expect.poll(read, { message: 'the status bar\'s render chip' }).toContain(text);
   };
 
-  return { browserState, activeTabState, click, applyProfile, setOverrides, spyOnPopups, choosePopupItem, popups, control, profileChip, overridesChip, expectChips };
+  return { browserState, activeTabState, click, applyProfile, setOverrides, spyOnPopups, choosePopupItem, popups, control, chip, expectChips };
 }

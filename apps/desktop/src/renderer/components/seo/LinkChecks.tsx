@@ -1,13 +1,17 @@
+import type { ReactNode } from 'react';
 import type { Finding } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
-import { CHECKS_VISIBILITY_NOTICE, LINK_STATUS_KINDS, LINK_STATUS_LABELS, type LinkCheckResult, type LinkRunState } from '@app/specs/seo-checks.spec';
+import { CHECKS_VISIBILITY_NOTICE, CHECKS_WAIT_FOR_AUDIT, LINK_STATUS_KINDS, LINK_STATUS_LABELS, type LinkCheckResult, type LinkRunState } from '@app/specs/seo-checks.spec';
+import { pageRefOf, type PageStart } from '@app/specs/page-ref.spec';
 import { checksPaletteSources } from '../../checks-palette';
 import { knownChecks, linkKindCounts, linkStatusText, linkTone, runSummary } from '../../checks-view';
 import { checksActions } from '../../hooks/useChecks';
 import { LinksIcon, StopIcon } from '../../icons';
+import { pageStartMessage } from '../../page-start';
 import { registerPaletteActions } from '../../palette/registry';
 import { formatCount } from '../../seo-view';
 import { IssueList } from './actions';
+import { useSheetFlash } from './sheet-status';
 
 // The Links panel's link check (acceptance `seo-checks.feature.md`, Panels): "Check links" (and Stop
 // while it runs), its progress, a count per outcome, the "Broken only" filter and the broken-link
@@ -26,6 +30,28 @@ export function ChecksNotice({ testId }: { readonly testId: string }) {
   );
 }
 
+/**
+ * A check's one button: Start, and Stop while it runs. It is the same element all along, so a run that starts,
+ * stops or ends never takes the focus off it. Until the sheet has the audit of the document the tab shows
+ * (`audited`), Start does nothing and says why (`aria-disabled`, not `disabled`, for the same reason); Stop always works.
+ * A start that main refused is said on the sheet: a page loaded again takes the panel away.
+ */
+export function CheckButton({ running, audited, start, stop, icon, label, testId }: { readonly running: boolean; readonly audited: boolean; readonly start: () => Promise<PageStart>; readonly stop: () => void; readonly icon: ReactNode; readonly label: string; readonly testId: string }) {
+  const waits = !running && !audited;
+  const say = useSheetFlash();
+  const press = async () => {
+    if (!audited) return;
+    const outcome = await start();
+    if (outcome !== 'started') say(pageStartMessage(outcome, '', 'The check could not start'));
+  };
+  return (
+    <button type="button" className="seo-toggle" data-testid={`${testId}-${running ? 'stop' : 'start'}`} aria-disabled={waits ? 'true' : undefined} title={waits ? CHECKS_WAIT_FOR_AUDIT : undefined} onClick={running ? stop : () => void press()}>
+      {running ? <StopIcon /> : icon}
+      <span>{running ? 'Stop' : label}</span>
+    </button>
+  );
+}
+
 /** A link row's status chip (nothing until its result is in). */
 export function LinkStatusChip({ result, pending }: { readonly result: LinkCheckResult | undefined; readonly pending: boolean }) {
   if (!result) return pending ? <span className="seo-flag-chip seo-link-status" data-testid="seo-link-status" data-status="pending" data-tone="muted">Checking…</span> : null;
@@ -36,7 +62,7 @@ export function LinkStatusChip({ result, pending }: { readonly result: LinkCheck
   );
 }
 
-export function LinkChecks({ tab, run, findings, brokenOnly, onBrokenOnly }: { readonly findings: readonly Finding[]; readonly tab: TabState; readonly run: LinkRunState; readonly brokenOnly: boolean; readonly onBrokenOnly: (on: boolean) => void }) {
+export function LinkChecks({ tab, audited, run, findings, brokenOnly, onBrokenOnly }: { readonly findings: readonly Finding[]; readonly tab: TabState; readonly audited: boolean; readonly run: LinkRunState; readonly brokenOnly: boolean; readonly onBrokenOnly: (on: boolean) => void }) {
   const running = run.status === 'running';
   const counts = linkKindCounts(run);
   const checked = run.status !== 'idle';
@@ -52,17 +78,15 @@ export function LinkChecks({ tab, run, findings, brokenOnly, onBrokenOnly }: { r
       </header>
       <ChecksNotice testId="seo-link-checks-notice" />
       <div className="seo-panel-tools">
-        {running ? (
-          <button type="button" className="seo-toggle" data-testid="seo-link-checks-stop" onClick={() => void checksActions.stop(tab.id, 'links')}>
-            <StopIcon />
-            <span>Stop</span>
-          </button>
-        ) : (
-          <button type="button" className="seo-toggle seo-checks-start" data-testid="seo-link-checks-start" onClick={() => void checksActions.checkLinks(tab.id)}>
-            <LinksIcon />
-            <span>{checked ? 'Check again' : 'Check links'}</span>
-          </button>
-        )}
+        <CheckButton
+          running={running}
+          audited={audited}
+          start={() => checksActions.checkLinks(pageRefOf(tab))}
+          stop={() => void checksActions.stop(tab.id, 'links')}
+          icon={<LinksIcon />}
+          label={checked ? 'Check again' : 'Check links'}
+          testId="seo-link-checks"
+        />
         {checked ? (
           <button type="button" className="seo-toggle" data-testid="seo-links-broken-only" aria-pressed={brokenOnly} disabled={counts.broken === 0 && !brokenOnly} onClick={() => onBrokenOnly(!brokenOnly)}>
             <span>Broken only</span>

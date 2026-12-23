@@ -8,8 +8,10 @@ import type { AiCheckMode } from '@app/specs/ai-checks.spec';
 import type { AiChecksState } from '@app/specs/ai-checks.schema';
 import { IPC_SENDER_ERROR_CODE } from '@app/specs/ipc-sender.spec';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
+import type { PageRef } from '@app/specs/page-ref.spec';
 import { APP_ORIGIN } from '@app/specs/security-policy.spec';
 import { appRouter, createSenderPolicy, type AiChecksService, type IpcContext } from '../index';
+import { browserShowing, PAGE } from './page-fixture';
 
 const WINDOW_ID = 7;
 const URL_A = 'https://www.example.com/tea';
@@ -37,7 +39,7 @@ function fakeAiChecks(state: AiChecksState = READY) {
     state: vi.fn((_tabId: number): AiChecksState => state),
     watch: vi.fn(async (_tabId: number, _since: number): Promise<AiChecksState> => state),
     setMode: vi.fn(async (mode: AiCheckMode): Promise<AiCheckMode> => mode),
-    checkNow: vi.fn(async (_tabId: number, _again: boolean) => true),
+    checkNow: vi.fn(async (_page: PageRef, _again: boolean, _still: () => boolean) => true),
   } satisfies AiChecksService;
 }
 
@@ -45,14 +47,14 @@ function fakeAiChecks(state: AiChecksState = READY) {
 const PROCEDURES: Record<string, { type: 'query' | 'mutation'; input: unknown }> = {
   watch: { type: 'query', input: { tabId: 1, sinceVersion: -1 } },
   setMode: { type: 'mutation', input: { mode: 'automatic' } },
-  checkNow: { type: 'mutation', input: { tabId: 1 } },
+  checkNow: { type: 'mutation', input: { page: PAGE } },
 };
 
 function ctxFor(aiChecks: AiChecksService | undefined, origin: string = APP_ORIGIN): IpcContext {
   return {
     sender: { origin, live: true, windowId: WINDOW_ID, isWindowContents: true, isMainFrame: true },
     policy: createSenderPolicy({ knownWindowIds: new Set([WINDOW_ID]) }),
-    services: aiChecks === undefined ? {} : { aiChecks },
+    services: aiChecks === undefined ? {} : { aiChecks, browser: browserShowing() },
   };
 }
 
@@ -93,16 +95,16 @@ describe('aiChecks router', () => {
     expect(aiChecks.watch).toHaveBeenCalledWith(1, 3, expect.any(AbortSignal));
     await expect(call(ctxFor(aiChecks), 'setMode', { mode: 'automatic' })).resolves.toBe('automatic');
     expect(aiChecks.setMode).toHaveBeenCalledExactlyOnceWith('automatic');
-    await expect(call(ctxFor(aiChecks), 'checkNow', { tabId: 1 })).resolves.toBe(true);
-    await expect(call(ctxFor(aiChecks), 'checkNow', { tabId: 1, again: true })).resolves.toBe(true);
+    await expect(call(ctxFor(aiChecks), 'checkNow', { page: PAGE })).resolves.toBe('started');
+    await expect(call(ctxFor(aiChecks), 'checkNow', { page: PAGE, again: true })).resolves.toBe('started');
     expect(aiChecks.checkNow.mock.calls).toEqual([
-      [1, false],
-      [1, true],
+      [PAGE, false, expect.any(Function)],
+      [PAGE, true, expect.any(Function)],
     ]);
   });
 
   test('outputs-strict', async () => {
-    // Every procedure answers through an output schema of its own (`checkNow` too: a boolean).
+    // Every procedure answers through an output schema of its own (`checkNow` too).
     for (const name of Object.keys(PROCEDURES)) {
       expect((appRouter._def.procedures as unknown as Record<string, { _def: { output?: unknown } }>)[`aiChecks.${name}`]?._def.output, name).toBeDefined();
     }
@@ -110,7 +112,7 @@ describe('aiChecks router', () => {
     const bad: Record<string, unknown[]> = {
       watch: [{}, { tabId: 0, sinceVersion: 0 }, { tabId: 1.5, sinceVersion: 0 }, { tabId: '1', sinceVersion: 0 }, { tabId: 1, sinceVersion: 0, url: URL_A }, { tabId: 1 }, { tabId: 1, sinceVersion: -2 }, { tabId: 1, sinceVersion: 0, extra: 1 }],
       setMode: [{}, { mode: 'always' }, { mode: 'automatic', consented: true }, { mode: 'off', windowId: 1 }],
-      checkNow: [{}, { tabId: 1, again: 'yes' }, { tabId: 1, route: 'gateway' }, { tabId: 1, modelId: 'openai/gpt-5' }, { tabId: 1, input: 'page text' }],
+      checkNow: [{}, { tabId: 1 }, { page: PAGE, again: 'yes' }, { page: PAGE, route: 'gateway' }, { page: PAGE, modelId: 'openai/gpt-5' }, { page: PAGE, input: 'page text' }],
     };
     for (const [name, inputs] of Object.entries(bad)) {
       for (const input of inputs) {
@@ -136,8 +138,8 @@ describe('aiChecks router', () => {
     const odd = fakeAiChecks();
     odd.setMode.mockResolvedValueOnce('everything' as never);
     expect((await errorOf(call(ctxFor(odd), 'setMode', { mode: 'automatic' }))).code).toBe(IPC_INTERNAL_ERROR_CODE);
-    // A non-boolean answer to checkNow is read as false, never forwarded.
+    // A non-boolean answer to checkNow is read as not started, never forwarded.
     odd.checkNow.mockResolvedValueOnce({ started: true } as never);
-    await expect(call(ctxFor(odd), 'checkNow', { tabId: 1 })).resolves.toBe(false);
+    await expect(call(ctxFor(odd), 'checkNow', { page: PAGE })).resolves.toBe('not-started');
   });
 });

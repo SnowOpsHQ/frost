@@ -4,6 +4,7 @@
 // Acceptance: specs/agent-panel.feature.md (View model: reasoning-options-follow-the-model, reasoning-auto-only-explained), specs/skills.feature.md (skill-view-helpers)
 // Phase 11 Task 8: specs/agent-data.spec.ts (chatTitleFromUser, chatSearchMatcher, chatSearchSnippet, CHAT_SEARCH_SNIPPET_CHARS,
 // STORED_CHAT_TITLE_MAX_CHARS); acceptance specs/agent-data.feature.md (Chat history: chat-history-helpers)
+import type { TabState } from '@app/specs/browser.spec';
 import { describe, expect, test } from 'vitest';
 import { CHAT_SEARCH_MAX_CHARS, CHAT_SEARCH_SCAN_MAX_CHARS, CHAT_SEARCH_SNIPPET_CHARS, chatSearchMatcher, chatSearchSnippet, chatTitleFromUser, STORED_CHAT_TITLE_MAX_CHARS } from '@app/specs/agent-data.spec';
 import {
@@ -54,6 +55,8 @@ import {
   skillDraftWarnings,
   skillOptionGroups,
   skillRequest,
+  skillPage,
+  skillTab,
   skillRunChatId,
   userMessageSkillLabel,
   answerMessage,
@@ -515,7 +518,7 @@ describe('agent panel view model', () => {
     // Every built-in is in exactly one job; one no job lists is still shown.
     const listed = AGENT_SKILL_JOBS.flatMap((job) => [...job.skills]) as string[];
     expect([...listed].sort()).toEqual([...BUILTIN_SKILL_IDS].sort());
-    const view = (id: string, builtin: boolean, enabled = true): AgentSkillView => ({ id, name: id, description: '', inputs: [], builtin, category: builtin ? 'page' : 'yours', enabled });
+    const view = (id: string, builtin: boolean, enabled = true): AgentSkillView => ({ id, name: id, description: '', pageNote: '', inputs: [], builtin, category: builtin ? 'page' : 'yours', enabled });
     const groups = skillJobGroups([...BUILTIN_SKILL_IDS.map((id) => view(id, true, id !== 'audit-this-page')), view('brand-new', true), view('mine', false)]);
     expect(groups.map((group) => group.label)).toEqual([...AGENT_SKILL_JOBS.map((job) => job.label), AGENT_SKILL_OTHER_JOB, SKILL_USER_GROUP_LABEL]);
     expect(groups.flatMap((group) => group.items)).toHaveLength(BUILTIN_SKILL_IDS.length + 2);
@@ -523,7 +526,7 @@ describe('agent panel view model', () => {
   });
 
   test('skill-picker-grouped-by-category', () => {
-    const view = (id: string, category: AgentSkillView['category']): AgentSkillView => ({ id, name: id, description: '', inputs: [], builtin: category !== 'yours', category, enabled: true });
+    const view = (id: string, category: AgentSkillView['category']): AgentSkillView => ({ id, name: id, description: '', pageNote: '', inputs: [], builtin: category !== 'yours', category, enabled: true });
     // Listed in main's order, which is not the picker's: the picker regroups.
     const listed = [view('mine-one', 'yours'), view('find-queries', 'search'), view('check-tags', 'technical'), view('audit', 'page'), view('brief', 'content'), view('check-links', 'technical'), view('mine-two', 'yours')];
     const groups = skillOptionGroups(listed);
@@ -565,11 +568,12 @@ describe('agent panel view model', () => {
     expect(pickedSkill(SKILLS, 'gone')).toBeNull();
     expect(pickedSkill(SKILLS, 'plain-skill')?.name).toBe('Plain skill');
     const rewrite = SKILLS[1]!;
-    expect(skillRequest(rewrite, {})).toEqual({ skillId: 'rewrite-title-meta' });
-    expect(skillRequest(rewrite, { targetQuery: ' tea ', userNote: '' })).toEqual({ skillId: 'rewrite-title-meta', targetQuery: 'tea' });
-    expect(skillRequest(rewrite, { userNote: 'n'.repeat(SKILL_SLOT_MAX_CHARS.userNote + 9) }).userNote).toHaveLength(SKILL_SLOT_MAX_CHARS.userNote);
+    const page = { tabId: 3, documentSeq: 2, url: 'https://shop.example.com/tea' };
+    expect(skillRequest(rewrite, {}, page)).toEqual({ page, skillId: 'rewrite-title-meta' });
+    expect(skillRequest(rewrite, { targetQuery: ' tea ', userNote: '' }, page)).toEqual({ page, skillId: 'rewrite-title-meta', targetQuery: 'tea' });
+    expect(skillRequest(rewrite, { userNote: 'n'.repeat(SKILL_SLOT_MAX_CHARS.userNote + 9) }, page).userNote).toHaveLength(SKILL_SLOT_MAX_CHARS.userNote);
     // A field for a slot the skill doesn't declare is never sent.
-    expect(skillRequest(SKILLS[0]!, { targetQuery: 'tea', userNote: 'mobile' })).toEqual({ skillId: 'audit-this-page', userNote: 'mobile' });
+    expect(skillRequest(SKILLS[0]!, { targetQuery: 'tea', userNote: 'mobile' }, null)).toEqual({ page: null, skillId: 'audit-this-page', userNote: 'mobile' });
     expect(userMessageSkillLabel({ kind: 'user', id: 'e1', text: 'note', skill: { id: 'audit-this-page', name: 'Audit this page' } })).toBe('Skill: Audit this page');
     expect(userMessageSkillLabel({ kind: 'user', id: 'e1', text: 'hi' })).toBeNull();
     expect(userMessageSkillLabel({ kind: 'assistant', id: 'e2', text: 'x', tools: [], streaming: false })).toBeNull();
@@ -578,8 +582,8 @@ describe('agent panel view model', () => {
   test('skill-view-review-helpers', () => {
     // Invisible characters dropped before the IPC; a cut never splits a surrogate pair.
     const rewrite = SKILLS[1]!;
-    expect(skillRequest(rewrite, { userNote: 'Fam\u00adily \u{1F468}\u200d\u{1F469} \u202enote' })).toEqual({ skillId: 'rewrite-title-meta', userNote: 'Family \u{1F468}\u{1F469} note' });
-    const long = skillRequest(rewrite, { userNote: `${'n'.repeat(SKILL_SLOT_MAX_CHARS.userNote - 1)}\u{1F600}` }).userNote!;
+    expect(skillRequest(rewrite, { userNote: 'Fam\u00adily \u{1F468}\u200d\u{1F469} \u202enote' }, null)).toEqual({ page: null, skillId: 'rewrite-title-meta', userNote: 'Family \u{1F468}\u{1F469} note' });
+    const long = skillRequest(rewrite, { userNote: `${'n'.repeat(SKILL_SLOT_MAX_CHARS.userNote - 1)}\u{1F600}` }, null).userNote!;
     expect(long).toHaveLength(SKILL_SLOT_MAX_CHARS.userNote - 1);
     // The user's own skills are marked.
     expect(skillDisplayName({ name: 'Mine', builtin: false })).toBe('Mine (Your skill)');
@@ -590,6 +594,24 @@ describe('agent panel view model', () => {
     expect(skillRunChatId({ id: 'c1', tabId: null }, 4)).toBeNull();
     expect(skillRunChatId(null, 4)).toBeNull();
     expect(skillRunChatId({ id: 'c1', tabId: 3 }, null)).toBeNull();
+    // The page a run is about: the chat's own tab wherever it is, else the active one; none when it is closed.
+    const tabs = [
+      { id: 3, documentSeq: 1, url: 'https://a.example.com/x?q=1#top' },
+      { id: 4, documentSeq: 7, url: 'https://b.example.com/' },
+    ] as unknown as TabState[];
+    const [a, b] = [{ tabId: 3, documentSeq: 1, url: 'https://a.example.com/x?q=1' }, { tabId: 4, documentSeq: 7, url: 'https://b.example.com/' }];
+    expect(skillPage({ tabId: 3 }, tabs, 4)).toEqual(a);
+    expect(skillPage({ tabId: null }, tabs, 4)).toEqual(b);
+    expect(skillPage(null, tabs, 4)).toEqual(b);
+    expect(skillPage({ tabId: 9 }, tabs, 4)).toBeNull();
+    expect(skillPage(null, tabs, null)).toBeNull();
+    // Whether that is another tab than the one on screen, and its title.
+    const titled = [{ ...tabs[0]!, title: 'Page A' }, { ...tabs[1]!, title: 'Page B' }];
+    expect(skillTab({ tabId: 3 }, titled, 4)).toEqual({ elsewhere: true, title: 'Page A' });
+    expect(skillTab({ tabId: 4 }, titled, 4)).toEqual({ elsewhere: false, title: 'Page B' });
+    expect(skillTab({ tabId: null }, titled, 4)).toEqual({ elsewhere: false, title: 'Page B' });
+    expect(skillTab(null, titled, 4)).toEqual({ elsewhere: false, title: 'Page B' });
+    expect(skillTab({ tabId: 9 }, titled, 4)).toEqual({ elsewhere: true, title: '' });
     // The editor warns about a built-in's name and acting tools (it still saves).
     expect(skillDraftWarnings({ name: 'Mine', allowedTools: ['page_text'] }, ['Audit this page'])).toEqual([]);
     expect(skillDraftWarnings({ name: '  audit THIS   page ', allowedTools: ['page_text'] }, ['Audit this page'])).toEqual([SKILL_WARNINGS.builtinName]);

@@ -68,7 +68,7 @@ describe('content palette actions', () => {
     expect(setup({ tab: tab({ url: '', title: '' }), audit: null }).ids()).toEqual(['panel.content', 'content.delete-all-notes']);
     // A web page whose audit is not ready yet, an error page, a non-web page: no query, no copy.
     expect(setup({ audit: { status: 'pending', url: URL_A } }).ids()).toEqual(['panel.content', 'content.delete-all-notes']);
-    expect(setup({ tab: tab({ error: { code: -105, description: 'NAME_NOT_RESOLVED', url: URL_A } }) }).ids()).toEqual(['panel.content', 'content.delete-all-notes']);
+    expect(setup({ tab: tab({ error: { code: -105, description: 'NAME_NOT_RESOLVED', url: URL_A, offlinePreset: false } }) }).ids()).toEqual(['panel.content', 'content.delete-all-notes']);
     expect(setup({ tab: tab({ url: 'app://app/start' }) }).ids()).toEqual(['panel.content', 'content.delete-all-notes']);
     // The copy needs a title or a description.
     expect(setup({ audit: ready({ title: null, description: null }) }).ids()).toEqual(['panel.content', 'content.target-query', 'content.delete-all-notes']);

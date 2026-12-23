@@ -6,11 +6,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from 'vitest';
 import { SIGNAL_TOKENS } from '@app/specs/design-tokens.spec';
-import { RENDER_CONTROL_SIZE, RENDER_LABEL_MIN_ADDRESS_WIDTH_PX, RENDER_NOTES_MAX_HEIGHT } from '@app/specs/render-profile.spec';
+import { RENDER_CONTROL_SIZE, RENDER_LABEL_MIN_ADDRESS_WIDTH_PX, RENDER_NOTES_FOOT_STAYS_FROM, RENDER_NOTES_MAX_HEIGHT } from '@app/specs/render-profile.spec';
 import { ADDRESS_AUDIT_FOLDED_PX, ADDRESS_MIN_WIDTH_PX, CHROME_MIN_CONTENT_WIDTH_PX, CHROME_ROW_FIXED_PX } from '@app/specs/tabs.spec';
 
-const SOURCE = readFileSync(fileURLToPath(new URL('../renderer/styles.css', import.meta.url)), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-/** The stylesheet with every at-rule's own braces taken out, so the rules inside one read as top-level rules. */
+const SOURCE = ['render-notes.css', 'styles.css'].map((name) => readFileSync(fileURLToPath(new URL(`../renderer/${name}`, import.meta.url)), 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+/** The stylesheets, in load order, with every at-rule's own braces taken out, so the rules inside one read as top-level rules. */
 const CSS = SOURCE.replace(/@(?:media|container)[^{]*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}/g, '$1');
 
 /** The declarations of the rule whose selector list is exactly `selector`. */
@@ -93,12 +93,16 @@ test('status-chips-shrink-and-never-widen-the-chrome', () => {
   // The chrome's one column is the window's width: no row's content widens it.
   expect(rule('.chrome')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/);
   expect(rule('.status-bar')).toMatch(/min-width:\s*0;/);
-  // The chips shrink; their text truncates; the icon, the marks and the crawler tag never do, and a chip
-  // squeezed under those clips them at its own edge instead of drawing them over its neighbour.
+  // The chips shrink; their text truncates; the icon, what is still to do and the pin never do, and a chip
+  // never gets smaller than those.
   const chip = rule('.status-render-profile');
   expect(chip).toMatch(/flex:\s*0 1 auto;/);
-  expect(chip).toMatch(/min-width:\s*0;/);
+  // Its least width is its content's, of which the text's column asks for 24px, not the whole line.
+  expect(chip).toMatch(/min-width:\s*min-content;/);
+  expect(chip).toMatch(/grid-template-columns:\s*auto minmax\(24px, auto\);/);
   expect(chip).toMatch(/overflow:\s*hidden;/);
+  // A message beside it has only the room the chip leaves.
+  expect(rule('.status-text:has(+ .status-render-profile)')).toMatch(/flex:\s*1 1 48px;/);
   // Only a chip that is a button (a notes toggle) has a hover: plain text does not look clickable.
   expect(SOURCE).toMatch(/\n:where\(button\)\.status-render-profile:hover:where\(/);
   expect(SOURCE).not.toMatch(/\n\.status-render-profile:hover/);
@@ -106,7 +110,7 @@ test('status-chips-shrink-and-never-widen-the-chrome', () => {
   expect(text).toMatch(/min-width:\s*0;/);
   expect(text).toMatch(/overflow:\s*hidden;/);
   expect(text).toMatch(/text-overflow:\s*ellipsis;/);
-  for (const part of ['.status-render-profile-icon', '.status-render-profile-mark', '.status-render-profile-tag']) expect(rule(part), part).toMatch(/flex:\s*none;/);
+  for (const part of ['.status-render-profile-icon', '.status-render-profile-mark']) expect(rule(part), part).toMatch(/flex:\s*none;/);
 });
 
 test('notes-row-is-bounded-and-scrolls', () => {
@@ -114,13 +118,14 @@ test('notes-row-is-bounded-and-scrolls', () => {
   expect(notes).toMatch(new RegExp(`max-height:\\s*min\\(${RENDER_NOTES_MAX_HEIGHT.percent}%, ${RENDER_NOTES_MAX_HEIGHT.px}px\\);`));
   expect(notes).toMatch(/flex:\s*none;/);
   expect(notes).toMatch(/contain:\s*inline-size;/);
-  // It sets no display of its own, so its `hidden` attribute hides it; open, it is a flex row.
+  // It sets no display of its own, so its `hidden` attribute hides it.
   expect(notes).not.toMatch(/display:/);
-  expect(rule(".render-notes:not([hidden])")).toMatch(/display:\s*flex;/);
-  // The list scrolls inside it; the close button stays at the row's end.
-  expect(rule('.render-notes-list')).toMatch(/overflow-y:\s*auto;/);
-  expect(rule('.render-notes-list')).toMatch(/flex:\s*1 1 auto;/);
-  expect(rule('.render-notes-close')).toMatch(/width:\s*var\(--h-chip\);/);
+  // The row is the one scroller; the foot, with Reload to apply and the close button, stays in view while the row
+  // has the height for it, and scrolls with the notes in a shorter one.
+  expect(notes).toMatch(/overflow:\s*hidden auto;/);
+  expect(rule('.render-notes-foot')).toMatch(/position:\s*sticky;/);
+  expect(rule('.render-notes-foot')).toMatch(new RegExp(`bottom:\\s*min\\(0px, \\(100% - ${RENDER_NOTES_FOOT_STAYS_FROM}px\\) \\* 100\\);`));
+  expect(rule('.tool.render-notes-close')).toMatch(/width:\s*var\(--h-chip\);/);
   // While the custom field is open the header may wrap to more rows.
   const custom = rule(".page-header[data-mode='custom']");
   expect(custom).toMatch(/flex-wrap:\s*wrap;/);
@@ -128,7 +133,7 @@ test('notes-row-is-bounded-and-scrolls', () => {
 });
 
 test('no-fold-or-header-control-rules-remain', () => {
-  for (const gone of ['render-control-chip', 'render-control-reload', 'render-control-tool', 'render-control-button', 'render-control-text', 'render-control-tag', 'render-notes-toggle', 'data-folded', '.page-header > .render-control']) {
+  for (const gone of ['render-control-chip', 'render-control-reload', 'render-control-tool', 'render-control-button', 'render-control-text', 'render-control-tag', 'render-notes-toggle', 'status-tab-overrides', 'status-render-profile-tag', 'data-folded', '.page-header > .render-control']) {
     expect(SOURCE.includes(gone), gone).toBe(false);
   }
 });

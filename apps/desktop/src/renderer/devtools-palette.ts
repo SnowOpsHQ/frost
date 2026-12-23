@@ -25,12 +25,22 @@ export function onDevtoolsRequest(listener: (request: DevtoolsRequest) => void):
 
 const KEYWORDS = ['devtools', 'developer', 'inspect', 'drawer', 'debug'];
 
+/** What each tab of the drawer lists. */
+const ABOUT: Readonly<Record<DevtoolsTabId, string>> = {
+  network: 'the requests the page made',
+  redirects: 'the addresses that led to this page',
+  console: 'the messages the page logged',
+  storage: 'what the site keeps in the browser',
+  issues: 'the problems the audit found on this page',
+};
+
 /** The palette's devtools actions, sending `request`. */
 export function devtoolsPaletteSources(request: (r: DevtoolsRequest) => void = requestDevtools): PaletteSource[] {
   return [
     {
       id: 'devtools.toggle',
       label: 'Toggle SEO devtools',
+      description: 'Opens the devtools drawer below the page, or closes it if it is open.',
       group: 'browser',
       keywords: [...KEYWORDS, 'network', 'console', 'cookies', 'redirects'],
       icon: 'code',
@@ -41,6 +51,7 @@ export function devtoolsPaletteSources(request: (r: DevtoolsRequest) => void = r
       (tab): PaletteSource => ({
         id: `devtools.show-${tab.id}`,
         label: `Show devtools: ${tab.label}`,
+        description: `Opens the devtools drawer on ${tab.label}: ${ABOUT[tab.id]}.`,
         group: 'browser',
         keywords: [...KEYWORDS, tab.label.toLowerCase()],
         icon: 'code',

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AiDestinationId } from '@app/specs/ai-destinations.spec';
 import type { IntentState } from '@app/specs/intent-classifier.spec';
+import type { PageRef, PageStart } from '@app/specs/page-ref.spec';
 import type { SerpTabState } from '@app/specs/serp-service.schema';
 import type { ProbesState } from '@app/specs/visibility-probes.schema';
 import { ipc } from '../ipc';
-import { rememberIntent, rememberSerp } from '../serp-view';
+import { rememberIntent, rememberSerp, type SearchShown } from '../serp-view';
 import { forgetProbes, rememberProbes } from '../visibility-view';
 
 // The SERP and Visibility panels' state (acceptance `serp-panels.feature.md`): `useSerp` long-polls
@@ -25,7 +26,7 @@ const MIN_IDLE_POLL_MS = 1_000;
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The SERP procedures the panels and the palette call (each resolves `false` / `null` on an IPC failure). */
+/** The SERP procedures the panels and the palette call (each resolves `false` / `null` / `not-started` on an IPC failure). */
 export const serpActions = {
   setOutlines: (tabId: number, on: boolean) => ipc.serp.setOutlines.mutate({ tabId, on }).catch(() => false),
   checkPackUpdate: () => ipc.serp.checkPackUpdate.mutate().catch(() => null),
@@ -39,10 +40,10 @@ export const serpActions = {
       })
       .catch(() => null),
   classify: (query: string) => ipc.serp.classify.query({ query }).catch(() => null),
-  runProbes: (tabId: number) => ipc.serp.runProbes.mutate({ tabId }).catch(() => false),
+  runProbes: (page: PageRef) => ipc.serp.runProbes.mutate({ page }).catch((): PageStart => 'not-started'),
   stopProbes: (tabId: number) => ipc.serp.stopProbes.mutate({ tabId }).catch(() => false),
-  // "Open in" an AI engine (Phase 10 Task 10): the tab and a table id only, on the user's click or palette action.
-  openDestination: (tabId: number, destination: AiDestinationId) => ipc.serp.openDestination.mutate({ tabId, destination }).catch(() => null),
+  // "Open in" an AI engine (Phase 10 Task 10): a table id, and the page and search the user saw, on the user's click or palette action.
+  openDestination: ({ page, engine, query }: SearchShown, destination: AiDestinationId) => ipc.serp.openDestination.mutate({ ...page, destination, engine, query }).catch(() => null),
 };
 
 /** A long-poll loop over `watch` for `tabId`, keeping the latest answer for that tab. */

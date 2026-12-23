@@ -21,7 +21,7 @@ test('independent-table-rows', async () => {
   const read = vi.fn(() => 'https://example.org/other');
   Object.defineProperty(audit.page.linkList[2]!, 'href', { get: read });
   try {
-    await act(() => root.render(createElement(Links, { audit, tab })));
+    await act(() => root.render(createElement(Links, { audit, audited: true, tab })));
     const buttons = rootElement.querySelectorAll<HTMLButtonElement>('.seo-table-main');
     expect(read).toHaveBeenCalled();
     read.mockClear();

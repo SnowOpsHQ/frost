@@ -50,6 +50,8 @@ export interface ChecksTab {
   /** The page's URL now (`webContents.getURL()`). */
   readonly url: string;
   readonly active: boolean;
+  /** The document it shows (`TabState.documentSeq`); a check runs only from the audit of this one. */
+  readonly documentSeq: number;
   /** Its render profile's `User-Agent`, `null` for frost's own. */
   readonly userAgent: string | null;
   readonly audit: SeoAuditResponse;
@@ -425,10 +427,10 @@ export function createChecks(options: ChecksOptions): Checks {
 
   // ---- Runs ----
 
-  /** Starts `kind` for `tabId` (the active tab, with a ready audit of its current URL); `true` if it runs now. */
+  /** Starts `kind` for `tabId` (the active tab, with a ready audit of the document it shows); `true` if it runs now. */
   const start = (tabId: number, kind: CheckKind): boolean => {
     const tab = options.tab(tabId);
-    if (!tab || !tab.active || !isWebUrl(tab.url) || tab.audit.status !== 'ready') return false;
+    if (!tab || !tab.active || !isWebUrl(tab.url) || tab.audit.status !== 'ready' || tab.audit.documentSeq !== tab.documentSeq) return false;
     const audit = tab.audit.audit;
     if (withoutFragment(audit.url) !== withoutFragment(tab.url)) return false;
     const entry = entryFor(tabId, tab, audit.page.linkList);

@@ -16,6 +16,8 @@ export interface StagingInput {
   readonly artifact: UpdateArtifact;
   readonly signal: AbortSignal;
 }
+/** Staging read the download again and it is not the signed one any more: its check failed, not the install. */
+export class UpdateChangedError extends Error {}
 export type StageUpdate = (input: StagingInput) => Promise<() => void>;
 type Updater = Pick<Electron.AutoUpdater, 'setFeedURL' | 'checkForUpdates' | 'quitAndInstall'> & Pick<NodeJS.EventEmitter, 'once' | 'removeListener'>;
 interface Installation {
@@ -29,16 +31,16 @@ async function verifiedBytes({ file, artifact, signal }: StagingInput): Promise<
   const handle = await open(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   try {
     const info = await handle.stat();
-    if (!info.isFile() || info.size !== artifact.size) throw new Error('Update size changed');
+    if (!info.isFile() || info.size !== artifact.size) throw new UpdateChangedError('Update size changed');
     const bytes = Buffer.allocUnsafe(artifact.size);
     let offset = 0;
     while (offset < bytes.length) {
       signal.throwIfAborted();
       const { bytesRead } = await handle.read(bytes, offset, bytes.length - offset);
-      if (!bytesRead) throw new Error('Incomplete update');
+      if (!bytesRead) throw new UpdateChangedError('Incomplete update');
       offset += bytesRead;
     }
-    if (createHash('sha256').update(bytes).digest('hex') !== artifact.sha256) throw new Error('Update digest changed');
+    if (createHash('sha256').update(bytes).digest('hex') !== artifact.sha256) throw new UpdateChangedError('Update digest changed');
     return bytes;
   } finally {
     await handle.close();
@@ -118,14 +120,14 @@ export async function replaceAppImage(input: StagingInput, image: string, origin
       const source = await open(input.file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
       try {
         const info = await source.stat();
-        if (!info.isFile() || info.size !== input.artifact.size) throw new Error('Update size changed');
+        if (!info.isFile() || info.size !== input.artifact.size) throw new UpdateChangedError('Update size changed');
         await file.writeFile(source.createReadStream({ end: info.size - 1 }), { signal: input.signal });
       } finally {
         await source.close();
       }
       const hash = createHash('sha256');
       for await (const chunk of file.createReadStream({ start: 0, autoClose: false })) hash.update(chunk);
-      if (hash.digest('hex') !== input.artifact.sha256) throw new Error('Update digest changed');
+      if (hash.digest('hex') !== input.artifact.sha256) throw new UpdateChangedError('Update digest changed');
       await file.chmod(original.mode & 0o755);
       await file.sync();
     } finally {

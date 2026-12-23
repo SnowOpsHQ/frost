@@ -129,8 +129,8 @@ export const TAB_AUDIT_MIN_LABEL_PX = 32;
 /**
  * The status bar's folds (CSS px of the chrome): under `labels` the SEO Devtools, Feedback and "Connected" labels
  * drop to their icons, under `words` the findings', the audit time's and the security's words. Each is what the
- * groups need unfolded (about 930 and 725px, a two-digit count and a dated audit included) plus 270px for both
- * Render Chips, which keeps the crawler tag whole.
+ * groups need unfolded (about 930 and 725px, a two-digit count and a dated audit included) plus 270px for the
+ * Render Chip, which keeps what is still to do, a failure and the pin whole.
  */
 export const STATUS_BAR_FOLD_PX = { labels: 1200, words: 1000 } as const;
 

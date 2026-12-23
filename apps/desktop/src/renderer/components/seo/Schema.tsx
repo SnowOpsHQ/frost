@@ -3,6 +3,7 @@ import { auditCoverage, formatJson, panelStatus, type SchemaBlock, type SchemaEn
 import type { TabState } from '@app/specs/browser.spec';
 import { SCHEMA_PANEL_LIMITS, SCHEMA_SYNTAX_LABELS, SCHEMA_URL_PROPERTIES, type SchemaView } from '@app/specs/schema-types.spec';
 import { SEO_RULE_SPECS, SEO_SEVERITIES, type SeoSeverity } from '@app/specs/seo-rules.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import { ChevronIcon, CodeIcon, CopyIcon, OpenTabIcon, RefIcon, SchemaArt, TreeIcon } from '../../icons';
 import { actions } from '../../ipc';
 import { entityIndex, errorExcerpt, firstShown, formatCount, moreShown, openableUrl, openByDefault, schemaTypeSummary, UNTYPED_LABEL } from '../../seo-view';
@@ -551,7 +552,7 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
             <MarkupCard syntax="rdfa" entities={markup('rdfa')} read={report.markup.rdfa.read} total={report.markup.rdfa.total} />
           </div>
         ) : null}
-        <GscInspectionCard kind="rich" url={tab.url} />
+        <GscInspectionCard kind="rich" page={pageRefOf(tab)} />
         <Flash message={message} testId="seo-schema-flash" />
       </div>
     </Tree.Provider>

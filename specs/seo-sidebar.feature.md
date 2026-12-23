@@ -88,6 +88,8 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   The snapshot holds `document.URL` cut to `maxUrlChars`, so a page whose URL is longer than that
   before its fragment is matched by its first `maxUrlChars` characters: its audit is ready (first
   and final analyses alike), and a snapshot that differs within them is still dropped.
+- **Scenario: audit-names-its-document** — a ready answer carries the `documentSeq` its extraction read: after a
+  reload of the same URL there is none until the new document is audited.
 - **Scenario: audit-runs-coalesce** — while an extraction is in flight in a tab (even past its
   timeout), page events and reruns start no second one; it runs once, after the first settles. A
   new document (`did-navigate`) releases the wait.
@@ -130,8 +132,16 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   checked", a dashed ring), never a pass, while one of its areas was not read in full (`auditCoverage`):
   Compliance until the accessibility check has run, JavaScript while the served HTML is read, Overview with any.
 - **Scenario: tooltip-is-bidi-isolated** — a page value's tooltip is wrapped in U+2068 … U+2069.
-- **Scenario: response-matches-tab** — an answer is shown only for the tab it was fetched for, the
-  document it was fetched of (the same address loaded again is another) and only while its `url` is the tab's URL; otherwise the sidebar shows `pending`.
+- **Scenario: response-matches-tab** — an answer is shown only for the tab it was fetched for, while its `url` is
+  the tab's URL and, with an audit, while the tab shows the document it read (`documentSeq`, main's own mark: the same address loaded
+  again is another); otherwise the sidebar shows `pending`. When the audit of the same document changed (`auditKey`: `auditVersion`,
+  an error, a crash), the last answer stays while the new one is read, so a panel keeps its place, but not once that read is late.
+- **Scenario: current-response-is-the-tabs-very-audit** — the Command Palette, whose copies preview what they
+  copy, gets what is shown only when it is main's latest answer: never the last one while another is read.
+- **Scenario: a-late-audit-read-shows-no-old-audit** (`use-seo-audit.test.ts`) — a read that fails, or has no answer
+  after `AUDIT_READ_GRACE_MS`, makes the answer `pending`; a failed one is asked again after as long.
+- **Scenario: a-reload-is-not-shown-until-audited** (`use-seo-audit.test.ts`) — after a reload of the same URL the
+  panels and the palette are `pending` until the new document is audited.
 
 ## Sidebar (renderer)
 - Docks left of the page area: the rail (`SIDEBAR_RAIL_WIDTH`) at the window's edge, then the

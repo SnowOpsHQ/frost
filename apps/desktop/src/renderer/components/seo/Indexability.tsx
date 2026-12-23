@@ -10,6 +10,7 @@ import { FactRow, PageText, RawText } from './parts';
 // Phase 2.5 Task 7 (`seo-checks.feature.md`): the Sitemaps check and hreflang return links.
 import type { TabState } from '@app/specs/browser.spec';
 import { IDLE_HREFLANG_RUN, IDLE_SITEMAP_RUN } from '@app/specs/seo-checks.spec';
+import { pageRefOf } from '@app/specs/page-ref.spec';
 import { checksFor } from '../../checks-view';
 import { useChecks } from '../../hooks/useChecks';
 import { HreflangChecks, SitemapChecks } from './SitemapChecks';
@@ -366,12 +367,15 @@ function HreflangCard({ hreflang, whole, children }: { readonly hreflang: Hrefla
 
 export function Indexability({
   audit,
+  audited,
   tab,
   shortcut,
 }: {
   readonly shortcut?: (to: 'search-console', source: HTMLElement, destination: string) => void;
   readonly audit: SeoAudit;
-  readonly tab?: TabState;
+  /** `audit` is of the document `tab` shows (`readsShownDocument`). */
+  readonly audited: boolean;
+  readonly tab: TabState;
 }) {
   const [message, flash] = useFlash();
   const report = audit.indexability;
@@ -382,7 +386,7 @@ export function Indexability({
   return (
     <div className="seo-index" data-testid="seo-indexability">
       <VerdictCard report={report} />
-      <GscInspectionCard kind="index" url={tab?.url ?? audit.url} auditCanonical={report.canonical.effective} onInspection={shortcut && ((el) => shortcut('search-console', el, 'gsc-inspection'))} />
+      <GscInspectionCard kind="index" page={pageRefOf(tab)} auditCanonical={report.canonical.effective} onInspection={shortcut && ((el) => shortcut('search-console', el, 'gsc-inspection'))} />
       <section className="seo-section">
         {!robots || robots.sitemaps.length === 0 ? (
           <p className="seo-note" data-testid="seo-index-sitemaps-none">
@@ -405,7 +409,7 @@ export function Indexability({
             )}
           </>
         )}
-        {tab && <SitemapChecks tab={tab} run={checks?.sitemaps ?? IDLE_SITEMAP_RUN} />}
+        {tab && <SitemapChecks tab={tab} audited={audited} run={checks?.sitemaps ?? IDLE_SITEMAP_RUN} />}
       </section>
       {audit.findings.some((f) => CATEGORIES.some((category) => category === f.category) && f.ruleId !== 'robots-txt-no-sitemap') && (
         <PanelIssues audit={audit} categories={CATEGORIES} exclude="robots-txt-no-sitemap" clean="" testId="seo-index-issues" />
@@ -431,7 +435,7 @@ export function Indexability({
           <summary>
             Language alternatives <strong>{alternatives ? report.hreflang.total : report.hreflang.total === 0 ? 'Partial' : `${formatCount(report.hreflang.total)} · partial`}</strong>
           </summary>
-          <HreflangCard hreflang={report.hreflang} whole={alternatives}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? IDLE_HREFLANG_RUN} /> : null}</HreflangCard>
+          <HreflangCard hreflang={report.hreflang} whole={alternatives}>{tab ? <HreflangChecks tab={tab} audited={audited} run={checks?.hreflang ?? IDLE_HREFLANG_RUN} /> : null}</HreflangCard>
         </KeptDetails>
       </section>
       <Flash message={message} testId="seo-index-flash" />

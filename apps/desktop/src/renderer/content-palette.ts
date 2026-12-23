@@ -1,5 +1,7 @@
+import { snippetHtml } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import { textPreview } from './palette/preview';
 import { readyAudit, type PaletteSource } from './palette/registry';
 import { onReaderMove } from './reader-move';
 
@@ -72,6 +74,7 @@ export function contentPaletteSources(api: ContentPaletteApi): PaletteSource[] {
     {
       id: 'panel.content',
       label: 'Open Content panel',
+      description: 'Opens the SEO sidebar on Content: word use, readability, the target query and the search snippet.',
       group: 'panels',
       keywords: [...KEYWORDS, 'go to', 'show', 'n-grams', 'readability', 'sidebar'],
       icon: 'panel-content',
@@ -81,6 +84,7 @@ export function contentPaletteSources(api: ContentPaletteApi): PaletteSource[] {
     {
       id: 'content.target-query',
       label: 'Set target query…',
+      description: 'Opens the Content panel at the field for the search you want this page to be found for.',
       group: 'panels',
       keywords: [...KEYWORDS, 'keyword', 'query', 'checklist', 'target'],
       icon: 'panel-content',
@@ -95,6 +99,11 @@ export function contentPaletteSources(api: ContentPaletteApi): PaletteSource[] {
     {
       id: 'copy.snippet-html',
       label: 'Copy snippet as HTML',
+      description: 'Puts the page’s title and description on the clipboard as HTML tags.',
+      preview: (ctx) => {
+        const audit = readyAudit(ctx);
+        return audit && textPreview(snippetHtml(audit.page.title?.text ?? '', audit.page.description?.text ?? ''));
+      },
       group: 'copy',
       keywords: [...KEYWORDS, 'title', 'meta description', 'html', 'tags'],
       icon: 'code',
@@ -114,6 +123,7 @@ export function contentPaletteSources(api: ContentPaletteApi): PaletteSource[] {
     {
       id: 'content.delete-all-notes',
       label: 'Delete all content notes…',
+      description: 'Deletes the target queries and snippet drafts of every page, after asking you first.',
       group: 'browser',
       keywords: [...KEYWORDS, 'delete', 'remove', 'clear', 'target query', 'drafts', 'notes', 'privacy'],
       icon: 'clear',

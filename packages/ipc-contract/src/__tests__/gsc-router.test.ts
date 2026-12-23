@@ -26,6 +26,7 @@ import { IPC_SENDER_ERROR_CODE } from '@app/specs/ipc-sender.spec';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { APP_ORIGIN } from '@app/specs/security-policy.spec';
 import { appRouter, createSenderPolicy, type GscIpcService, type IpcContext } from '../index';
+import { browserShowing, PAGE } from './page-fixture';
 
 const WINDOW_ID = 7;
 const FAKE_ACCESS = 'ya29.fake-access-token-0123456789';
@@ -62,7 +63,8 @@ const TARGET_PAGES: GscTargetPagesAnswer = {
   pagesRead: 2,
   thisPageRank: 2,
 };
-const INSPECT: GscInspectInput = { url: 'https://www.example.com/a' };
+const INSPECT: GscInspectInput = { url: PAGE.url };
+const ASK = { page: PAGE };
 const LINK = 'https://search.google.com/search-console/inspect?resource_id=https%3A%2F%2Fwww.example.com%2F&id=https%3A%2F%2Fwww.example.com%2Fa';
 const INSPECTION: GscInspectionAnswer = {
   status: 'ok',
@@ -134,7 +136,7 @@ const GSC_PROCEDURES: Record<string, { type: 'query' | 'mutation'; input?: unkno
   topQueries: { type: 'query', input: QUERY },
   countries: { type: 'query', input: QUERY },
   targetPages: { type: 'query', input: TARGET },
-  inspect: { type: 'mutation', input: INSPECT },
+  inspect: { type: 'mutation', input: ASK },
   openInspectionLink: { type: 'mutation', input: { url: INSPECT.url } },
 };
 
@@ -142,7 +144,7 @@ function ctxFor(gsc: GscIpcService | undefined, origin: string = APP_ORIGIN): Ip
   return {
     sender: { origin, live: true, windowId: WINDOW_ID, isWindowContents: true, isMainFrame: true },
     policy: createSenderPolicy({ knownWindowIds: new Set([WINDOW_ID]) }),
-    services: gsc === undefined ? {} : { gsc },
+    services: gsc === undefined ? {} : { gsc, browser: browserShowing() },
   };
 }
 
@@ -272,18 +274,18 @@ describe('gsc router', () => {
     expect(procedures['gsc.openInspectionLink']?._def.type).toBe('mutation');
     for (const origin of ['https://evil.com', 'http://127.0.0.1:8080', 'null', 'app://evil', 'https://search.google.com']) {
       const gsc = fakeGsc();
-      expect((await errorOf(call(ctxFor(gsc, origin), 'inspect', INSPECT))).code, origin).toBe(IPC_SENDER_ERROR_CODE);
+      expect((await errorOf(call(ctxFor(gsc, origin), 'inspect', ASK))).code, origin).toBe(IPC_SENDER_ERROR_CODE);
       expect((await errorOf(call(ctxFor(gsc, origin), 'openInspectionLink', { url: INSPECT.url }))).code, origin).toBe(IPC_SENDER_ERROR_CODE);
       expect(gsc.inspect, origin).not.toHaveBeenCalled();
       expect(gsc.openInspectionLink, origin).not.toHaveBeenCalled();
     }
-    // `inspect`: the input as is (with `fresh`); strict.
+    // `inspect`: the page's address (with `fresh`); strict.
     const gsc = fakeGsc();
-    await expect(call(ctxFor(gsc), 'inspect', INSPECT)).resolves.toEqual(INSPECTION);
-    await expect(call(ctxFor(gsc), 'inspect', { ...INSPECT, fresh: true })).resolves.toEqual(INSPECTION);
+    await expect(call(ctxFor(gsc), 'inspect', ASK)).resolves.toEqual(INSPECTION);
+    await expect(call(ctxFor(gsc), 'inspect', { ...ASK, fresh: true })).resolves.toEqual(INSPECTION);
     expect(gsc.inspect.mock.calls).toEqual([[INSPECT], [{ ...INSPECT, fresh: true }]]);
     gsc.inspect.mockResolvedValueOnce({ status: 'unavailable', reason: 'quota' });
-    await expect(call(ctxFor(gsc), 'inspect', INSPECT)).resolves.toEqual({ status: 'unavailable', reason: 'quota' });
+    await expect(call(ctxFor(gsc), 'inspect', ASK)).resolves.toEqual({ status: 'unavailable', reason: 'quota' });
     // `openInspectionLink`: the sender's window ID and the page URL, nothing else; every result passes.
     for (const result of GSC_OPEN_LINK_RESULTS) {
       const opener = fakeGsc();
@@ -293,10 +295,11 @@ describe('gsc router', () => {
     }
     for (const [name, input] of [
       ['inspect', undefined],
-      ['inspect', { url: 'file:///etc/passwd' }],
-      ['inspect', { ...INSPECT, fresh: 'yes' }],
-      ['inspect', { ...INSPECT, token: FAKE_ACCESS }],
-      ['inspect', { url: 'x'.repeat(5_000) }],
+      ['inspect', INSPECT],
+      ['inspect', { page: { ...PAGE, url: 'file:///etc/passwd' } }],
+      ['inspect', { ...ASK, fresh: 'yes' }],
+      ['inspect', { ...ASK, token: FAKE_ACCESS }],
+      ['inspect', { page: { ...PAGE, url: 'x'.repeat(5_000) } }],
       ['openInspectionLink', undefined],
       ['openInspectionLink', { url: INSPECT.url, link: LINK }],
       ['openInspectionLink', { link: LINK }],
@@ -329,7 +332,7 @@ describe('gsc router', () => {
     for (const answer of bad) {
       const leaky = fakeGsc();
       leaky.inspect.mockResolvedValue(answer as GscInspectionAnswer);
-      const error = await errorOf(call(ctxFor(leaky), 'inspect', INSPECT));
+      const error = await errorOf(call(ctxFor(leaky), 'inspect', ASK));
       expect(error.code, JSON.stringify(answer).slice(0, 120)).toBe(IPC_INTERNAL_ERROR_CODE);
       const shape = shapeOf(error, 'gsc.inspect');
       expect(shape.message).toBe(IPC_INTERNAL_ERROR_CODE);

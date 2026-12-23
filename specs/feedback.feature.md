@@ -17,7 +17,7 @@ Design: `docs/design/feedback.md`. Contract: `feedback.spec.ts`, `feedback.schem
   pressed. The type is chosen in the form, not in the review.
 - **status-bar-fits-the-narrowest-window** — In a narrow window the Status Bar's groups fold to
   icons and values (`browser-chrome.feature.md`, The status bar), Feedback too. Every group stays whole
-  inside the window, none over another, and the Render Chips take what is left.
+  inside the window, none over another, and the Render Chip takes what is left.
 - **feedback-focus-stays** — Discard draft and Keep editing take each other's place and focus;
   removing the screenshot moves focus to Add screenshot. While an image is read, buttons stay
   focusable but do nothing. Focus never falls out of the sheet, and writing never moves it.

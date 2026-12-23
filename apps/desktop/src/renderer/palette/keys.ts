@@ -6,8 +6,8 @@ import type { PaletteShortcut } from './registry';
 /** How far PageUp / PageDown move. */
 export const PALETTE_PAGE_STEP = 8;
 
-/** What a key does: move the active option, run it, close the palette, nothing (consumed), or `null` (the search box's own key). */
-export type PaletteKeyAction = { readonly type: 'move'; readonly index: number } | { readonly type: 'run' } | { readonly type: 'close' } | { readonly type: 'none' };
+/** What a key does: move the active option, scroll its preview, run it, close the palette, nothing (consumed), or `null` (the search box's own key). */
+export type PaletteKeyAction = { readonly type: 'move'; readonly index: number } | { readonly type: 'scroll'; readonly by: 1 | -1 } | { readonly type: 'run' } | { readonly type: 'close' } | { readonly type: 'none' };
 
 export interface KeyPress {
   readonly key: string;
@@ -19,9 +19,9 @@ export interface KeyPress {
 
 /**
  * `key` in the search box with option `active` of `count` active: ↑/↓ and Tab/Shift+Tab move
- * (wrapping), PageUp/PageDown jump `PALETTE_PAGE_STEP` (clamped), Enter runs, Esc closes. Tab never
- * leaves the palette (it is consumed even with nothing listed). Arrows and Enter with Ctrl, Alt or
- * Meta, and every other key, are left to the search box.
+ * (wrapping), PageUp/PageDown jump `PALETTE_PAGE_STEP` (clamped), Alt+↑/↓ scroll the preview, Enter
+ * runs, Esc closes. Tab never leaves the palette (it is consumed even with nothing listed). Any other
+ * arrow or Enter with Ctrl, Alt or Meta, and every other key, are left to the search box.
  */
 export function paletteKey(key: KeyPress, active: number, count: number): PaletteKeyAction | null {
   if (key.key === 'Escape') return { type: 'close' };
@@ -34,6 +34,7 @@ export function paletteKey(key: KeyPress, active: number, count: number): Palett
       return count === 0 ? { type: 'none' } : wrap(active + (key.shiftKey ? -1 : 1));
     case 'ArrowDown':
     case 'ArrowUp':
+      if (key.altKey && !key.ctrlKey && !key.metaKey && !key.shiftKey) return { type: 'scroll', by: key.key === 'ArrowDown' ? 1 : -1 };
       if (!plain) return null;
       return count === 0 ? { type: 'none' } : wrap(active + (key.key === 'ArrowDown' ? 1 : -1));
     case 'PageDown':

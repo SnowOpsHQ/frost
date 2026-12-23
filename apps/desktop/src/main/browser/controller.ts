@@ -3,8 +3,8 @@ import type { SavedSession } from '@app/db';
 import type { BrowserService, SeoService, TabOverridesService } from '@app/ipc-contract';
 import { copyValueOf, filterLinks, formatJson, missingAltSource, linkTargetKey, linksCsv, pageUrls, socialPreview } from '@app/seo-core';
 import { APP_WINDOW_TITLE, MAX_TABS, WINDOW_TITLE_SEPARATOR, type BrowserState, type Notice, type NoticeKind } from '@app/specs/browser.spec';
-import { OPEN_IN_TEMPLATES, type OpenInTemplateId, type OpenToolResult, type PaletteReturnFocus } from '@app/specs/command-palette.spec';
-import { isPublicAddress, openInUrl } from '@app/specs/open-in.spec';
+import { OPEN_IN_TEMPLATES, type OpenInAgreement, type OpenInTemplateId, type OpenToolResult, type PaletteReturnFocus } from '@app/specs/command-palette.spec';
+import { isPublicAddress, openInSite, openInUrl, sendsQuery } from '@app/specs/open-in.spec';
 import { FULLSCREEN_BANNER_HEIGHT, type PermissionDecision } from '@app/specs/permissions.spec';
 import type { PageCommand } from '@app/specs/page-commands.spec';
 import { DEFAULT_TAB_OVERRIDES, type RenderProfile, type TabOverrides, type TabRenderProfile } from '@app/specs/render-profile.spec';
@@ -40,6 +40,7 @@ import { createTabFinds } from './find';
 import { captureClosedTab, createClosedTabStack, restoreClosedHistory } from './history-closed-tabs';
 import { locationPartition } from '@app/specs/location-profiles.spec';
 import type { TabLocation } from '@app/specs/location-profiles.schema';
+import { pageRefOf, samePage, type PageRef } from '@app/specs/page-ref.spec';
 
 // Main-process owner of all browser state (spec `browser-chrome.feature.md` and `tabs.feature.md`,
 // Controller). Only Electron *types* are imported: the view factory and the window are injected, so
@@ -167,7 +168,7 @@ export interface BrowserController extends BrowserService {
    */
   openCommandPalette(): void;
   /** "Open in" a tool for the active tab (`BrowserService.openTool`; always present in main). */
-  openTool(tool: OpenInTemplateId): OpenToolResult;
+  openTool(tool: OpenInTemplateId, page: PageRef, agreed: OpenInAgreement): OpenToolResult;
   // Browser polish (Phase 2.5 Task 6, `browser-polish.feature.md`).
   /** Find in page on the tabs (`find.*`; Mod+F, Mod+G). */
   readonly find: FindService;
@@ -782,6 +783,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
         finds.navigated(t);
       },
       pageLost: (t) => audits.lost(t),
+      loadWasOffline: (t) => renderProfiles.loadWasOffline(t),
     });
     const unlistenEvents = tab.unlisten;
     const unlistenProfile = renderProfiles.wire(tab, view);
@@ -1010,9 +1012,11 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
   /**
    * "Open in" a tool (`browser.openTool`, `command-palette.spec.ts`): its URL from the table and the
    * active tab's own URL, opened in a background tab right of it; refused for no web page, a
-   * non-public name, a document from a non-public address, or no tab opened.
+   * non-public name, a page other than `page` (the one the user agreed to send: the tab can have moved
+   * on since), a yes for another tool or site, a query string the question did not mention (`agreed`), a document from a non-public
+   * address, or no tab opened.
    */
-  const openTool = (tool: OpenInTemplateId): OpenToolResult => {
+  const openTool = (tool: OpenInTemplateId, page: PageRef, agreed: OpenInAgreement): OpenToolResult => {
     const template = OPEN_IN_TEMPLATES.find((t) => t.id === tool);
     const tab = activeTab();
     const view = tab ? liveView(tab) : null;
@@ -1020,6 +1024,11 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     if (!template || !tab || !contents || !hasWindow() || !showsPage(tab) || !isWebUrl(tab.state.url)) return { status: 'refused', reason: 'no-page' };
     const url = openInUrl(template, tab.state.url);
     if (url === null) return { status: 'refused', reason: 'not-public' };
+    if (!samePage(page, pageRefOf(tab.state))) return { status: 'refused', reason: 'page-changed' };
+    // One tool, one site: a yes for another never covers this one.
+    if (agreed.tool !== tool || agreed.site !== openInSite(tab.state.url)) return { status: 'refused', reason: 'not-agreed' };
+    // Read from the tab itself: whatever the chrome thinks it showed, no query goes out that the user was not told about.
+    if (!agreed.query && sendsQuery(tab.state.url)) return { status: 'refused', reason: 'query-not-shown' };
     const address = options.pageAddress?.(contents) ?? null;
     if (address !== null && !isPublicAddress(address)) return { status: 'refused', reason: 'private-address' };
     // Tools never inherit the tab's render profile (render-profile.feature.md), nor its location: a third-party tool opens on the user's own connection.

@@ -330,7 +330,7 @@ describe('browse-class registry', () => {
     expect(home.webRequest.onBeforeSendHeaders.mock.calls.some((args: unknown[]) => args[0] === null)).toBe(false);
     expect(home.fire('onBeforeSendHeaders', request(a.contentsId))).toEqual({ requestHeaders: { Accept: '*/*' } });
     // A session that is not browse-class never gets a blocking listener, and the tab says so: its
-    // overrides are `failed` (the chip's "not applied"), never a silent "cookies off".
+    // overrides are `failed` (the chip's "unconfirmed"), never a silent "cookies off".
     const status = (tabId: number) => controller.getState().tabs.find((t) => t.id === tabId)!.overridesStatus;
     expect(status(a.id)).not.toBe('failed');
     off(d.id);

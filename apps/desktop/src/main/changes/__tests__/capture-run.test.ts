@@ -67,7 +67,7 @@ function fakeBrowser() {
       if (!tab) return false;
       if (state.fail) {
         // A fast failure: the error panel at once, nothing committed.
-        tab.error = { code: -105, description: 'ERR_NAME_NOT_RESOLVED', url };
+        tab.error = { code: -105, description: 'ERR_NAME_NOT_RESOLVED', url, offlinePreset: false };
         return true;
       }
       tab.url = url;
@@ -1056,7 +1056,7 @@ describe('searches in a run', () => {
       const fake = setup(readySerpFor(searches));
       fake.browser.navigate.mockImplementationOnce((url: string) => {
         const tab = fake.tab(10)!;
-        if (how === 'offline') tab.error = { code: -101, description: 'ERR_CONNECTION_RESET', url };
+        if (how === 'offline') tab.error = { code: -101, description: 'ERR_CONNECTION_RESET', url, offlinePreset: false };
         else tab.crashed = true;
         return true;
       });

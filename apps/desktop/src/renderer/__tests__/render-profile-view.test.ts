@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import { DEFAULT_RENDER_PROFILE, fitRenderViewport, MAX_CUSTOM_USER_AGENT_LENGTH, type TabRenderProfile } from '@app/specs/render-profile.spec';
 import { DEFAULT_TAB_OVERRIDES, TAB_OVERRIDES_FAILED_NOTE } from '@app/specs/render-profile.spec';
-import { badgeLabel, chipText, draftOf, geolocationDraftOf, geolocationOfDraft, outlineRect, overridesChipText, overridesFailedNote, profileOfDraft } from '../render-profile-view';
+import { badgeLabel, draftOf, draftPosition, geolocationDraftOf, geolocationOfDraft, outlineRect, overridesChipText, overridesFailedNote, positionText, profileOfDraft } from '../render-profile-view';
 
 const state = (over: Partial<TabRenderProfile> = {}): TabRenderProfile => ({
   profile: { ...DEFAULT_RENDER_PROFILE, device: 'phone', userAgent: 'googlebot-smartphone' },
@@ -19,13 +19,10 @@ describe('render-profile view', () => {
   test('render-profile-view', () => {
     expect(badgeLabel(state())).toBe('Render profile: Phone 412×915 · Googlebot smartphone');
     expect(badgeLabel(state({ source: 'site', pinned: true }))).toBe('Render profile: Phone 412×915 · Googlebot smartphone (pinned to this site)');
-    // The badge's name says what its edge does: needs a reload (dashed), not applied (solid; failed wins).
+    // The badge's name says what its edge does: needs a reload (dashed), unconfirmed (solid; failed wins).
     expect(badgeLabel(state({ needsReload: true }))).toBe('Render profile: Phone 412×915 · Googlebot smartphone · Reload to apply');
-    expect(badgeLabel(state({ status: 'failed' }))).toBe('Render profile: Phone 412×915 · Googlebot smartphone · not applied');
-    expect(badgeLabel(state({ status: 'failed', needsReload: true, source: 'site', pinned: true }))).toBe('Render profile: Phone 412×915 · Googlebot smartphone (pinned to this site) · not applied');
-    expect(chipText(state())).toBe('Phone 412×915 · Googlebot smartphone');
-    expect(chipText(state({ needsReload: true }))).toBe('Phone 412×915 · Googlebot smartphone · Reload to apply');
-    expect(chipText(state({ status: 'failed', needsReload: true }))).toBe('Phone 412×915 · Googlebot smartphone · not applied');
+    expect(badgeLabel(state({ status: 'failed' }))).toBe('Render profile: Phone 412×915 · Googlebot smartphone · unconfirmed');
+    expect(badgeLabel(state({ status: 'failed', needsReload: true, source: 'site', pinned: true }))).toBe('Render profile: Phone 412×915 · Googlebot smartphone (pinned to this site) · unconfirmed');
   });
 
   test('outline-follows-the-fit', () => {
@@ -74,10 +71,24 @@ describe('tab overrides failure', () => {
   test('tab-overrides-failure-shown', () => {
     const cookies = { ...DEFAULT_TAB_OVERRIDES, cookiesDisabled: true };
     expect(overridesChipText(cookies, 'applying')).toBe('Cookies off');
-    expect(overridesChipText(cookies, 'failed')).toBe('Cookies off · not applied');
+    expect(overridesChipText(cookies, 'failed')).toBe('Cookies off · unconfirmed');
     expect(overridesChipText(DEFAULT_TAB_OVERRIDES, 'failed')).toBeNull();
     expect(overridesFailedNote(cookies, 'failed')).toBe(TAB_OVERRIDES_FAILED_NOTE);
     expect(overridesFailedNote(cookies, 'active')).toBeNull();
     expect(overridesFailedNote(DEFAULT_TAB_OVERRIDES, 'failed')).toBeNull();
+  });
+});
+
+// render-profile.feature.md, The custom field: the position grid plots what is typed, and says it in words.
+describe('location draft position', () => {
+  test('location-draft-position', () => {
+    const at = (latitude: string, longitude: string) => draftPosition({ latitude, longitude, accuracy: '' });
+    // The accuracy is no part of it, nor the number of decimals.
+    expect(at('40.7128', '-74.006')).toEqual({ latitude: 40.7128, longitude: -74.006 });
+    expect(at(' 1.1234567 ', '0')).toEqual({ latitude: 1.1234567, longitude: 0 });
+    for (const [latitude, longitude] of [['', '0'], ['0', ''], ['91', '0'], ['0', '-181'], ['1e1', '0'], ['+4', '0']] as const) expect(at(latitude, longitude), `${latitude} ${longitude}`).toBeNull();
+    expect(positionText({ latitude: 40.7128, longitude: -74.006 })).toBe('40.7° north, 74° west');
+    expect(positionText({ latitude: -33.8688, longitude: 151.2093 })).toBe('33.9° south, 151.2° east');
+    expect(positionText({ latitude: 0, longitude: -0.01 })).toBe('0°, 0°');
   });
 });

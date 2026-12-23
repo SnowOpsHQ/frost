@@ -4,41 +4,58 @@ import type { BrowserState } from '@app/specs/browser.spec';
 import { editRenderProfile, type RenderCustomKind } from '@app/specs/browser-menu.spec';
 import {
   DEFAULT_RENDER_PROFILE,
+  GEOLOCATION_FIELD_NOTE,
   GEOLOCATION_LIMITS,
+  GEOLOCATION_PRESETS,
   MAX_CUSTOM_USER_AGENT_LENGTH,
+  NOT_THE_REAL_CRAWLER_LABEL,
+  PINNED_TO_SITE_LABEL,
+  RELOAD_TO_APPLY_LABEL,
+  RENDER_CHANGES_LABEL,
   RENDER_CONTROL_TEST_IDS as IDS,
   RENDER_CONTROL_TEXT,
   RENDER_CUSTOM_CANCEL_LABEL,
+  RENDER_CUSTOM_CITIES_LABEL,
   RENDER_CUSTOM_FIELD_LABELS,
-  RENDER_CUSTOM_SET_LABEL,
+  RENDER_CUSTOM_GRID,
+  RENDER_CUSTOM_SET_LABELS,
   RENDER_NOTES_CLOSE_LABEL,
   RENDER_NOTES_ID,
   RENDER_NOTES_LABEL,
+  RENDER_NOTES_LIMITS_LABEL,
+  RENDER_UNCONFIRMED,
+  type RenderChangeKey,
   type RenderControlProps,
   type RenderControlTab,
   type RenderNotesToggle,
 } from '@app/specs/render-profile.spec';
-import { ChevronIcon, CloseIcon, WarningGlyph } from '../icons';
+import { BlockedIcon, ChevronIcon, CloseIcon, CodeIcon, GlobeIcon, LocationIcon, PinIcon, ReloadIcon, RobotIcon, SpeedIcon, ThemeIcon, WarningGlyph } from '../icons';
+import { useFocusKept } from '../hooks/useFocusKept';
 import { actions } from '../ipc';
 import {
   consumeRenderCustomRequest,
   RENDER_CUSTOM_UNSEEN,
+  renderChanges,
   renderControlView,
   renderCustomFieldEnds,
+  renderNeedsReload,
   renderNotes,
   renderNotesOpen,
   NO_RENDER_NOTES,
   setRenderNotesOpen,
   trackRenderNotes,
 } from '../render-control-view';
-import { draftOf, geolocationDraftOf, geolocationOfDraft, profileOfDraft, type GeolocationDraft } from '../render-profile-view';
+import { draftOf, draftPosition, geolocationDraftOf, geolocationOfDraft, positionText, profileOfDraft, type GeolocationDraft } from '../render-profile-view';
+import '../render-notes.css';
+import { Chip, ChipGroup } from './Chips';
 import { RenderProfileIcon } from './RenderProfile';
 
 // The address bar's render control, the notes row and the custom field (spec `render-profile.feature.md`,
 // The render control, The notes row, The custom field; the Browser-menu plan, D6, as lane L5 moved it).
 // What they show comes from `render-control-view.ts`; every change goes through an existing procedure
-// (`browser.popupRenderMenu`, `setRenderProfile`, `clearRenderProfile`, `tabOverrides.set`). The summary is
-// the status bar's (`StatusBar.tsx`). Styling is the bundled styles.css only (strict CSP).
+// (`browser.popupRenderMenu`, `setRenderProfile`, `clearRenderProfile`, `tabOverrides.set`, `reload`). The
+// chip that counts the changes is the status bar's (`StatusBar.tsx`). Styling is the bundled stylesheets only
+// (render-notes.css, styles.css; strict CSP).
 
 /** The render control's class: focus returns to it (`focusRenderControl`). */
 export const RENDER_MENU_BUTTON_CLASS = 'render-control';
@@ -139,32 +156,125 @@ export function RenderControl({ tab }: RenderControlProps) {
   );
 }
 
+const CHANGE_ICONS: Record<RenderChangeKey, typeof GlobeIcon> = {
+  device: RenderProfileIcon,
+  'user-agent': GlobeIcon,
+  network: SpeedIcon,
+  javascript: CodeIcon,
+  cache: ReloadIcon,
+  css: ThemeIcon,
+  cookies: BlockedIcon,
+  location: LocationIcon,
+};
+
+const LIMITS_ID = 'render-notes-full';
+
 /**
- * The notes row under the page header: whichever notes apply to the active tab, and a close button at its
- * end, which gives focus to the status bar's first render chip; `hidden` while closed.
+ * The notes row under the page header: what this tab pretends, a cell per change; the full notes behind a
+ * disclosure; Reload to apply while one is needed; and a close button at its end, which gives focus to the
+ * status bar's render chip. `hidden` while closed. A focused control that goes, with the row or on its own (the page
+ * reloaded, the last change was turned off, another tab), hands focus to the open row's close button, else to
+ * the chip, else to the render control.
  */
 export function RenderNotes({ tab, notes }: { readonly tab: RenderControlTab | undefined; readonly notes: RenderNotesToggle }) {
-  if (!tab || tab.fullscreen !== null) return null;
+  const slot = useRef<HTMLDivElement>(null);
+  useFocusKept(slot, () => slot.current?.querySelector<HTMLElement>(':scope > :not([hidden]) .render-notes-close') ?? renderNotesChip() ?? document.querySelector<HTMLElement>(`.${RENDER_MENU_BUTTON_CLASS}`));
+  return (
+    // Always there, and no box of its own: it outlives the row to notice that a focused control went.
+    <div ref={slot} className="render-notes-slot">
+      {!tab || tab.fullscreen !== null || renderChanges(tab).length === 0 ? null : <NotesRow key={tab.id} tab={tab} notes={notes} />}
+    </div>
+  );
+}
+
+/** The status bar's chip that opens the row, while there is one. */
+const renderNotesChip = () => document.querySelector<HTMLElement>(`[aria-controls="${RENDER_NOTES_ID}"]`);
+
+function NotesRow({ tab, notes }: { readonly tab: RenderControlTab; readonly notes: RenderNotesToggle }) {
+  const [limits, setLimits] = useState(false);
+  const full = useRef<HTMLUListElement>(null);
   const list = renderNotes(tab);
-  if (list.length === 0) return null;
+  const failures = list.filter((note) => note.tone === 'danger');
+  const limited = list.filter((note) => note.tone !== 'danger' && note.key !== 'pinned');
+  // Opened, the notes may start under the row's fold: bring them into its scroll box.
+  useEffect(() => {
+    if (limits) full.current?.scrollIntoView({ block: 'nearest' });
+  }, [limits]);
   const close = (): void => {
     if (notes.open) notes.toggle();
-    document.querySelector<HTMLElement>(`[aria-controls="${RENDER_NOTES_ID}"]`)?.focus();
+    renderNotesChip()?.focus();
   };
   return (
-    <section id={RENDER_NOTES_ID} className="render-notes" data-testid={IDS.notes} aria-label={RENDER_NOTES_LABEL} hidden={!notes.open}>
-      {/* A scrolling region, so it takes keyboard focus (tabIndex 0) to be scrolled. */}
-      <ul className="render-notes-list" tabIndex={0}>
-        {list.map((note) => (
-          <li key={note.key} className="render-note" data-tone={note.tone} data-testid={`render-note-${note.key}`}>
+    <section id={RENDER_NOTES_ID} className="render-notes" data-testid={IDS.notes} aria-label={RENDER_NOTES_LABEL} hidden={!notes.open} tabIndex={0}>
+      {/* The section is a scrolling region, so it takes keyboard focus (tabIndex 0) to be scrolled. */}
+      <div role="group" aria-label={RENDER_CHANGES_LABEL}>
+        {failures.map((note) => (
+          <p key={note.key} className="render-note" data-tone={note.tone} data-testid={`render-note-${note.key}`}>
             {note.text}
-            {note.detail ? <span className="render-note-detail"> {note.detail}</span> : null}
-          </li>
+          </p>
         ))}
-      </ul>
-      <button type="button" className="tool render-notes-close" data-testid={IDS.notesClose} aria-label={RENDER_NOTES_CLOSE_LABEL} title={RENDER_NOTES_CLOSE_LABEL} onClick={close}>
-        <CloseIcon />
-      </button>
+        <ul className="render-changes">
+          {renderChanges(tab).map((change) => {
+            const ChangeIcon = change.crawler ? RobotIcon : CHANGE_ICONS[change.key];
+            return (
+              <li key={change.key} className="render-change" data-testid={`render-change-${change.key}`}>
+                <div className="render-change-head">
+                  <ChangeIcon />
+                  <span className="render-change-title">{change.title}</span>
+                  {change.crawler ? (
+                    <span className="render-change-tag" data-tone="warn" data-testid={IDS.crawler}>
+                      {NOT_THE_REAL_CRAWLER_LABEL}
+                    </span>
+                  ) : null}
+                  {change.unconfirmed ? (
+                    <span className="render-change-tag" data-tone="danger">
+                      {RENDER_UNCONFIRMED}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="render-change-note">
+                  {change.note}
+                  {change.value === undefined ? null : <span className="render-change-value"> {change.value}</span>}
+                </p>
+              </li>
+            );
+          })}
+        </ul>
+        {limited.length > 0 ? (
+          <ul ref={full} id={LIMITS_ID} className="render-notes-full" hidden={!limits}>
+            {limited.map((note) => (
+              <li key={note.key} data-testid={`render-note-${note.key}`}>
+                {note.detail ? <span className="render-note-name">{note.text}</span> : note.text}
+                {note.detail ? ` ${note.detail}` : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+      <div className="render-notes-foot">
+        {limited.length > 0 ? (
+          <button type="button" className="render-notes-limits" data-testid={IDS.notesLimits} aria-expanded={limits} aria-controls={LIMITS_ID} onClick={() => setLimits(!limits)}>
+            {RENDER_NOTES_LIMITS_LABEL}
+            <ChevronIcon />
+          </button>
+        ) : null}
+        {tab.renderProfile?.pinned === true ? (
+          <span className="render-notes-pinned" data-testid="render-note-pinned">
+            <PinIcon />
+            {PINNED_TO_SITE_LABEL}
+          </span>
+        ) : null}
+        <span className="render-notes-end">
+          {renderNeedsReload(tab) ? (
+            <button type="button" className="render-button render-button-primary" data-testid={IDS.notesReload} onClick={() => void actions.reload()}>
+              {RELOAD_TO_APPLY_LABEL}
+            </button>
+          ) : null}
+          <button type="button" className="tool render-notes-close" data-testid={IDS.notesClose} aria-label={RENDER_NOTES_CLOSE_LABEL} title={RENDER_NOTES_CLOSE_LABEL} onClick={close}>
+            <CloseIcon />
+          </button>
+        </span>
+      </div>
     </section>
   );
 }
@@ -172,7 +282,7 @@ export function RenderNotes({ tab, notes }: { readonly tab: RenderControlTab | u
 /**
  * Each tab's notes row, kept in the chrome (`trackRenderNotes`): updated from every browser state, the
  * background tabs' too, so a warning that starts to apply to a tab in the background opens its row for when
- * it is shown. Returns whether the active tab's row is open, and its toggle (the status bar's chips).
+ * it is shown. Returns whether the active tab's row is open, and its toggle (the status bar's chip).
  */
 export function useRenderNotes(state: BrowserState | null): RenderNotesToggle {
   const [store, setStore] = useState(NO_RENDER_NOTES);
@@ -226,6 +336,27 @@ export function useRenderCustomField(state: BrowserState | null): { readonly fie
   return { field, close: () => setField(null) };
 }
 
+/** Where the typed position is on the globe: the equator, the prime meridian and a line each 60° and 45°, the point on its two lines. */
+function PositionGrid({ draft }: { readonly draft: GeolocationDraft }) {
+  const { width, height, label, empty } = RENDER_CUSTOM_GRID;
+  const position = draftPosition(draft);
+  const x = position === null ? 0 : ((position.longitude + 180) / 360) * width;
+  const y = position === null ? 0 : ((90 - position.latitude) / 180) * height;
+  const meridians = [60, 120, 240, 300].map((degrees) => `M${(degrees / 360) * width} 0V${height}`);
+  return (
+    <svg className="render-custom-grid" data-testid="render-custom-grid" width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`${label}: ${position === null ? empty : positionText(position)}`}>
+      <path className="render-custom-grid-line" d={`${meridians.join('')}M0 ${height / 4}H${width}M0 ${(height / 4) * 3}H${width}`} />
+      <path className="render-custom-grid-axis" d={`M${width / 2} 0V${height}M0 ${height / 2}H${width}`} />
+      {position === null ? null : (
+        <>
+          <path className="render-custom-grid-cross" d={`M${x} 0V${height}M0 ${y}H${width}`} />
+          <circle className="render-custom-grid-point" cx={x} cy={y} r="3.5" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 /** The custom field in the page header: a custom user agent, or a location; Set, Cancel, Esc. */
 export function RenderCustomFieldForm({ field, tab, onDone }: { readonly field: RenderCustomField; readonly tab: RenderControlTab; readonly onDone: () => void }) {
   const first = useRef<HTMLInputElement>(null);
@@ -252,6 +383,16 @@ export function RenderCustomFieldForm({ field, tab, onDone }: { readonly field: 
     }
     onDone();
   };
+  const buttons = (
+    <span className="render-custom-buttons">
+      <button type="submit" className="render-button render-button-primary" data-testid={IDS.customSet}>
+        {RENDER_CUSTOM_SET_LABELS[field.kind]}
+      </button>
+      <button type="button" className="render-button" data-testid={IDS.customCancel} onClick={onDone}>
+        {RENDER_CUSTOM_CANCEL_LABEL}
+      </button>
+    </span>
+  );
   return (
     <form
       className="render-custom"
@@ -271,45 +412,71 @@ export function RenderCustomFieldForm({ field, tab, onDone }: { readonly field: 
         }
       }}
     >
-      <span className="render-custom-title">{label}</span>
-      {field.kind === 'user-agent' ? (
-        <input
-          ref={first}
-          className="render-custom-input render-custom-ua"
-          data-testid={IDS.customUserAgent}
-          aria-label={label}
-          placeholder="User-Agent header"
-          spellCheck={false}
-          maxLength={MAX_CUSTOM_USER_AGENT_LENGTH}
-          value={userAgent}
-          onChange={(event) => setUserAgent(event.target.value)}
-        />
-      ) : (
-        <>
-          <input ref={first} className="render-custom-input render-custom-geo" data-testid={IDS.customLatitude} aria-label="Latitude" placeholder="Latitude" inputMode="decimal" value={geo.latitude} onChange={(event) => setGeo({ ...geo, latitude: event.target.value })} />
-          <input className="render-custom-input render-custom-geo" data-testid={IDS.customLongitude} aria-label="Longitude" placeholder="Longitude" inputMode="decimal" value={geo.longitude} onChange={(event) => setGeo({ ...geo, longitude: event.target.value })} />
-          <input
-            className="render-custom-input render-custom-geo"
-            data-testid={IDS.customAccuracy}
-            aria-label={`Accuracy in metres (${GEOLOCATION_LIMITS.minAccuracy}–${GEOLOCATION_LIMITS.maxAccuracy})`}
-            placeholder="Accuracy (m)"
-            inputMode="numeric"
-            value={geo.accuracy}
-            onChange={(event) => setGeo({ ...geo, accuracy: event.target.value })}
-          />
-        </>
-      )}
-      <button type="submit" className="render-custom-button render-custom-set" data-testid={IDS.customSet}>
-        {RENDER_CUSTOM_SET_LABEL}
-      </button>
-      <button type="button" className="render-custom-button" data-testid={IDS.customCancel} onClick={onDone}>
-        {RENDER_CUSTOM_CANCEL_LABEL}
-      </button>
-      {error !== null ? (
-        <span className="render-custom-error" role="alert" data-testid="render-custom-error">
-          {error}
-        </span>
-      ) : null}
+      {field.kind === 'location' ? <PositionGrid draft={geo} /> : null}
+      <div className="render-custom-main">
+        <div className="render-custom-row">
+          <span className="render-custom-title">{label}</span>
+          {field.kind === 'user-agent' ? (
+            <input
+              ref={first}
+              className="render-custom-input render-custom-ua"
+              data-testid={IDS.customUserAgent}
+              aria-label={label}
+              placeholder="User-Agent header"
+              spellCheck={false}
+              maxLength={MAX_CUSTOM_USER_AGENT_LENGTH}
+              value={userAgent}
+              onChange={(event) => setUserAgent(event.target.value)}
+            />
+          ) : (
+            <ChipGroup label={RENDER_CUSTOM_CITIES_LABEL}>
+              {GEOLOCATION_PRESETS.map((city) => {
+                const at = draftPosition(geo);
+                const pressed = at !== null && at.latitude === city.geolocation.latitude && at.longitude === city.geolocation.longitude;
+                return (
+                  <Chip key={city.id} pressed={pressed} data-testid={`render-custom-city-${city.id}`} onClick={() => setGeo(geolocationDraftOf(city.geolocation))}>
+                    {city.label}
+                  </Chip>
+                );
+              })}
+            </ChipGroup>
+          )}
+          {field.kind === 'user-agent' ? buttons : null}
+        </div>
+        {field.kind === 'location' ? (
+          <>
+            <div className="render-custom-row">
+              <label className="render-custom-input render-custom-labelled">
+                Latitude
+                <input ref={first} className="render-custom-number" data-testid={IDS.customLatitude} inputMode="decimal" value={geo.latitude} onChange={(event) => setGeo({ ...geo, latitude: event.target.value })} />
+              </label>
+              <label className="render-custom-input render-custom-labelled">
+                Longitude
+                <input className="render-custom-number" data-testid={IDS.customLongitude} inputMode="decimal" value={geo.longitude} onChange={(event) => setGeo({ ...geo, longitude: event.target.value })} />
+              </label>
+              <label className="render-custom-input render-custom-labelled">
+                Accuracy
+                <input
+                  className="render-custom-number render-custom-metres"
+                  data-testid={IDS.customAccuracy}
+                  aria-label={`Accuracy in metres (${GEOLOCATION_LIMITS.minAccuracy}–${GEOLOCATION_LIMITS.maxAccuracy})`}
+                  inputMode="numeric"
+                  value={geo.accuracy}
+                  onChange={(event) => setGeo({ ...geo, accuracy: event.target.value })}
+                />
+                <span aria-hidden="true">m</span>
+              </label>
+              {buttons}
+            </div>
+            <p className="render-custom-note">{GEOLOCATION_FIELD_NOTE}</p>
+          </>
+        ) : null}
+        {error !== null ? (
+          <p className="render-custom-error" role="alert" data-testid="render-custom-error">
+            {error}
+          </p>
+        ) : null}
+      </div>
     </form>
   );
 }

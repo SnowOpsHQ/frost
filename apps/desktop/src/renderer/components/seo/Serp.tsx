@@ -27,6 +27,7 @@ import {
   packUpdateLine,
   resultRows,
   searchParamFacts,
+  searchShown,
   serpParams,
   serpStateView,
   type SerpStateView,
@@ -348,6 +349,7 @@ export function Serp({ tab }: { readonly tab: TabState }) {
     );
   }
   const params = serpParams(state.serp);
+  const search = searchShown(state.serp);
   const view = serpStateView(state.serp);
   const ready = state.serp.status === 'ready' ? state.serp.snapshot : null;
   return (
@@ -365,7 +367,7 @@ export function Serp({ tab }: { readonly tab: TabState }) {
         state={state}
         tools={
           <>
-            {params && <OpenInAi tabId={tab.id} testId="serp-open-in" />}
+            {search && <OpenInAi search={search} testId="serp-open-in" />}
             {params && <IntentLine state={state} intentState={intentState} onEnabled={refreshIntent} />}
             <PackCard pack={state.pack} />
           </>
