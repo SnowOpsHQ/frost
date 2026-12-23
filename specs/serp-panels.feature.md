@@ -180,7 +180,8 @@ named test.
   not the same, each with its reason; the summary counts them; a browser request without a page leaves nothing
   compared.
 - **Scenario: probe-facts-of-what-was-read** — a cut page, an error page and an answer that could not be read:
-  what each cell says of a directive, a canonical and a word count, and of the text's likeness.
+  what each cell says of a directive, a canonical and a word count, and of the text's likeness. A fact a row
+  names as `unread` is "not in the part read", and its crawler was compared in part: never "the same".
 - **Scenario: probe-table-cells** — a row's status, redirect hops, robots.txt verdict, noindex /
   nofollow, canonical, word count, size (with "cut") and text similarity as short text, the longer
   wording (`PROBE_OUTCOME_MESSAGES`, `PROBE_ROBOTS_VERDICT_LABELS`) as the cell's title; a row still

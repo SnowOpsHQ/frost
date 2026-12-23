@@ -309,6 +309,7 @@ export function createProbes(options: ProbesOptions): Probes {
           xRobotsTag: read.xRobotsTag,
           noindex: read.noindex,
           nofollow: read.nofollow,
+          ...(read.unread ? { unread: read.unread } : {}),
           canonical: read.canonical,
           canonicals: read.canonicals,
           wordCount: read.wordCount,

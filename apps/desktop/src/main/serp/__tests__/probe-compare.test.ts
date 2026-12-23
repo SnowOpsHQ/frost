@@ -8,6 +8,7 @@ import { describe, expect, test } from 'vitest';
 import { FETCH_DISCLOSURE } from '@app/specs/fetcher.spec';
 import { USER_AGENT_TEMPLATES } from '@app/specs/render-profile.spec';
 import { ROBOTS_FETCH_LIMITS } from '@app/specs/seo-indexability.spec';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import type { RobotsFetch } from '@app/specs/seo-snapshot.spec';
 import {
   LLMS_TXT_LIMITS,
@@ -23,7 +24,7 @@ import {
   probeAgent,
   probeUserAgent,
 } from '@app/specs/visibility-probes.spec';
-import { ProbeDiffSchema, ProbePageAnswerSchema, ProbeRobotsAnswerSchema, ProbeRowSchema, type ProbePageAnswer, type ProbeRow } from '@app/specs/visibility-probes.schema';
+import { PROBE_DIRECTIVE_LIMITS, ProbeDiffSchema, ProbePageAnswerSchema, ProbeRobotsAnswerSchema, ProbeRowSchema, type ProbePageAnswer, type ProbeRow } from '@app/specs/visibility-probes.schema';
 import { agentDirectives, canonicalsOf, diffRow, diffsOf, directivesOf, pendingRow, robotsVerdict, textSimilarity, xRobotsTags } from '../probe-compare';
 import { runProbeJob, textSignature } from '../probe-parse';
 
@@ -176,6 +177,67 @@ describe('probe agents and reading', () => {
     expect(agentDirectives(probeAgent('claudebot'), metas, [])).toEqual({ metaRobots: { general: ['noarchive'], agent: ['noindex'] }, xRobotsTag: { general: [], agent: [] }, noindex: true, nofollow: false });
     for (const id of ['browser', 'googlebot', 'bingbot', 'gptbot', 'perplexitybot'] as const) expect(agentDirectives(probeAgent(id), metas, []), id).toMatchObject({ metaRobots: { general: ['noarchive'], agent: [] }, noindex: false, nofollow: false });
     expect(agentDirectives(probeAgent('browser'), [{ name: 'ROBOTS', content: 'none' }], [])).toMatchObject({ noindex: true, nofollow: true });
+  });
+
+  test('probes-verdicts-before-caps', () => {
+    const page = (head: string, extra: Record<string, unknown> = {}) => ({ kind: 'page', agent: 'googlebot', url: PAGE, contentType: 'text/html; charset=utf-8', xRobotsTag: null, link: null, html: true, body: enc(`<!doctype html><html><head><title>t</title>${head}</head><body><p>one two</p></body></html>`), ...extra });
+    const row = (job: Record<string, unknown>): ProbeRow => {
+      const { kind, ...read } = answerOf(runProbeJob(job));
+      return { ...pendingRow(job.agent as ProbeRow['agent']), outcome: 'ok', status: 200, finalUrl: PAGE, ...read };
+    };
+    const names = Array.from({ length: PROBE_DIRECTIVE_LIMITS.maxDirectives }, (_, i) => `d${i}`);
+    for (const fact of ['nofollow', 'noindex'] as const) {
+      // The same directives in another order: more than are shown, all of them read. In a tag, and in the header.
+      const [first, last] = [[fact, ...names].join(','), [...names, fact].join(',')];
+      for (const [browser, crawler] of [
+        [page(`<meta name="robots" content="${last}">`, { agent: 'browser' }), page(`<meta name="robots" content="${first}">`)],
+        [page('', { agent: 'browser', xRobotsTag: last }), page('', { xRobotsTag: first })],
+      ]) {
+        const [base, other] = [row(browser!), row(crawler!)];
+        expect([base[fact], other[fact], base.unread, other.unread], fact).toEqual([true, true, undefined, undefined]);
+        expect(diffRow(base, other)?.facts, fact).toEqual([]);
+        // The list shown is cut, and still says what decided.
+        const shown = [...base.metaRobots!.general, ...base.xRobotsTag!.general];
+        expect(shown).toHaveLength(names.length);
+        expect(shown).toContain(fact);
+      }
+      // A source cut before its end: what was not seen in it is not known to be missing, whichever side it is on.
+      const said = row(page(`<meta name="robots" content="${fact}">`));
+      const long = 'x'.repeat(300);
+      const whole = row(page('<meta name="robots" content="all">', { agent: 'browser' }));
+      expect(diffRow(whole, said)?.facts).toEqual([fact]);
+      for (const cut of [
+        page(`<meta name="robots" content="${long},${fact}">`, { agent: 'browser' }),
+        page(`${'<meta name="robots" content="all">'.repeat(SNAPSHOT_LIMITS.maxRepeated)}<meta name="robots" content="${fact}">`, { agent: 'browser' }),
+        page('', { agent: 'browser', xRobotsTag: `${'y'.repeat(PROBE_LIMITS.maxHeaderChars - 5)},${fact}`.slice(0, PROBE_LIMITS.maxHeaderChars) }),
+      ]) {
+        const base = row(cut);
+        expect(ProbeRowSchema.safeParse(base).success).toBe(true);
+        expect([base[fact], base.unread?.includes(fact)]).toEqual([false, true]);
+        expect(diffRow(base, said)?.facts).toEqual([]);
+        expect(diffRow({ ...said, agent: 'browser' }, { ...base, agent: 'googlebot' })?.facts).toEqual([]);
+      }
+      // What a cut source did say stands; its last word may be the start of another one, and says nothing.
+      expect(row(page(`<meta name="robots" content="${fact},${long}">`))).toMatchObject({ [fact]: true });
+      expect(row(page(`<meta name="robots" content="${fact},${long}">`)).unread).toEqual([fact === 'noindex' ? 'nofollow' : 'noindex']);
+      const header = `${'y'.repeat(PROBE_LIMITS.maxHeaderChars - fact.length - 1)},${fact}`;
+      expect(row(page('', { xRobotsTag: header }))).toMatchObject({ [fact]: false, unread: ['noindex', 'nofollow'] });
+      // A cut tag of another crawler's says nothing to this one; its own does.
+      const claude = `<meta name="claudebot" content="${'x'.repeat(2_000)},${fact}">`;
+      expect(row(page(claude)).unread).toBeUndefined();
+      expect(row(page(claude, { agent: 'claudebot' })).unread).toEqual(['noindex', 'nofollow']);
+    }
+    // A canonical the header may have named past its end.
+    const link = `<https://www.example.com/a>; rel="preload"; title="${'t'.repeat(PROBE_LIMITS.maxHeaderChars)}`.slice(0, PROBE_LIMITS.maxHeaderChars);
+    const silent = row(page('', { agent: 'browser', link }));
+    expect([silent.canonical, silent.unread]).toEqual([null, ['canonical']]);
+    const named = row(page('<link rel="canonical" href="/guide/shoes">'));
+    expect(diffRow(silent, named)?.facts).toEqual([]);
+    expect(row(page('<link rel="canonical" href="/guide/shoes">', { link })).unread).toBeUndefined();
+    // On a page cut before its end, the header's canonical may not be the one that counts: the HTML's comes first.
+    const header = row(page('', { agent: 'browser', link: '<https://www.example.com/other>; rel="canonical"' }));
+    expect(diffRow(header, named)?.facts).toEqual(['canonical']);
+    expect(diffRow({ ...header, partial: true }, named)?.facts).toEqual([]);
   });
 
   test('probes-page-facts', () => {

@@ -256,6 +256,17 @@ describe('Visibility panel view model', () => {
     expect(texts('perplexitybot')).toEqual(['Not in the headers', 'Not in the headers', 'None in the headers', '—']);
     expect(texts('oai-searchbot')).toEqual(['No', 'No', 'None', '—']);
     expect(cell(table, 'text', 'googlebot').text).toBe('40% alike in the part read');
+    // A header or tag that was cut: only what it may still say is not known, and its crawler is never "the same".
+    const cut = state({
+      rows: [row('browser', { nofollow: true }), row('googlebot', { ...none, unread: ['nofollow', 'canonical'] }), row('bingbot', { nofollow: true })],
+      diffs: [diff('googlebot', []), diff('bingbot', [])],
+    });
+    const said = probeTable(cut)!;
+    expect((['noindex', 'nofollow', 'canonical', 'wordCount'] as const).map((fact) => cell(said, fact, 'googlebot').text)).toEqual(['No', 'Not in the part read', 'None in the part read', '420']);
+    expect(probeDifferences(cut)!.sameInPart.map((agent) => agent.agent)).toEqual(['googlebot']);
+    expect(probeDifferences(cut)!.same.map((agent) => agent.agent)).toEqual(['bingbot']);
+    expect(probeSummary(cut)).toBe('Done: no difference found; 1 compared in part');
+    expect(probeNotes(cut).truncated).toBe(PROBE_TRUNCATED_NOTE);
   });
 
   test('probe-comparison', () => {

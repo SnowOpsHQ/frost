@@ -258,6 +258,11 @@ describe('agent ports', () => {
     probes = { ...PROBES_DONE, url: 'https://u:pw@example.com/a#top', rows: [{ ...PROBES_DONE.rows[0]!, finalUrl: 'https://u:pw@example.com/a#x' }] };
     const stripped = await port.latest(4);
     expect(stripped.status === 'ok' && [stripped.data.url, stripped.data.agents[0]!.finalUrl]).toEqual(['https://example.com/a', 'https://example.com/a']);
+    // A directive that was not seen where something was cut is not known, never "no"; one that was seen is.
+    const whole = PROBES_DONE.rows[0]!;
+    probes = { ...PROBES_DONE, rows: [{ ...whole, partial: true }, { ...whole, truncated: true, noindex: true }, { ...whole, unread: ['nofollow'] }] };
+    const cut = await port.latest(4);
+    expect(cut.status === 'ok' && cut.data.agents.map((agent) => [agent.noindex, agent.nofollow])).toEqual([[null, null], [true, null], [false, null]]);
     // Idle: said, with the state.
     probes = { ...PROBES_DONE, status: 'idle', rows: [], diffs: [], startedAt: null, finishedAt: null };
     expect(await port.latest(4)).toMatchObject({ status: 'unavailable', state: 'idle' });

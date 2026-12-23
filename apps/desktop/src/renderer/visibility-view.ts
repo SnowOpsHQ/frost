@@ -122,10 +122,11 @@ const waiting = (row: ProbeRow): boolean => row.outcome === 'pending' || row.out
 const IN_PART = 'in the part read';
 
 /**
- * Where what a row was not seen to say was looked for (`null`: everywhere it could be). A cut page may say
- * it later; an error page's body is not read, only its headers.
+ * Where what a row was not seen to say (of `fact`) was looked for (`null`: everywhere it could be). A cut page,
+ * header or tag may say it later; an error page's body is not read, only its headers.
  */
-function lookedIn(row: ProbeRow): string | null {
+function lookedIn(row: ProbeRow, fact?: NonNullable<ProbeRow['unread']>[number]): string | null {
+  if (fact !== undefined && row.unread?.includes(fact)) return IN_PART;
   if (row.outcome === 'http-status') return 'in the headers';
   return row.truncated || row.partial ? IN_PART : null;
 }
@@ -155,13 +156,13 @@ function cellOf(fact: ProbeTableFact, row: ProbeRow, diff: ProbeDiff | undefined
       const value = row[fact];
       if (value === null) return { text: DASH };
       const title = [directivesText('meta robots', row.metaRobots), directivesText('X-Robots-Tag', row.xRobotsTag)].filter((part) => part !== null).join('\n');
-      const where = lookedIn(row);
+      const where = lookedIn(row, fact);
       return { text: value ? 'Yes' : where === null ? 'No' : `Not ${where}`, title: title === '' ? undefined : title };
     }
     case 'canonical': {
       if (!answered(row) || (row.canonical === null && row.canonicals === null)) return { text: DASH };
       const conflicts = row.canonicals?.conflicts.map((conflict) => PROBE_CANONICAL_CONFLICT_MESSAGES[conflict]) ?? [];
-      const where = lookedIn(row);
+      const where = lookedIn(row, fact);
       if (row.canonical === null) return { text: where === null ? 'None' : `None ${where}`, title: conflicts.length > 0 ? conflicts.join('\n') : undefined };
       return { text: row.canonical, title: [row.canonical, ...conflicts].join('\n'), mono: true };
     }
@@ -280,11 +281,11 @@ export interface ProbeDifferences {
   readonly browser: string | null;
 }
 
-/** How far `diff` could look: a page is compared only when both answers were read (main's `diffRow`). */
+/** How far `diff` could look: a page is compared only when both answers were read (main's `diffRow`), and whole only when neither has anything `unread`. */
 function reachOf(state: ProbesState, diff: ProbeDiff): ProbeReach {
-  const read = (agent: ProbeAgentId) => state.rows.find((row) => row.agent === agent)?.outcome === 'ok';
-  if (!read(PROBE_BASELINE) || !read(diff.agent)) return 'none';
-  return diff.contentTruncated ? 'part' : 'whole';
+  const pair = [PROBE_BASELINE, diff.agent].map((agent) => state.rows.find((row) => row.agent === agent));
+  if (pair.some((row) => row?.outcome !== 'ok')) return 'none';
+  return diff.contentTruncated || pair.some((row) => row?.unread) ? 'part' : 'whole';
 }
 
 /** Why an agent's answer has no page to compare, in a few words (`null`: it has one). */
@@ -370,7 +371,7 @@ function robotsFileText(file: ProbesState['robotsTxt'][number]): string {
 /** The notes a run carries: cut content, the AI crawlers' modelled directives, robots.txt as served to frost. */
 export function probeNotes(state: ProbesState): ProbeNotes {
   return {
-    truncated: state.diffs.some((diff) => diff.contentTruncated) ? PROBE_TRUNCATED_NOTE : null,
+    truncated: state.diffs.some((diff) => diff.contentTruncated || reachOf(state, diff) === 'part') ? PROBE_TRUNCATED_NOTE : null,
     modelled: state.rows.length > 0 ? PROBE_MODELLED_DIRECTIVES_NOTE : null,
     robots: state.robotsTxt.map((file) => ({ url: file.url, text: robotsFileText(file) })),
     robotsNote: state.robotsTxt.length > 0 ? PROBE_ROBOTS_SERVED_NOTE : null,

@@ -32,6 +32,10 @@ const directives = z.array(z.string().min(1).max(PROBE_DIRECTIVE_LIMITS.maxDirec
 export const ProbeDirectivesSchema = z.strictObject({ general: directives, agent: directives });
 export type ProbeDirectives = z.infer<typeof ProbeDirectivesSchema>;
 
+/** The facts that a cut header or tag may still say (absent: none). */
+const unread = z.array(z.enum(['noindex', 'nofollow', 'canonical'])).min(1).max(3).optional();
+export type ProbeUnread = NonNullable<z.infer<typeof unread>>;
+
 /**
  * robots.txt's verdict for an agent's token on the URL it ended on: the robots.txt judged by (`url`;
  * `null` when none could be asked), the verdict, the deciding rule (`null`: none matched, or no
@@ -71,7 +75,7 @@ export const ProbeHopSchema = z.strictObject({ url: urlText, status: httpStatus 
  * header for any answer, from the HTML for a body that was read); `wordCount`, `textHash`,
  * `textSignature` and `title` a body that was read (`ok`); `robots` the robots.txt verdict for the URL
  * it ended on. `truncated`: the body was longer than `maxBytes`; `textTruncated`: the text read hit
- * its budget; `partial`: the parse stopped at a cap.
+ * its budget; `partial`: the parse stopped at a cap; `unread`: the facts not seen in a source that was cut.
  */
 export const ProbeRowSchema = z.strictObject({
   agent,
@@ -84,6 +88,7 @@ export const ProbeRowSchema = z.strictObject({
   xRobotsTag: ProbeDirectivesSchema.nullable(),
   noindex: z.boolean().nullable(),
   nofollow: z.boolean().nullable(),
+  unread,
   canonical: urlText.nullable(),
   canonicals: ProbeCanonicalsSchema.nullable(),
   contentType: z.string().max(256).nullable(),
@@ -185,7 +190,7 @@ export type ProbeRobotsAnswer = z.infer<typeof ProbeRobotsAnswerSchema>;
  * What one answer says to its agent: the directives and their verdicts (from the headers, and the
  * body when one was read), and the body's facts (`null` without a body, or when it was not HTML).
  * `partial`: the parse stopped at a cap; `textTruncated`: the text read for the count and hash hit
- * its budget.
+ * its budget; `unread`: the facts not seen in a source that was cut (their `false` or `null` is not known).
  */
 export const ProbePageAnswerSchema = z.strictObject({
   kind: z.literal('page'),
@@ -193,6 +198,7 @@ export const ProbePageAnswerSchema = z.strictObject({
   xRobotsTag: ProbeDirectivesSchema,
   noindex: z.boolean(),
   nofollow: z.boolean(),
+  unread,
   canonical: urlText.nullable(),
   canonicals: ProbeCanonicalsSchema,
   title: z.string().max(SNAPSHOT_LIMITS.maxTextChars).nullable(),

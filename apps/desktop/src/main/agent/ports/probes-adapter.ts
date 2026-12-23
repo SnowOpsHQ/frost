@@ -28,6 +28,11 @@ export interface ProbeRowLike {
   readonly metaRobots?: Directives;
   readonly noindex: boolean | null;
   readonly nofollow: boolean | null;
+  /** The facts not seen in a header or tag that was cut. */
+  readonly unread?: readonly string[];
+  /** The body was cut, or its parse stopped: a tag may be past it. */
+  readonly truncated?: boolean;
+  readonly partial?: boolean;
   readonly canonical: string | null;
   readonly wordCount: number | null;
   readonly title: string | null;
@@ -52,6 +57,9 @@ export interface ProbesReadApiLike {
 const KIND = new Map<string, string>(PROBE_AGENTS.map((agent) => [agent.id, agent.kind]));
 const iso = (time: number | null) => (time === null ? null : new Date(time).toISOString());
 
+/** A directive's verdict as far as it is known: `null` where it was not seen and what could say it was cut. */
+const verdictOf = (row: ProbeRowLike, fact: 'noindex' | 'nofollow'): boolean | null => (row[fact] === false && (row.truncated || row.partial || row.unread?.includes(fact)) ? null : row[fact]);
+
 /** A probe state as the model reads it: per agent, what it was served and what differs from the browser's answer. */
 export function probeReportOf(state: ProbesStateLike): ProbeReport {
   const diffs = new Map(state.diffs.map((diff) => [diff.agent, diff]));
@@ -64,8 +72,8 @@ export function probeReportOf(state: ProbesStateLike): ProbeReport {
     // The URL the model sees (`modelPageUrl`: no user info, no fragment), as every page tool hands it.
     finalUrl: row.finalUrl === null ? null : modelPageUrl(row.finalUrl),
     robots: row.robots?.verdict ?? null,
-    noindex: row.noindex,
-    nofollow: row.nofollow,
+    noindex: verdictOf(row, 'noindex'),
+    nofollow: verdictOf(row, 'nofollow'),
     canonical: row.canonical,
     wordCount: row.wordCount,
     title: row.title,

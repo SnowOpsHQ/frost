@@ -70,8 +70,10 @@
  * - **The AI crawlers' directives are frost's model.** Their operators document robots.txt tokens,
  *   not meta robots or `X-Robots-Tag` names; frost applies `robots` and the crawler's own name to them
  *   as search crawlers do (`ProbeAgent.directives`, `PROBE_MODELLED_DIRECTIVES_NOTE`).
- * - **Effective `noindex` / `nofollow`**: any of the four lists holding it (or `none`). Only for an
- *   answer with a response; `null` otherwise.
+ * - **Effective `noindex` / `nofollow`**: any directive read of the four sources being it (or `none`),
+ *   before a list is cut to what is shown. Only for an answer with a response; `null` otherwise.
+ * - **Not read** (`unread`): `noindex`, `nofollow` or the canonical when it was not seen, and a header
+ *   or tag that could say it was cut: `false` or `null` then means "not in the part read".
  * - **Canonical**: the served HTML's first `rel=canonical` (resolved), else a `Link` header's (for any
  *   answer, HTML or not). Conflicts are reported, not hidden (`PROBE_CANONICAL_CONFLICTS`): several
  *   different HTML canonicals, or an HTML one and a header one that differ.
@@ -88,7 +90,7 @@
  *   hops differ (each hop's URL and status, in order);
  * - `noindex` and `nofollow` when both had a response; `canonical` when both bodies were read or both
  *   have one. A page cut at a cap (`truncated`, `partial`) may say later what it was not seen to say: its
- *   missing `noindex`, `nofollow` or canonical is no difference;
+ *   missing `noindex`, `nofollow` or canonical is no difference, and neither is one its row says was `unread`;
  * - when both bodies were read (`ok`): `wordCount` (a share beyond `PROBE_DIFF_TOLERANCE.wordShare` of
  *   the baseline's), `bytes` (beyond `byteShare`) and `text` (an estimated Jaccard similarity of the
  *   shingles below `PROBE_TEXT_SIMILARITY.minSimilarity`, `textSimilarity`).

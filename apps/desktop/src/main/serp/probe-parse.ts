@@ -4,8 +4,8 @@ import { parseLinkHeader } from '@app/seo-core';
 import { SERVED_PARSE_LIMITS } from '@app/specs/seo-javascript.spec';
 import { ROBOTS_META_NAMES, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { RobotsFetchSchema } from '@app/specs/seo-snapshot.spec';
-import { PROBE_AGENTS, PROBE_TEXT_SIMILARITY, probeAgent } from '@app/specs/visibility-probes.spec';
-import { ProbeJobSchema, ProbePageAnswerSchema, ProbeRobotsAnswerSchema, type ProbeJobResult, type ProbePageAnswer, type ProbePageJob } from '@app/specs/visibility-probes.schema';
+import { PROBE_AGENTS, PROBE_LIMITS, PROBE_TEXT_SIMILARITY, probeAgent } from '@app/specs/visibility-probes.spec';
+import { ProbeJobSchema, ProbePageAnswerSchema, ProbeRobotsAnswerSchema, type ProbeJobResult, type ProbePageAnswer, type ProbePageJob, type ProbeUnread } from '@app/specs/visibility-probes.schema';
 import { decodeServed, parseServedHtml } from '../seo/served-parse';
 import { agentDirectives, canonicalsOf, robotsVerdict, xRobotsTags, type ProbeMeta } from './probe-compare';
 
@@ -133,8 +133,8 @@ function* walk(root: Node, skip?: (el: Element) => boolean): Generator<Node> {
   }
 }
 
-/** The body's visible text (as the served word count reads it), whitespace collapsed, and the extra agents' meta tags. */
-export function readVisible(html: string): { text: string; truncated: boolean; partial: boolean; metas: ProbeMeta[] } {
+/** The body's visible text (as the served word count reads it), whitespace collapsed, and the extra agents' meta tags (`metasCut`: there are more). */
+export function readVisible(html: string): { text: string; truncated: boolean; partial: boolean; metas: ProbeMeta[]; metasCut: boolean } {
   const budget: Budget = { nodes: 0, hit: false };
   const adapter = boundedAdapter(budget);
   let document: Node | null = null;
@@ -156,14 +156,21 @@ export function readVisible(html: string): { text: string; truncated: boolean; p
     if (error !== STOP) throw error;
   }
   const root = document as Node | null;
-  if (root === null) return { text: '', truncated: false, partial: budget.hit, metas: [] };
+  if (root === null) return { text: '', truncated: false, partial: budget.hit, metas: [], metasCut: false };
   const metas: ProbeMeta[] = [];
+  let metasCut = false;
   for (const node of walk(root)) {
-    if (metas.length >= MAX_METAS) break;
     if (!isElement(node) || node.namespaceURI !== XHTML || node.tagName !== 'meta') continue;
     const raw = attr(node, 'name');
     const name = raw === null ? '' : raw.toLowerCase();
-    if (raw !== null && EXTRA_META_NAMES.has(name)) metas.push({ name, content: (attr(node, 'content') ?? '').slice(0, SNAPSHOT_LIMITS.maxAttributeChars * 4).toLowerCase() });
+    if (raw === null || !EXTRA_META_NAMES.has(name)) continue;
+    if (metas.length >= MAX_METAS) {
+      metasCut = true;
+      break;
+    }
+    const content = attr(node, 'content') ?? '';
+    const kept = SNAPSHOT_LIMITS.maxAttributeChars * 4;
+    metas.push({ name, content: content.slice(0, kept).toLowerCase(), truncated: content.length > kept });
   }
   const body = childNamed(childNamed(root, 'html'), 'body');
   const L = SNAPSHOT_LIMITS;
@@ -188,7 +195,7 @@ export function readVisible(html: string): { text: string; truncated: boolean; p
       parts.push(value.slice(0, take));
     }
   }
-  return { text: parts.join(' ').replace(/\s+/g, ' ').trim(), truncated, partial: budget.hit, metas };
+  return { text: parts.join(' ').replace(/\s+/g, ' ').trim(), truncated, partial: budget.hit, metas, metasCut };
 }
 
 /** sha256 (hex) of `text` as UTF-8. */
@@ -242,42 +249,50 @@ export function textSignature(text: string): number[] | null {
   return signature;
 }
 
-/** The canonical a `Link` header names (resolved against `url`), if any. */
-function headerCanonical(link: string | null, url: string): string | null {
-  if (link === null) return null;
-  const value = parseLinkHeader(link, SNAPSHOT_LIMITS.maxHreflang).find((candidate) => candidate.rel.includes('canonical'));
-  if (!value) return null;
+/** Whether the fetcher cut this header (one exactly at the cap may have gone on). */
+const headerCut = (value: string | null): boolean => value !== null && value.length >= PROBE_LIMITS.maxHeaderChars;
+
+/** The canonical a `Link` header names (resolved against `url`), if any; `cut`: it may name one past what was read. */
+function headerCanonical(link: string | null, url: string): { canonical: string | null; cut: boolean } {
+  if (link === null) return { canonical: null, cut: false };
+  const values = parseLinkHeader(link, SNAPSHOT_LIMITS.maxHreflang, headerCut(link));
+  const value = values.find((candidate) => candidate.rel.includes('canonical'));
+  if (!value) return { canonical: null, cut: headerCut(link) || values.length >= SNAPSHOT_LIMITS.maxHreflang };
   try {
     const href = new URL(value.target, url).href;
-    return href.length <= SNAPSHOT_LIMITS.maxUrlChars ? href : null;
+    return href.length <= SNAPSHOT_LIMITS.maxUrlChars ? { canonical: href, cut: false } : { canonical: null, cut: true };
   } catch {
-    return null;
+    return { canonical: null, cut: false };
   }
 }
 
 /** One agent's answer read (`ProbePageAnswer`); `null` when its body could not be parsed. */
 function readPage(job: ProbePageJob): ProbePageAnswer | null {
   const agent = probeAgent(job.agent);
-  const tags = xRobotsTags(job.xRobotsTag);
+  const tagsCut = headerCut(job.xRobotsTag);
+  const tags = xRobotsTags(job.xRobotsTag, tagsCut);
   const fromHeader = headerCanonical(job.link, job.url);
+  /** The directives' facts and the canonicals, with what of them was not read. */
+  const facts = ({ unread = [], ...verdicts }: ReturnType<typeof agentDirectives>, canonicals: ReturnType<typeof canonicalsOf>, canonicalCut: boolean) => {
+    const all: ProbeUnread = canonicals.canonical === null && canonicalCut ? [...unread, 'canonical'] : unread;
+    return { ...verdicts, ...canonicals, ...(all.length > 0 ? { unread: all } : {}) };
+  };
   if (!job.html) {
     // Not a page to parse: its headers still count (a PDF's `Link: rel=canonical`, its `X-Robots-Tag`).
-    const verdicts = agentDirectives(agent, null, tags);
-    return { kind: 'page', ...verdicts, ...canonicalsOf([], fromHeader), title: null, wordCount: null, textHash: null, textSignature: null, textTruncated: false, partial: false };
+    return { kind: 'page', ...facts(agentDirectives(agent, null, tags, tagsCut), canonicalsOf([], fromHeader.canonical), fromHeader.cut), title: null, wordCount: null, textHash: null, textSignature: null, textTruncated: false, partial: false };
   }
   const served = parseServedHtml({ url: job.url, contentType: job.contentType, body: job.body, scriptingEnabled: true });
   if (!served.ok) return null;
   const visible = readVisible(decodeServed(job.body, job.contentType, SERVED_PARSE_LIMITS.prescanBytes));
   const snapshot = served.snapshot;
   // The served snapshot's robots metas for the names it keeps, this walk's for the rest.
-  const metas: ProbeMeta[] = [...snapshot.metaRobots.map((meta) => ({ name: meta.name, content: meta.content })), ...visible.metas];
-  const verdicts = agentDirectives(agent, metas, tags);
+  const metas: ProbeMeta[] = [...snapshot.metaRobots.map((meta) => ({ name: meta.name, content: meta.content, truncated: meta.truncated })), ...visible.metas];
+  const metasCut = (snapshot.metaRobotsTotal ?? 0) > snapshot.metaRobots.length || (visible.metasCut && agent.metaNames.some((name) => EXTRA_META_NAMES.has(name)));
   const html = snapshot.canonicals.map((link) => link.resolved ?? link.href).filter((href) => href !== '');
   // The hash and signature cover the text the word count read (`countWords` over the same walk and budgets).
   return {
     kind: 'page',
-    ...verdicts,
-    ...canonicalsOf(html, fromHeader),
+    ...facts(agentDirectives(agent, metas, tags, tagsCut || metasCut), canonicalsOf(html, fromHeader.canonical), fromHeader.cut || snapshot.canonicalTotal > snapshot.canonicals.length),
     title: snapshot.titles[0]?.text ?? null,
     wordCount: snapshot.wordCount,
     textHash: textHash(visible.text),
