@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { AccessibilityReport, SecurityReport } from '@app/seo-core';
 import { A11Y_FAIL_MESSAGES, A11Y_PANEL_NODES, A11Y_TIMEOUT_MS, IDLE_A11Y_RUN, type AccessibilityRunState } from '@app/specs/seo-compliance.spec';
-import { a11yNote, a11ySummary, a11yView, countLabel, mixedNote, elapsedSeconds, headersToAdd, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySteps, a11yLiveText, securityLabel, securitySummary } from '../compliance-view';
+import { a11yMessage, a11yNote, a11ySummary, a11yView, countLabel, mixedNote, elapsedSeconds, headersToAdd, headersUnknownNote, headerTone, impactCounts, nodesShown, runButtonLabel, runProgress, securitySteps, a11yLiveText, securityLabel, securitySummary } from '../compliance-view';
 
 const done: Extract<AccessibilityReport, { status: 'done' }> = {
   status: 'done',
@@ -69,7 +69,7 @@ describe('compliance view helpers', () => {
   const READ = { mixedActive: FULL, mixedPassive: FULL, hsts: FULL };
   const steps = (report: SecurityReport, read: Parameters<typeof securitySteps>[1] = READ) => Object.fromEntries(securitySteps(report, read).map((step) => [step.id, [step.title, step.note, step.tone]]));
   test('security-steps', () => {
-    expect(steps(security())).toMatchObject({ https: ['Served over HTTPS', expect.any(String), 'ok'], mixed: ['Mixed content', 'None: every subresource is https.', 'ok'], hsts: ['HSTS', 'On: browsers go straight to https.', 'ok'] });
+    expect(steps(security())).toMatchObject({ https: ['Served over HTTPS', expect.any(String), 'ok'], mixed: ['Mixed content', 'None found on the page.', 'ok'], hsts: ['HSTS', 'On: browsers go straight to https.', 'ok'] });
     // On http the two checks that need HTTPS wait for it: neither is empty, neither is passed.
     const hsts = { name: 'strict-transport-security', label: '', state: 'not-applicable', values: [], fromMeta: false, note: null } as const;
     expect(steps(security({ https: false, headers: [hsts] }))).toEqual({
@@ -145,6 +145,12 @@ describe('compliance view helpers', () => {
     expect(a11yLiveText({ kind: 'results', report: done }, true)).toBe('Accessibility check complete: 1 rule is violated.');
     expect(a11yLiveText({ kind: 'results', report: { ...done, violationTotal: 0, partial: true } }, true)).toBe('Accessibility check stopped early: no violations of the rules it checked.');
     expect(a11yLiveText({ kind: 'results', report: done }, false)).toBe('');
+    // What the card shows and what it says of a check with no results are one text.
+    for (const view of [{ kind: 'running', startedAt: 0 }, { kind: 'scoring' }, { kind: 'timed-out' }, { kind: 'failed', message: 'No.' }, { kind: 'invalid' }] as const) {
+      expect(a11yMessage(view)).toBeTruthy();
+      expect(a11yLiveText(view, true)).toBe(a11yMessage(view));
+    }
+    expect(a11yMessage({ kind: 'idle' })).toBeNull();
     expect(a11yView(ended('timed-out'), notRun)).toEqual({ kind: 'timed-out' });
     expect(a11yView(ended('failed', 'busy'), notRun)).toEqual({ kind: 'failed', message: A11Y_FAIL_MESSAGES.busy });
     expect(a11yView(ended('done'), { status: 'invalid' })).toEqual({ kind: 'invalid' });
@@ -156,9 +162,12 @@ describe('compliance view helpers', () => {
   test('compliance-notes', () => {
     const upgraded = security({ upgradeInsecure: true, mixed: { active: [], passive: [], upgraded: [{ kind: 'script', url: 'http://x/', tag: 'script' }], upgradeUnknown: false, total: 1, truncated: false } });
     expect(steps(upgraded)['mixed']).toEqual(['Mixed content', 'Upgraded to https by the page’s policy.', 'ok']);
+    // Only part of the page was read: what was seen is upgraded, the rest is not known.
+    expect(steps({ ...upgraded, mixed: { ...upgraded.mixed, truncated: true } }, { ...READ, mixedActive: PART, mixedPassive: PART })['mixed']).toEqual(['Mixed content', 'What frost read is upgraded to https by the page’s policy. Not all of the page was read.', 'muted']);
     expect(mixedNote(upgraded.mixed)).toMatch(/upgrade-insecure-requests/);
     const unknown = security({ cspCut: true, mixed: { active: [{ kind: 'script', url: 'http://x/', tag: 'script' }], passive: [], upgraded: [], upgradeUnknown: true, total: 1, truncated: false } });
     expect(steps(unknown)['mixed']).toEqual(['Mixed content', '1 http address, not known whether upgraded.', 'muted']);
+    expect(steps({ ...unknown, mixed: { ...unknown.mixed, truncated: true } })['mixed']?.[1]).toBe('At least 1 http address, not known whether upgraded.');
     expect(mixedNote(unknown.mixed)).toMatch(/cut/);
     expect(mixedNote(security().mixed)).toBeNull();
     // A partial run says not every rule ran; a timed-out one that the page may stay busy.
@@ -166,7 +175,7 @@ describe('compliance view helpers', () => {
     expect(a11ySummary({ kind: 'results', report: done })).toBe('Run complete');
     expect(a11yNote({ kind: 'results', report: { ...done, partial: true } })).toMatch(/not every rule/i);
     expect(a11yNote({ kind: 'results', report: done })).toBeNull();
-    expect(a11yNote({ kind: 'timed-out' })).toMatch(/busy/);
+    expect(a11yMessage({ kind: 'timed-out' })).toMatch(/busy/);
   });
 
   test('a11y-progress-and-counts', () => {

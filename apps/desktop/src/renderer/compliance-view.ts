@@ -80,14 +80,16 @@ export function securitySteps(security: SecurityReport, read: Pick<AuditCoverage
     !https
       ? mixedStep(waiting ?? 'Checked once the page is on HTTPS.', 'muted')
       : mixed.upgradeUnknown
-        ? mixedStep(`${countLabel(mixed.total, 'http address', 'http addresses')}, not known whether upgraded.`, 'muted')
+        ? mixedStep(`${mixed.truncated ? 'At least ' : ''}${countLabel(mixed.total, 'http address', 'http addresses')}, not known whether upgraded.`, 'muted')
         : count > 0
           ? mixedStep(`The page names ${mixed.truncated ? 'at least ' : ''}${countLabel(mixed.total, 'address', 'addresses')} over plain http.`, mixed.active.length > 0 ? 'error' : 'warn')
           : mixed.upgraded.length > 0
-            ? mixedStep('Upgraded to https by the page’s policy.', 'ok')
+            ? whole
+              ? mixedStep('Upgraded to https by the page’s policy.', 'ok')
+              : mixedStep('What frost read is upgraded to https by the page’s policy. Not all of the page was read.', 'muted')
             : !whole
               ? mixedStep('None in the part of the page frost read.', 'muted')
-              : mixedStep('None: every subresource is https.', 'ok'),
+              : mixedStep('None found on the page.', 'ok'),
     !https
       ? hstsStep(waiting ?? 'Browsers ignore it until then.', 'muted')
       : state === 'good'
@@ -198,19 +200,15 @@ export function countLabel(n: number, one: string, many: string): string {
   return `${formatCount(n)} ${n === 1 ? one : many}`;
 }
 
-/** A note under the accessibility section: a partial run, or a timed-out one that may keep the page busy; `null` otherwise. */
+/** A note under the results of a partial run; `null` otherwise. */
 export function a11yNote(view: A11yView): string | null {
   if (view.kind === 'results' && view.report.partial) return 'The check reached its time limit before every rule ran: these are the results of the rules it ran. Not every rule was checked.';
-  if (view.kind === 'timed-out') return A11Y_RUN_MESSAGES['timed-out'];
   return null;
 }
 
-/** What the card's live status says in a view: the running, scoring, timed-out, failed and invalid messages, and the results of a run that was `awaited` here; empty otherwise. */
-export function a11yLiveText(view: A11yView, awaited: boolean): string {
+/** What the card shows, and says, of a check with no results: how it goes, or why it has none; `null` with results, or before one. */
+export function a11yMessage(view: A11yView): string | null {
   switch (view.kind) {
-    case 'results':
-      if (!awaited) return '';
-      return `Accessibility check ${view.report.partial ? 'stopped early' : 'complete'}: ${view.report.violationTotal === 0 ? 'no violations of the rules it checked' : `${countLabel(view.report.violationTotal, 'rule is', 'rules are')} violated`}.`;
     case 'running':
       return A11Y_RUN_MESSAGES.running;
     case 'scoring':
@@ -222,8 +220,15 @@ export function a11yLiveText(view: A11yView, awaited: boolean): string {
     case 'invalid':
       return 'The page returned accessibility results frost could not read safely.';
     default:
-      return '';
+      return null;
   }
+}
+
+/** What the card's live status says in a view: the running, scoring, timed-out, failed and invalid messages, and the results of a run that was `awaited` here; empty otherwise. */
+export function a11yLiveText(view: A11yView, awaited: boolean): string {
+  if (view.kind !== 'results') return a11yMessage(view) ?? '';
+  if (!awaited) return '';
+  return `Accessibility check ${view.report.partial ? 'stopped early' : 'complete'}: ${view.report.violationTotal === 0 ? 'no violations of the rules it checked' : `${countLabel(view.report.violationTotal, 'rule is', 'rules are')} violated`}.`;
 }
 
 /** The run button's label. */

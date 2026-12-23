@@ -16,7 +16,7 @@ import { ChevronIcon, OpenTabIcon, PassCheck } from '../../icons';
 import { actions } from '../../ipc';
 import { useNow } from '../../hooks/useNow';
 import { useFocusFallback } from '../../hooks/usePanelParts';
-import { a11yLiveText, a11yNote, a11ySummary, a11yView, countLabel, elapsedSeconds, HEADER_OF_FINDING, headersToAdd, headersUnknownNote, headerTone, impactCounts, mixedNote, nodesShown, runButtonLabel, runProgress, securityLabel, securitySteps, securitySummary, STEP_FINDINGS, type A11yView } from '../../compliance-view';
+import { a11yLiveText, a11yMessage, a11yNote, a11ySummary, a11yView, countLabel, elapsedSeconds, HEADER_OF_FINDING, headersToAdd, headersUnknownNote, headerTone, impactCounts, mixedNote, nodesShown, runButtonLabel, runProgress, securityLabel, securitySteps, securitySummary, STEP_FINDINGS, type A11yView } from '../../compliance-view';
 import type { Tone } from '../../indexability-view';
 import { formatCount, openProblem } from '../../seo-view';
 import { StatusMark } from '../StatusMark';
@@ -450,23 +450,23 @@ export function AccessibilityCard({ tab, run, report, flash }: { readonly tab: T
         {view.kind === 'running' ? <RunProgress startedAt={view.startedAt} /> : null}
         {view.kind === 'scoring' ? (
           <p className="seo-note" aria-hidden="true">
-            {A11Y_RUN_MESSAGES.done}
+            {a11yMessage(view)}
           </p>
         ) : null}
         {view.kind === 'timed-out' ? (
           <p className="seo-a11y-problem" data-testid="seo-a11y-timed-out">
             <StopwatchIcon className="seo-inline-icon" />
-            <span aria-hidden="true">{a11yNote(view)}</span>
+            <span aria-hidden="true">{a11yMessage(view)}</span>
           </p>
         ) : null}
         {view.kind === 'failed' ? (
           <p className="seo-a11y-problem" data-testid="seo-a11y-failed">
-            <span aria-hidden="true">{view.message}</span>
+            <span aria-hidden="true">{a11yMessage(view)}</span>
           </p>
         ) : null}
         {view.kind === 'invalid' ? (
           <p className="seo-a11y-problem" data-testid="seo-a11y-invalid">
-            <span aria-hidden="true">The page returned accessibility results frost could not read safely.</span>
+            <span aria-hidden="true">{a11yMessage(view)}</span>
           </p>
         ) : null}
         {view.kind === 'results' ? <Results report={view.report} flash={flash} /> : null}

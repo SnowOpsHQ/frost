@@ -93,7 +93,8 @@ Each line maps to one named test.
   what was not. HSTS says what browsers do with the header sent: on, on for how long when that is short,
   turned off by `max-age=0`, ignored when it is not valid, not sent, or not known. Mixed content counts
   the http addresses the page names, not requests (a script's own are not seen), and says what browsers do
-  with them only when the policy was read whole. A finding keeps its facts beside its fix (the policies
+  with them only when the policy was read whole. It is passed only when the whole page was read, upgraded or not,
+  and then says none was found, not that every address is https (one of this computer is not mixed content). A finding keeps its facts beside its fix (the policies
   that allow inline scripts, the `max-age`). Under mixed
   content, its list. Then the headers: "4 security headers to add" with their names, "Advisory" when no
   finding there is an error or warning; with none to fix it says so of the headers under this list only
@@ -190,7 +191,7 @@ Each line maps to one named test.
 - What the accessibility section shows for each run state and report → `a11y-view-states`
 - Upgraded mixed content on its step; partial and timed-out notes → `compliance-notes`
 - Progress, impact counts and node lists → `a11y-progress-and-counts`
-- The other status messages: scoring, timed out, failed and invalid are said by the same live status, which stays mounted while its text changes, and are not live regions of their own (`apps/desktop/src/renderer/__tests__/compliance-run-progress.test.ts`) → `a11y-status-messages-announced-by-one-region`
+- The other status messages: scoring, timed out, failed and invalid are said by the same live status, which stays mounted while its text changes, and are not live regions of their own; what the card shows is the text it says, from one function (`apps/desktop/src/renderer/__tests__/compliance-run-progress.test.ts`) → `a11y-status-messages-announced-by-one-region`
 - The run's progress: the card's live status is mounted empty before the run, the same element gets only the running message when the run starts, the ticking elapsed seconds sit outside it (`apps/desktop/src/renderer/__tests__/compliance-run-progress.test.ts`) → `a11y-progress-announced-once`
 
 ## End to end (`apps/desktop/e2e/seo-compliance.e2e.ts`)
