@@ -214,8 +214,15 @@ test('rankings-series-in-the-narrowest-sheet', async () => {
       // The two captures were seconds or minutes apart: two dates, of whatever length this locale writes.
       const times = chart.locator(':scope > .rankings-chart-text');
       await expect(times).toHaveCount(2);
-      const [first, last] = [(await times.first().boundingBox())!, (await times.last().boundingBox())!];
-      const box = (await chart.boundingBox())!;
+      // Measured at one moment: a chart whose panel is still taking its size is drawn again, a line lower or higher.
+      const { box, first, last } = await chart.evaluate((svg) => {
+        const rect = (el: Element) => {
+          const { x, y, width: w, height } = el.getBoundingClientRect();
+          return { x, y, width: w, height };
+        };
+        const texts = svg.querySelectorAll(':scope > .rankings-chart-text');
+        return { box: rect(svg), first: rect(texts[0]!), last: rect(texts[1]!) };
+      });
       const at = `${width}px, chart ${box.width}px`;
       expect(first.x + first.width <= last.x || first.y + first.height <= last.y + 1, at).toBe(true);
       for (const time of [first, last]) {
