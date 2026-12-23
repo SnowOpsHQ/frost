@@ -123,6 +123,7 @@ Each line maps to one named test.
 - frame-ancestors with `*`, a bare scheme or a wildcard host does not protect; `'none'`, `'self'` and hosts do, and so does an empty source list (`frame-ancestors;`: CSP3 matches nothing against it, as `'none'`); a policy without frame-ancestors sets nothing → `frame-ancestors-open-sources`
 - `script-src-elem` decides inline scripts before `script-src` and `default-src` → `csp-script-src-elem-precedence`
 - A cut CSP header leaves inline scripts, frame-ancestors and upgrade-insecure-requests unknown: no rule fails for them → `csp-cut-is-unknown`
+- With the headers not read at all the page's own meta policy still says what it forbids, not what is allowed or left un-upgraded: a header may be stricter. `csp-unsafe-inline` and mixed content report nothing → `csp-unsafe-inline`
 
 ## Headers
 - HSTS parses max-age (quoted too), includeSubDomains, preload; duplicates or a bad max-age make it ignored → `hsts-parser`

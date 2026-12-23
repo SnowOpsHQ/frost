@@ -100,7 +100,7 @@ export function analyseSecurity(s: PageSnapshot): SecurityFacts {
     responseSource: s.response?.source ?? null,
     hsts: hstsHeader === undefined || hstsHeader.truncated ? null : parseHsts(hstsHeader.value),
     cspPolicies,
-    inlineScriptsAllowed: !cspCut && allowsInlineScripts(cspPolicies),
+    inlineScriptsAllowed: headersKnown && !cspCut && allowsInlineScripts(cspPolicies),
     frameAncestorsSet: ancestors.length > 0,
     frameAncestors: ancestors.some(frameAncestorsProtect),
     upgradeInsecure,
@@ -111,7 +111,7 @@ export function analyseSecurity(s: PageSnapshot): SecurityFacts {
     referrerPolicy: meta ?? header,
     referrerFrom: meta !== null ? 'meta' : header !== null ? 'header' : null,
     referrerCut,
-    mixed: mixedContent(s, upgradeInsecure, cspCut),
+    mixed: mixedContent(s, upgradeInsecure, cspCut || !headersKnown),
   };
   facts.set(s, result);
   return result;

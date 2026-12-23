@@ -134,10 +134,10 @@ export function headersToAdd(security: Pick<SecurityReport, 'headers' | 'headers
   return { title, named };
 }
 
-/** What the mixed content card adds under its list: upgraded by the CSP, or maybe (a cut CSP); `null` otherwise. */
+/** What the mixed content card adds under its list: upgraded by the CSP, or maybe (a CSP not read to its end); `null` otherwise. */
 export function mixedNote(mixed: SecurityReport['mixed']): string | null {
   if (mixed.upgraded.length > 0) return 'The page’s Content Security Policy has upgrade-insecure-requests: browsers fetch these over https, so they are not mixed content.';
-  if (mixed.upgradeUnknown) return 'Part of the page’s Content Security Policy was cut or left out, so whether it upgrades these to https is unknown: not counted as issues.';
+  if (mixed.upgradeUnknown) return 'The page’s Content Security Policy was cut, left out or not read, so whether it upgrades these to https is unknown: not counted as issues.';
   return null;
 }
 

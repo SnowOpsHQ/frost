@@ -1,6 +1,6 @@
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { FINDING_SAMPLE_LIMIT } from '@app/specs/seo-rules.spec';
-import type { FindingDetails, FindingFact } from './types';
+import type { CappedText, FindingDetails, FindingFact } from './types';
 
 // Small pure helpers the rules share.
 
@@ -67,3 +67,6 @@ export function tokens(value: string, cut = false): string[] {
     .slice(0, cut ? -1 : undefined)
     .filter((token) => token !== '');
 }
+
+/** Whether a text was cut at its limit: it is longer than what was kept. */
+export const isCut = (value: Pick<CappedText, 'text' | 'length'>): boolean => value.length > [...value.text].length;

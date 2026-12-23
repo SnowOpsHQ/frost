@@ -355,7 +355,14 @@ describe('security rules', () => {
     // Two policies are both enforced: one that blocks inline scripts is enough.
     passes('csp-unsafe-inline', withOnly(header('content-security-policy', "script-src 'unsafe-inline'"), header('content-security-policy', "script-src 'self'")));
     // From a meta policy too (headers unknown).
-    fails('csp-unsafe-inline', headersUnknown({ security: cleanSecurity({ metaCsp: ["default-src 'self' 'unsafe-inline'"] }) }));
+    fails('csp-unsafe-inline', page({ response: okResponse({ headers: [] }), security: cleanSecurity({ metaCsp: ["default-src 'self' 'unsafe-inline'"] }) }));
+    // Every policy has to allow them: one in the headers, not known here, may not (`seo-rules.feature.md`, What was read).
+    passes('csp-unsafe-inline', headersUnknown({ security: cleanSecurity({ metaCsp: ["default-src 'self' 'unsafe-inline'"] }) }));
+    // Nor is it known whether one upgrades what the page asks for over http.
+    const http = cleanSecurity({ insecureResources: [{ kind: 'script', url: 'http://cdn.example/a.js', tag: 'script' }], insecureResourceTotal: 1 });
+    fails('mixed-content-active', page({ security: http }));
+    passes('mixed-content-active', headersUnknown({ security: http }));
+    expect(analyseSecurity(headersUnknown({ security: http })).mixed.upgradeUnknown).toBe(true);
     passes('csp-unsafe-inline', cleanSnapshot());
   });
 

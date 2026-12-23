@@ -189,7 +189,8 @@ One principle decides every rule, verdict and label. The truth is of each claim,
   price a node lacks) does so only where that thing would be: one header, one node. Which header
   was read in full is `headerReading`; which node, the schema report's own (`seo-schema.feature.md`); which side
   of the served and rendered page, the comparison's fields and lists (`seo-javascript.feature.md`).
-- With no headers at all, mixed content and `csp-unsafe-inline` still report what the page itself shows.
+- What a header may overrule waits for the headers too: an http resource (`upgrade-insecure-requests`), inline scripts
+  that the page's own meta policy allows (a stricter policy). robots.txt over its limit is what crawlers read too.
 - `requests.unavailable`: a request that hides its size makes the page's weight a lower bound, so Page speed
   is "Partial" with one. INP without a value is no gap: there was nothing to measure. A Link header may carry
   hreflang links, so with unknown headers hreflang is "Headers not read".
@@ -215,7 +216,7 @@ One principle decides every rule, verdict and label. The truth is of each claim,
   length, each header dropped, cut or unavailable, each side of the comparison, each text, block, item, property
   and value). A finding of the cut page is one of the page read whole; one whose evidence was read is still
   reported; a rule passed, and an AI check passed, only as on the page read whole. With nothing cut, findings,
-  passes and scores are the recorded ones.
+  passes and scores are those of the audit before it knew what was read (`coverage-claims.main.json`).
 - **Scenario: coverage-surfaces-pass-a-page-read-whole**, **coverage-surfaces-agree** — over the same table:
   Overview's strip, legend, Checks list and all-clear line, the search preview, On-Page, the SEO Rail, the AI
   strip and DevTools' Issues never say or count "passed" for an area in it, nor that the page lacks what it has.

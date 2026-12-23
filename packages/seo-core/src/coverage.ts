@@ -2,9 +2,11 @@ import { ROBOTS_UNKNOWN_OUTCOMES, type ResponseHeaderName, type RobotsFetchOutco
 import type { JsFieldId } from '@app/specs/seo-javascript.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { SEO_CATEGORIES, SEO_RULE_SPECS, type SeoCategory, type SeoRuleId } from '@app/specs/seo-rules.spec';
+import { forbidsInlineScripts } from './compliance/csp';
 import type { AccessibilityReport } from './compliance/model';
 import { headerReading } from './indexability';
-import type { SeoAudit } from './types';
+import type { CappedText, SeoAudit } from './types';
+import { isCut } from './util';
 
 // What frost read of the page (acceptance `seo-rules.feature.md`, What was read). The one place that
 // knows it: from the audit (and the accessibility run) it says for each thing the rules read, and for
@@ -196,15 +198,16 @@ type Audit = Omit<SeoAudit, 'passed'>;
 
 function pageReadings({ page, schema, indexability, findings }: Audit) {
   const tag = (value: unknown, total: number): Reading => (value === null && total > 0 ? none('Not read') : FULL);
+  const text = (value: CappedText | null, total: number): Reading => (value !== null && isCut(value) ? PART : tag(value, total));
   const found = (id: SeoRuleId) => findings.some((finding) => finding.ruleId === id);
   const robotsRead = indexability.robotsMeta.length;
   const { blockTotal, markup } = schema;
   const items = blockTotal + markup.microdata.total + markup.rdfa.total;
   const schemaWhole = schema.whole && !(page.partial && items > 0);
   return {
-    title: tag(page.title, page.titleTotal),
+    title: text(page.title, page.titleTotal),
     // Descriptions that were all read and are all empty have a finding of their own.
-    description: found('meta-description-missing') ? FULL : tag(page.description, page.descriptionTotal),
+    description: found('meta-description-missing') ? FULL : text(page.description, page.descriptionTotal),
     canonical: tag(page.canonical, page.canonicalTotal),
     robotsMeta: page.robotsTotal !== null && robotsRead >= page.robotsTotal ? (indexability.robotsMeta.some((meta) => meta.truncated) ? PART : FULL) : robotsRead === 0 ? none('Not read') : PART,
     headings: page.headings.some((heading) => heading.truncated && heading.text === '') ? PART : headingsReading(page.partial, page.headings.length, page.headingTotal),
@@ -239,7 +242,8 @@ function responseReadings({ indexability, compliance: { security } }: Audit, can
     mixedPassive: mixedReading(mixed.passive),
     hsts: header('strict-transport-security'),
     cspSet,
-    csp: security.cspCut ? PART : cspSet,
+    // Every policy counts: one in a header that was not read may be stricter than the page's own, unless that one settles it.
+    csp: security.cspCut ? PART : forbidsInlineScripts(security.cspPolicies) ? FULL : header('content-security-policy'),
     nosniff: header('x-content-type-options'),
     // A frame-ancestors after a policy's cut would override X-Frame-Options.
     framing: security.cspCut ? PART : header('x-frame-options'),
