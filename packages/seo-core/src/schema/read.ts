@@ -32,6 +32,13 @@ export interface SchemaReading {
   readonly all: readonly SchemaEntity[];
   /** The vocabulary of each top-level entity (by key). */
   readonly vocabulary: ReadonlyMap<number, VocabularyNote>;
+  /**
+   * What of an entity (by key) was left out: the properties with a value that was not read, or `all` when
+   * there may be others. What is not in here was read to its end.
+   */
+  readonly lost: ReadonlyMap<number, ReadonlySet<string> | 'all'>;
+  /** Some of the page's structured data was not read: there may be nodes, and more about any node with an `@id`, further on. */
+  readonly unread: boolean;
 }
 
 type MutableEntity = { -readonly [K in keyof SchemaEntity]: SchemaEntity[K] } & { properties: SchemaProperty[] };
@@ -76,7 +83,7 @@ export function shortTerm(value: string): string {
 /** A term that is just a word (no prefix, no IRI). */
 const isBareTerm = (value: string): boolean => !value.includes(':') && !value.includes('/');
 
-/** What a JSON-LD `@context` says about the vocabulary. */
+/** What a JSON-LD `@context` says about the vocabulary (one of more than 16 entries, not all looked at, may say it further on). */
 function contextNote(context: unknown): VocabularyNote {
   if (context === undefined || context === null) return { state: 'missing', detail: 'No @context' };
   const names = (value: unknown): boolean => {
@@ -87,7 +94,7 @@ function contextNote(context: unknown): VocabularyNote {
     // A prefix mapped to schema.org (`{ "schema": "https://schema.org/" }`).
     return Object.keys(value).some((key) => !DROPPED.has(key) && typeof own(value, key) === 'string' && isSchemaOrgIri(own(value, key) as string));
   };
-  const ok = Array.isArray(context) ? context.slice(0, 16).some(names) : names(context);
+  const ok = Array.isArray(context) ? context.slice(0, 16).some(names) || context.length > 16 : names(context);
   if (ok) return { state: 'schema', detail: '' };
   const shown = typeof context === 'string' ? `@context “${cutText(context.trim(), 80)}”` : '@context names no schema.org IRI';
   return { state: 'other', detail: shown };
@@ -134,7 +141,7 @@ function rdfaTypes(item: MarkupItem): { types: string[]; note: VocabularyNote | 
 
 /** Reads the snapshot's JSON-LD blocks and markup items (bounded by `L`). Pure; never throws on page data. */
 export function readSchema(snapshot: PageSnapshot, L: SchemaParseLimits = SCHEMA_PARSE_LIMITS): SchemaReading {
-  const text = (value: string, json: 'string' | 'number' | 'boolean' | 'null'): SchemaValue => ({ kind: 'text', text: cutText(value, L.maxValueChars), length: value.length, json });
+  const text = (value: string, json: 'string' | 'number' | 'boolean' | 'null', cut = false): SchemaValue => ({ kind: 'text', text: cutText(value, L.maxValueChars), length: value.length, json, ...(cut ? { cut: true } : {}) });
   let markupCut: { at: number; limit: ReadLimit } | null = null;
   let nextKey = 0;
   let nodes = 0;
@@ -143,6 +150,14 @@ export function readSchema(snapshot: PageSnapshot, L: SchemaParseLimits = SCHEMA
   const vocabulary = new Map<number, VocabularyNote>();
   const limits = new Map<number, Set<ReadLimit>>();
   const entities: SchemaEntity[] = [];
+  const lost = new Map<number, Set<string> | 'all'>();
+  /** A value of the property being read was left out. */
+  let dropped = false;
+  const lose = (entity: MutableEntity, name: string): void => {
+    const names = lost.get(entity.key);
+    if (names === undefined) lost.set(entity.key, new Set([name]));
+    else if (names !== 'all') names.add(name);
+  };
 
   const newEntity = (syntax: SchemaSyntax, block: number | null, types: string[], id: string | null, topLevel: boolean): MutableEntity | null => {
     if (all.length >= L.maxEntities) return null;
@@ -168,7 +183,7 @@ export function readSchema(snapshot: PageSnapshot, L: SchemaParseLimits = SCHEMA
     if (block.length > block.text.length) return { ...base, status: 'cut', error: null, entities: [], droppedKeys: 0, overLimit: false };
     const parsed = parseJson(block.text);
     if (!parsed.ok) return { ...base, status: 'invalid', error: parsed.error, entities: [], droppedKeys: 0, overLimit: false };
-    let dropped = 0;
+    let droppedKeys = 0;
     const reached = new Set<ReadLimit>();
     const tops: number[] = [];
 
@@ -193,15 +208,22 @@ export function readSchema(snapshot: PageSnapshot, L: SchemaParseLimits = SCHEMA
       const names = new Map<string, SchemaValue[]>();
       for (const key of Object.keys(value)) {
         if (DROPPED.has(key)) {
-          dropped += 1;
+          droppedKeys += 1;
           continue;
         }
         if (key.startsWith('@')) continue;
         if (nodes >= L.maxNodes) {
           reached.add('nodes');
+          lost.set(entity.key, 'all');
           break;
         }
-        addValues(entity, names, cutText(shortTerm(key), L.maxValueChars), readValues(own(value, key), depth + 1));
+        const name = cutText(shortTerm(key), L.maxValueChars);
+        // What a nested node lost is that node's own.
+        const outer = dropped;
+        dropped = false;
+        addValues(entity, names, name, readValues(own(value, key), depth + 1));
+        if (dropped) lose(entity, name);
+        dropped = outer;
       }
       return entity;
     };
@@ -210,10 +232,12 @@ export function readSchema(snapshot: PageSnapshot, L: SchemaParseLimits = SCHEMA
     const readValues = (value: unknown, depth: number): SchemaValue[] => {
       if (depth > L.maxDepth) {
         reached.add('depth');
+        dropped = true;
         return [];
       }
       if (nodes >= L.maxNodes) {
         reached.add('nodes');
+        dropped = true;
         return [];
       }
       nodes += 1;
@@ -226,6 +250,7 @@ export function readSchema(snapshot: PageSnapshot, L: SchemaParseLimits = SCHEMA
         for (const item of value) {
           if (nodes >= L.maxNodes) {
             reached.add('nodes');
+            dropped = true;
             break;
           }
           for (const read of readValues(item, depth + 1)) out.push(read);
@@ -235,7 +260,7 @@ export function readSchema(snapshot: PageSnapshot, L: SchemaParseLimits = SCHEMA
       if (!isObject(value)) return [];
       // Dropped keys of an object read as an entity are counted by `readEntity`; of any other object, here.
       const droppedHere = Object.keys(value).filter((key) => DROPPED.has(key)).length;
-      if (hasOwn(value, '@value') || hasOwn(value, '@list') || hasOwn(value, '@set')) dropped += droppedHere;
+      if (hasOwn(value, '@value') || hasOwn(value, '@list') || hasOwn(value, '@set')) droppedKeys += droppedHere;
       if (hasOwn(value, '@value')) {
         const inner = own(value, '@value');
         return inner === null || typeof inner === 'string' || typeof inner === 'number' || typeof inner === 'boolean' ? readValues(inner, depth + 1) : [];
@@ -244,13 +269,15 @@ export function readSchema(snapshot: PageSnapshot, L: SchemaParseLimits = SCHEMA
       if (hasOwn(value, '@set')) return readValues(own(value, '@set'), depth + 1);
       const id = idOf(value);
       if (id !== null && Object.keys(value).every((key) => key === '@id' || DROPPED.has(key))) {
-        dropped += droppedHere;
+        droppedKeys += droppedHere;
         const ref: MutableRef = { kind: 'ref', id, target: null };
         refs.push(ref);
         return [ref];
       }
       const entity = readEntity(value, depth, false);
-      return entity ? [{ kind: 'entity', entity }] : [];
+      if (entity) return [{ kind: 'entity', entity }];
+      dropped = true;
+      return [];
     };
 
     /** A top-level node, with the `@context` in effect for it. */
@@ -274,7 +301,7 @@ export function readSchema(snapshot: PageSnapshot, L: SchemaParseLimits = SCHEMA
       }
       // It is a node of its own only if it says more than its graph.
       if (Object.keys(value).some((key) => key !== '@context' && key !== '@graph' && key !== '@id' && !DROPPED.has(key))) top(value, context, depth);
-      else dropped += Object.keys(value).filter((key) => DROPPED.has(key)).length;
+      else droppedKeys += Object.keys(value).filter((key) => DROPPED.has(key)).length;
       for (const member of Array.isArray(graph) ? graph : [graph]) {
         if (nodes >= L.maxNodes) {
           reached.add('nodes');
@@ -295,7 +322,7 @@ export function readSchema(snapshot: PageSnapshot, L: SchemaParseLimits = SCHEMA
       }
     } else if (isObject(root)) container(root, 0);
     if (reached.size > 0) limits.set(index, reached);
-    return { ...base, status: 'valid', error: null, entities: tops, droppedKeys: dropped, overLimit: reached.size > 0 };
+    return { ...base, status: 'valid', error: null, entities: tops, droppedKeys, overLimit: reached.size > 0 };
   };
 
   const blocks = snapshot.jsonLd.map(readBlock);
@@ -329,6 +356,7 @@ export function readSchema(snapshot: PageSnapshot, L: SchemaParseLimits = SCHEMA
         entities.push(entity);
         if (note) vocabulary.set(entity.key, note);
       }
+      if (item.truncated) lost.set(entity.key, 'all');
       const names = new Map<string, SchemaValue[]>();
       for (const property of item.properties) {
         const name = shortTerm(property.name);
@@ -336,13 +364,18 @@ export function readSchema(snapshot: PageSnapshot, L: SchemaParseLimits = SCHEMA
         // Markup values share the page's value budget with JSON-LD.
         if (nodes >= L.maxNodes) {
           markupCut ??= { at: entity.key, limit: 'nodes' };
+          lost.set(entity.key, 'all');
           break;
         }
         nodes += 1;
         if ('item' in property) {
           const nested = build(property.item, false);
           if (nested) addValues(entity, names, name, [{ kind: 'entity', entity: nested }]);
-        } else addValues(entity, names, name, [text(property.value, 'string')]);
+          else lose(entity, name);
+        } else {
+          addValues(entity, names, name, [text(property.value, 'string', property.truncated)]);
+          if (property.truncated) lose(entity, name);
+        }
       }
       return entity;
     };
@@ -360,5 +393,12 @@ export function readSchema(snapshot: PageSnapshot, L: SchemaParseLimits = SCHEMA
   for (const entity of all) if (entity.id !== null && entity.types.length > 0 && !typedById.has(entity.id)) typedById.set(entity.id, entity.key);
   for (const entity of all) if (entity.types.length === 0 && entity.id !== null) entity.extends = typedById.get(entity.id) ?? null;
 
-  return { blocks, markupCut, limits, entities, all, vocabulary };
+  const unread =
+    lost.size > 0 ||
+    markupCut !== null ||
+    blocks.length < snapshot.jsonLdTotal ||
+    blocks.some((block) => block.status === 'cut' || block.overLimit) ||
+    snapshot.microdata.length < snapshot.microdataTotal ||
+    snapshot.rdfa.length < snapshot.rdfaTotal;
+  return { blocks, markupCut, limits, entities, all, vocabulary, lost, unread };
 }

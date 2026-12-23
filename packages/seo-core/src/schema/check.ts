@@ -27,7 +27,8 @@ import { cutText, type SchemaParseLimits, type SchemaReading } from './read';
 // `name → values` index is built once, and the property-set checks (required, recommended,
 // breadcrumb positions, prices) run once per group, on its first node. A reference is looked
 // through to its target's group in one step (references never chain), targets deduplicated, and
-// lookups cached per group. A step budget (`maxWork`) backs this up: past it the checks stop and the
+// lookups cached per group. What a node has is a fact however much of the page was not read; that it
+// lacks something is one only when all that could say it was read (`lacks`). A step budget (`maxWork`) backs this up: past it the checks stop and the
 // analysis is `partial`.
 
 const KNOWN_TYPES: ReadonlySet<string> = new Set<string>([...SCHEMA_COMMON_TYPES, ...Object.keys(SCHEMA_TYPE_PARENTS), ...Object.values(SCHEMA_TYPE_PARENTS), ...Object.keys(SCHEMA_TYPE_RULES)]);
@@ -88,9 +89,14 @@ interface Group {
   topLevel: boolean;
   /** Every member's values, by property name (in member order). */
   readonly props: Map<string, SchemaValue[]>;
-  /** `has` answers, by path. */
-  readonly cache: Map<string, boolean>;
+  /** Properties of which a value was left out (`all`: there may be others). */
+  lost: Set<string> | 'all';
+  /** `holds` answers, by path. */
+  readonly cache: Map<string, Held>;
 }
+
+/** Whether a node has something: `unknown` when it does not, but not all that could say so was read. */
+type Held = 'yes' | 'no' | 'unknown';
 
 /** Thrown when the step budget is spent. */
 const SPENT = Symbol('spent');
@@ -101,8 +107,7 @@ export interface IssueAnalysis {
   readonly partial: boolean;
 }
 
-/** `whole`: whether all of a node was read. One read in part may have what it seems to lack, so nothing is said to be missing there. */
-export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits = SCHEMA_PARSE_LIMITS, whole: (entity: SchemaEntity) => boolean = () => true): IssueAnalysis {
+export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits = SCHEMA_PARSE_LIMITS): IssueAnalysis {
   let work = 0;
   const spend = (steps = 1): void => {
     work += steps;
@@ -113,10 +118,13 @@ export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits 
   const byKey = new Map<number, SchemaEntity>();
   const byId = new Map<string, Group>();
   const solo = new Map<number, Group>();
-  const newGroup = (first: SchemaEntity): Group => ({ first, types: [], topLevel: false, props: new Map(), cache: new Map() });
+  const newGroup = (first: SchemaEntity): Group => ({ first, types: [], topLevel: false, props: new Map(), lost: new Set(), cache: new Map() });
   const join = (group: Group, entity: SchemaEntity): void => {
     for (const type of entity.types) if (!group.types.includes(type)) group.types.push(type);
     group.topLevel ||= entity.topLevel;
+    const lost = reading.lost.get(entity.key);
+    if (lost === 'all') group.lost = 'all';
+    else if (lost !== undefined && group.lost !== 'all') for (const name of lost) group.lost.add(name);
     for (const property of entity.properties) {
       let list = group.props.get(property.name);
       if (!list) group.props.set(property.name, (list = []));
@@ -139,6 +147,10 @@ export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits 
 
   /** The entity a value is: itself, or its reference's target (references never chain). */
   const follow = (value: SchemaValue): SchemaEntity | null => (value.kind === 'entity' ? value.entity : value.kind === 'ref' && value.target !== null ? (byKey.get(value.target) ?? null) : null);
+  /** Every value `group` has of `name` is here: none was left out, and no unread part of the page may say more about its `@id`. */
+  const complete = (group: Group, name: string): boolean => group.lost !== 'all' && !group.lost.has(name) && !(group.first.id !== null && reading.unread);
+  /** `values` holds a reference to a node that may be in the unread part of the page. */
+  const dangling = (values: readonly SchemaValue[]): boolean => reading.unread && values.some((value) => value.kind === 'ref' && value.target === null);
   /** The distinct groups `values` lead to. */
   const targets = (values: readonly SchemaValue[]): Group[] => {
     const out = new Set<Group>();
@@ -158,17 +170,19 @@ export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits 
     return false;
   };
   /** Whether `group` has `path` (`name`, or `a.b`: the `b` of a node `a` holds or references); cached per group. */
-  const has = (group: Group, path: string): boolean => {
+  const holds = (group: Group, path: string): Held => {
     const cached = group.cache.get(path);
     if (cached !== undefined) return cached;
     spend();
     const [head, rest] = path.split('.', 2) as [string, string | undefined];
     const values = group.props.get(head) ?? [];
     // Paths are at most two steps, so even a node referencing itself cannot recurse further.
-    const answer = rest === undefined ? present(values) : targets(values).some((target) => has(target, rest));
+    const held = rest === undefined ? (present(values) ? ['yes' as const] : []) : targets(values).map((target) => holds(target, rest));
+    const answer: Held = held.includes('yes') ? 'yes' : held.includes('unknown') || !complete(group, head) || (rest !== undefined && dangling(values)) ? 'unknown' : 'no';
     group.cache.set(path, answer);
     return answer;
   };
+  const lacks = (group: Group, path: string): boolean => holds(group, path) === 'no';
   const firstText = (entity: SchemaEntity, name: string): string | null => {
     for (const value of valuesOf(entity, name)) {
       const t = said(value);
@@ -232,7 +246,7 @@ export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits 
     const note = reading.vocabulary.get(entity.key);
     if (note?.state === 'missing') add('schema-context-missing', { entity }, note.detail);
     if (note?.state === 'other') add('schema-context-not-schema-org', { entity }, note.detail);
-    if (entity.types.length === 0 && entity.extends === null) add('schema-type-missing', { entity }, entity.syntax === 'json-ld' ? 'No @type' : entity.syntax === 'microdata' ? 'No itemtype' : 'No typeof');
+    if (entity.types.length === 0 && entity.extends === null && !(entity.id !== null && reading.unread)) add('schema-type-missing', { entity }, entity.syntax === 'json-ld' ? 'No @type' : entity.syntax === 'microdata' ? 'No itemtype' : 'No typeof');
   }
 
   let partial = false;
@@ -263,7 +277,7 @@ export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits 
     };
     const label = (req: SchemaRequirement): string => (typeof req === 'string' ? req : either(req));
     const missing = (group: Group, requirements: readonly SchemaRequirement[]): string[] => [
-      ...new Set(requirements.filter((req) => !(typeof req === 'string' ? [req] : req).some((path) => has(group, path))).map(label)),
+      ...new Set(requirements.filter((req) => (typeof req === 'string' ? [req] : req).every((path) => lacks(group, path))).map(label)),
     ];
 
     for (const entity of reading.all) {
@@ -277,7 +291,7 @@ export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits 
         for (const property of entity.properties) {
           for (const value of property.values) {
             spend();
-            if (value.kind !== 'text' || value.json === 'null') continue;
+            if (value.kind !== 'text' || value.json === 'null' || value.cut) continue;
             if (URL_PROPERTIES.has(property.name) && !isAbsoluteWebUrl(value.text)) badUrls.push(`${property.name} ${quoted(value.text)}`);
             if (DATE_PROPERTIES.has(property.name) && !isIsoDate(value.text)) badDates.push(`${property.name} ${quoted(value.text)}`);
             if (DURATION_PROPERTIES.has(property.name) && !isIsoDuration(value.text)) badDates.push(`${property.name} ${quoted(value.text)}`);
@@ -289,20 +303,22 @@ export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits 
         // Per group, once, on its first node: property sets, breadcrumb positions, prices.
         const group = groupOf(entity);
         if (group.first !== entity) continue;
-        const complete = whole(entity);
         const sets = setsOf(group);
-        const required = complete ? missing(group, sets.required) : [];
+        const required = missing(group, sets.required);
         if (required.length > 0) add('schema-required-missing', { entity }, `Missing ${required.join('; ')}`);
-        const recommended = (complete ? missing(group, sets.recommended) : []).filter((name) => !required.includes(name));
+        const recommended = missing(group, sets.recommended).filter((name) => !required.includes(name));
         if (recommended.length > 0) add('schema-recommended-missing', { entity }, `Could add ${recommended.join('; ')}`);
 
-        if (complete && typesAre(group.types, 'BreadcrumbList')) {
-          const items = (group.props.get('itemListElement') ?? []).map((value) => {
+        if (typesAre(group.types, 'BreadcrumbList')) {
+          const values = group.props.get('itemListElement') ?? [];
+          const items = values.map((value): Position => {
             spend();
             const target = follow(value);
-            return target ? (groupOf(target).props.get('position') ?? []) : [];
+            if (!target) return { values: [], whole: !dangling([value]) };
+            const item = groupOf(target);
+            return { values: item.props.get('position') ?? [], whole: complete(item, 'position') };
           });
-          const problem = breadcrumbProblem(items);
+          const problem = breadcrumbProblem(items, complete(group, 'itemListElement'));
           if (problem !== null) add('schema-breadcrumb-positions', { entity }, problem);
         }
         if (typesAre(group.types, 'Product')) {
@@ -316,7 +332,8 @@ export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits 
             }
             const offerGroup = groupOf(offer);
             const specs = targets(offerGroup.props.get('priceSpecification') ?? []);
-            for (const problem of offerProblems(offerGroup, specs, complete)) if (!problems.includes(problem)) problems.push(problem);
+            const without = (name: string, inSpec: boolean): boolean => complete(offerGroup, name) && (!inSpec || lacks(offerGroup, `priceSpecification.${name}`));
+            for (const problem of offerProblems(offerGroup, specs, without)) if (!problems.includes(problem)) problems.push(problem);
           }
           if (problems.length > 0) add('schema-price-invalid', { entity }, listed(problems));
         }
@@ -370,9 +387,12 @@ export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits 
         // The same host under another name, or a node without a URL (it claims any site) under another name.
         other = otherThan(names, name) ?? otherThan(noUrl, name);
         note(names, name, shown);
-      } else {
+      } else if (url !== null || lacks(group, 'url')) {
         other = otherThan(named, name);
         note(noUrl, name, shown);
+      } else {
+        // Its URL, if it has one, was not read: only a node without a URL is known to be about the same site.
+        other = otherThan(noUrl, name);
       }
       note(named, name, shown);
       if (other !== undefined) {
@@ -444,16 +464,17 @@ export function isIsoDuration(value: string): boolean {
   return DURATION.test(value.trim());
 }
 
-/** A numeric price: a JSON number, or digits with an optional decimal part (no sign, no separators). */
+/** A numeric price: a JSON number, or digits with an optional decimal part (no sign, no separators). One that was cut is not known to be wrong. */
 function numericPrice(values: readonly SchemaValue[]): 'ok' | 'missing' | string {
   const value = values.find((v) => v.kind === 'text' && v.json !== 'null' && v.text.trim() !== '');
   if (!value || value.kind !== 'text') return values.some((v) => v.kind !== 'text') ? 'not text' : 'missing';
+  if (value.cut) return 'ok';
   if (value.json === 'number') return Number(value.text) >= 0 && Number.isFinite(Number(value.text)) ? 'ok' : value.text;
   return /^\d+(?:\.\d+)?$/.test(value.text.trim()) ? 'ok' : value.text;
 }
 
-/** What is wrong with an offer's price and currency (an Offer, its priceSpecifications, or an AggregateOffer). `complete`: all of it was read, so what it lacks is missing. */
-function offerProblems(offer: Group, specs: readonly Group[], complete: boolean): string[] {
+/** What is wrong with an offer's price and currency (an Offer, its priceSpecifications, or an AggregateOffer). `without`: whether it is known to lack a property it does not show (and its priceSpecifications too). */
+function offerProblems(offer: Group, specs: readonly Group[], without: (name: string, inSpec: boolean) => boolean): string[] {
   const values = (group: Group, name: string): readonly SchemaValue[] => group.props.get(name) ?? [];
   const aggregate = typesAre(offer.types, 'AggregateOffer');
   const label = aggregate ? 'AggregateOffer' : 'Offer';
@@ -463,28 +484,45 @@ function offerProblems(offer: Group, specs: readonly Group[], complete: boolean)
   if (price === 'missing' && aggregate) price = numericPrice(values(offer, 'price'));
   if (price === 'missing' && !aggregate) for (const spec of specs) if (price === 'missing') price = numericPrice(values(spec, 'price'));
   if (price === 'missing') {
-    if (complete) problems.push(`${label} has no ${priceName}`);
+    if (without(priceName, false) && without('price', !aggregate)) problems.push(`${label} has no ${priceName}`);
   } else if (price === 'not text') problems.push(`${label} ${priceName} is not a number`);
   else if (price !== 'ok') problems.push(`${label} ${priceName} ${quoted(price, 24)} is not a plain number`);
   const currency = [values(offer, 'priceCurrency'), ...specs.map((spec) => values(spec, 'priceCurrency'))].flatMap((list) => list.filter((v) => said(v) !== null))[0];
   if (!currency || currency.kind !== 'text') {
-    if (complete) problems.push(`${label} has no priceCurrency`);
-  } else if (!/^[A-Za-z]{3}$/.test(currency.text.trim())) problems.push(`${label} priceCurrency ${quoted(currency.text, 24)} is not a three-letter code`);
+    if (without('priceCurrency', true)) problems.push(`${label} has no priceCurrency`);
+  } else if (!currency.cut && !/^[A-Za-z]{3}$/.test(currency.text.trim())) problems.push(`${label} priceCurrency ${quoted(currency.text, 24)} is not a three-letter code`);
   return problems;
 }
 
-/** What is wrong with a breadcrumb trail's positions, given each item's position values (`null`: they are 1 … n, once each). */
-function breadcrumbProblem(items: readonly (readonly SchemaValue[])[]): string | null {
+/** One breadcrumb item's position values, and whether those are all it has. */
+interface Position {
+  readonly values: readonly SchemaValue[];
+  readonly whole: boolean;
+}
+
+/**
+ * What is wrong with a breadcrumb trail's positions (`null`: they are 1 … n, once each, or nothing
+ * that was read says otherwise). `whole`: every item of the trail is here. A position that is wrong by
+ * itself, or given twice, is wrong however much was not read.
+ */
+function breadcrumbProblem(items: readonly Position[], whole: boolean): string | null {
   if (items.length === 0) return null;
   const positions: number[] = [];
+  let all = whole;
   for (let i = 0; i < items.length; i++) {
-    const value = items[i]!.find((v) => v.kind === 'text' && v.json !== 'null');
-    const raw = value && value.kind === 'text' ? value.text.trim() : null;
-    if (raw === null) return `Item ${count(i + 1)} has no position`;
-    if (!/^\d+$/.test(raw)) return `Item ${count(i + 1)} has position ${quoted(raw, 24)}, not a whole number`;
-    positions.push(Number(raw));
+    const { values, whole: read } = items[i]!;
+    const value = values.find((v) => v.kind === 'text' && v.json !== 'null');
+    if (value?.kind === 'text' && value.cut) all = false;
+    else if (value?.kind === 'text') {
+      const raw = value.text.trim();
+      if (!/^\d+$/.test(raw)) return `Item ${count(i + 1)} has position ${quoted(raw, 24)}, not a whole number`;
+      positions.push(Number(raw));
+    } else if (read) return `Item ${count(i + 1)} has no position`;
+    else all = false;
   }
   const sorted = [...positions].sort((a, b) => a - b);
-  if (sorted.every((position, i) => position === i + 1)) return null;
-  return `Positions are ${positions.slice(0, 12).join(', ')}${positions.length > 12 ? ', …' : ''}, not 1 to ${count(items.length)}`;
+  const wrong = all ? !sorted.every((position, i) => position === i + 1) : sorted.some((position, i) => position < 1 || position === sorted[i - 1] || (whole && position > items.length));
+  if (!wrong) return null;
+  const shown = `Positions are ${positions.slice(0, 12).join(', ')}${positions.length > 12 ? ', …' : ''}`;
+  return all ? `${shown}, not 1 to ${count(items.length)}` : `${shown} (not all of them were read), not 1, 2, 3 …`;
 }

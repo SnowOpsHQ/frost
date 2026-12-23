@@ -198,16 +198,9 @@ function pageReadings({ page, schema, indexability, findings }: Audit) {
   const tag = (value: unknown, total: number): Reading => (value === null && total > 0 ? none('Not read') : FULL);
   const found = (id: SeoRuleId) => findings.some((finding) => finding.ruleId === id);
   const robotsRead = indexability.robotsMeta.length;
-  const { blocks, blockTotal, markup } = schema;
+  const { blockTotal, markup } = schema;
   const items = blockTotal + markup.microdata.total + markup.rdfa.total;
-  const schemaWhole =
-    !(page.partial && items > 0) &&
-    !schema.partial &&
-    !found('schema-over-limit') &&
-    blocks.length >= blockTotal &&
-    blocks.every((block) => block.status !== 'cut' && !block.overLimit) &&
-    markup.microdata.read >= markup.microdata.total &&
-    markup.rdfa.read >= markup.rdfa.total;
+  const schemaWhole = schema.whole && !(page.partial && items > 0);
   return {
     title: tag(page.title, page.titleTotal),
     // Descriptions that were all read and are all empty have a finding of their own.
