@@ -206,10 +206,11 @@ function headerRows(s: PageSnapshot, f: SecurityFacts, failing: ReadonlySet<SeoR
   return SECURITY_HEADERS.map(row);
 }
 
-/** The security card's verdict (`SECURITY_VERDICTS`) from the failing security rules' severities. */
-export function securityVerdict(f: Pick<SecurityFacts, 'https' | 'loopback'>, severities: readonly SeoSeverity[]): SecurityVerdict {
+/** The security card's verdict (`SECURITY_VERDICTS`) from the failing security rules' severities and what is not known. */
+export function securityVerdict(f: Pick<SecurityFacts, 'https' | 'loopback'> & { readonly mixed: Pick<SecurityFacts['mixed'], 'upgradeUnknown'> }, severities: readonly SeoSeverity[]): SecurityVerdict {
   if (severities.includes('error')) return 'insecure';
   if (severities.includes('warning')) return 'attention';
+  if (f.mixed.upgradeUnknown) return 'unknown';
   // Local only while nothing above info fails.
   if (!f.https && f.loopback) return 'local';
   return 'secure';

@@ -88,7 +88,7 @@ Each line maps to one named test.
   - "Local page" only when nothing above info fails; a warning on a loopback page is "Needs attention".
   - The extractor keeps the last *valid* `<meta name="referrer">` (`META_REFERRER_VALUES`).
   - axe's summaries and descriptions are bidi-isolated text.
-- **Panel.** A verdict card (Secure / Needs attention / Not secure / Local page, with HTTPS, mixed
+- **Panel.** A verdict card (Secure / Needs attention / Not secure / Unknown / Local page, with HTTPS, mixed
   content and HSTS signals), the ranked security issues, the security header table (present / weak /
   missing / unknown / not applicable, the values as text and frost's reading of them), the mixed
   content list, then the accessibility card: the run button, progress against the time cap (the
@@ -109,6 +109,7 @@ Each line maps to one named test.
 - frame-ancestors with `*`, a bare scheme or a wildcard host does not protect; `'none'`, `'self'` and hosts do, and so does an empty source list (`frame-ancestors;`: CSP3 matches nothing against it, as `'none'`); a policy without frame-ancestors sets nothing → `frame-ancestors-open-sources`
 - `script-src-elem` decides inline scripts before `script-src` and `default-src` → `csp-script-src-elem-precedence`
 - A cut CSP header leaves inline scripts, frame-ancestors and upgrade-insecure-requests unknown: no rule fails for them → `csp-cut-is-unknown`
+- What the page asks for over http, when a policy that may upgrade it was not read whole (`upgradeUnknown`), has one neutral verdict everywhere: the card says "Unknown" (a warning elsewhere still says "Needs attention"), its summary and the list that what browsers do with it is not known, all kinds in one list with no "Blocked by browsers" → `security-verdicts`, `compliance-panel-of-an-upgrade-not-known` (`coverage-surfaces.test.ts`)
 - With the headers not read at all the page's own meta policy still says what it forbids, not what is allowed or left un-upgraded: a header may be stricter. `csp-unsafe-inline` and mixed content report nothing → `csp-unsafe-inline`
 
 ## Headers
@@ -129,7 +130,7 @@ Each line maps to one named test.
 ## Accessibility scoring and report
 - Not run: not scored; moderate/minor never scored; critical and serious one warning each; another URL's answer is not run; an invalid one is shown as such and not scored → `a11y-only-scored-once-run`
 - Groups by impact, worst first, rules by elements affected → `a11y-report-groups-by-impact`
-- Verdicts: secure / attention / insecure / local from the security rules' severities; local only when nothing above info fails → `security-verdicts`
+- Verdicts: secure / attention / insecure / unknown / local from the security rules' severities; local only when nothing above info fails → `security-verdicts`
 - Header rows: good / weak / missing / unknown / not applicable, meta tags, notes; X-Frame-Options is not weak when frame-ancestors protects; a cut CSP says so; an undecided one is unknown, also with a meta policy that allows inline scripts → `security-header-rows`
 
 ## Extraction (`apps/desktop/src/main/seo/__tests__/security-extract.test.ts`)

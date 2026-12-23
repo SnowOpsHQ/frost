@@ -5075,6 +5075,11 @@ input {
   --verdict-soft: var(--danger-soft);
 }
 
+.seo-sec-verdict[data-verdict='unknown'] {
+  --verdict: var(--text-faint);
+  --verdict-soft: var(--bg-subtle);
+}
+
 .seo-sec-verdict[data-verdict='local'] {
   --verdict: var(--accent);
   --verdict-soft: var(--accent-soft);
