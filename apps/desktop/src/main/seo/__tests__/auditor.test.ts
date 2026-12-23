@@ -2,11 +2,14 @@
 // (SEO_AUDIT_STATUSES, SEO_UNAVAILABLE_REASONS), specs/browser.spec.ts (TabState.auditVersion)
 // Acceptance: specs/seo-sidebar.feature.md (Auditor), specs/seo-schema.feature.md (Analysis off the main thread)
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { ChangeIntelRepository } from '@app/db';
 import { AUDIT_LOAD_DELAY_MS, AUDIT_DEBOUNCE_MS, AUDIT_MAX_WAIT_MS, EXTRACT_TIMEOUT_MS, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { commit, FakeHostWindow, FakeTabContents, FakeTabView } from '../../../test/controller-fakes';
 import { fakeEvent } from '../../../test/electron-fake';
 import { rawSnapshot } from '../../../test/seo-fakes';
 import { createBrowserController, type BrowserController, type HostWindow, type TabView } from '../../browser/controller';
+import { canCapture } from '../../../renderer/changes-view';
+import { changesTabs, createChangesService } from '../../changes/service';
 import { analyseSnapshot } from '../analyse';
 import type { AnalysisResult } from '../analysis';
 
@@ -74,6 +77,13 @@ function load(url: string, contents?: FakeTabContents): FakeTabContents {
 function pushState(contents: FakeTabContents, url: string, isMainFrame = true) {
   if (isMainFrame) contents.url = url;
   contents.emit('did-navigate-in-page', fakeEvent(), url, isMainFrame, 1, 1);
+}
+
+/** Main's capture service over the controller, its extraction answering nothing. */
+function captures(contents: FakeTabContents) {
+  const target = { getURL: () => contents.url, executeJavaScriptInIsolatedWorld: async () => null };
+  const store = { project: async () => null } as unknown as ChangeIntelRepository;
+  return { service: createChangesService({ store, tabs: changesTabs(controller, () => target), extract: async () => null, log: () => undefined }) };
 }
 
 /** Lets settled promises run their continuations. */
@@ -319,6 +329,39 @@ describe('auditor', () => {
     contents.emit('did-finish-load');
     await vi.advanceTimersByTimeAsync(AUDIT_DEBOUNCE_MS);
     expect(runs).toHaveLength(2);
+  });
+
+  test('capture-is-offered-as-main-takes-it', async () => {
+    const now = (url: string) => ({ ...rawSnapshot(url), extractedAt: Date.now() });
+    const contents = load(A);
+    const { service } = captures(contents);
+    // Offered by the panel, and taken by main (which then fails on the extraction, as told to).
+    const both = async (): Promise<[boolean, boolean]> => {
+      const answer = await service.capture(activeId());
+      return [canCapture(tabState(), audit()), !(answer.status === 'refused' && answer.reason === 'no-audit')];
+    };
+    expect(await both()).toEqual([false, false]);
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
+    runs[0]!.resolve(now(A));
+    await flush();
+    expect(await both()).toEqual([true, true]);
+    // The same address again: its audit stays on screen, and the new one is held back.
+    await vi.advanceTimersByTimeAsync(1_000);
+    commit(contents, A, 'Again');
+    expect(audit().status).toBe('ready');
+    expect(await both()).toEqual([false, false]);
+    contents.emit('did-finish-load');
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
+    expect(runs).toHaveLength(2);
+    expect(audit().status).toBe('ready');
+    expect(await both()).toEqual([false, false]);
+    runs[1]!.resolve(now(A));
+    await flush();
+    expect(await both()).toEqual([true, true]);
+    // An audit taken before the load ended is not of the whole page.
+    await vi.advanceTimersByTimeAsync(1_000);
+    contents.emit('did-finish-load');
+    expect(await both()).toEqual([false, false]);
   });
 
   test('audit-timeout-is-unavailable', async () => {

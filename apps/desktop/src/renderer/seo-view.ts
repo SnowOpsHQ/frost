@@ -1,5 +1,4 @@
 import type { SchemaEntity, SeoAuditResponse } from '@app/seo-core';
-import type { TabState } from '@app/specs/browser.spec';
 import { HIGHLIGHT_PANELS, LINK_FILTER_QUERY_MAX_CHARS, type HighlightMode, type SeoPanelId } from '@app/specs/seo-sidebar.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { RAW_VIEW_MARKED, SCHEMA_PANEL_LIMITS } from '@app/specs/schema-types.spec';
@@ -20,18 +19,15 @@ export function lengthIndicator(length: number | null | undefined, min: number, 
 /** A fetched `seo.getAudit` answer and the tab it was asked for. */
 export interface FetchedAudit {
   readonly tabId: number;
-  /** The tab's document when it was asked for (`TabState.documentSeq`). */
-  readonly documentSeq: number;
   readonly response: SeoAuditResponse;
 }
 
 /**
- * What the sidebar shows for `tab`: the fetched answer only if it is this tab's and for the document
- * and URL the tab shows now; anything else (another tab's, one from before a reload, an SPA that moved
- * on, nothing yet) is `pending`.
+ * What the sidebar shows for `tab`: the fetched answer only if it is this tab's and for the URL the
+ * tab shows now; anything else (another tab's, an SPA that moved on, nothing yet) is `pending`.
  */
-export function shownResponse(tab: Pick<TabState, 'id' | 'url' | 'documentSeq'>, fetched: FetchedAudit | null): SeoAuditResponse {
-  if (fetched && fetched.tabId === tab.id && fetched.documentSeq === tab.documentSeq && fetched.response.url === tab.url) return fetched.response;
+export function shownResponse(tab: { readonly id: number; readonly url: string }, fetched: FetchedAudit | null): SeoAuditResponse {
+  if (fetched && fetched.tabId === tab.id && fetched.response.url === tab.url) return fetched.response;
   return { status: 'pending', url: tab.url };
 }
 

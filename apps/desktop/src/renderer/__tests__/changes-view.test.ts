@@ -180,6 +180,16 @@ describe('changes-view', () => {
     expect(canCapture({ ...tab, crashed: true }, ready('ok'))).toBe(false);
   });
 
+  test('capture-needs-an-audit-of-the-last-load', () => {
+    const url = 'https://www.example.com/a';
+    const tab = { url, loading: false, error: null, crashed: false };
+    const taken = (takenAt: number): SeoAuditResponse => ({ status: 'ready', url, audit: { url, takenAt, indexability: { robots: { outcome: 'ok' } } } as unknown as SeoAudit }) as SeoAuditResponse;
+    // The same address was loaded again at 20: the audit still on screen is the last document's.
+    expect(canCapture({ ...tab, loadedAt: 20 }, taken(10))).toBe(false);
+    expect(canCapture({ ...tab, loadedAt: 20 }, taken(20))).toBe(false);
+    expect(canCapture({ ...tab, loadedAt: 20 }, taken(21))).toBe(true);
+  });
+
   test('history-reads-cover-their-goal', () => {
     // A page's URL without its fragment (in-page anchors are the same page).
     expect(pageUrlOf('https://a.example/p?q=1#top')).toBe('https://a.example/p?q=1');

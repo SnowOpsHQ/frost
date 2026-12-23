@@ -26,8 +26,9 @@ procedures are `changes-capture.feature.md`, the diff `changes-diff.feature.md`.
 
 ## Capture now
 - **Capture now** is enabled only when main would take the capture (`canCapture`): the tab shows a
-  web page that has finished loading, its audit is **ready** and settled (robots.txt no longer
-  `pending`: that audit is provisional), and no capture is running. Otherwise it is disabled, and a
+  web page that has finished loading, its audit is **ready**, taken since that load
+  (`auditedSinceLoad`, main's own condition: a reload keeps the last audit on screen until the new one is
+  there) and settled (robots.txt no longer `pending`: that audit is provisional), and no capture is running. Otherwise it is disabled, and a
   line says why. Main's refusal stays the authority; this only keeps the button honest.
 - It calls `changes.capture({ tabId, projectId })` (`captureInput`). The project has one source,
   `components/changes/capture-project.ts` (`captureProject` / `setCaptureProject`), read by the

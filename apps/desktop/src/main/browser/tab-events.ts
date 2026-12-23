@@ -3,6 +3,7 @@ import { IGNORED_LOAD_ERROR_CODES } from '@app/specs/browse-guard.spec';
 import { FULLSCREEN_EXIT_KEY } from '@app/specs/permissions.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { displayUrl } from './address';
+import { createLoadTimes } from '../changes/loads';
 import type { PageEventKind } from '../seo/auditor';
 import type { Fullscreen } from './fullscreen';
 import type { SessionSink } from './session-sync';
@@ -85,6 +86,11 @@ export function wireTabView(tab: Tab, view: TabView, ctx: TabEventContext): () =
   };
   const { session, fullscreen } = ctx;
 
+  // Before the state is read again below, so that it says the load it is of.
+  const loads = createLoadTimes();
+  const watched = { on: listen };
+  loads.watch(watched);
+  tab.loadedAt = () => loads.loadedAt(watched) ?? undefined;
   for (const event of STATE_EVENTS) listen(event, () => ctx.refresh(tab));
   // Visits (`browser-session-db.feature.md`): main-frame `http(s)` commits; a page's title
   // updates its visit, never an error page's.
@@ -97,7 +103,10 @@ export function wireTabView(tab: Tab, view: TabView, ctx: TabEventContext): () =
     // An SPA route change: a new URL to audit (after the state refresh above saw it).
     ctx.pageSettled(tab, 'in-page');
   });
-  listen('did-finish-load', () => ctx.pageSettled(tab, 'load'));
+  listen('did-finish-load', () => {
+    ctx.refresh(tab);
+    ctx.pageSettled(tab, 'load');
+  });
   listen('page-favicon-updated', (_event: unknown, icons: string[]) => {
     if (!tab.documentSeq || tab.crashed || tab.error || !Array.isArray(icons)) return;
     const urls = icons.slice(0, 8).filter((url) => typeof url === 'string' && url.length <= 8192 && (isWebUrl(url) || url.startsWith('data:image/'))).slice(0, 3);

@@ -62,14 +62,12 @@ describe('seo view helpers', () => {
   });
 
   test('response-matches-tab', () => {
-    const tab = { id: 3, url: 'https://a.example/b', documentSeq: 1 };
+    const tab = { id: 3, url: 'https://a.example/b' };
     const answer = ready('https://a.example/b', []);
-    expect(shownResponse(tab, { tabId: 3, documentSeq: 1, response: answer })).toBe(answer);
+    expect(shownResponse(tab, { tabId: 3, response: answer })).toBe(answer);
     // Another tab's answer, or one for another URL (an SPA moved on), is never shown.
-    expect(shownResponse(tab, { tabId: 4, documentSeq: 1, response: answer })).toEqual({ status: 'pending', url: tab.url });
-    expect(shownResponse({ ...tab, url: 'https://a.example/c' }, { tabId: 3, documentSeq: 1, response: answer })).toEqual({ status: 'pending', url: 'https://a.example/c' });
-    // Nor is the last document's, when the same address was loaded again.
-    expect(shownResponse({ ...tab, documentSeq: 2 }, { tabId: 3, documentSeq: 1, response: answer })).toEqual({ status: 'pending', url: tab.url });
+    expect(shownResponse(tab, { tabId: 4, response: answer })).toEqual({ status: 'pending', url: tab.url });
+    expect(shownResponse({ ...tab, url: 'https://a.example/c' }, { tabId: 3, response: answer })).toEqual({ status: 'pending', url: 'https://a.example/c' });
     expect(shownResponse(tab, null)).toEqual({ status: 'pending', url: tab.url });
   });
 
