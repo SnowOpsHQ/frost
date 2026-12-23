@@ -1,6 +1,6 @@
 import { gunzipSync } from 'node:zlib';
 import { SaxesParser, type SaxesTagNS } from 'saxes';
-import { alternateHead, decodeRobotsBytes, lastmodIssue, matchRobots, parseLinkHeader, parseRobotsTxt, reciprocityOf, robotsPathOf, type ReturnLink } from '@app/seo-core';
+import { alternateHead, decodeRobotsBytes, lastmodIssue, matchRobots, parseLinkHeader, parseRobotsTxt, reciprocityOf, robotsPathOf, sitemapPlan, type ReturnLink } from '@app/seo-core';
 import { HREFLANG_CHECK_LIMITS, LINK_ROBOTS_AGENT, SITEMAP_LIMITS, SITEMAP_NAMESPACE, type SitemapErrorKind } from '@app/specs/seo-checks.spec';
 import { ChecksJobSchema, type HreflangJob, type RobotsJob, type SitemapJob } from '@app/specs/seo-checks.schema';
 import { ROBOTS_ALLOW_ALL_OUTCOMES } from '@app/specs/seo-indexability.spec';
@@ -260,11 +260,8 @@ export function parseRobots(job: RobotsJob): RobotsParse {
       return false;
     }
   });
-  const named = file.sitemaps.map((sitemap) => keyOf(sitemap.raw, base));
-  const usable = new Set(named.filter((url): url is string => url !== null && url.length <= SNAPSHOT_LIMITS.maxUrlChars));
-  const sitemaps = [...usable].slice(0, SITEMAP_LIMITS.maxSources);
-  const omitted = usable.size - sitemaps.length + named.filter((url) => url === null || !usable.has(url)).length + (file.sitemapTotal - file.sitemaps.length);
-  return { blocked, sitemaps, omitted, whole: !fetched.data.truncated };
+  const { sources, over, unusable } = sitemapPlan(file.sitemaps.map((sitemap) => sitemap.raw), base);
+  return { blocked, sitemaps: [...sources], omitted: over + unusable + (file.sitemapTotal - file.sitemaps.length), whole: !fetched.data.truncated };
 }
 
 /** Validates and runs one checks job; never throws. */

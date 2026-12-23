@@ -6,7 +6,7 @@ import { CHECKS_RULE_SPECS, HREFLANG_CHECK_LIMITS, IDLE_HREFLANG_RUN, IDLE_LINK_
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { FINDING_SAMPLE_LIMIT, SEO_RULE_SPECS, type SeoRuleId } from '@app/specs/seo-rules.spec';
 import type { ChecksContext } from '@app/specs/seo-snapshot.spec';
-import { alternateHead, checksContextOf, classifyLink, headHreflangLinks, hreflangTargets, lastmodIssue, lastmodTime, linkTargetKey, needsGetFallback, originNeedsGet, reciprocityOf, RULES, runAudit, type FindingDetails, type HreflangReport, type PageLink, type PageSnapshot } from '../index';
+import { alternateHead, checksContextOf, classifyLink, headHreflangLinks, hreflangTargets, lastmodIssue, lastmodTime, linkTargetKey, needsGetFallback, originNeedsGet, reciprocityOf, RULES, runAudit, sitemapPlan, type FindingDetails, type HreflangReport, type PageLink, type PageSnapshot } from '../index';
 import { cleanSnapshot, page } from './fixtures';
 
 const NOW = Date.UTC(2026, 9, 27, 12, 0, 0);
@@ -71,6 +71,18 @@ describe('classification', () => {
     // The zone moves the moment: 23:00 at -12:00 is 11:00 the next day UTC.
     expect(lastmodIssue('2026-10-28T23:30:00-12:00', NOW)).toBe('future');
     expect(lastmodIssue('2026-10-28T11:00:00+12:00', NOW)).toBeNull();
+  });
+
+  test('sitemap-plan-is-one', () => {
+    const base = 'https://example.com/robots.txt';
+    const ten = Array.from({ length: 10 }, (_, i) => `https://example.com/${i}.xml`);
+    // A line it cannot use takes none of the ten places.
+    expect(sitemapPlan(['ftp://example.com/a.xml', ...ten], base)).toEqual({ sources: ten, over: 0, unusable: 1 });
+    expect(sitemapPlan([...ten, 'https://example.com/last.xml', 'http://['], base)).toEqual({ sources: ten, over: 1, unusable: 1 });
+    // Relative to robots.txt, once each, without the fragment.
+    expect(sitemapPlan(['/a.xml', 'https://example.com/a.xml#top', 'b.xml'], base)).toEqual({ sources: ['https://example.com/a.xml', 'https://example.com/b.xml'], over: 0, unusable: 0 });
+    // Longer than frost keeps of an address: not that address.
+    expect(sitemapPlan([`https://example.com/${'a'.repeat(2_048)}`], base)).toEqual({ sources: [], over: 0, unusable: 1 });
   });
 
   test('head-hreflang-bounded-read', () => {

@@ -434,6 +434,10 @@ describe('sitemap review fixes', () => {
     for (const answer of [response(404), response(410), response(200, { headers: html, body: encode('<!DOCTYPE html><html></html>') }), response(200, { body: encode('<html xmlns="http://www.w3.org/1999/xhtml"/>') })]) {
       expect((await of(() => answer)).run).toMatchObject({ listed: null, complete: true, errors: [{ url: guess, kind: 'not-found' }] });
     }
+    // Too long to be read to its end, it is that: what the rest holds is not known, whatever type it was sent as.
+    for (const headers of [html, { contentType: 'application/xml', link: null }]) {
+      expect((await of(() => response(200, { headers, body: encode(start), truncated: true }))).run).toMatchObject({ listed: null, complete: false, errors: [{ url: guess, kind: 'too-large' }] });
+    }
     // Only a sitemap the site names is scored as unreachable or invalid.
     expect(broken.scored).toMatchObject({ listed: null, errors: [{ url: guess, kind: 'not-found' }] });
   });

@@ -142,13 +142,17 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - `link-run-private-refused` — a public page's links to 127.0.0.1 are never fetched (`link-checks-are-bounded`).
 - `checks-cancel-on-navigation` — a new document or another in-page URL cancels and aborts every request (`link-checks-are-bounded`).
 - `checks-stop-keeps-results` — Stop keeps what was found and re-scores.
+- `sitemap-plan-is-one` (`packages/seo-core/src/__tests__/checks.test.ts`) — which sitemaps of robots.txt a check reads is
+  one function (`sitemapPlan`), for the run and for the words that say what it will do: each address frost can read once
+  (`http(s)`, at most 2,048 characters, without its fragment), the first ten of those.
 - `sitemap-run-follows-index` — robots.txt's sitemaps, an index to depth 2, listed or not, too deep reported.
 - `sitemap-run-fallback-and-errors` — no Sitemap line: `/sitemap.xml`; when it is not there it is
   `not-found` (information, not `sitemap-unreachable`).
 - `sitemap-guessed-and-not-read-whole` — a guessed `/sitemap.xml` that breaks off, or in which the budget ends, is a
   sitemap not read whole: its error stays, the run is incomplete and "listed" unknown (or listed, when the page was
   seen). One that times out, cannot be reached or answers an error other than 404 and 410 is not known to be missing.
-  "No sitemap" is for one that is gone, or has another page in its place. None of it fails `sitemap-unreachable`,
+  "No sitemap" is for one that is gone, or has another page in its place, read to its end: one over the size limit or
+  the run's budget stays that, whatever type it was sent as. None of it fails `sitemap-unreachable`,
   which is for sitemaps the site names.
 - `hreflang-run-statuses` — reciprocal, missing return, unreachable, private skipped.
 - `checks-context-and-broken` — `contextFor` only for the same document and URL; the broken highlight's targets.
@@ -165,8 +169,10 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
   keyboard focus while it changes; the visibility notice under both, always. After a run: a count per
   outcome, "Broken only", and the check's own issues.
 - A heading counts the links a server was asked for: "Checked 3 of 4 links" when one was skipped or is
-  blocked by robots.txt, "No links checked" when all were. Why "Broken only" does nothing says how far that is
-  known ("No broken links so far", "among the 3 checked").
+  blocked by robots.txt, "No links checked" when all were, or when the run had none: a run does not know whether the
+  page has links that were not read. Why "Broken only" does nothing says how far that is
+  known ("No broken links so far", "among the 3 checked"); links found broken that the other filters leave out are
+  "No broken links match these filters", never none.
 - Sitemaps and return links say what was read: files read of those tried; URLs and `lastmod` "so far" or "in
   what was read" until every sitemap was read whole, and nothing counted while none was; how many sitemaps were
   left out; robots.txt not read. A run that failed, was stopped or was cancelled says so. A `Sitemap:` line frost

@@ -3,5 +3,6 @@
 export { blockedLink, classifyLink, isTemporaryStatus, linkTargetKey, needsGetFallback, originNeedsGet, skippedLink, type LinkAnswer } from './links';
 export { lastmodIssue, lastmodTime } from './lastmod';
 export { alternateHead, decodeAttribute, headHreflangLinks, type AlternateHead, type HeadHreflang } from './head-hreflang';
+export { sitemapPlan, type SitemapPlan } from './sitemaps';
 export { hreflangTargets, reciprocityOf, type AlternateTarget, type ReturnLink } from './reciprocity';
 export { checksContextOf } from './summary';

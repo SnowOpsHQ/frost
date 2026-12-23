@@ -129,11 +129,12 @@ function sitemapFetchError(answer: CheckFetchResult): SitemapErrorKind | null {
 
 /**
  * A guessed /sitemap.xml (robots.txt names none) that is not there, or is another page in its place: there is
- * none, not a broken one. One that failed to answer, or broke off, says nothing of the kind.
+ * none, not a broken one. One that failed to answer, or was not read to its end, says nothing of the kind.
  */
 function notASitemap(answer: CheckFetchResult, type: SitemapFileReport['type'], error: SitemapErrorKind): boolean {
   if (answer.outcome !== 'response') return false;
   if (!is2xx(answer.status)) return answer.status === 404 || answer.status === 410;
+  if (answer.truncated || error === 'too-large' || error === 'over-budget') return false;
   return type === null && (error === 'not-sitemap' || (answer.headers.contentType ?? '').toLowerCase().includes('html'));
 }
 
