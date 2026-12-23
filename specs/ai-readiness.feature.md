@@ -91,7 +91,9 @@ security review (Task 7: the `/llms.txt` fetch). Each line maps to one named tes
   unreadable); `info` has no value, so even on a weighted check it is never scored or counted; live-fetch tokens are judged like the AI search crawlers; `llms.txt` `ok` passes,
   `malformed` warns, `missing` and `not-text` fail, any other outcome (or no run) is not checked.
 - `served-content-from-js-verdict` — `independent` passes, `partly` warns, `heavily` fails (an
-  `identical` comparison carries its verdict too); pending or unavailable is not checked.
+  `identical` comparison carries its verdict too); pending or unavailable is not checked. Read in part, a proven
+  difference still warns or fails, and nothing passes: the verdict's inputs, descriptions, hreflang and JSON-LD
+  too, must all be read.
 - `agent-reachability-from-probes` — over `AI_REACH_AGENTS` (derived from `AI_BOTS`: OAI-SearchBot,
   ChatGPT-User, PerplexityBot) of a finished run for the page: a non-2xx
   answer fails, as do a 2xx that is not HTML, a refused redirect, a timeout and a `noindex`; a

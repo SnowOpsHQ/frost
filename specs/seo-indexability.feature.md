@@ -165,6 +165,11 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
 - **Scenario: web-request-observers-compose** — one Electron listener per event, every observer
   called, one throwing never stops the others.
 - **Scenario: response-recorded-with-redirects-and-headers** — allowlist only (never `Set-Cookie`).
+- **Scenario: indexability-headers-not-read-in-full** (`indexability.test.ts`), **indexability-panel-of-headers-not-read**
+  (`coverage-surfaces.test.ts`) — capture names each header it dropped a value of (`headersDropped`) or cut. One
+  German alternate with unknown headers, or a Link header read in part, is not said to miss itself or
+  `x-default`; the panel says "None in HTML", "Not read" and "partial"; nine X-Robots-Tag values with `noindex`
+  last pass nothing.
 - **Scenario: response-headers-are-capped**, **response-from-cache-or-restored**,
   **response-in-page-url-has-none**, **response-attributed-to-its-tab-only**,
   **response-not-committed-is-not-the-document**, **response-tracks-tabs-through-their-contents**,

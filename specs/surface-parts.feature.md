@@ -96,7 +96,8 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   button. Focus anywhere else stays, and nothing takes it when nothing had it.
 - **Back waits.** "Back to On-Page" leads to the button the reader left by, at the scroll position they left.
   While an audit's skeleton or message stands there, Audit (or Retry) holds the focus and the way back is kept
-  until the panel is there; the focus then moves on unless the reader took it elsewhere. A pick on the rail or
+  until the panel is there; the focus then moves on unless the reader took it elsewhere meanwhile, also if it has
+  left there again. A pick on the rail or
   another document drops it.
 - **Panels before their own row.** A panel that still has its own cards (`Section`, `.sheet-details`) keeps
   them unchanged in the frame.
@@ -151,7 +152,7 @@ while the tab, the reader's choices and the panel itself go on. Three rules hold
   for another panel and another document.
 - **Scenario: back-to-where-the-button-was** (`seo-sheet-sequences.test.ts`) — at once, after an audit, during one
   (Audit holds the focus) and during one that fails (Retry holds it): the button has the focus and the scroll is
-  where it was; a focus moved elsewhere stays; a rail pick or a reload drops the way back.
+  where it was; a focus moved elsewhere stays, one moved and then lost is not taken back; a rail pick or a reload drops the way back.
 - **Scenario: a-failed-audit-hands-the-focus-on** (`seo-sheet-sequences.test.ts`) — from Audit to Retry and back; to the
   collapse button without a Retry, and on to Retry once it is there; from another control, or none, not at all.
 - **Scenario: show-on-page-keeps-the-focus-when-the-image-is-gone** (`seo-sheet-state.test.ts`) — Overview's

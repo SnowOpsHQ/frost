@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { runAudit, type SeoAuditResponse } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import type { SeoPanelId } from '@app/specs/seo-sidebar.spec';
+import { okRobots } from '../../../../../packages/seo-core/src/__tests__/fixtures';
 import { BUSY_PAGE, collectedSnapshot } from '../../../../../packages/seo-core/src/__tests__/coverage-cases';
 
 const rerunAudit = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
@@ -270,6 +271,34 @@ describe('back-to-where-the-button-was', () => {
     expect(body().scrollTop).toBe(180);
   });
 
+  test('nor does it come back to one who went somewhere and left it', async () => {
+    const wentTo = async (go: () => unknown) => {
+      await leave();
+      await show(PENDING);
+      await click(find('.finding-back'));
+      await act(async () => void go());
+      await show(audited(2));
+      expect(document.activeElement).toBe(document.body);
+      expect(one('seo-panel').dataset.panel).toBe('on-page');
+      expect(body().scrollTop).toBe(180);
+    };
+    await wentTo(() => {
+      one('seo-collapse').focus();
+      one('seo-collapse').blur();
+    });
+    // A press on something that takes no focus leaves none.
+    await wentTo(() => {
+      body().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      (document.activeElement as HTMLElement).blur();
+    });
+    // The next way back is a new one.
+    await leave();
+    await show(PENDING);
+    await click(find('.finding-back'));
+    await show(audited(3));
+    returned();
+  });
+
   test('a rail pick or a reload drops it', async () => {
     await leave();
     await show(PENDING);
@@ -362,6 +391,31 @@ test('a-title-finding-opens-the-preview', async () => {
   await show(audited(2), 'overview');
   await click(find('[data-testid="seo-rail-item"][data-panel="content"]'));
   expect(pressed()).toBe('Readability');
+});
+
+test('a-late-first-finding-starts-open', async () => {
+  const issues = () => all('[data-testid="seo-issue"]').map((row) => [row.dataset.ruleId, row.dataset.open]);
+  // Clean so far, then robots.txt answers for the same extraction.
+  const found = runAudit(collectedSnapshot({ robots: okRobots('User-agent: *\nDisallow: /') }));
+  const blocked = found.findings.filter((finding) => finding.ruleId === 'robots-txt-blocks-googlebot');
+  expect(blocked).toHaveLength(1);
+  const at = (findings: typeof blocked): SeoAuditResponse => ({ status: 'ready', url: found.url, audit: { ...found, takenAt: 1, findings } });
+  await show(at([]), 'overview');
+  expect(issues()).toEqual([]);
+  await show(at(blocked));
+  expect(issues()).toEqual([['robots-txt-blocks-googlebot', 'true']]);
+  // A worse one after it does not take its place under the reader.
+  const worse = { ...blocked[0]!, ruleId: 'x-robots-noindex' } as (typeof blocked)[number];
+  await show(at([worse, ...blocked]));
+  expect(issues()).toEqual([['x-robots-noindex', 'false'], ['robots-txt-blocks-googlebot', 'true']]);
+  await show(at(blocked));
+  // One the reader closed stays closed, over another panel and a rescoring too.
+  await click(find('[data-testid="seo-issue-toggle"]'));
+  expect(issues()).toEqual([['robots-txt-blocks-googlebot', 'false']]);
+  await show(at(blocked), 'links');
+  await show(at(blocked), 'overview');
+  await show(at(blocked));
+  expect(issues()).toEqual([['robots-txt-blocks-googlebot', 'false']]);
 });
 
 test('a-finding-filters-images-for-that-visit', async () => {

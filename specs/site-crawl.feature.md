@@ -441,6 +441,8 @@ fetches (no network, no timer), the real session database, the crawl worker's co
   read and another run's start and end; nothing of it is fetched.
 - `crawl-running-at-start-becomes-paused` — runs left `running` (a crash) or `queued` become `paused`
   (`interrupted`) at start-up; nothing is fetched and no run is active.
+- `crawl-audit-of-html-not-read-to-its-end`, `crawl-job-says-what-was-left-out` — a page parsed in part, or more
+  X-Robots-Tag values than are kept, reports what was seen and calls nothing missing.
 - `crawl-links-cut-recorded` — a page with 1 200 links: `linkTotal` 1 200, `linksCut`, `outlinks`
   1 000, 200 link rows, and 1 000 discovered (never one past the parse's cap).
 - `crawl-redirected-target-enqueued` — a page redirecting to another host in scope is recorded

@@ -116,6 +116,16 @@ export function AbsentGlyph(props: IconProps) {
   );
 }
 
+/** A question mark in a circle: not known, the place was not read to its end. */
+export function UnknownGlyph(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="8.4" />
+      <path d="M9.7 9.8a2.4 2.4 0 1 1 3.4 2.2c-.8.4-1.1.8-1.1 1.6M12 16.4h.01" />
+    </Icon>
+  );
+}
+
 /** A pencil: drafts. */
 export function PencilIcon(props: IconProps) {
   return (

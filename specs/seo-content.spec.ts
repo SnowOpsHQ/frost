@@ -248,7 +248,9 @@ export type DifficultSentenceReason = (typeof DIFFICULT_SENTENCE_REASONS)[number
  * punctuation and between separate elements (each H1, each subheading, each URL path segment), so
  * "Foo | Bar" never holds the phrase "foo bar" and a phrase never spans two headings. Status: `all`
  * terms, `some`, or `none`. It is a checklist, not a
- * score: frost never passes or fails a page on it.
+ * score: frost never passes or fails a page on it. A term found is present however little of the place
+ * was read; one not found is absent only from a place read to its end (`ContentReport.fieldsRead`),
+ * and otherwise not known (`seo-rules.feature.md`, What was read). The same goes for an n-gram's places.
  */
 export const TARGET_QUERY_MAX_CHARS = 200;
 export const TARGET_QUERY_PLACES = ['title', 'h1', 'url', 'first-words', 'headings'] as const;
