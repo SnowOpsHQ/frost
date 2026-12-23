@@ -48,21 +48,27 @@ describe('schema view', () => {
   });
 
   test('schema-outline-starts-at-the-worst', () => {
-    const { groups } = schemaOutline(PAGE, 60);
-    expect(worstLine(groups, [])).toEqual({ entity: 0 });
-    expect(worstLine(groups, [issue({ entity: 3 })])).toEqual({ entity: 3 });
-    expect(worstLine(groups, [issue({ entity: 3 }), issue({ entity: 6, severity: 'warning' })])).toEqual({ entity: 6 });
-    expect(worstLine(groups, [issue({ entity: 6, severity: 'warning' }), issue({ block: 1, severity: 'error' })])).toEqual({ block: 1 });
-    expect(worstLine([], [])).toBeNull();
+    const worst = (...issues: SchemaIssue[]) => worstLine({ ...PAGE, issues });
+    expect(worst()).toEqual({ entity: 0 });
+    expect(worst(issue({ entity: 3 }))).toEqual({ entity: 3 });
+    expect(worst(issue({ entity: 3 }), issue({ entity: 6, severity: 'warning' }))).toEqual({ entity: 6 });
+    expect(worst(issue({ entity: 6, severity: 'warning' }), issue({ block: 1, severity: 'error' }))).toEqual({ block: 1 });
+    expect(worstLine(report({}))).toBeNull();
+    // However far down it is.
+    const long = report({ blocks: [block(0), block(1, 'invalid')], blockTotal: 2, entities: Array.from({ length: 60 }, (_, key) => node(key)), entityCount: 60, issues: [issue({ block: 1, severity: 'error' })] });
+    expect(worstLine(long)).toEqual({ block: 1 });
   });
 
   test('schema-outline-reaches-the-chosen-line', () => {
     // 3 is the fourth line, 6 the eighth (the block that did not parse is one too).
-    expect(outlineLimit(PAGE, 4, 3, 2)).toBe(4);
-    expect(outlineLimit(PAGE, 3, 3, 2)).toBe(5);
-    expect(outlineLimit(PAGE, 2, 6, 2)).toBe(8);
+    expect(outlineLimit(PAGE, 4, { entity: 3 }, 2)).toBe(4);
+    expect(outlineLimit(PAGE, 3, { entity: 3 }, 2)).toBe(5);
+    expect(outlineLimit(PAGE, 2, { entity: 6 }, 2)).toBe(8);
     expect(outlineLimit(PAGE, 2, null, 2)).toBe(2);
-    expect(outlineLimit(PAGE, 2, 404, 2)).toBe(2);
+    expect(outlineLimit(PAGE, 2, { entity: 404 }, 2)).toBe(2);
+    // The block that did not parse is the sixth.
+    expect(outlineLimit(PAGE, 2, { block: 1 }, 2)).toBe(6);
+    expect(outlineLimit(PAGE, 2, { block: 9 }, 2)).toBe(2);
     expect(schemaOutline(PAGE, 60).shown).toBe(9);
   });
 
@@ -83,6 +89,27 @@ describe('schema view', () => {
     const id = choiceId(report({ blocks: [text(0, '{'), text(1, '{x')], blockTotal: 2 }), { block: 1 })!;
     expect(choiceOf(report({ blocks: [text(0, '{x'), text(1, '{')], blockTotal: 2 }), id)).toEqual({ block: 0 });
     expect(choiceOf(report({ blocks: [text(0, '{')], blockTotal: 1 }), id)).toBeNull();
+  });
+
+  test('schema-choice-is-known-by-what-is-in-it', () => {
+    const text = (name: string, value: string) => ({ name, values: [{ kind: 'text' as const, text: value, length: value.length, json: 'string' as const }] });
+    const holds = (name: string, ...held: SchemaEntity[]) => ({ name, values: held.map((entity) => ({ kind: 'entity' as const, entity })) });
+    const page = (...entities: SchemaEntity[]) => report({ entities, entityCount: entities.length });
+    /** The node `key` of `before` as `after` numbers it. */
+    const now = (before: SchemaReport, after: SchemaReport, key: number) => choiceOf(after, choiceId(before, { entity: key })!);
+    // Two list items alike but for the name of what they hold.
+    const item = (key: number, name: string) => node(key, { types: ['ListItem'], properties: [holds('item', node(key + 10, { types: ['Thing'], properties: [text('name', name)] }))] });
+    expect(now(page(item(0, 'Tea'), item(1, 'Cup')), page(item(0, 'Cup'), item(1, 'Tea')), 0)).toEqual({ entity: 1 });
+    // Two nodes of one @id that say something else.
+    const same = (key: number, name: string) => node(key, { id: '#offer', types: ['Offer'], properties: [text('name', name)] });
+    expect(now(page(same(0, 'Tea'), same(1, 'Cup')), page(same(0, 'Cup'), same(1, 'Tea')), 0)).toEqual({ entity: 1 });
+    // Two ratings alike, each in a review of its own.
+    const review = (key: number, name: string) => node(key, { types: ['Review'], properties: [text('name', name), holds('reviewRating', node(key + 10, { types: ['Rating'], properties: [text('ratingValue', '5')] }))] });
+    expect(now(page(review(0, 'Tea'), review(1, 'Cup')), page(review(0, 'Cup'), review(1, 'Tea')), 10)).toEqual({ entity: 11 });
+    // A name stays short however much is in the node.
+    let deep = node(0, { types: ['Thing'], properties: [text('name', 'x'.repeat(5_000))] });
+    for (let key = 1; key < 40; key += 1) deep = node(key, { types: ['Thing'], properties: [holds('subjectOf', deep)] });
+    expect(choiceId(page(deep), { entity: 0 })!.length).toBeLessThan(200);
   });
 
   test('schema-optional-properties', () => {

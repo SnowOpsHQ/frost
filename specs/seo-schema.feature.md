@@ -199,11 +199,13 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   microdata, then RDFa, each node under the one that holds it, in the page's order; a block that did not
   parse, or holds no node, is a line of its own; a reference is not a child.
 - **Scenario: schema-outline-is-bounded** — at most `limit` lines, parents before their children, and how many there are in all.
-- **Scenario: schema-outline-starts-at-the-worst** — the line chosen at first is the first with the worst issue, else the first.
-- **Scenario: schema-outline-reaches-the-chosen-line** — a node chosen from another one's fields, past the lines
-  shown, extends the outline to it.
+- **Scenario: schema-outline-starts-at-the-worst** — the line chosen at first is the first of the whole
+  page with the worst issue, else the first, however far down it is (`schema-starts-at-the-worst-of-the-page`, `page-panels.test.ts`).
+- **Scenario: schema-outline-reaches-the-chosen-line** — a chosen node, or a block with none, past the lines
+  shown extends the outline to it.
 - **Scenario: schema-choice-is-known-by-what-it-says** — a chosen node is known by its format, types and `@id`, else by
-  what it says, and by which of the equal ones it is: a later audit that numbers its nodes afresh finds the
+  what it says with the nodes in it (`schema-choice-is-known-by-what-is-in-it`: nodes that share an `@id` by what
+  they say too, nodes alike by the ones they are in), and by which of the equal ones it is: a later audit that numbers its nodes afresh finds the
   same one, and none when the page has it no longer. A block with no node is known by its text.
 - **Scenario: schema-optional-properties** — the names a `schema-recommended-missing` issue from the real
   analysis lists, each once.
@@ -229,6 +231,8 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   references as buttons that choose that node (the focus goes to the card's heading), "Not on this page"
   for a reference with no target, and each optional property that could be added as "Not set". A URL cut at
   a limit does not open.
+- A page with no structured data says so, over the finding with why it matters and what to add
+  (`every-finding-in-every-state`, `seo-panels.feature.md`), and Google's view.
 - When the structured data was not read whole, nothing is said to be missing from the page
   (`schema-words-for-a-part`, `page-panels.test.ts`): a reference's target, a property, a block's nodes are "not read"
   or "not in what was read", the counts are of what was read, and no format is "only". (The page's blocks

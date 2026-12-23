@@ -25,8 +25,8 @@ import { actions } from '../../ipc';
 import { useNow } from '../../hooks/useNow';
 import { useFocusFallback } from '../../hooks/usePanelParts';
 import { useSpeed } from '../../hooks/useSpeed';
-import { formatCount, occurrences } from '../../seo-view';
-import { agoText, barWidth, loadTimeline, meterGeometry, missingVitalText, openableResource, PHASE_LABELS, requestWords, shownSpeed, sizeText, speedIssues, speedIssuesAnswer, speedNotes, speedVerdict, thirdPartyShare, vitalsMeasured, waterfall, type RequestWords } from '../../speed-view';
+import { formatCount, rowIds } from '../../seo-view';
+import { agoText, barWidth, largestNone, loadTimeline, meterGeometry, missingVitalText, openableResource, PHASE_LABELS, requestWords, shownSpeed, sizeText, speedIssues, speedIssuesAnswer, speedNotes, speedVerdict, thirdPartyShare, vitalsMeasured, waterfall, type RequestWords } from '../../speed-view';
 import type { SpeedPollState } from '../../speed-poller';
 import { auditRef, Flash, useFlash } from './actions';
 import { Issue } from './Overview';
@@ -351,11 +351,11 @@ function LargeRow({ resource, flash }: { readonly resource: LargeResource; reado
 }
 
 function LargestCard({ report, flash }: { readonly report: SpeedReport; readonly flash: (message: string) => void }) {
-  const ids = occurrences(report.largest.map((resource) => resource.url));
+  const ids = rowIds(report.largest.map((resource) => [resource.url, JSON.stringify([resource.type, resource.weight, resource.duration, resource.cached])]));
   return (
     <div className="speed-evidence" data-testid="seo-speed-largest">
       {report.largest.length === 0 ? (
-        <p className="seo-empty-line">No request reported a size.</p>
+        <p className="seo-empty-line">{largestNone(report.requests)}</p>
       ) : (
         <ol className="seo-speed-large-list">
           {report.largest.map((resource, index) => (

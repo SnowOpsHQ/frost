@@ -5,7 +5,7 @@ import { BlockedIcon, CanonicalIcon, CheckCircleIcon, ChevronIcon, CodeIcon, Hop
 import { actions } from '../../ipc';
 import { useFocusFallback } from '../../hooks/usePanelParts';
 import { canonicalState, hreflangFlags, indexPath, languagesAnswer, passedSteps, robotsFetchText, robotsGroupText, robotsRuleText, robotsVerdictLabel, sourceNote, statusText, statusTone, verdictSummary, type CanonicalState, type PathStep, type Tone } from '../../indexability-view';
-import { formatCount, occurrences, openableUrl } from '../../seo-view';
+import { formatCount, rowIds, openableUrl } from '../../seo-view';
 import { StatusMark } from '../StatusMark';
 import { Flash, PanelIssues, useFlash } from './actions';
 import { FactRow, PageText, RawText } from './parts';
@@ -424,7 +424,7 @@ export function Indexability({
   const google = inspected?.index?.verdict;
   const earlier = earlierFindings(audit.checkRuns, checks);
   const { inputs, areas } = auditCoverage(audit);
-  const sitemapIds = occurrences(robots?.sitemaps.map((sitemap) => sitemap.raw) ?? []);
+  const sitemapIds = rowIds(robots?.sitemaps.map((sitemap) => [sitemap.raw]) ?? []);
   const steps = indexPath(report, inputs, run, google?.known ? google.label : null, inspected?.pending);
   const whole = [inputs.status, inputs.robotsMeta, inputs.xRobots, inputs.robotsTxt, inputs.effectiveCanonical].every((input) => input.read === 'full');
   return (

@@ -9,7 +9,7 @@ import { PreviewImage } from '../PreviewImage';
 import { StatusMark } from '../StatusMark';
 import { auditRef, CutNote, Flash, PanelIssues, UrlActions, useFlash } from './actions';
 import { FactRow, PageText } from './parts';
-import { SheetCard, SheetSection, useKept } from './SheetSection';
+import { KeptDetails, SheetCard, SheetSection, useKept } from './SheetSection';
 import '../../seo-page.css';
 
 // Social (acceptance `seo-panels.feature.md`, Panels): two previews drawn by frost from the tags' text,
@@ -76,7 +76,7 @@ function CardImage({ image, size, warned, tab, audit, flash, testId }: { readonl
 }
 
 /** og:image's problem, as the bottom of the card that shows the image. */
-function ImageWarning({ raw, image, tab, audit, flash }: { readonly raw: string; readonly image: SocialImage | null; readonly tab: TabState; readonly audit: SeoAudit; readonly flash: (message: string) => void }) {
+function ImageWarning({ raw, why, image, tab, audit, flash }: { readonly raw: string; readonly why: string; readonly image: SocialImage | null; readonly tab: TabState; readonly audit: SeoAudit; readonly flash: (message: string) => void }) {
   const { title, fix } = imageWarning(raw);
   return (
     <div className="social-warning" data-testid="seo-social-warning" data-rule-id="og-image-not-https">
@@ -90,6 +90,10 @@ function ImageWarning({ raw, image, tab, audit, flash }: { readonly raw: string;
           {raw}
         </bdi>
         <p>{fix}</p>
+        <KeptDetails id="social-why" className="social-why">
+          <summary>Why it matters</summary>
+          <p>{why}</p>
+        </KeptDetails>
         {image?.resolved ? <UrlActions tabId={tab.id} audit={audit} url={image.resolved} openLabel="Open image" cut={imageCut(image)} flash={flash} /> : null}
         {image ? <CutNote url={image.raw} cut={imageCut(image)} /> : null}
       </div>
@@ -107,11 +111,11 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
   const [mode, setMode] = useKept<(typeof MODES)[number]>('social-card', 'Open Graph');
   const { social, ogUrl } = audit.page;
   const insecure = audit.findings.find((f) => f.ruleId === 'og-image-not-https');
-  const others = audit.findings.some((f) => f.category === 'social' && f !== insecure);
   const sameImage = !!large.image?.resolved && summary.image?.source === 'twitter' && large.image.resolved === summary.image.resolved;
-  const warning = insecure ? <ImageWarning raw={social['og:image'] ?? ''} image={large.image} tab={tab} audit={audit} flash={flash} /> : null;
-  // The summary card shows og:image when it has no image of its own; with both cards out, the large one says it.
-  const summaryWarned = warning !== null && summary.image?.source === 'og';
+  const warning = insecure ? <ImageWarning why={insecure.why} raw={social['og:image'] ?? ''} image={large.image} tab={tab} audit={audit} flash={flash} /> : null;
+  // The warning is about og:image. The summary card shows that one too when it has no image of its own, or its tag names the same; with both cards out, the large one says it.
+  const summaryWarned = warning !== null && (summary.image?.source === 'og' || sameImage);
+  const joined = warning !== null && (mode !== 'Twitter' || summaryWarned) ? insecure!.ruleId : undefined;
   const lines = [borrowedLine('Open Graph', large, 'og'), borrowedLine('Twitter', summary, 'twitter'), sameImage ? 'Both cards share the same image.' : null].filter((line) => line !== null);
   return (
     <div ref={panel} className="seo-social" data-testid="seo-social">
@@ -141,7 +145,7 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
                 {large.description.value ? <PageText value={large.description.value} className="seo-card-description" lines={2} testId="seo-social-card-description" /> : null}
               </figcaption>
             </figure>
-            {warning}
+            {mode === 'Twitter' ? null : warning}
           </div>
           {large.image ? <CardImage image={large.image} size={preview.imageSize} warned={warning !== null} tab={tab} audit={audit} flash={flash} testId="seo-social-image" /> : null}
         </div>
@@ -174,7 +178,8 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
         </div>
       </section>
 
-      {!insecure || others ? <PanelIssues audit={audit} exclude={insecure?.ruleId} categories={['social']} clean="Every social tag check passed." /> : null}
+      {/* The warning on a card is that finding's; with no card out that shows og:image, it is with the others. */}
+      {joined === undefined || audit.findings.some((f) => f.category === 'social' && f.ruleId !== joined) ? <PanelIssues audit={audit} exclude={joined} categories={['social']} clean="Every social tag check passed." /> : null}
 
       <SheetCard>
         <SheetSection title="Open Graph tags" answer={{ text: tagsSet([...OG_TAGS.map((tag) => social[tag]), ogUrl]), status: null }} inline testId="seo-social-og">

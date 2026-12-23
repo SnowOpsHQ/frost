@@ -6,7 +6,7 @@ import { LINK_REL_FILTERS, LINK_REL_FLAGS, LINK_TYPE_FILTERS, type LinkRelFilter
 import { CopyIcon, SearchIcon } from '../../icons';
 import { actions } from '../../ipc';
 import { destinationsUnchecked, linkGroups, linkMarkup, linkPath } from '../../links-view';
-import { formatCount, linkQuery, occurrences } from '../../seo-view';
+import { formatCount, linkQuery, rowIds } from '../../seo-view';
 import { readScope, sectionAnswer } from '../../sheet-view';
 import { Chip, ChipGroup } from '../Chips';
 import { StatusMark } from '../StatusMark';
@@ -45,7 +45,7 @@ const LinkRow = memo(function LinkRow({
   id,
   onOpened,
 }: {
-  /** Its address and which of the links to it (`occurrences`): the same link's in a later audit. */
+  /** What it is known by (`rowIds`): the same link's in a later audit. */
   readonly id: string;
   readonly onOpened: (row: SetExpanded) => void;
   readonly result: LinkCheckResult | undefined;
@@ -182,9 +182,9 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
   const brokenOnly = asked && linkRun.status !== 'idle';
   const shown = useMemo(() => (brokenOnly ? rows.filter((link) => resultOf(link)?.kind === 'broken') : rows), [brokenOnly, rows, resultOf]);
   const groups = useMemo(() => linkGroups(shown), [shown]);
-  // A row is its link: an open one stays that link's while a running check, or a later audit, puts rows before it.
+  // A row is its link, known by all its markup says (several share an address): an open one stays that link's while a running check, or a later audit, moves it.
   const ids = useMemo(() => {
-    const known = occurrences(list.map((link) => link.href));
+    const known = rowIds(list.map((link) => [JSON.stringify([link.href, link.text, link.rel, link.target])]));
     return new Map(list.map((link, index) => [link, known[index]!]));
   }, [list]);
   const all = shown.length === list.length;

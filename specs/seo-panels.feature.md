@@ -263,6 +263,13 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
 - **Scenario: images-total-of-a-cut-list** (`page-panels.test.ts`) — "All images 500 of 900".
 - **Scenario: open-image-is-known-by-its-address** (`page-panels.test.ts`) — the open row stays the image that was
   opened when a later audit has another image before it; two images with one address are two rows.
+- **Scenario: open-row-is-known-by-all-it-says** (`page-panels.test.ts`) — rows that share an address are told apart by
+  the rest of their markup (a link's text, rel and target; an image's alt text and attributes, then its measured
+  size), so turned round the open one is still the one that was opened. Only rows alike in all of it go by which
+  of them comes first.
+- **Scenario: every-finding-in-every-state** (`page-panels-findings.test.ts`) — every rule of each page panel, in
+  each of its states (a page with everything, with nothing, read in part, not read; each mode and check state): its
+  title, why it matters and the fix are on the panel, in sight or in a row that opens.
 - **Scenario: panel-controls-never-lose-the-focus** (`page-panels-focus.test.ts`; each page panel in the SEO Sheet, every
   control in turn with every row open) — the whole audit runs again, a rescoring, a page with nothing left to
   list, an accessibility check that begins and ends, and using the control itself: when the control goes or is
@@ -311,9 +318,11 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   segmented control, a large-image card (Open Graph) and a summary card (Twitter card tags) drawn from
   the tags (bounded image preview, declared size). When og:image breaks `og-image-not-https`, the
   warning is the bottom of the card that shows the image: what the image needs, its URL as written, the
-  fix, "Open image" and "Copy URL", and the address those act on stays under each card that uses it when
+  fix, why it matters, "Open image" and "Copy URL", and the address those act on stays under each card that uses it when
   it is not the value as written (`social-warning-keeps-the-address`, `page-panels.test.ts`); otherwise
-  each card's image URL has its actions under the card. A cut address says so and has neither. Under
+  each card's image URL has its actions under the card. In Twitter mode the summary card has the warning when it
+  shows that image, by its own tag or og:image's; when it shows another, the finding is with the other social issues
+  (`social-warning-in-every-mode`, `page-panels.test.ts`). A cut address says so and has neither. Under
   the preview: a line per card for what it takes from elsewhere ("The Twitter card takes its title,
   description and image from Open Graph."), and who asks for the preview images. Then the other social
   issues, and the two tag lists, which say how many are set while closed ("4 of 8 set") and hold every

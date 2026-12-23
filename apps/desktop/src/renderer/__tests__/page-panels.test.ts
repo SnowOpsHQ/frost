@@ -99,6 +99,29 @@ test('open-image-is-known-by-its-address', async () => {
   expect(host.querySelectorAll('.images-row[data-open="true"]')).toHaveLength(1);
 });
 
+test('open-row-is-known-by-all-it-says', async () => {
+  // Two pictures of one source, two links to one address: turned round, the open one is still the one that was opened.
+  const images = ['Tea', 'Cup'].map((text) => ({ ...IMAGE, src: 'https://example.com/a.png', alt: { text, length: text.length } }));
+  const opened = () => [...host.querySelectorAll('[data-open="true"]')].map((el) => el.textContent);
+  await show(createElement(Images, { audit: audited({ images, imageTotal: 2 }), tab: TAB }));
+  await click([...host.querySelectorAll<HTMLElement>('.images-row')].find((el) => el.textContent!.includes('Tea'))!.querySelector<HTMLElement>('.images-open')!);
+  await show(createElement(Images, { audit: audited({ images: images.toReversed(), imageTotal: 2 }, 2), tab: TAB }));
+  expect(opened()).toEqual([expect.stringContaining('Tea')]);
+  // Alike in the markup, but not in what was measured.
+  const sized = [40, 80].map((width) => ({ ...images[0]!, rendered: { width, height: 40 } }));
+  await show(createElement(Images, { key: 'sized', audit: audited({ images: sized, imageTotal: 2 }), tab: TAB }));
+  await click(host.querySelectorAll<HTMLElement>('.images-open')[0]!);
+  await show(createElement(Images, { key: 'sized', audit: audited({ images: sized.toReversed(), imageTotal: 2 }, 2), tab: TAB }));
+  expect(opened()).toEqual([expect.stringContaining('40 × 40')]);
+
+  const pair = ['Tea', 'Cup'].map((text) => ({ ...LINK, href: 'https://example.com/a', text }));
+  await showLinks(audited({ links: pair, linkTotal: 2 }));
+  const toggles = () => [...host.querySelectorAll<HTMLButtonElement>('.links-open')];
+  await click(toggles()[0]!);
+  await showLinks(audited({ links: pair.toReversed(), linkTotal: 2 }, 2));
+  expect(toggles().filter((el) => el.getAttribute('aria-expanded') === 'true').map((el) => el.closest('tr')!.textContent)).toEqual([expect.stringContaining('Tea')]);
+});
+
 test('cut-address-is-not-opened-or-copied: images', async () => {
   await show(createElement(Images, { audit: audited({ images: [{ ...IMAGE, src: CUT }], imageTotal: 1 }), tab: TAB }));
   expect(one<HTMLButtonElement>('seo-open-url').disabled).toBe(true);
@@ -247,8 +270,8 @@ const HREFLANG = [{ hreflang: 'de', href: 'https://example.com/de', resolved: 'h
 const showIndexability = (audit = audited({ hreflang: HREFLANG, hreflangTotal: 1 })) => show(createElement(Indexability, { audit, tab: { ...TAB } }));
 
 test.each([
-  ['sitemaps', 'seo-sitemap-checks', 'Reading sitemaps…', 'Page is listed in a sitemap', { listed: true }],
-  ['hreflang', 'seo-hreflang-checks', 'Checking return links…', '0 of 1 alternate links back', { alternates: [{ lang: 'de', url: 'https://example.com/de', status: 'missing-return', httpStatus: 200, returnLangs: [] }] }],
+  ['sitemaps', 'seo-sitemap-checks', 'Reading sitemaps…', 'Page is listed.', { listed: true }],
+  ['hreflang', 'seo-hreflang-checks', 'Checking return links…', 'The alternate does not link back.', { alternates: [{ lang: 'de', url: 'https://example.com/de', status: 'missing-return', httpStatus: 200, returnLangs: [] }] }],
 ] as const)('check-buttons-keep-the-focus, checks-say-their-result-once: %s', async (kind, testId, began, ended, result) => {
   await showIndexability();
   const button = one<HTMLButtonElement>(`${testId}-start`);
@@ -266,6 +289,28 @@ test.each([
   expect(button.textContent).toBe('Check again');
   expect(document.activeElement).toBe(button);
   expect(live()).toBe(ended);
+});
+
+test('checks-are-said-as-they-show', async () => {
+  const alternate = (status: string) => ({ lang: 'de', url: `https://example.com/${status}`, status, httpStatus: null, returnLangs: [] });
+  const said = (testId: string) => one(testId).querySelector('[role="status"]')!.textContent;
+  for (const status of ['reciprocal', 'wrong-language', 'missing-return', 'unreachable', 'skipped']) {
+    run({ hreflang: { status: 'running', startedAt: 100 } });
+    await showIndexability();
+    run({ hreflang: { status: 'done', startedAt: 100, finishedAt: 101, alternates: [alternate(status)], over: 2 } });
+    await showIndexability();
+    expect(said('seo-hreflang-checks')).toBe(one('seo-hreflang-check-line').textContent);
+    expect(said('seo-hreflang-checks')).toContain('2 more were not checked.');
+    // In the row's own words.
+    expect(said('seo-hreflang-checks').toLowerCase()).toContain(one('seo-hreflang-check-row').querySelector('.seo-flag-chip')!.textContent!.toLowerCase().replace('not checked', 'was not checked'));
+  }
+  for (const listed of [true, false, null]) {
+    run({ sitemaps: { status: 'running', startedAt: 100 } });
+    await showIndexability();
+    run({ sitemaps: { status: 'done', startedAt: 100, finishedAt: 101, source: 'robots', listed, complete: listed !== null, omitted: listed === null ? 1 : 0 } });
+    await showIndexability();
+    expect(said('seo-sitemap-checks')).toBe([`${one('seo-sitemap-listed').textContent}.`, ...all('seo-sitemap-note').map((el) => el.textContent)].join(' '));
+  }
 });
 
 test('checks-findings-from-the-run-before: return links and sitemaps', async () => {
@@ -311,6 +356,29 @@ test('social-warning-keeps-the-address', async () => {
   await show(createElement(Social, { audit: social({ 'og:image': 'http://example.com/cover.png', 'twitter:image': null }), tab: TAB }));
   expect(one('seo-social-warning-url').textContent).toBe('http://example.com/cover.png');
   expect(all('seo-social-image-url')).toHaveLength(0);
+});
+
+test('social-warning-in-every-mode', async () => {
+  const mode = (label: string) => click([...host.querySelectorAll<HTMLElement>('[aria-label="Preview"] button')].find((el) => el.textContent === label)!);
+  const issue = () => host.querySelector<HTMLElement>('[data-testid="seo-issue"][data-rule-id="og-image-not-https"]');
+  /** The one card the warning is joined to. */
+  const warned = () => one('seo-social-warning').parentElement!.querySelector<HTMLElement>('.seo-card')!.dataset.testid;
+  // Both tags name the one image: whichever card is out has the warning.
+  const same = 'http://example.com/cover.png';
+  await show(createElement(Social, { audit: social({ 'og:image': same, 'twitter:image': same }), tab: TAB }));
+  expect(warned()).toBe('seo-social-card-large');
+  await mode('Twitter');
+  expect(warned()).toBe('seo-social-card-summary');
+  expect(one('seo-social-warning').closest('[hidden]')).toBeNull();
+  expect(one('seo-social-warning').textContent).toContain('Why it matters');
+  await mode('Both');
+  expect(warned()).toBe('seo-social-card-large');
+  // Twitter's own image is another one: the finding is with the others.
+  await show(createElement(Social, { audit: social({ 'og:image': same, 'twitter:image': 'https://example.com/other.png' }), tab: TAB }));
+  expect(issue()).toBeNull();
+  await mode('Twitter');
+  expect(all('seo-social-warning')).toHaveLength(0);
+  expect(issue()).not.toBeNull();
 });
 
 test('cut-address-is-not-opened-or-copied: social', async () => {
@@ -361,6 +429,15 @@ test('cut-address-is-not-opened-or-copied: schema', async () => {
   }
 });
 
+test('schema-starts-at-the-worst-of-the-page', async () => {
+  // Sixty sound nodes, then a block that does not parse: past the outline's first batch.
+  const things = JSON.stringify({ '@context': 'https://schema.org', '@graph': Array.from({ length: 60 }, (_, i) => ({ '@type': 'Thing', name: `Tea${i}` })) });
+  await show(createElement(Schema, { audit: audited({ jsonLd: [things, '{'].map((text) => ({ text, length: text.length })), jsonLdTotal: 2 }), tab: TAB }));
+  expect(one('seo-schema-summary').textContent).toContain('Errors to fix');
+  expect(one('seo-schema-node').dataset.block).toBe('1');
+  expect(host.querySelector('.schema-outline [aria-current]')!.textContent).toContain('Block 2');
+});
+
 test('schema-outline-shows-the-followed-node', async () => {
   // The first of eighty nodes points at the last one, past the lines shown.
   const graph = Array.from({ length: 80 }, (_, i) => ({ '@type': 'Thing', '@id': `#${i}`, name: `Thing ${i}`, ...(i === 0 ? { subjectOf: { '@id': '#79' } } : {}) }));
@@ -393,9 +470,9 @@ test('speed-rows-say-what-was-measured', async () => {
   expect(one('seo-speed-host').textContent).toContain('size unavailable');
   expect(one('seo-speed-third-share').textContent).toContain('bytes unknown');
   // Bytes with no host are in no one's share.
-  await show(createElement(Speed, { audit: speed({ navigation: null, resources: [resource({ url: 'https://cdn.other.test/a.js', transfer: 100, encoded: 100 })], resourceTotal: 10, overflow: { transfer: 900, encoded: 900, decoded: 900, weight: 900 } }), tab: TAB }));
-  expect(one('seo-speed-third-share').textContent).toBe('Third parties: 100% of the first 1 requests, 100% of their bytes');
-  expect(rows()).toEqual(['10 · 1.0 kB', '1 with a known size', '1+']);
+  await show(createElement(Speed, { audit: speed({ navigation: null, resources: [resource({ url: 'https://cdn.other.test/a.js', transfer: 100, encoded: 100 })], resourceTotal: 10, overflow: { transfer: 900, encoded: 900, decoded: 900, weight: 900, unavailable: 0 } }), tab: TAB }));
+  expect(one('seo-speed-third-share').textContent).toBe('Third parties: 100% of the first request, 100% of their bytes');
+  expect(rows()).toEqual(['10 · 1.0 kB', '1 in the first request', '1+']);
 });
 
 test('speed-rows-are-known-by-address', async () => {

@@ -8,7 +8,7 @@ import { CopyIcon, ImagesIcon } from '../../icons';
 import { useFocusFallback } from '../../hooks/usePanelParts';
 import { IMAGE_CHECKS, IMAGES_SHOWN, imageCheckResult, imageCheckRule, imageCheckStatus, imageCheckWords, imageRestTitle, imagesHeading, imagesLeadStatus, otherImageFindings, worstImageCheck, type ImageCheck } from '../../images-view';
 import { actions } from '../../ipc';
-import { declaredSize, formatCount, formatSize, occurrences, oversizeRatio } from '../../seo-view';
+import { declaredSize, formatCount, formatSize, rowIds, oversizeRatio } from '../../seo-view';
 import { readScope } from '../../sheet-view';
 import { PreviewImage } from '../PreviewImage';
 import { StatusMark } from '../StatusMark';
@@ -182,7 +182,7 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
   const reading = auditCoverage(audit).inputs.images;
   const list = page.imageList;
   const entries = useMemo(() => {
-    const ids = occurrences(list.map((image) => image.src));
+    const ids = rowIds(list.map((image) => [JSON.stringify([image.src, image.alt, image.width, image.height, image.loading]), JSON.stringify([image.rendered, image.natural, image.inFirstViewport, image.cssSized])]));
     return list.map((image, index) => ({ image, index, id: ids[index]! }));
   }, [list]);
   const worst = useMemo(() => worstImageCheck(list), [list]);

@@ -338,13 +338,12 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
   }, [report]);
   const ids = useMemo(() => nodeIds(report), [report]);
   const [limit, setLimit] = useKept<number>('schema-outline', SCHEMA_PANEL_LIMITS.outlineShown);
-  const start = useMemo(() => worstLine(schemaOutline(report, SCHEMA_PANEL_LIMITS.outlineShown).groups, report.issues), [report]);
+  const start = useMemo(() => worstLine(report), [report]);
   // By what it says: another audit numbers its nodes afresh.
   const [asked, setAsked] = useKept<string | null>('schema-choice', null);
   const choice = useMemo(() => (asked === null ? null : choiceOf(report, asked)), [asked, report]) ?? start;
-  const chosen = choice && 'entity' in choice ? choice.entity : null;
-  // A node followed to is in the outline, wherever its line is.
-  const lines = useMemo(() => outlineLimit(report, limit, chosen, SCHEMA_PANEL_LIMITS.outlineShown), [report, limit, chosen]);
+  // The chosen line is in the outline, wherever it is: a node followed to, or the worst of the page.
+  const lines = useMemo(() => outlineLimit(report, limit, choice, SCHEMA_PANEL_LIMITS.outlineShown), [report, limit, choice]);
   const outline = useMemo(() => schemaOutline(report, lines), [report, lines]);
   const choose = (next: SchemaChoice) => setAsked(choiceId(report, next));
   const [asRaw, setAsRaw] = useKept('schema-raw', false);
@@ -393,6 +392,7 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
           <p className="seo-hint-title">No structured data</p>
           <p className="seo-hint-message">This page has no JSON-LD, microdata or RDFa. Describing its main entity with schema.org lets search engines show richer results.</p>
         </div>
+        {audit.findings.some((f) => f.category === 'schema') ? <PanelIssues audit={audit} categories={['schema']} clean="" /> : null}
         <GscInspectionCard kind="rich" url={tab.url} />
       </div>
     );

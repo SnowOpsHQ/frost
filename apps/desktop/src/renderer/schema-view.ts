@@ -1,7 +1,7 @@
 import type { Reading, SchemaBlock, SchemaEntity, SchemaIssue, SchemaReport } from '@app/seo-core';
 import type { SchemaSyntax } from '@app/specs/schema-types.spec';
 import { SEO_SEVERITIES, type SeoSeverity } from '@app/specs/seo-rules.spec';
-import { entityIndex, formatCount } from './seo-view';
+import { formatCount, rowIds } from './seo-view';
 
 // The Schema panel's outline (acceptance `seo-schema.feature.md`, Renderer helpers): every node under
 // the one that holds it, bounded. Pure, from the audit's own report.
@@ -21,21 +21,49 @@ export interface OutlineGroup {
 /** What the outline's chosen line is: a node by key, or a block with no node to show. */
 export type SchemaChoice = { readonly entity: number } | { readonly block: number };
 
+/** A short stand-in for `text` (two 32-bit hashes): a node's name must not hold every node under it. */
+function digest(text: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x1000193;
+  for (let i = 0; i < text.length; i += 1) {
+    const code = text.charCodeAt(i);
+    a = Math.imul(a ^ code, 0x01000193);
+    b = Math.imul(b ^ code, 0x5bd1e995) ^ (b >>> 15);
+  }
+  return `${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`;
+}
+
 /**
- * What names each node in any audit of the page (its key is only its place in one): its `@id`, else
- * what it says itself, and which of the equal ones it is.
+ * What names each node in any audit of the page (its key is only its place in one): its `@id`, else all
+ * it says with the nodes in it; when several share that, what they say, then the nodes they are in; and
+ * for those alike in all of it, which of them it is.
  */
 export function nodeIds(report: SchemaReport): ReadonlyMap<number, string> {
-  const seen = new Map<string, number>();
-  const ids = new Map<number, string>();
-  for (const { key, syntax, types, id, properties } of entityIndex(report.entities).values()) {
-    const says = id ?? properties.map(({ name, values }) => [name, ...values.map((value) => (value.kind === 'text' ? value.text : value.kind === 'ref' ? value.id : value.entity.types))]);
-    const name = JSON.stringify([syntax, types, says]);
-    const nth = (seen.get(name) ?? 0) + 1;
-    seen.set(name, nth);
-    ids.set(key, `${name}#${nth}`);
-  }
-  return ids;
+  const keys: number[] = [];
+  const rows: string[][] = [];
+  const contents = new Map<number, string>();
+  const content = (entity: SchemaEntity): string => {
+    const known = contents.get(entity.key);
+    if (known !== undefined) return known;
+    const says = entity.properties.map(({ name, values }) => [name, ...values.map((value) => (value.kind === 'text' ? ['text', value.text, value.length] : value.kind === 'ref' ? ['ref', value.id] : ['node', content(value.entity)]))]);
+    const own = digest(JSON.stringify([entity.syntax, entity.types, entity.id, says]));
+    contents.set(entity.key, own);
+    return own;
+  };
+  const walk = (entities: readonly SchemaEntity[], within: string) => {
+    for (const entity of entities) {
+      const says = content(entity);
+      keys.push(entity.key);
+      rows.push([JSON.stringify([entity.syntax, entity.types, entity.id ?? says]), says, within]);
+      const inside = digest(`${within} ${says}`);
+      for (const property of entity.properties) {
+        for (const value of property.values) if (value.kind === 'entity') walk([value.entity], `${inside} ${property.name}`);
+      }
+    }
+  };
+  walk(report.entities, '');
+  const ids = rowIds(rows);
+  return new Map(keys.map((key, index) => [key, ids[index]!]));
 }
 
 /** What names a choice in any audit of the page: its node's name, or its block's text. */
@@ -90,40 +118,45 @@ export function schemaOutline(report: SchemaReport, limit: number): { readonly g
   return { groups, shown: listedIn(groups), total: report.entityCount + bare };
 }
 
-/** `limit`, or as many steps more as it takes to list `chosen` too. */
-export function outlineLimit(report: SchemaReport, limit: number, chosen: number | null, step: number): number {
-  if (chosen === null) return limit;
+/** `limit`, or as many steps more as it takes to list `choice` too. */
+export function outlineLimit(report: SchemaReport, limit: number, choice: SchemaChoice | null, step: number): number {
+  if (choice === null) return limit;
+  const key = 'entity' in choice ? choice.entity : null;
+  const bare = 'block' in choice ? choice.block : null;
   let place = 0;
   const walk = (nodes: readonly OutlineNode[]): boolean =>
     nodes.some(({ entity, children }) => {
       place += 1;
-      return entity.key === chosen || walk(children);
+      return entity.key === key || walk(children);
     });
-  const listed = schemaOutline(report, Infinity).groups.some(({ nodes }) => {
-    if (nodes.length === 0) place += 1;
-    return walk(nodes);
+  const listed = schemaOutline(report, Infinity).groups.some(({ block, nodes }) => {
+    if (nodes.length > 0) return walk(nodes);
+    place += 1;
+    return block !== null && block.index === bare;
   });
   return listed && place > limit ? limit + Math.ceil((place - limit) / step) * step : limit;
 }
 
-/** The first line with the worst issue, else the first; `null` with none. */
-export function worstLine(groups: readonly OutlineGroup[], issues: readonly SchemaIssue[]): SchemaChoice | null {
-  const rank = (matches: (issue: SchemaIssue) => boolean) => {
-    const severity = SEO_SEVERITIES.findIndex((one) => issues.some((issue) => issue.severity === one && matches(issue)));
-    return severity === -1 ? SEO_SEVERITIES.length : severity;
-  };
+/** The first line of the whole report with the worst issue, else its first; `null` with none. */
+export function worstLine(report: SchemaReport): SchemaChoice | null {
+  const ranks = new Map<string, number>();
+  for (const { entity, block, severity } of report.issues) {
+    const line = entity === null ? `block ${block}` : `node ${entity}`;
+    ranks.set(line, Math.min(ranks.get(line) ?? Infinity, SEO_SEVERITIES.indexOf(severity)));
+  }
+  const rank = (line: string) => ranks.get(line) ?? SEO_SEVERITIES.length;
   let best: { choice: SchemaChoice; rank: number } | null = null;
   const consider = (choice: SchemaChoice, at: number) => {
     if (best === null || at < best.rank) best = { choice, rank: at };
   };
   const walk = (nodes: readonly OutlineNode[]) => {
     for (const { entity, children } of nodes) {
-      consider({ entity: entity.key }, rank((issue) => issue.entity === entity.key));
+      consider({ entity: entity.key }, rank(`node ${entity.key}`));
       walk(children);
     }
   };
-  for (const { block, nodes } of groups) {
-    if (nodes.length === 0 && block) consider({ block: block.index }, rank((issue) => issue.entity === null && issue.block === block.index));
+  for (const { block, nodes } of schemaOutline(report, Infinity).groups) {
+    if (nodes.length === 0 && block) consider({ block: block.index }, rank(`block ${block.index}`));
     walk(nodes);
   }
   return (best as { choice: SchemaChoice } | null)?.choice ?? null;

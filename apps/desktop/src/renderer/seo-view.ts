@@ -67,14 +67,30 @@ export function openProblem(url: string, cut = urlMayBeCut(url)): string | null 
   return cut ? CUT_URL : openableUrl(url) ? null : 'Only http and https addresses open in a tab';
 }
 
-/** Each of `values` with how many of the same came before it: what a row is known by, wherever a new list puts it. */
-export function occurrences(values: readonly string[]): readonly string[] {
-  const seen = new Map<string, number>();
-  return values.map((value) => {
-    const before = seen.get(value) ?? 0;
-    seen.set(value, before + 1);
-    return `${before}:${value}`;
-  });
+/**
+ * What each row is known by, wherever a new list puts it. `rows`: what each says of itself, one text per
+ * level, the most lasting first; a row goes by the first level no other row shares. Only rows alike at
+ * every level are told apart by how many of the same came before.
+ */
+export function rowIds(rows: readonly (readonly string[])[]): readonly string[] {
+  const ids: string[] = [];
+  let open = rows.map((_, index) => index);
+  for (let level = 0; open.length > 0; level += 1) {
+    const name = (index: number) => JSON.stringify(rows[index]!.slice(0, level + 1));
+    const last = (index: number) => level + 1 >= rows[index]!.length;
+    const count = new Map<string, number>();
+    for (const index of open) count.set(name(index), (count.get(name(index)) ?? 0) + 1);
+    const seen = new Map<string, number>();
+    open = open.filter((index) => {
+      const own = name(index);
+      if (count.get(own)! > 1 && !last(index)) return true;
+      const before = seen.get(own) ?? 0;
+      seen.set(own, before + 1);
+      ids[index] = `${before}:${own}`;
+      return false;
+    });
+  }
+  return ids;
 }
 
 /** `w × h` (CSS px), or `null` for no size. */
