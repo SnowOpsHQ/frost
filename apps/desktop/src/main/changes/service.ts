@@ -13,6 +13,7 @@ import { auditedSinceLoad, CAPTURE_BUSY, CAPTURE_STALE_RETRIES, DiffSummarySchem
 import { RenderProfileSchema } from '@app/specs/render-profile.schema.spec';
 import { isDefaultTabOverrides, type TabOverrides } from '@app/specs/render-profile.spec';
 import type { z } from 'zod';
+import { sameAudit } from '../seo/audit-ref';
 import { recordedProfile } from './profile-in-effect';
 import { searchKeyOf } from './search-key';
 import { parseRegionAnswer, type RegionTarget } from './regions';
@@ -332,7 +333,9 @@ export function createChangesService(deps: ChangesServiceDeps): MainChangesServi
       return failed('no-audit', 'the tab or its audit could not be read');
     }
     if (typeof again === 'string') return notReady(again);
-    if (again.page !== page || again.response.audit !== response.audit || storedPageUrl(regions.url) !== page) return refused('no-audit');
+    if (again.page !== page || !sameAudit(again.response.audit, response.audit) || storedPageUrl(regions.url) !== page) return refused('no-audit');
+    // The same reading of the page, maybe complete only now.
+    const { audit } = again.response;
 
     // The snapshot, its lane and its identity.
     let snapshot: CaptureSnapshot;
@@ -340,7 +343,7 @@ export function createChangesService(deps: ChangesServiceDeps): MainChangesServi
     let hash: string;
     let laneKey: string | null;
     try {
-      const parsed = CaptureSnapshotSchema.safeParse(buildCaptureSnapshot(response.audit, regions, sha256Hex));
+      const parsed = CaptureSnapshotSchema.safeParse(buildCaptureSnapshot(audit, regions, sha256Hex));
       if (!parsed.success) return failed('invalid-page', 'its snapshot does not fit CaptureSnapshotSchema');
       snapshot = parsed.data;
       snapshotJson = canonicalJson(snapshot);

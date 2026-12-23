@@ -116,7 +116,9 @@ the tab's result page, `null` for any other page (`changes-diff.feature.md`, Sea
 
    The project (default Unfiled) must be live (`no-project`).
 3. The regions are extracted (`extract-failed`). If the tab is no longer active, or its audit or
-   page changed meanwhile, the capture is refused (`not-active` / `no-audit`).
+   page changed meanwhile, the capture is refused (`not-active` / `no-audit`). The audit that completes the
+   one it began with (the same reading of the page, `sameAudit`: robots.txt was known, something else came
+   later) is not a change: the capture is of the complete one.
 4. The snapshot is built and parsed (`invalid-page`). The render profile is recorded by the rule
    below (the audit's profile, or `null`, with its `partial`); the search parameters as canonical JSON.
 5. Through one write queue (captures are written one at a time): read the lane's head. An equal
@@ -315,6 +317,8 @@ are main's reads only (`ChangesReadService`'s `getVersion` and `listPages`).
 ### Service (`service.test.ts`, on a real session database)
 - **Scenario: capture-needs-a-ready-audit** — a pending or unavailable audit, an audit of another
   URL, a tab that is not active, no tab, and a missing project are refused, and nothing is stored.
+- **Scenario: capture-takes-the-audit-completed-meanwhile** — the complete audit of the same reading arrives
+  while the regions are read: the capture is stored, with that audit's facts.
 - **Scenario: capture-waits-for-a-settled-audit-of-this-load** — an audit taken at or before the
   tab's latest load, or a provisional one (robots.txt `pending`), is `no-audit`, and nothing is read
   or stored; a settled audit taken after the load is captured.

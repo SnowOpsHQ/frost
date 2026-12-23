@@ -522,7 +522,8 @@ width, as a narrower or wider page sheet would lay it out).
   at least `--space-6` plus the gap from the Agent Panel toggle; the bands and the page sheet come after
   the row.
 - **Scenario: address-bar-starts-with-the-page** — with the SEO Sheet open the address bar's left edge is
-  the page sheet's (within a pixel), also after the SEO Sheet is resized; closed, it follows Reload.
+  the page sheet's (within a pixel), also after the SEO Sheet is resized; closed, it follows Reload. Where the
+  row has no room for that, as on Windows at 1280px with the rail's names, it is left of it at its minimum width.
 - **Scenario: address-bar-starts-with-the-page-below-the-docks-minimums** — the two edges still meet with both
   docks open in a 900px window, where the sheet is drawn narrower than its minimum, and back at 1280px.
 - **Scenario: audit-result-follows-the-page** — a page with findings to fix shows the same number in the

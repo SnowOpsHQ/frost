@@ -574,33 +574,38 @@ test('page-header-heads-the-page-sheet', async () => {
     .toBe(Math.round(facts.areaTop));
 });
 
+/**
+ * How far the address bar starts from the page sheet: 0, also where the row has no room for that (named rail, caption
+ * buttons) and the address bar moves left of it at its minimum width (tabs.feature.md, The chrome row: Width, step 2).
+ */
+const addressOffset = () =>
+  page.evaluate((min) => {
+    const address = document.querySelector('.address')!.getBoundingClientRect();
+    const off = Math.round(address.left - document.querySelector('.page-sheet')!.getBoundingClientRect().left);
+    return off < 0 && Math.round(address.width) === min ? 0 : off;
+  }, ADDRESS_MIN_WIDTH_PX);
+
 test('address-bar-starts-with-the-page', async () => {
   const sidebar = page.getByTestId('seo-sidebar');
   const wasOpen = (await sidebar.getAttribute('data-open')) === 'true';
-  /** The address bar's start against the page sheet's. */
-  const starts = () =>
-    page.evaluate(() => {
-      const left = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().left;
-      return Math.round(left('.address') - left('.page-sheet'));
-    });
   try {
     if (!wasOpen) await page.getByTestId('seo-toggle').click();
     await expect(sidebar).toHaveAttribute('data-open', 'true');
-    await expect.poll(starts).toBe(0);
+    await expect.poll(addressOffset).toBe(0);
     // It follows the sheet's separator.
     const separator = page.getByTestId('seo-resize');
     const before = await page.evaluate(() => document.querySelector('.page-sheet')!.getBoundingClientRect().left);
     await separator.focus();
     await separator.press('ArrowRight');
     await expect.poll(() => page.evaluate(() => document.querySelector('.page-sheet')!.getBoundingClientRect().left)).toBeGreaterThan(before);
-    await expect.poll(starts).toBe(0);
+    await expect.poll(addressOffset).toBe(0);
     await separator.press('ArrowLeft');
     // And the SEO Rail, to its icons and back to its names (a window too narrow for them shows icons already).
     if ((await sidebar.getAttribute('data-rail')) === 'names') {
       for (const shown of ['icons', 'names']) {
         await page.getByTestId('seo-rail-names').click();
         await expect(sidebar).toHaveAttribute('data-rail', shown);
-        await expect.poll(starts).toBe(0);
+        await expect.poll(addressOffset).toBe(0);
       }
     }
     // Closed, the address bar comes right after the tools.
@@ -617,25 +622,21 @@ test('address-bar-starts-with-the-page-below-the-docks-minimums', async () => {
   const sidebar = page.getByTestId('seo-sidebar');
   const wasOpen = (await sidebar.getAttribute('data-open')) === 'true';
   const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-  const lefts = () =>
-    page.evaluate(() => {
-      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
-      return { off: Math.round(box('.address').left - box('.page-sheet').left), panel: box('.seo-panel').width };
-    });
+  const panel = () => page.evaluate(() => document.querySelector('.seo-panel')!.getBoundingClientRect().width);
   try {
     await page.setViewportSize({ width: 1_280, height: before.height });
     if (!wasOpen) await page.getByTestId('seo-toggle').click();
     await page.getByTestId('agent-toggle').click();
     await expect(page.getByTestId('agent-panel')).toBeVisible();
     await expect(sidebar).toHaveAttribute('data-open', 'true');
-    await expect.poll(async () => (await lefts()).off).toBe(0);
+    await expect.poll(addressOffset).toBe(0);
     await page.setViewportSize({ width: 900, height: before.height });
-    await expect.poll(async () => (await lefts()).panel).toBeLessThan(SIDEBAR_PANEL_WIDTH_RANGE.min);
-    await expect.poll(async () => (await lefts()).off).toBe(0);
+    await expect.poll(panel).toBeLessThan(SIDEBAR_PANEL_WIDTH_RANGE.min);
+    await expect.poll(addressOffset).toBe(0);
     // With the room back, so is the sheet, and the address bar with it.
     await page.setViewportSize({ width: 1_280, height: before.height });
-    await expect.poll(async () => (await lefts()).panel).toBeGreaterThanOrEqual(SIDEBAR_PANEL_WIDTH_RANGE.min);
-    await expect.poll(async () => (await lefts()).off).toBe(0);
+    await expect.poll(panel).toBeGreaterThanOrEqual(SIDEBAR_PANEL_WIDTH_RANGE.min);
+    await expect.poll(addressOffset).toBe(0);
   } finally {
     await page.setViewportSize(before);
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
