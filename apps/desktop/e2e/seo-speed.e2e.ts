@@ -275,9 +275,9 @@ test('background-tab-has-no-false-paint-metrics-e2e', async () => {
   expect(await valueOf('ttfb')).toBeGreaterThanOrEqual(0);
   expect((await issueIds()).filter((id) => /^(lcp|fcp|cls)-/.test(id ?? ''))).toEqual([]);
   // The audit's own measurement (the health score, the rail dot) has none either: the page has no
-  // other speed issue, so the dot stays green once that measurement is in.
+  // speed issue, and with no paint measured the mark is no pass once that measurement is in.
   await chrome.waitForTimeout(SPEED_MEASURE_TIMEOUT_MS + 1_000);
-  await expect(railItem('speed')).toHaveAttribute('data-status', 'pass');
+  await expect(railItem('speed')).toHaveAttribute('data-status', 'unchecked');
 });
 
 test('cls-flagged-e2e', async () => {

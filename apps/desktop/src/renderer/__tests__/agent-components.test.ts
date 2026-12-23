@@ -8,8 +8,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AGENT_ATTACH_MESSAGES, AGENT_ATTACH_WORDS, AGENT_ATTACHMENT_STATE_LABELS } from '@app/specs/agent-panel.spec';
 import { AGENT_APPROVAL_BUTTONS, AGENT_APPROVAL_WORDS, AGENT_POLISH_TEST_IDS, AGENT_REASONING_HINT, AGENT_REASONING_LABELS, AGENT_REASONING_UNAVAILABLE, AGENT_SET_KEY_MESSAGES } from '@app/specs/agent-panel.spec';
-import { APPROVAL_ENABLE_DELAY_MS, EXECUTE_JS_APPROVAL_NOTE } from '@app/specs/agent-session.spec';
+import { APPROVAL_ENABLE_DELAY_MS, EXECUTE_JS_APPROVAL_NOTE, type AgentActiveChatView } from '@app/specs/agent-session.spec';
 import type { FloatingRect } from '@app/specs/floating-view.spec';
+import { skillChatNote } from '@app/specs/skills.spec';
 import { modelOptionGroups } from '../agent-view';
 import { approval, card, jsApproval, setup, SKILLS } from './agent-fixtures';
 
@@ -821,6 +822,56 @@ describe('agent panel components', () => {
     expect(document.querySelector('[data-testid="agent-skill-search"]')).toBeNull();
   });
 
+  test('composer-skill-names-its-page', async () => {
+    const inputRef = createRef<HTMLTextAreaElement>();
+    const A = { tabId: 3, documentSeq: 1, url: 'https://a.example.com/tea?ref=mail' };
+    const B = { tabId: 4, documentSeq: 1, url: 'https://b.example.com/' };
+    const draw = (skillPage: typeof A | null, skillTab: { elsewhere: boolean; title: string }) =>
+      render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage, skillTab }));
+    const target = () => byTestId('agent-skill-target')!.textContent;
+    // The chat works on the tab on screen: "this page" is the one the person sees.
+    draw(A, { elsewhere: false, title: 'Tea' });
+    await pickSkill('audit-this-page');
+    expect(target()).toBe('');
+    // They switch to another tab: the chat stays on A, and the disclosure names A.
+    draw(A, { elsewhere: true, title: 'Tea <b>' });
+    expect(target()).toBe('“This page” is another tab: Tea <b>, https://a.example.com/tea?ref=mail.');
+    expect(byTestId('agent-skill-target')!.getAttribute('role')).toBe('status');
+    // A moves on, then comes on screen: the page isn't the one the skill was picked for, so it is still named.
+    draw({ ...A, documentSeq: 2, url: 'https://a.example.com/coffee' }, { elsewhere: false, title: 'Coffee' });
+    expect(target()).toBe('The page changed. “This page” is now Coffee, https://a.example.com/coffee.');
+    // What is sent is what is named.
+    click(byTestId('agent-skill-run'));
+    await flush();
+    expect(calls.send).toHaveBeenLastCalledWith('c', { page: { ...A, documentSeq: 2, url: 'https://a.example.com/coffee' }, skillId: 'audit-this-page' });
+    // Picked anew: that page is where it starts from.
+    await pickSkill('audit-this-page');
+    expect(target()).toBe('');
+    // A new chat follows the tab on screen: the change is named too. Without a title, an empty tab, a closed one.
+    draw(B, { elsewhere: false, title: '' });
+    expect(target()).toBe('The page changed. “This page” is now https://b.example.com/.');
+    draw({ ...B, url: '' }, { elsewhere: true, title: '' });
+    expect(target()).toBe('This chat works on another tab, which has no page.');
+    draw(null, { elsewhere: true, title: '' });
+    expect(target()).toBe('The tab this chat works on is closed.');
+  });
+
+  test('composer-skill-names-a-page-that-changed-while-a-request-waited', async () => {
+    const inputRef = createRef<HTMLTextAreaElement>();
+    const page = { tabId: 3, documentSeq: 1, url: 'https://a.example.com/tea' };
+    const draw = (skillPage: typeof page, waiting: boolean) =>
+      render(createElement(AgentComposer, { chatId: 'c', running: waiting, waiting, stopChatId: null, inputRef, skills: SKILLS, skillPage, skillTab: { elsewhere: false, title: 'Coffee' } }));
+    draw(page, false);
+    await pickSkill('audit-this-page');
+    // The message box is one line with Stop meanwhile; the skill stays picked, for the page it was picked for.
+    draw(page, true);
+    expect(byTestId('agent-skill-target')).toBeNull();
+    const next = { ...page, documentSeq: 2, url: 'https://a.example.com/coffee' };
+    draw(next, true);
+    draw(next, false);
+    expect(byTestId('agent-skill-target')!.textContent).toBe('The page changed. “This page” is now Coffee, https://a.example.com/coffee.');
+  });
+
   test('composer-skill-picker', async () => {
     const inputRef = createRef<HTMLTextAreaElement>();
     const typeInto = (el: HTMLInputElement, value: string) =>
@@ -852,6 +903,13 @@ describe('agent panel components', () => {
     expect(byTestId('agent-input')).toBeNull();
     expect(byTestId('agent-send')).toBeNull();
     expect(byTestId('agent-skill-description')!.textContent).toBe('Three of each. Sends the address, title and text.');
+    // In a chat with something in it, what goes along is said too.
+    const chat = (attachments: unknown[]) => ({ id: 'c', tabId: 1, messages: [{}], attachments }) as unknown as AgentActiveChatView;
+    for (const attachments of [[], [{ ref: 'tab-1', origin: 'https://blog.example.net', title: 'A post', state: 'ready' }]]) {
+      render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage: SEEN, active: chat(attachments) }));
+      expect(byTestId('agent-skill-description')!.textContent).toBe(`Three of each. Sends the address, title and text. ${skillChatNote(chat(attachments))}`);
+    }
+    render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage: SEEN }));
     const query = byTestId('agent-skill-input-targetQuery') as HTMLInputElement;
     const note = byTestId('agent-skill-input-userNote') as HTMLInputElement;
     expect(query.getAttribute('aria-label')).toBe('Target query (optional)');

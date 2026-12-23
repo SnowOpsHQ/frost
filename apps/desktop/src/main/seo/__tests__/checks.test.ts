@@ -18,7 +18,7 @@ const PAGE = 'https://example.com/page';
 const link = (href: string, kind: PageLink['kind'] = 'internal'): PageLink => ({ href, scheme: 'https:', rel: '', text: 'x', kind, target: null });
 const encode = (text: string) => new TextEncoder().encode(text);
 
-function audit(links: PageLink[], hreflang: HreflangReport = { entries: [], total: 0, hasXDefault: false, hasSelf: false }, url = PAGE): SeoAuditResponse {
+function audit(links: PageLink[], hreflang: HreflangReport = { entries: [], total: 0, hasXDefault: false, hasSelf: false, selfUnsure: false, codesCut: false }, url = PAGE): SeoAuditResponse {
   return { status: 'ready', url, documentSeq: 1, audit: { url, takenAt: 1, page: { linkList: links }, indexability: { hreflang, canonical: { effective: null } } } as unknown as SeoAudit };
 }
 
@@ -344,7 +344,7 @@ describe('sitemaps and hreflang', () => {
 
   test('hreflang-run-statuses', async () => {
     const entry = (value: string, resolved: string, self = false) => ({ value, href: resolved, resolved, source: 'html' as const, valid: true, self, relative: false, duplicate: false });
-    const hreflang: HreflangReport = { entries: [entry('en', PAGE, true), entry('de', 'https://example.com/de'), entry('fr', 'https://example.com/fr'), entry('es', 'https://example.com/es'), entry('it', 'http://192.168.0.9/it')], total: 5, hasXDefault: false, hasSelf: true };
+    const hreflang: HreflangReport = { entries: [entry('en', PAGE, true), entry('de', 'https://example.com/de'), entry('fr', 'https://example.com/fr'), entry('es', 'https://example.com/es'), entry('it', 'http://192.168.0.9/it')], total: 5, hasXDefault: false, hasSelf: true, selfUnsure: false, codesCut: false };
     const html = (body: string) => () => response(200, { body: encode(body), headers: { contentType: 'text/html; charset=utf-8', link: null } });
     const net = fakeFetch({
       'https://example.com/de': html(`<head><link rel="alternate" hreflang="en" href="${PAGE}"><link rel="alternate" hreflang="de" href="/de"></head>`),
@@ -438,7 +438,7 @@ describe('sitemap review fixes', () => {
 
   test('sitemap-matches-the-canonical', async () => {
     const answer = audit([]);
-    const withCanonical: SeoAuditResponse = { ...answer, audit: { ...(answer as Extract<SeoAuditResponse, { status: 'ready' }>).audit, indexability: { hreflang: { entries: [], total: 0, hasXDefault: false, hasSelf: false }, canonical: { effective: 'https://example.com/canonical#x' } } } as unknown as SeoAudit } as SeoAuditResponse;
+    const withCanonical: SeoAuditResponse = { ...answer, audit: { ...(answer as Extract<SeoAuditResponse, { status: 'ready' }>).audit, indexability: { hreflang: { entries: [], total: 0, hasXDefault: false, hasSelf: false, selfUnsure: false, codesCut: false }, canonical: { effective: 'https://example.com/canonical#x' } } } as unknown as SeoAudit } as SeoAuditResponse;
     const net = fakeFetch({ 'https://example.com/a.xml': xml(loc('https://example.com/canonical')) });
     const { checks } = setup(withCanonical, { fetch: net.fetch }, robotsWith('https://example.com/a.xml'));
     checks.checkSitemaps(1);

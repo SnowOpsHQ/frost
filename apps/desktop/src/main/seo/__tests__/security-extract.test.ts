@@ -70,11 +70,17 @@ describe('security read', () => {
     expect(read('<meta name="referrer" content="always"><meta name="referrer" content="">', '').metaReferrer).toBe('always');
     expect(read('<meta name="referrer" content="nope">', '').metaReferrer).toBeNull();
     expect(read('', '')).toEqual({ insecureResources: [], insecureResourceTotal: 0, resourcesTruncated: false, metaCsp: [], metaReferrer: null });
+    // What was left out is said: a policy cut, one too many, tags past the scan.
+    const policy = (content: string) => `<meta http-equiv="Content-Security-Policy" content="${content}">`;
+    expect(read(policy('x'.repeat(SECURITY_LIMITS.maxMetaChars)), '').metaCspCut).toBeUndefined();
+    expect(read(policy('x'.repeat(SECURITY_LIMITS.maxMetaChars + 1)), '').metaCspCut).toBe(true);
+    expect(read(policy('img-src *').repeat(SECURITY_LIMITS.maxMetaCsp + 1), '').metaCspCut).toBe(true);
+    expect(read('<meta name="a" content="b">'.repeat(SECURITY_LIMITS.maxMetaScan + 1), '')).toMatchObject({ metaCspCut: true, metaReferrerCut: true });
   });
 
   test('csp-header-cap', () => {
     const long = `script-src ${"'sha256-x' ".repeat(1_500)}`;
-    const headers = captureHeaders({ 'Content-Security-Policy': [long.slice(0, 10_000)], 'content-security-policy-report-only': ['x'.repeat(20_000)], Server: ['s'.repeat(3_000)] });
+    const { headers } = captureHeaders({ 'Content-Security-Policy': [long.slice(0, 10_000)], 'content-security-policy-report-only': ['x'.repeat(20_000)], Server: ['s'.repeat(3_000)] });
     const byName = Object.fromEntries(headers.map((h) => [h.name, h]));
     // A CSP of 10 000 characters is kept whole (no mark); past 16 KB it is cut and marked.
     expect(byName['content-security-policy']).toEqual({ name: 'content-security-policy', value: long.slice(0, 10_000) });

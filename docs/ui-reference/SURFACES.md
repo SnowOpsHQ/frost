@@ -90,15 +90,15 @@ Page Sheet (--r-lg, --bg-sheet)
 ### Layer 2 — Workspace Docks
 
 #### Left Dock: SEO Sidebar (`SeoSidebar.tsx` · `specs/seo-sidebar.spec.ts`)
-- **SEO Rail**: Persistent vertical icon strip with App Settings at the foot with per-panel status dots (`pass` / `warn` / `error`), hover tooltips, pin/unpin controls, and the **More Panels** popover menu (whose dot reflects the worst status among unpinned panels).
+- **SEO Rail**: Persistent vertical list of the panels, each with its icon, name and status (`pass` / `warn` / `error`), in groups by kind. A toggle in its foot, after App Settings, folds it to a 48px icon strip with hover tooltips; it folds by itself in a window too narrow for the names. It has pin/unpin controls, and the **More Panels** popover menu (whose dot reflects the worst status among unpinned panels).
 - **Update Notice**: Compact pop-up beside the SEO Rail button above App Settings. It shows both versions, a three-step track (download, check, then restart or show the file) with the size, progress or failure on its step, the action for the current step, and Release notes, which opens About frost. With a live Page Card flush against the SEO Rail, the labelled Update button opens the SEO Sheet for the pop-up (`UpdateNotice.tsx`, `update-client.feature.md`).
 - **SEO Sheet**: Collapsible, resizable pane beside the rail hosting **16 SEO Panels** (in rail order):
 
 | # | SEO Panel | Rail Dot? | Key Sub-Surfaces & Embedded Cards | File(s) |
 |---|---|---|---|---|
-| 1 | **Overview** | Yes | Score Ring, Summary Card, Top Issues, Search Preview, Checks by Category, **Audit Profile Note**, **AI Readiness Tile**, **Page Type Card** (titled "Page"), **AI Judgment Card** | `seo/Overview.tsx`, `seo/AiChecksCard.tsx`, `seo/AuditProfileNote.tsx` |
-| 2 | **On-Page** | Yes | Title & meta description length meters, key page facts, heading counts & outline (with highlight toggle) | `seo/OnPage.tsx` |
-| 3 | **Content** | Yes | **Snippet Editor** (desktop/mobile pixel-budget previews & drafts), Target Query checklist, **Content GSC Targets**, n-grams, readability, **AI Quality Row** | `seo/Content.tsx`, `seo/SnippetEditor.tsx`, `seo/ContentGscTargets.tsx` |
+| 1 | **Overview** | Yes | Score line and check-area **Result Strip**, **AI Readiness Row**, Findings (the worst one open on its fix), Checks by Category, Search Preview, **Audit Profile Note**, **Page Type Card** (titled "Page"), **AI Judgment Card** | `seo/Overview.tsx`, `seo/AiChecksCard.tsx`, `seo/AuditProfileNote.tsx` |
+| 2 | **On-Page** | Yes | One **Sheet Card** of six one-line sections: Search appearance (title and description, with the words mobile drops), Headings (whole outline, highlight toggle), URL and indexing, Content, Links and Images totals | `seo/OnPage.tsx` |
+| 3 | **Content** | Yes | Four views: **Snippet Editor** (previews, width rulers, drafts, Preview options), Target Query checklist with **Content GSC Targets**, phrases (n-grams), readability; the **AI Quality Row** and notes under each | `seo/Content.tsx`, `seo/SnippetEditor.tsx`, `seo/ContentGscTargets.tsx` |
 | 4 | **Links** | Yes | Link counts, type/rel/text filters, CSV export, link highlights, on-request **Link Checks** | `seo/Links.tsx`, `seo/LinkChecks.tsx` |
 | 5 | **Images** | Yes | Thumbnails, image preview dialog, alt/dimension/file-size/lazy audit list, filters, CSV export, lazy-image highlight | `seo/Images.tsx` |
 | 6 | **Social** | Yes | Open Graph & Twitter card image previews and tag tables | `seo/Social.tsx` |
@@ -146,7 +146,7 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 | Page-Column Sheet | Internal Structure / Views | File(s) |
 |---|---|---|
 | **History Sheet** | Local visit history with search and open-in-tab actions. | `HistoryView.tsx` |
-| **Projects Sheet** | Project list (favorites, sort, Unfiled) + selected project tabs: **Overview**, **Rankings**, **Compare**, **Project Settings**; plus **Bulk Add** and **Retention** views. | `changes/Projects.tsx`, `Rankings.tsx`, `Compare.tsx`, `ProjectSettings.tsx`, `BulkAdd.tsx`, `Retention.tsx` |
+| **Projects Sheet** | Project list (favorites, sort, Unfiled) + selected project tabs: **Overview**, **Rankings**, **Compare**, **Project Settings**; **Bulk Add** opens in Overview and **Retention** is part of Project Settings. | `changes/Projects.tsx`, `ProjectOverview.tsx`, `Rankings.tsx`, `Compare.tsx`, `ProjectSettings.tsx`, `BulkAdd.tsx`, `Retention.tsx` |
 | **Screenshot Editor Sheet** | Annotation (arrows, boxes, text) and crop editor for captured screenshots, saved as a copy. | `changes/ScreenshotEditor.tsx` |
 | **App Settings Sheet** | Scroll-spied section list in three groups + 8 sections: General (**Account**, **Appearance**, **History**), Privacy (**Telemetry**, **AI checks**), Search data (**Search Console**, **Data sources**, **Locations**) (unconfigured optional sections omitted). | `settings-view.tsx` + `settings-*.tsx` · `account-settings.spec.ts` |
 | **Site Crawl Sheet** | One-line start form with its options, one live-polled run at a time (its result, then **Site Pages** or **Site Structure**), rule-set and retention notes (uses `HelpSheetFrame`; gated behind legal review). | `crawl/CrawlSheet.tsx`, `SitePages.tsx`, `SiteStructure.tsx` |
@@ -217,7 +217,7 @@ Use these distinctions whenever a term is overloaded in the codebase:
 4. **“Settings” (3 distinct scopes — always qualify):**
    - **App Settings** — the Page-Column Sheet (`Mod+,` / SEO Rail gear; 7 sections).
    - **Agent Settings** — the internal view inside the Agent Panel (model routes, including installed programs, reasoning, retention, MCP).
-   - **Project Settings** — the tab inside the Projects Sheet (site, competitors, cadence).
+   - **Project Settings** — the tab inside the Projects Sheet (site, competitors, cadence, what to keep, Delete project).
 5. **“Page Card” vs. “Page Type Card”:**
    - **Page Card** — `.page-area` inside the Page Frame (holds the native `WebContentsView` or Page Fallback).
    - **Page Type Card** — the card titled “Page” inside the **Overview** SEO Panel (on-device page type + target query intent).

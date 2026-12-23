@@ -12,6 +12,7 @@ import type { IntentAnswer, IntentState } from '@app/specs/intent-classifier.spe
 import { PASS_CHECK } from '@app/specs/design-tokens.spec';
 import { PAGE_TYPE_CONFIDENCE_LABELS, PAGE_TYPE_COPY, PAGE_TYPE_LABELS, PAGE_TYPE_SIGNAL_LABELS } from '@app/specs/page-type.spec';
 import type { SeoAudit } from '@app/seo-core';
+import type { A11yView } from '../compliance-view';
 import { audit, PAGE } from './ai-readiness-fixtures';
 
 const fake = vi.hoisted(() => ({
@@ -190,28 +191,87 @@ describe('Overview score card', () => {
     // The audit's own count (rules that ran and found nothing), not the catalog's size less the
     // findings: rules that never ran on the page are not passes.
     await show({}, 7);
-    expect(one('.seo-score-text')!.textContent).toContain('7 checks passed');
+    expect(one('.overview-score')!.textContent).toContain('Health score, 7 checks passed');
   });
 });
 
 describe('Overview summary', () => {
   // specs/margin.feature.md, Overview and Images
   test('margin-prioritises-findings', async () => {
-    // seo-sheet-workflows.feature.md 01A. Fix counts lead. The score and passes appear once.
+    // seo-sheet-workflows.feature.md 01A. One compact summary leads; the fixes follow it.
     await show({}, 7);
-    const summary = one('.seo-summary')!;
+    const summary = one('.overview-hero')!;
     expect(summary).not.toBeNull();
-    const parts = ['.seo-score-card', '[data-testid="ai-readiness-tile"]', '[data-testid="seo-highlight-all"]'].map((selector) => summary.querySelector(selector));
+    const parts = ['.overview-score', '[data-testid="seo-check-strip"]', '[data-testid="seo-check-legend"]', '[data-testid="ai-readiness-tile"]'].map((selector) => summary.querySelector(selector));
     for (const part of parts) expect(part).not.toBeNull();
     for (let i = 1; i < parts.length; i++) expect(parts[i - 1]!.compareDocumentPosition(parts[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(one('.seo-issues')!.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(summary.compareDocumentPosition(one('.seo-issues')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(summary.contains(one('.seo-issues'))).toBe(false);
     expect(one('.seo-priorities')!.textContent).toContain('0 to fix');
-    expect(summary.querySelector('.seo-counts')).toBeNull();
+    expect(one('.seo-priorities')!.contains(one('[data-testid="seo-highlight-all"]'))).toBe(true);
+    expect(one('[data-testid="seo-highlight-all"]')!.textContent).toBe('Highlight everything');
     for (const severity of ['error', 'warning']) expect(one('.seo-priorities')!.querySelector(`[data-testid="seo-count-${severity}"]`)).not.toBeNull();
     const open = summary.querySelector('[data-testid="ai-readiness-open"]')!;
-    const words = summary.querySelector('[data-testid="ai-readiness-tile"] .seo-score-text')!;
-    expect(words.contains(open)).toBe(true);
-    expect(words.querySelector('[data-testid="ai-readiness-basis"]')!.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(summary.querySelector('[data-testid="ai-readiness-basis"]')!.compareDocumentPosition(open) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  const withFindings = (...severities: ('error' | 'warning' | 'info')[]) => {
+    const findings = severities.map((severity, i) => ({ ruleId: ['title-missing', 'h1-multiple', 'url-too-long'][i], category: ['title', 'headings', 'url'][i], severity, title: `Finding ${i}`, why: 'Why', fix: `Fix ${i}`, details: { facts: [], samples: [] } }));
+    const count = (severity: string) => severities.filter((s) => s === severity).length;
+    return { ...audit(), counts: { error: count('error'), warning: count('warning'), info: count('info') }, findings } as unknown as SeoAudit;
+  };
+  const render = (value: SeoAudit) => act(async () => root.render(createElement(Overview, { audit: value, tab: TAB, onOpenPanel: () => {} })));
+
+  test('first-finding-starts-open', async () => {
+    await render(withFindings('error', 'warning', 'info'));
+    const issues = () => all('[data-testid="seo-issue"]').map((issue) => issue.dataset.open);
+    expect(issues()).toEqual(['true', 'false']);
+    expect(one('[data-testid="seo-issue-fix"]')!.textContent).toBe('Fix 0');
+    const actions = one('.finding-actions')!;
+    expect(actions.querySelector('button')!.textContent).toBe('Open in Content');
+    expect(actions.querySelector('summary')!.textContent).toBe('Why and evidence');
+    await act(async () => one('[data-testid="seo-issue-toggle"]')!.click());
+    expect(issues()).toEqual(['false', 'false']);
+    act(() => root.unmount());
+    root = createRoot(host);
+    await render({ ...withFindings('info') });
+    expect(all('[data-testid="seo-issue"]')).toHaveLength(0);
+    await act(async () => one('[data-testid="seo-show-all"]')!.click());
+    expect(issues()).toEqual(['false']);
+  });
+
+  test('strip-jumps-to-the-check', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    await render(withFindings('error'));
+    const mark = one('[data-testid="seo-check-strip"] [data-id="title"]')!;
+    expect(mark.getAttribute('aria-label')).toBe('Title: 1 error');
+    await act(async () => mark.click());
+    expect(document.activeElement).toBe(one('.seo-category[data-category="title"]'));
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+});
+
+describe('Overview says what was not checked', () => {
+  const DONE = { kind: 'results', report: { partial: false } } as unknown as A11yView;
+  const clear = async (value: SeoAudit, accessibility?: A11yView) => {
+    await act(async () => root.render(createElement(Overview, { audit: value, tab: TAB, accessibility, onOpenPanel: () => {} })));
+    return one('[data-testid="seo-all-clear"]')!.textContent;
+  };
+  test('all-clear-only-when-every-area-ran', async () => {
+    expect(await clear(audit(), DONE)).toBe('Every on-page check passed.');
+    // The accessibility test waits for the user: nothing wrong so far, which is not every check.
+    expect(await clear(audit())).toBe('No errors or warnings.');
+    expect(await clear(audit({ javascript: { status: 'ready', verdict: null, verdictWhole: false, partial: true } }), DONE)).toBe('No errors or warnings.');
+  });
+
+  test('preview-does-not-call-an-unread-tag-missing', async () => {
+    const text = () => one('[data-testid="seo-preview"]')!.textContent;
+    const value = audit();
+    await clear({ ...value, page: { ...value.page, title: null, titleTotal: 0, description: null, descriptionTotal: 0 } }, DONE);
+    expect(text()).toContain('(no title)');
+    expect(text()).toContain('No meta description');
+    await clear({ ...value, page: { ...value.page, partial: true, title: null, description: null } }, DONE);
+    expect(text()).toContain('(title not read)');
+    expect(text()).toContain('Meta description not read.');
   });
 });

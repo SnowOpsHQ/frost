@@ -287,7 +287,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   icon `--accent`, a transparent outline for forced colours) and loses the 3px side marker, as on the
   screen. Status dots say it by shape, not hue alone: an error a filled `--danger` square (corners
   half of `--r-xs`), a warning a `--warn` ring (`--caution`; a 2px border, not a shadow, so forced
-  colours keep it), a pass the screen's check glyph (`PASS_CHECK`, Later states: it was a filled `--ok` disc), each
+  colours keep it), a pass the screen's check glyph (`PASS_CHECK`, Later states: it was a filled `--ok` disc), a
+  panel not fully checked a dashed `--text-faint` ring (as an unchecked result mark; surface polish 6), each
   cut out by a halo in the sheet or card under it (none on a hovered or focused "More panels" row, whose
   tint the halo would ring). The dots keep their own colours in forced colours
   (`forced-color-adjust: none`), where the halo and the ring's fill turn transparent. The rail tip and
@@ -297,7 +298,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   transparent outline, over `--accent-soft`, and a hovered one `--bg-hover`. The header follows the agent panel's: no fill of its own, the panel's name at
   `--text-title` over its host in `--text-small`, a `--divider` rule; its tools keep the chrome's `.tool`
   style. The pressed pin and toolbar toggles use the raised selection. Cards
-  (`.seo-section`, `.seo-score-card`, `.seo-issues`, the skeleton's score card) are `--bg-surface` at
+  (`.seo-section`, `.sheet-card`, `.seo-issues`, the skeleton's score card) are `--bg-surface` at
   `--r-md` with `--e-ring` in place of their border (`--seo-card-edge`, `--shadow-card`; a transparent
   1px border stays) with their 12px by 14px padding (`--space-4` by `--space-2` + `--space-3`), so the
   panels' interiors keep their width, section titles `--text-caps`, count badges `--h-badge` pills on `--bg-subtle` in
@@ -417,12 +418,12 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   listing its classes. Some of their parts are other panels' too (an issue row is Links', Images',
   Social's and Page Speed's; a label and value row Indexability's, Social's, JavaScript's and the Search
   Console inspection's; a stat tile Links' and Images'; a tag Indexability's, Sitemaps' and Page
-  Speed's; the eyebrow every panel's verdict label; the score ring the AI-readiness tile's and
-  Visibility's): their rules move with these panels and draw the same there. The highlight and Copy as
+  Speed's; the eyebrow every panel's verdict label; the score ring Visibility's, since
+  Overview's scores became strips): their rules move with these panels and draw the same there. The highlight and Copy as
   CSV toggles (`.seo-toggle`), `.seo-panel-tools` and `.seo-flash` are shared controls, left to their
-  panels' PRs, and so are the AI-readiness tile, the "Page" card and the AI judgment card (features of
+  panels' PRs, and so are the AI-readiness row, the "Page" card and the AI judgment card (features of
   their own). Text is Geist from the `--text-*` tokens, every space a `--space-*` step and every corner
-  an `--r-*`; a part's own geometry (the 84px ring, which the frame's skeleton ring matches; the 6px
+  an `--r-*`; a part's own geometry (the skeleton's 84px ring; the 6px
   meter; the 18px tag; the outline's 14px indent per level; the label columns) stays a layout constant.
   The panels stand their cards `--space-4` apart (and so does the skeleton), where the screen
   draws 16px: each panel's PR kept it, and the workspace's layout left it (the body's padding took
@@ -724,7 +725,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   card shadow (no gradients). The verdict's colour is its icon's: an `--r-md` tile on the verdict's
   `-soft` fill (indexable, secure and good `--ok`, canonicalised, attention and needs improvement
   `--warn` where it was `--caution`, not indexable, insecure and poor `--danger`, pending and local
-  `--accent` where it was `--info-tone`, a measurement with no band `--text-faint` on `--bg-subtle`); a
+  `--accent` where it was `--info-tone`, a measurement with no band and an unknown security verdict `--text-faint` on `--bg-subtle`); a
   panel that sets only `--verdict` gets a 14% tint of it; JavaScript's PR sets each of its verdicts' `-soft` fill too
   (its passing icon was 2.82:1 on that tint in light). The label is
   `--text-title` in `--text`, as Overview's band, the icon and the word carrying the verdict (it was
@@ -804,7 +805,7 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   `--bg-subtle` at `--r-sm` with a transparent border (they were tinted by the impact, edge and fill), the
   number `--text-title` in the impact's -ink (`--accent-hover` for minor), the label `--text-small` in
   `--text-muted`, a zero `--text-faint` and `GrayText`, text and edge, under forced colours
-  (`FORCED_COLOURS_BUSY`), as Overview's zero-count pill. An impact's badge is `-ink` on `-soft`
+  (`FORCED_COLOURS_BUSY`). An impact's badge is `-ink` on `-soft`
   (`--accent-hover` on `--accent-soft` for minor); "Scored" `--text-caps` in `--text-muted` (10.5px
   `--text-faint`). A rule's row is a row button: `--r-sm`, `--bg-hover` hovered (`--dur-fast`), its help
   `--text-body` at weight 500, its id and count `--text-small` in `--text-muted` (`--text-faint` is under
@@ -839,7 +840,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   in `--text-micro` and `--text-muted`, a rich card's badge On-Page's tag; it is set in Geist, where it
   was a literal Arial stack (`SNIPPET_FONT` is only the face the width table was measured in; the
   previews are not to scale), and the device caption is a `--text-caps` label in `--text-muted`. The
-  **width meters** sit in an `--r-sm` box with `--e-ring` on the card (they were on a translucent
+  **width rulers** (`widthRuler`: one bar with a mark at each device's limit, a verdict per limit; they
+  were a meter per device until surface polish 6) sit in an `--r-sm` box with `--e-ring` on the card (they were on a translucent
   `--bg-hover`; `--ok` on `--bg-subtle` is 2.998:1 in light, under 3:1), the label column at least as wide as its
   longest word (`minmax(min-content, 1fr)`, so at 300px the verdict wraps rather than drawing over it), each verdict "… px: fits"
   `--ok-ink`, "… px: cut" `--warn-ink` (`--caution`) and "Nothing to measure" `--text-faint`, the bar's
@@ -1143,8 +1145,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
     `inline-block`, each but the last holding its `›` after a no-break space), so the trail breaks between
     crumbs: on `main` it broke "cold-brew-" from "coffee-at-home" at 348px and 300px (the card breaks
     anywhere). A crumb wider than the card still wraps inside itself. The text reads as before.
-  - **Content's width meters:** a verdict's number and its unit are joined by a no-break space
-    (`widthMeter`'s label), so a narrow meter wraps between words, never inside "12,345 px": on `main`,
+  - **Content's width rulers:** a verdict's number and its unit are joined by a no-break space
+    (`widthRuler`'s label), so a narrow ruler wraps between words, never inside "12,345 px": on `main`,
     at 324px, "12,345 px of about 920 | px: cut".
   - **SERP's Who owns page 1:** at the default 360px panel (its wrap 287px) it is the four-column table, as
     on `main`. A domain wraps (it was cut by an ellipsis) only at its dots (a `<wbr>` after each,
@@ -1276,8 +1278,8 @@ update notice's track each have their own stylesheet (`page-fallback.css`, `rend
 9. UI polish round 2, the SEO panels: Visibility's probe table compares one crawler with the browser
    and fits the panel (The panels at 300px; the last Left-for-later item of the panels), and Overview's
    scores, counts and "Highlight everything" are one summary card (`seo-sidebar.feature.md`, Overview,
-   the summary; `.seo-summary` joins the Overview's `SIGNAL_SURFACES` classes, `.seo-score-card` is a
-   row in it and no longer a card of its own).
+   the summary). Surface polish 6 replaced that card with the frame's `.sheet-card`: one score line, the
+   check areas as a `ResultStrip` and the AI-readiness row (`.overview-*` in `seo-sheet.css`).
 
 ## Unit (`apps/desktop/src/__tests__/design-tokens.test.ts`)
 - **Scenario: tokens-stylesheet-holds-only-root-tokens** — `tokens.css` has only `:root` blocks
@@ -1368,7 +1370,7 @@ update notice's track each have their own stylesheet (`page-fallback.css`, `rend
   boundary's, `stroke: currentColor`, `stroke-width: 2px` and `paint-order: stroke`; the meters' also
   `shape-rendering: crispEdges`, since an anti-aliased 1px boundary split into two columns at about 2:1,
   and `rx: 0`, since crisp, the fill's `rx="3"` drew a staircase at each end; the length meter's pill clip
-  rounds the outer end, and the width meter's fill is clipped to its track's shape, `seo-content.feature.md`'s
+  rounds the outer end, and the width ruler's fill is clipped to its track's shape, `seo-content.feature.md`'s
   `snippet-editor-previews`, since its bar does not clip: its mark stands 1px past it). A busy `.panel-button`
   marked `aria-disabled` is `--text-faint` on `--bg-subtle`, unfaded, hovered too and primary or not.
 - **Scenario: fades-spare-focus** — in each `FADES_SPARE_FOCUS` stylesheet, every rule setting an
@@ -1396,7 +1398,7 @@ update notice's track each have their own stylesheet (`page-fallback.css`, `rend
   `.a:hover:where(:not([x], :disabled))` as two classes.
 - **Scenario: busy-buttons-show-under-forced-colours** — for each `FORCED_COLOURS_BUSY` entry (a
   Settings button, a primary one and Export Diagnostics' Save, each busy and disabled; a disabled
-  toolbar tool; the permission prompt's buttons before they arm; Overview's zero-count pill; a disabled
+  toolbar tool; the permission prompt's buttons before they arm; a disabled
   panel toggle, row action, segment, filter chip and Schema's open-URL button; a disabled error-panel
   button, primary or not, update notice button, find bar tool, editor bar chip or button; the
   accessibility tally's tile for an impact with no violated rule; an n-gram's place mark for a place it is not in; a disabled Projects sheet button and
@@ -1632,7 +1634,7 @@ update notice's track each have their own stylesheet (`page-fallback.css`, `rend
 - **Scenario: accessibility-check-reports-violations-e2e** (`seo-compliance.e2e.ts`) — no tally label is
   cut; the tally has four columns at the default width and two at 300px.
 - **Scenario: snippet-editor-previews** (`seo-content.e2e.ts`) — at 300px each of the trail's three crumbs
-  is on one line, no text in either preview or the width meters is cut, and the title's verdict reads
+  is on one line, no text in either preview or the width rulers is cut, and the title's verdict reads
   `<n> px of about <n> px: cut` with no-break spaces.
 - **Scenario: content-gsc-suggestion-sets-target** (`seo-content.e2e.ts`) — no query is cut; at 300px
   each row's clicks and button end at the row's end.

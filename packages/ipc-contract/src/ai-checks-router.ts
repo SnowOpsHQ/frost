@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { WATCH_TIMEOUT_MS } from '@app/specs/browser.spec';
 import { AiChecksCheckNowInputSchema, AiChecksModeSchema, AiChecksSetModeInputSchema, AiChecksStateSchema, AiChecksWatchInputSchema, type AiChecksState } from '@app/specs/ai-checks.schema';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
+import { PAGE_STARTS } from '@app/specs/page-ref.spec';
 import type { AiChecksService } from './ai-checks-service';
 import { onPage } from './page-ref';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
@@ -39,7 +40,7 @@ async function watchAiChecks(aiChecks: AiChecksService, tabId: number, sinceVers
 
 /**
  * `watch`: the tab's `AiChecksState` (a long-poll on `sinceVersion`); `setMode`: the mode in effect
- * afterwards; `checkNow`: whether a check runs or waits for its turn now.
+ * afterwards; `checkNow`: whether a check runs or waits for its turn now, or why not (`PageStart`).
  */
 export const aiChecksRouter = router({
   watch: publicProcedure
@@ -58,10 +59,12 @@ export const aiChecksRouter = router({
     .use(enforceSender)
     .use(requireAiChecks)
     .input(AiChecksCheckNowInputSchema)
-    .output(z.boolean())
+    .output(z.enum(PAGE_STARTS))
     .mutation(async ({ ctx, input }) => {
       // Asked again by the service once it has waited for its store.
       const still = () => onPage(ctx, input.page);
-      return still() && (await ctx.aiChecks.checkNow(input.page, input.again === true, still)) === true;
+      if (!still()) return 'page-changed';
+      if ((await ctx.aiChecks.checkNow(input.page, input.again === true, still)) === true) return 'started';
+      return still() ? 'not-started' : 'page-changed';
     }),
 });

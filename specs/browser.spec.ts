@@ -218,6 +218,12 @@ export const TabStateSchema = z.strictObject({
    * as a document's identity where the URL is not one (the Speed panel's poll session).
    */
   documentSeq: z.int().nonnegative(),
+  /**
+   * When the tab last loaded (Unix ms; `main/changes/loads.ts`): its document committed or finished
+   * loading, or the page moved to another URL in place; absent before its first. An audit taken at or
+   * before it is the last load's (`changes.spec.ts`, `auditedSinceLoad`).
+   */
+  loadedAt: z.number().nonnegative().optional(),
   /** Changes when Chromium supplies new favicon candidates. URLs stay in main. */
   faviconRevision: z.int().positive().optional(),
   /**

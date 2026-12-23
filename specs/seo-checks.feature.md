@@ -152,6 +152,8 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 ## Panels and palette (`apps/desktop/src/renderer/__tests__/checks-view.test.ts`, `checks-palette.test.ts`)
 - `checks-start-waits-for-this-documents-audit` (`checks-start.test.ts`) — until the sheet has the audit of the document
   the tab shows, each start button is `aria-disabled` (it keeps focus), says why and does nothing.
+- `checks-button-keeps-focus-through-a-run` — each check's Start and Stop are one button, the same element from start
+  through running to stopped or done, so keyboard focus stays on it; only Start waits for the audit.
 - `checks-view-labels` — status chips, tones and run summaries.
 - `checks-view-result-index` — a row finds its result by target.
 - `palette-checks-actions` — Check links / sitemaps / hreflang open their panel and start; Stop only while running.

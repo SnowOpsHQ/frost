@@ -8,6 +8,7 @@ import { ipc } from '../../ipc';
 import { openScreenshotEditor, useScreenshotEdits } from '../../screenshot-editor';
 import { useProjectsGeneration } from './projects-sheet';
 import { onScreenshotFinished, runScreenshot, useScreenshotRun } from './screenshot-runs';
+import { KeptDetails } from '../seo/SheetSection';
 
 // Screenshots in the Changes panel (acceptance `screenshot.feature.md`, The Changes panel): the
 // Screenshot group (Viewport, Full page, Select area, with the full page's scrolling note and the
@@ -66,7 +67,7 @@ export function ScreenshotControls({ tab, projectId, announce, saved }: {
 
   return (
     <div className="changes-shot" data-testid="screenshot-controls" data-running={running ?? ''}>
-      <details className="sheet-details">
+      <KeptDetails id="screenshots" className="sheet-details">
         <summary id={labelId}>Screenshots{running && ' · In progress'}</summary>
         <p className="changes-note changes-shot-note" id={noteId} data-testid="screenshot-full-note">
           {FULL_PAGE_SCROLL_NOTE}
@@ -91,7 +92,7 @@ export function ScreenshotControls({ tab, projectId, announce, saved }: {
             ))}
           </div>
         </div>
-      </details>
+      </KeptDetails>
       {running === 'area' ? (
         <div className="changes-shot-selecting" role="status" aria-live="polite" data-testid="screenshot-area-hint">
           <span>{AREA_SELECT_HINT}</span>

@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
+import { MAX_PROJECTS, UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
+import { MAX_DATE_TIME } from '@app/specs/date-range.spec';
 import {
   CAPTURE_CADENCES,
   DOMAIN_MAX_CHARS,
@@ -503,7 +504,7 @@ describe('workspace storage', () => {
     const defaults = { favorite: false, siteDomain: null, siteSubdomains: true, cadence: 'off', autoCapture: false };
     expect(await repo.projectWorkspace(id)).toEqual({ projectId: id, ...defaults });
     expect(await repo.projectWorkspace(UNFILED_PROJECT_ID)).toEqual({ projectId: UNFILED_PROJECT_ID, ...defaults });
-    expect(await repo.projectWorkspaces()).toEqual([
+    expect(await repo.projectWorkspaces([id, UNFILED_PROJECT_ID])).toEqual([
       { projectId: UNFILED_PROJECT_ID, ...defaults },
       { projectId: id, ...defaults },
     ]);
@@ -643,7 +644,8 @@ describe('workspace storage', () => {
     const other = (await t.repo.createProject('Other', 500))!;
     const empty = (await t.repo.createProject('Empty', 500))!;
     const gone = (await t.repo.createProject('Gone', 500))!;
-    expect(await t.repo.projectsLastCapturedAt()).toEqual(new Map());
+    const asked = [site.id, other.id, empty.id, gone.id];
+    expect(await t.repo.projectsLastCapturedAt(asked)).toEqual(new Map());
     await captureWithReading(1_000, '{"v":1}', { projectId: site.id, source: 'project' });
     // A manual capture counts as much as a run's.
     await captureWithReading(3_000, '{"v":2}', { projectId: site.id, source: 'manual' });
@@ -651,10 +653,259 @@ describe('workspace storage', () => {
     appended(await t.repo.appendCapture(captureInput({ url: 'https://example.com/o', snapshot: '{"p":2}', at: 4_000, projectId: other.id, source: 'project' })));
     appended(await t.repo.appendCapture(captureInput({ url: 'https://example.com/g', snapshot: '{"p":3}', at: 5_000, projectId: gone.id, source: 'manual' })));
     expect(await t.repo.tombstoneProject(gone.id, 6_000)).toBe(true);
-    const last = await t.repo.projectsLastCapturedAt();
+    const last = await t.repo.projectsLastCapturedAt(asked);
     expect(last).toEqual(new Map([[site.id, 3_000], [other.id, 4_000]]));
     expect(last.has(empty.id)).toBe(false);
     expect(last.has(gone.id)).toBe(false);
+    // Only those asked for.
+    expect(await t.repo.projectsLastCapturedAt([other.id])).toEqual(new Map([[other.id, 4_000]]));
+    expect(await t.repo.projectsLastCapturedAt([])).toEqual(new Map());
+  });
+
+  // spec: specs/workspace-db.feature.md — Repository: `projectEntryCounts`.
+  test('entry-counts', async () => {
+    const site = (await t.repo.createProject('Tea', 500))!;
+    const other = (await t.repo.createProject('Other', 500))!;
+    const gone = (await t.repo.createProject('Gone', 500))!;
+    const asked = [site.id, other.id, gone.id];
+    expect(await t.repo.projectEntryCounts(asked)).toEqual(new Map());
+    const page = (await t.repo.addPage(site.id, 'https://example.com/', 600))!;
+    await t.repo.addPage(site.id, 'https://example.com/b', 600);
+    await t.repo.addPage(gone.id, 'https://example.com/', 600);
+    await t.repo.addQuery(site.id, 'tea', '{"q":"tea"}', 600);
+    await t.repo.addQuery(other.id, 'tea', '{"q":"tea"}', 600);
+    expect(await t.repo.removePage(site.id, page.id, 700)).toBe(true);
+    expect(await t.repo.tombstoneProject(gone.id, 800)).toBe(true);
+    expect(await t.repo.projectEntryCounts(asked)).toEqual(new Map([[site.id, { pages: 1, searches: 1 }], [other.id, { pages: 0, searches: 1 }]]));
+  });
+
+  // spec: specs/workspace-db.feature.md — Repository: the figures of a cut list are of the projects in it.
+  test('figures-are-of-the-projects-asked-for', async () => {
+    // As a sync does: more projects than frost makes, the oldest one inserted last.
+    const insert = t.raw.prepare("INSERT INTO ci_projects (id, name, retention_mode, created_at, updated_at, favorite) VALUES (?, ?, 'forever', ?, ?, ?)");
+    for (let i = 0; i < MAX_PROJECTS + 1; i++) insert.run(uuidv7(10_000 + i), `P${i}`, 10_000 + i, 10_000 + i, 0);
+    const old = uuidv7(1_000);
+    insert.run(old, 'Old', 1_000, 1_000, 1);
+    await t.repo.addPage(old, 'https://example.com/', 20_000);
+    appended(await t.repo.appendCapture(captureInput({ url: 'https://example.com/', snapshot: '{"p":1}', at: 20_000, projectId: old })));
+    const ids = (await t.repo.projects()).map((project) => project.id);
+    expect(ids).toHaveLength(MAX_PROJECTS);
+    expect(ids[1]).toBe(old);
+    expect((await t.repo.projectsLastCapturedAt(ids)).get(old)).toBe(20_000);
+    expect((await t.repo.projectEntryCounts(ids)).get(old)).toEqual({ pages: 1, searches: 0 });
+    expect((await t.repo.projectWorkspaces(ids)).find((workspace) => workspace.projectId === old)?.favorite).toBe(true);
+    // Unfiled too: the count is how one knows the list is not all of them.
+    expect(await t.repo.projectCount()).toBe(MAX_PROJECTS + 3);
+  });
+
+  // spec: specs/workspace-db.feature.md — Repository: Times.
+  test('times-out-of-range', async () => {
+    const [site, only] = [(await t.repo.createProject('Tea', 500))!, (await t.repo.createProject('Only', 500))!];
+    const [A, B] = ['https://example.com/a', 'https://example.com/b'];
+    const at = async (url: string, snapshot: string, time: number, projectId = site.id) => appended(await capture(t.repo, { url, snapshot, at: time, projectId }));
+    await at(A, '{"a":1}', 1_000);
+    await at(A, '{"a":2}', 2_000);
+    await at(B, '{"b":1}', 1_500, only.id);
+    t.raw.exec('DROP TRIGGER IF EXISTS ci_captures_no_update');
+    const retime = t.raw.prepare('UPDATE ci_captures SET created_at = ? WHERE project_id = ? AND created_at = ?');
+    retime.run(MAX_DATE_TIME + 1, site.id, 2_000);
+    retime.run(1_500.5, only.id, 1_500);
+    // The last time there is to say; none, but captured; the versions counted all the same.
+    expect(await t.repo.projectsLastCapturedAt([site.id, only.id])).toEqual(new Map([[site.id, 1_000], [only.id, null]]));
+    const held = async (projectId: string, url: string) => (await t.repo.entryCaptures({ projectId, pageUrls: [url], searches: [] })).pages.get(url);
+    expect(await held(site.id, A)).toEqual({ versions: 2, lastCapturedAt: 1_000, changeCount: 1 });
+    expect(await held(only.id, B)).toEqual({ versions: 1, lastCapturedAt: null, changeCount: null });
+  });
+
+  // spec: specs/workspace-db.feature.md — Repository: Times (a version without one is never the newest).
+  test('version-times-out-of-range', async () => {
+    const [site, other] = [(await t.repo.createProject('Tea', 500))!, (await t.repo.createProject('Other', 500))!];
+    const [A, B] = ['https://example.com/a', 'https://example.com/b'];
+    const at = async (url: string, snapshot: string, time: number, projectId = site.id) => appended(await capture(t.repo, { url, snapshot, at: time, projectId }));
+    const held = async (url: string) => (await t.repo.entryCaptures({ projectId: site.id, pageUrls: [url], searches: [] })).pages.get(url);
+    await at(A, '{"a":1}', 1_000);
+    for (let i = 2; i <= 13; i++) await at(A, `{"a":${i}}`, i * 1_000);
+    await at(B, '{"b":1}', 1_000);
+    t.raw.exec('DROP TRIGGER IF EXISTS ci_versions_no_update');
+    const retime = t.raw.prepare('UPDATE ci_versions SET created_at = ? WHERE page_url = ? AND created_at = ?');
+    // The first version, which has no changes, is the only one with a time to order by: past the lane's last ten.
+    for (let i = 2; i <= 13; i++) retime.run(MAX_DATE_TIME + i, A, i * 1_000);
+    expect(await held(A)).toEqual({ versions: 13, lastCapturedAt: 13_000, changeCount: null });
+    // The second has one again, and one change.
+    retime.run(2_000, A, MAX_DATE_TIME + 2);
+    expect(await held(A)).toEqual({ versions: 13, lastCapturedAt: 13_000, changeCount: 1 });
+    // The same found down the lane, or from the captures, when another project's fill its end.
+    for (let i = 20; i < 32; i++) await at(A, `{"a":${i}}`, i * 1_000, other.id);
+    expect(await held(A)).toEqual({ versions: 13, lastCapturedAt: 13_000, changeCount: 1 });
+    // None has: what is counted is known all the same.
+    retime.run(1_000.5, B, 1_000);
+    expect(await held(B)).toEqual({ versions: 1, lastCapturedAt: 1_000, changeCount: null });
+    // Any usable time is newer than none, 0 too, whichever render profile's lane is read first.
+    for (const [url, dated, undated] of [['https://example.com/c', null, 'phone'], ['https://example.com/d', 'phone', null]] as const) {
+      const land = async (snapshot: string, time: number, profile: string | null) => appended(await capture(t.repo, { url, snapshot, at: time, projectId: site.id, profile }));
+      await land('{"x":1}', 40_000, dated);
+      await land('{"x":2}', 41_000, dated);
+      await land('{"y":1}', 42_000, undated);
+      retime.run(MAX_DATE_TIME + 1, url, 40_000);
+      retime.run(0, url, 41_000);
+      retime.run(MAX_DATE_TIME + 2, url, 42_000);
+      expect((await held(url))?.changeCount, url).toBe(1);
+    }
+  });
+
+  // spec: specs/workspace-db.feature.md — Repository: Times (a reading without one never takes another's place).
+  test('reading-times-out-of-range', async () => {
+    const site = (await t.repo.createProject('Tea', 500))!;
+    await captureWithReading(1_000, '{"v":1}', { projectId: site.id });
+    await captureWithReading(2_000, '{"v":2}', { projectId: site.id });
+    await captureWithReading(3_000, '{"v":3}', { projectId: site.id });
+    t.raw.exec('DROP TRIGGER IF EXISTS ci_serp_readings_no_update');
+    const retime = t.raw.prepare('UPDATE ci_serp_readings SET observed_at = ? WHERE observed_at = ?');
+    retime.run(MAX_DATE_TIME + 1, 3_000);
+    retime.run(2_000.5, 2_000);
+    const of = { projectId: site.id, searchKey: KEY };
+    expect((await t.repo.readings({ ...of, limit: 1 })).map((reading) => reading.observedAt)).toEqual([1_000]);
+    expect((await t.repo.readingDates({ ...of, limit: 1 })).map((date) => date.observedAt)).toEqual([1_000]);
+    expect(await t.repo.countReadings(of)).toBe(1);
+    expect(await t.repo.readingSearches(site.id)).toMatchObject([{ searchKey: KEY, readings: 1, lastObservedAt: 1_000 }]);
+  });
+
+  // spec: specs/workspace-db.feature.md — Repository: `entryCaptures`.
+  test('entry-captures-by-key', async () => {
+    const site = (await t.repo.createProject('Tea', 500))!;
+    const other = (await t.repo.createProject('Other', 500))!;
+    const [B, C, NEVER] = ['https://example.com/b', 'https://example.com/c', 'https://example.com/never'];
+    const at = async (url: string, snapshot: string, time: number, projectId = site.id, profile: string | null = null) => appended(await capture(t.repo, { url, snapshot, at: time, projectId, profile }));
+    for (const [index, snapshot] of ['{"p":1}', '{"p":1}', '{"p":2}'].entries()) await at(B, snapshot, 1_000 + index * 1_000);
+    await at(C, '{"c":1}', 4_000);
+    await at('https://example.com/removed', '{"r":1}', 5_000);
+    const asked = { projectId: site.id, pageUrls: [B, C, NEVER], searches: [] };
+    // Different versions only, the last capture and the newest version's changes; only what was asked for.
+    expect(await t.repo.entryCaptures(asked)).toEqual({ pages: new Map([[B, { versions: 2, lastCapturedAt: 3_000, changeCount: 1 }], [C, { versions: 1, lastCapturedAt: 4_000, changeCount: null }]]), searches: new Map() });
+    // Another project's captures are its own.
+    await at(B, '{"p":3}', 9_000, other.id);
+    expect((await t.repo.entryCaptures(asked)).pages.get(B)).toEqual({ versions: 2, lastCapturedAt: 3_000, changeCount: 1 });
+    expect((await t.repo.entryCaptures({ ...asked, projectId: other.id })).pages).toEqual(new Map([[B, { versions: 1, lastCapturedAt: 9_000, changeCount: 1 }]]));
+    // Another profile's lane is the page's too: a first version there is the newest, with nothing before it;
+    // an unchanged capture of the older lane afterwards moves the time only.
+    await at(B, '{"p":1}', 10_000, site.id, '{"device":"phone"}');
+    expect((await t.repo.entryCaptures(asked)).pages.get(B)).toEqual({ versions: 3, lastCapturedAt: 10_000, changeCount: null });
+    await at(C, '{"c":2}', 11_000);
+    await at(C, '{"c":1}', 12_000, site.id, '{"device":"phone"}');
+    await at(C, '{"c":2}', 13_000);
+    expect((await t.repo.entryCaptures(asked)).pages.get(C)).toEqual({ versions: 3, lastCapturedAt: 13_000, changeCount: null });
+    // Nothing asked, an unknown project, values that are no page and no parameters.
+    const none = { pages: new Map(), searches: new Map() };
+    expect(await t.repo.entryCaptures({ projectId: site.id, pageUrls: [], searches: [] })).toEqual(none);
+    expect(await t.repo.entryCaptures({ ...asked, projectId: 'nope' })).toEqual(none);
+    expect(await t.repo.entryCaptures({ projectId: site.id, pageUrls: ['javascript:alert(1)'], searches: [{ entry: 'tea', landings: [] }] })).toEqual(none);
+  });
+
+  // spec: specs/workspace-db.feature.md — Repository: `entryCaptures` (a saved search by its parameters, wherever it landed).
+  test('entry-captures-follow-the-search', async () => {
+    const site = (await t.repo.createProject('Tea', 500))!;
+    const canonical = 'https://www.google.com/search?q=tea';
+    const tracked = `${canonical}&ei=tracking`;
+    const params = (device: string) => `{"device":"${device}","query":"tea","url":"${canonical}"}`;
+    // Main gives every landing of one search the same lane.
+    const land = async (url: string, device: string, snapshot: string, at: number, profile: string | null = null) => {
+      const laneKey = laneOf('tea', profile, params(device));
+      const latest = await t.repo.latestVersion(laneKey);
+      const diff = latest && latest.snapshotHash !== sha256(snapshot) ? { id: uuidv7(at), fromVersionId: latest.id, engineVersion: 1, diffJson: '{}', summaryJson: '{}', changeCount: 6 } : undefined;
+      return appended(await t.repo.appendCapture(captureInput({ url, snapshot, at, laneKey, params: params(device), profile, projectId: site.id, ...(diff ? { diff } : {}) })));
+    };
+    await land(canonical, 'desktop', '{"s":1}', 1_000);
+    await land(tracked, 'desktop', '{"s":2}', 2_000);
+    // Captured at a tracking URL only.
+    await land(`${canonical}&ei=other`, 'mobile', '{"m":1}', 3_000);
+    const read = async (pageUrls: string[], ...devices: string[]) => {
+      const landings = await t.repo.searchLandings(site.id, ['tea']);
+      return t.repo.entryCaptures({ projectId: site.id, pageUrls, searches: devices.map((device) => ({ entry: params(device), landings: landings.filter((landing) => landing.searchParamsJson === params(device)) })) });
+    };
+    const desktop = { versions: 2, lastCapturedAt: 2_000, changeCount: 6 };
+    expect((await read([], 'desktop', 'mobile', 'tablet')).searches).toEqual(new Map<string, unknown>([[params('desktop'), desktop], [params('mobile'), { versions: 1, lastCapturedAt: 3_000, changeCount: null }]]));
+    // The result page saved as a page: its lane's captures, wherever they landed.
+    expect((await read([canonical])).pages).toEqual(new Map([[canonical, desktop]]));
+    // Two render profiles are two lanes of one search.
+    await land(tracked, 'desktop', '{"s":1}', 4_000, '{"device":"phone"}');
+    expect((await read([], 'desktop')).searches.get(params('desktop'))).toEqual({ versions: 3, lastCapturedAt: 4_000, changeCount: null });
+    // A landing that may be filtered is told apart from the lane's others, so main can say whose it is.
+    const filtered = `${canonical}&tbs=qdr:w`;
+    await land(filtered, 'desktop', '{"s":9}', 9_000);
+    await land(`${canonical}&t%62s=qdr:d`, 'desktop', '{"s":9}', 9_500);
+    await land(`${canonical}&tbs=`, 'desktop', '{"s":9}', 9_600);
+    // The first of a name counts, whatever else and in whatever order; a name inside a value is none.
+    await land(`${canonical}&tbs=qdr:w&ei=1&safe=on&tbs=qdr:y`, 'desktop', '{"s":9}', 9_700);
+    await land(`${canonical}&safe=on&tbs=qdr:w&ei=2`, 'desktop', '{"s":9}', 9_800);
+    await land(`${canonical}&oq=tea?tbs=1&atbs=2`, 'desktop', '{"s":9}', 9_900);
+    const lane = laneOf('tea', null, params('desktop'));
+    const landings = await t.repo.searchLandings(site.id, ['tea', 'tea', '']);
+    expect(landings.filter((landing) => landing.laneKey === lane).map((landing) => landing.filterQuery)).toEqual([null, '&q=tea&t%62s=qdr:d', '&safe=on&tbs=qdr:w', '&tbs=', '&tbs=qdr:w']);
+    expect(new Set(landings.map((landing) => landing.searchParamsJson))).toEqual(new Set([params('desktop'), params('mobile')]));
+    const only = async (filterQuery: string | null) => (await t.repo.entryCaptures({ projectId: site.id, pageUrls: [], searches: [{ entry: 'x', landings: [{ laneKey: lane, filterQuery }] }] })).searches.get('x');
+    expect(await only('&tbs=qdr:w')).toEqual({ versions: 1, lastCapturedAt: 9_000, changeCount: 6 });
+    expect(await only('&safe=on&tbs=qdr:w')).toMatchObject({ lastCapturedAt: 9_800 });
+    expect(await only(null)).toMatchObject({ lastCapturedAt: 9_900 });
+    // The query's exact text, in this project only.
+    expect(await t.repo.searchLandings(site.id, ['te', 'tea ', 'Tea', 'tea","url'])).toEqual([]);
+    expect(await t.repo.searchLandings((await t.repo.createProject('Other', 500))!.id, ['tea'])).toEqual([]);
+    expect(await t.repo.searchLandings('nope', ['tea'])).toEqual([]);
+  });
+
+  // spec: specs/workspace-db.feature.md — Repository: the newest version, in a lane two projects share.
+  test('entry-captures-newest-of-a-shared-lane', async () => {
+    const [mine, theirs] = [(await t.repo.createProject('Mine', 500))!, (await t.repo.createProject('Theirs', 500))!];
+    const page = 'https://example.com/shared';
+    const at = async (projectId: string, snapshot: string, time: number) => appended(await capture(t.repo, { url: page, snapshot, at: time, projectId }));
+    await at(mine.id, '{"v":0}', 1_000);
+    await at(theirs.id, '{"v":1}', 2_000);
+    await at(mine.id, '{"v":2}', 3_000);
+    await at(theirs.id, '{"v":3}', 4_000);
+    const read = async (projectId: string) => (await t.repo.entryCaptures({ projectId, pageUrls: [page], searches: [] })).pages.get(page);
+    expect(await read(mine.id)).toEqual({ versions: 2, lastCapturedAt: 3_000, changeCount: 1 });
+    // Past the number of captures its newest version is found from (`FEW_CAPTURES`): the same answer, down the lane.
+    const [row] = t.raw.prepare('SELECT version_id AS v, lane_key AS l FROM ci_captures WHERE project_id = ? AND created_at = 1000').all(mine.id) as { v: string; l: string }[];
+    const more = t.raw.prepare("INSERT INTO ci_captures (id, project_id, version_id, lane_key, page_url, render_profile_partial, source, audit_taken_at, created_at) VALUES (?, ?, ?, ?, ?, 0, 'manual', 1500, 1500)");
+    for (let i = 0; i < 1_001; i++) more.run(uuidv7(1_500), mine.id, row!.v, row!.l, page);
+    expect(await read(mine.id)).toEqual({ versions: 2, lastCapturedAt: 3_000, changeCount: 1 });
+    expect(await read(theirs.id)).toEqual({ versions: 2, lastCapturedAt: 4_000, changeCount: 1 });
+  });
+
+  // spec: specs/workspace-db.feature.md — Repository: a lane is read once, however many entries share it.
+  test('entry-captures-read-a-shared-lane-once', async () => {
+    const [mine, theirs] = [(await t.repo.createProject('Mine', 500))!, (await t.repo.createProject('Theirs', 500))!];
+    const [N, URLS] = [20_000, 200];
+    const params = `{"engine":"google","query":"green tea","url":"${SERP}"}`;
+    const lane = laneOf('tea', null, params);
+    const url = (i: number) => `${SERP}&ei=${i}`;
+    // One search captured 20,000 times, a version each, at 200 tracking URLs.
+    t.raw.exec('BEGIN');
+    const version = t.raw.prepare("INSERT INTO ci_versions (id, lane_key, page_url, snapshot, snapshot_hash, snapshot_bytes, schema_version, created_at) VALUES (?, ?, ?, '{}', ?, 2, 1, ?)");
+    const captured = t.raw.prepare("INSERT INTO ci_captures (id, project_id, version_id, lane_key, page_url, render_profile_partial, search_params, source, audit_taken_at, created_at) VALUES (?, ?, ?, ?, ?, 0, ?, 'manual', 1, ?)");
+    for (let i = 0; i < N; i++) {
+      const id = uuidv7(1_000 + i);
+      version.run(id, lane, url(i % URLS), sha256(id), 1_000 + i);
+      captured.run(uuidv7(1_000 + i), mine.id, id, lane, url(i % URLS), params, 1_000 + i);
+    }
+    t.raw.exec('COMMIT');
+    const urls = Array.from({ length: URLS }, (_, i) => url(i));
+    const landings = await t.repo.searchLandings(mine.id, ['green tea']);
+    expect(landings).toEqual([{ laneKey: lane, searchParamsJson: params, filterQuery: null }]);
+    const ask = (n: number) => ({ projectId: mine.id, pageUrls: urls.slice(0, n), searches: Array.from({ length: n }, (_, i) => ({ entry: `s${i}`, landings })) });
+    const held = { versions: N, lastCapturedAt: 1_000 + N - 1, changeCount: null };
+    expect(await t.repo.entryCaptures(ask(URLS))).toEqual({ pages: new Map(urls.map((page) => [page, held])), searches: new Map(urls.map((_, i) => [`s${i}`, held])) });
+    expect((await t.repo.entryCaptures({ ...ask(URLS), projectId: theirs.id })).pages).toEqual(new Map());
+    // Two hundred of each cost about what one does, not two hundred times it (the best of a few: a busy machine is slow now and then).
+    const best = async (n: number) => {
+      let least = Number.POSITIVE_INFINITY;
+      for (let run = 0; run < 5; run++) {
+        const from = performance.now();
+        await t.repo.entryCaptures(ask(n));
+        least = Math.min(least, performance.now() - from);
+      }
+      return least;
+    };
+    expect(await best(URLS)).toBeLessThan((await best(1)) * 20);
   });
 });
 

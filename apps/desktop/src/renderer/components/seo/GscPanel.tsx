@@ -42,6 +42,7 @@ import { requestSettings } from '../../settings-open';
 import { GscCalendar, localeWeekStart } from './GscCalendar';
 import { GscIcon } from './gsc-icons';
 import { PageText, Section } from './parts';
+import { KeptDetails, useKept } from './SheetSection';
 import '../../gsc-panel.css';
 
 // The Search Console panel (Phase 4 Task 10; spec `gsc-panel.spec.ts`; acceptance `gsc-panel.feature.md`):
@@ -218,14 +219,14 @@ function Controls({ prefs, view }: { readonly prefs: GscPrefs; readonly view: Gs
         ))}
       </div>
       <RangeControls prefs={prefs} view={view} />
-      <details className="sheet-details">
+      <KeptDetails id="gsc-filters" className="sheet-details">
         <summary data-testid="gsc-filter-summary">
           <bdi>{view.countryOptions.find((option) => option.value === prefs.country)?.label ?? prefs.country ?? GSC_FILTER_TEXT.allCountries}</bdi>
           {' · '}
           {prefs.device ? GSC_DEVICE_LABELS[prefs.device] : GSC_FILTER_TEXT.allDevices} · Edit
         </summary>
         <FilterControls prefs={prefs} view={view} />
-      </details>
+      </KeptDetails>
       {site ? (
         <p className="gsc-property" data-testid="gsc-property" data-kind={view.property!.kind}>
           <span className="gsc-property-label">Property</span>
@@ -346,7 +347,7 @@ function Chart({ rows, metric, range }: { readonly rows: readonly GscPerformance
 }
 
 function Queries({ view, metric }: { readonly view: GscPanelView; readonly metric: GscPanelMetric }) {
-  const [full, setFull] = useState(false);
+  const [full, setFull] = useKept('gsc-full-table', false);
   const queries = view.queries!;
   const rows: readonly GscQueryRow[] = queries.status === 'ok' ? queries.rows : [];
   return (
@@ -366,7 +367,7 @@ function Queries({ view, metric }: { readonly view: GscPanelView; readonly metri
             <>
               <p className="seo-note">Query · {GSC_METRIC_LABELS[metric]}</p>
               {rows.map((row) => (
-                <details className="sheet-details query-summary" key={row.query} data-testid="gsc-query-row">
+                <KeptDetails id={`gsc-query:${row.query}`} className="sheet-details query-summary" key={row.query} data-testid="gsc-query-row">
                   <summary>
                     <bdi data-testid="gsc-query-text">{row.query}</bdi>
                     <strong data-testid={`gsc-query-${metric}`}>{formatMetric(metric, row[metric])}</strong>
@@ -378,7 +379,7 @@ function Queries({ view, metric }: { readonly view: GscPanelView; readonly metri
                         {GSC_METRIC_LABELS[key]} <strong data-testid={`gsc-query-${key}`}>{formatMetric(key, row[key])}</strong>
                       </p>
                     ))}
-                </details>
+                </KeptDetails>
               ))}
             </>
           ) : (

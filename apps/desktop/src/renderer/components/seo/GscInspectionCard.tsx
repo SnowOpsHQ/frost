@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from 'react';
 import { GSC_INSPECTION_COPY, type GscCanonicalMatch, type GscInspectionAction, type GscInspectionCardKind } from '@app/specs/gsc-inspection.spec';
-import type { PageRef } from '@app/specs/page-ref.spec';
+import { PAGE_CHANGED_MESSAGE, type PageRef } from '@app/specs/page-ref.spec';
 import { gscInspectPaletteSources } from '../../gsc-palette';
 import { gscInspectionView, type GscCanonicalRow, type GscCodeView, type GscInspectionView, type GscRichView, type GscIndexView } from '../../gsc-inspection-view';
 import { useFocusKept } from '../../hooks/useFocusKept';
@@ -11,6 +11,7 @@ import { isolatedTooltip } from '../../seo-view';
 import { requestSettings } from '../../settings-open';
 import { Flash, useFlash } from './actions';
 import { PageText } from './parts';
+import { useSheetFlash } from './sheet-status';
 import '../../gsc-inspection.css';
 
 // Google's URL Inspection of the page (Phase 9 Task 4; spec `gsc-inspection.spec.ts`; acceptance
@@ -221,6 +222,7 @@ export function GscInspectionCard({
 }) {
   const { status, entry, inspect, openLink } = useGscInspection(page);
   const [message, flash] = useFlash();
+  const say = useSheetFlash();
   const view = gscInspectionView({ gsc: status, url: page.url, entry, now: Date.now(), ...(kind === 'index' && auditCanonical !== undefined ? { auditCanonical } : {}) });
   // Its button goes while Google is asked: focus stays on the card.
   const card = useRef<HTMLElement>(null);
@@ -229,7 +231,7 @@ export function GscInspectionCard({
   const verdict = verdictOf(kind, view);
   const act = (action: GscInspectionAction) => {
     if (action === 'open-gsc-settings') requestSettings('search-console');
-    else inspect(action === 'inspect-again');
+    else void inspect(action === 'inspect-again').then((refused) => refused && say(PAGE_CHANGED_MESSAGE));
   };
   const { action, actionLabel } = view.copy;
   return (

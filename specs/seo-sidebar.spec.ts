@@ -110,6 +110,8 @@ export const DEFAULT_SEO_PANEL: SeoPanelId = 'overview';
 
 export const PANEL_STATUSES = ['pass', 'warn', 'error'] as const;
 export type PanelStatus = (typeof PANEL_STATUSES)[number];
+/** A rail mark: a panel's status, or `unchecked` when it has nothing to fix and frost did not read all its rules read (never a pass). */
+export type RailStatus = PanelStatus | 'unchecked';
 
 /** Label of an unavailable panel's rail item (also its tooltip, after the panel's name). */
 export const COMING_SOON_LABEL = 'Coming soon' as const;
@@ -131,6 +133,29 @@ export const RAIL_TOOLTIP_DELAY_MS = 120;
 export const SIDEBAR_PANEL_WIDTH = 360;
 export const SIDEBAR_RAIL_WIDTH = 48;
 export const PAGE_MIN_WIDTH = 320;
+
+/**
+ * Surface polish 6 (`seo-sidebar.feature.md`, The rail's names): the rail shows every panel's name
+ * (`SIDEBAR_RAIL_NAMED_WIDTH`) or its icons alone (`SIDEBAR_RAIL_WIDTH`). Names are the default; the
+ * toggle at the rail's foot changes it, kept in `localStorage` under `SIDEBAR_RAIL_STORAGE_KEY`
+ * (`names` or `icons`; anything else reads as names). In a row without room for the names
+ * (`railNamesFit`, `workspace-layout.spec.ts`) the rail shows its icons, the choice unchanged. Keep the
+ * width equal to `tokens.css` (`--w-rail-named`).
+ */
+export const SIDEBAR_RAIL_NAMED_WIDTH = 152;
+export const SIDEBAR_RAIL_STORAGE_KEY = 'frost.seo-sidebar.rail' as const;
+export const RAIL_TOGGLE_LABELS = { names: 'Show icons only', icons: 'Show names' } as const;
+/** The toggle's tooltip while the names have no room (it is `aria-disabled` then). */
+export const RAIL_NAMES_NO_ROOM = 'Show names: no room in a window this narrow' as const;
+
+/** The four kinds of panel after Overview: a gap and a hairline part them on the named rail. */
+export const RAIL_GROUPS = [
+  ['overview'],
+  ['on-page', 'content', 'links', 'images', 'social', 'schema'],
+  ['indexability', 'speed', 'compliance', 'javascript'],
+  ['serp', 'visibility', 'search-console'],
+  ['changes', 'inspector'],
+] as const satisfies readonly (readonly SeoPanelId[])[];
 
 /**
  * Toggling: the toolbar's sidebar button, the View menu's "SEO Sidebar" item and its accelerator

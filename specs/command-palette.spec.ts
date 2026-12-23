@@ -35,6 +35,7 @@
  * must return its stop. That is how an open palette resolves its list again (see `settings-palette.ts`,
  * `watchSettingsAvailability`); without it the list stays as it was when the palette opened.
  */
+import { PAGE_CHANGED_MESSAGE } from './page-ref.spec';
 import type { SeoPanelId } from './seo-sidebar.spec';
 
 /**
@@ -88,12 +89,16 @@ export const PALETTE_TOO_SHORT_MESSAGE = 'The window is too short for the comman
  * `description` (`PALETTE_DESCRIPTION_MAX_CHARS`); one that changes a value may show it now and after
  * (zoom, on `ZOOM_FACTORS`), and a copy the text it would put on the clipboard: its first
  * `PALETTE_PREVIEW_MAX_LINES` lines and `PALETTE_PREVIEW_MAX_CHARS` characters, `PALETTE_PREVIEW_CUT_NOTE`
- * under a longer one. In a palette too narrow for it the pane goes and each row has its second line back.
+ * under a longer one. That is about the pane; when frost itself read only part of the source (a JSON-LD block cut
+ * short, or more blocks than it keeps), `PALETTE_PREVIEW_PARTIAL_NOTE` says that the copy is short too. No note says that
+ * all of anything is copied: a copy ends at `COPY_VALUE_MAX_CHARS`. In a palette too narrow for two columns the pane is under the list, with its words only.
  */
 export const PALETTE_DESCRIPTION_MAX_CHARS = 200;
 export const PALETTE_PREVIEW_MAX_CHARS = 400;
 export const PALETTE_PREVIEW_MAX_LINES = 7;
-export const PALETTE_PREVIEW_CUT_NOTE = 'Only the start is shown here. All of it is copied.' as const;
+export const PALETTE_PREVIEW_START_NOTE = 'Only the start is shown here.' as const;
+export const PALETTE_PREVIEW_CUT_NOTE = `${PALETTE_PREVIEW_START_NOTE} More than this is copied.` as const;
+export const PALETTE_PREVIEW_PARTIAL_NOTE = 'frost read only part of this, so only that part is copied.' as const;
 
 /** The headings over a query's matches and over the related commands that fill the list under them. */
 export const PALETTE_MATCHES_LABEL = 'Matches' as const;
@@ -133,7 +138,7 @@ export const PALETTE_RECENT_STORAGE_KEY = 'frost.command-palette.recent' as cons
 export const PALETTE_RECENT_MAX = 6;
 export const PALETTE_RECENT_BOOST = 12;
 
-/** A value preview (page text) in a copy action's row is cut to this many characters. */
+/** The detail line of a JSON-LD copy (its types and state, page text) is cut to this many characters. */
 export const PALETTE_DETAIL_MAX_CHARS = 120;
 
 /** How long a handler's status line shows after the palette closed. */
@@ -441,7 +446,7 @@ export type OpenToolRefusal = (typeof OPEN_TOOL_REFUSALS)[number];
 export const OPEN_TOOL_REFUSAL_MESSAGES: Readonly<Record<OpenToolRefusal, string>> = {
   'no-page': 'Nothing sent: this tab shows no web page',
   'not-public': 'Nothing sent: this page’s address isn’t public',
-  'page-changed': 'Nothing sent: the page changed. Try again.',
+  'page-changed': PAGE_CHANGED_MESSAGE,
   'not-agreed': 'Nothing sent: you haven’t agreed to this tool on this site. Try again.',
   'query-not-shown': 'Nothing sent: the address has a query string you weren’t asked about. Try again.',
   'private-address': 'Nothing sent: this page came from a private network address',

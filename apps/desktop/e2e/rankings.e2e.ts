@@ -11,8 +11,9 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { AI_SEARCH_DESTINATIONS, aiDestinationUrl, openDestinationMessage } from '@app/specs/ai-destinations.spec';
 import { RANK_CSV_COLUMNS, RANK_VIEW_TEXT, type RankPoint } from '@app/specs/rankings.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
+import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
 import { closeApp, launchApp } from './harness';
-import { chromeHelpers } from './helpers';
+import { chromeHelpers, cutText, sidewaysScroll } from './helpers';
 import { trendPoints } from '../src/renderer/rankings-view';
 import { COMPETITOR_HOST, NEW_HOST, OTHER_HOST, PACK_VERSION, SEARCH_HOST, SITE_HOST, startRankEngine } from './rank-fixtures';
 
@@ -166,14 +167,14 @@ test('rankings-two-captures-show-change', async () => {
   await waitForReading(QUERY, '2');
   await captureIntoProject('new');
 
-  // Rankings: position 3 → 2, change +1, two trend points, the competitor's column.
+  // Rankings: position 3 → 2, up 1, two trend points, the competitor's column.
   await openProject('rankings');
   await expect(rows()).toHaveCount(1, { timeout: READ_WAIT });
   const row = rowOf(QUERY);
   await expect(row).toHaveAttribute('data-outcome', 'ranked');
   await expect(row.getByTestId('rankings-position-value')).toHaveText('2');
   await expect(row.getByTestId('rankings-source')).toHaveText('Tab capture');
-  await expect(row.locator('.rankings-change')).toHaveText('+1');
+  await expect(row.locator('.rankings-change')).toHaveText('Up 1');
   await expect(row.locator('.rankings-change')).toHaveAttribute('data-direction', 'up');
   const trend = row.getByTestId('rankings-trend');
   // The label the view model builds for a series ranked 3, then 2.
@@ -182,8 +183,13 @@ test('rankings-two-captures-show-change', async () => {
   expect(((await trend.locator('polyline').getAttribute('points')) ?? '').trim().split(/\s+/)).toHaveLength(2);
   await expect(page.locator(`[data-testid="rankings-table"] thead th[data-competitor="${COMPETITOR_HOST}"]`)).toHaveText(COMPETITOR_HOST);
   await expect(row.locator(`[data-competitor="${COMPETITOR_HOST}"]`)).toHaveText('1');
-  // Its series: both readings, newest first.
+  // Opened below its row: both lines named where they end, then both readings, newest first.
   await row.getByTestId('rankings-row-open').click();
+  await expect(page.locator('.rankings-row + .rankings-series-row').getByTestId('rankings-series-view')).toBeVisible({ timeout: READ_WAIT });
+  const line = (host: string) => page.locator(`[data-testid="rankings-chart-line"][data-host="${host}"]`);
+  await expect(line(SITE_HOST)).toContainText(`${RANK_VIEW_TEXT.siteRole}, 2`);
+  await expect(line(COMPETITOR_HOST)).toContainText(`${RANK_VIEW_TEXT.competitorRole}, 1`);
+  await expect(line(SITE_HOST).locator('circle')).toHaveCount(2);
   await expect(page.getByTestId('rankings-series-point')).toHaveCount(2, { timeout: READ_WAIT });
   await expect(page.getByTestId('rankings-series-point').locator('td.rankings-number')).toHaveText(['2', '3']);
   await expect(page.getByTestId('rankings-series-point').first().locator('.rankings-url')).toContainText(`https://${SITE_HOST}/`);
@@ -191,15 +197,115 @@ test('rankings-two-captures-show-change', async () => {
   expect(offEngineRequests()).toEqual([]);
 });
 
+// specs/rankings.feature.md — The position chart: its two dates neither overlap nor leave the drawing.
+test('rankings-series-in-the-narrowest-sheet', async () => {
+  const agentWasOpen = (await page.getByTestId('agent-toggle').getAttribute('aria-pressed')) === 'true';
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  try {
+    if (!agentWasOpen) await page.getByTestId('agent-toggle').click();
+    for (const width of [NARROW_WINDOW.width, 1280]) {
+      await page.setViewportSize({ width, height: 700 });
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      await openProject('overview');
+      await openProject('rankings');
+      await rowOf(QUERY).getByTestId('rankings-row-open').click();
+      const chart = page.getByTestId('rankings-chart');
+      await expect(chart).toBeVisible({ timeout: READ_WAIT });
+      // The two captures were seconds or minutes apart: two dates, of whatever length this locale writes.
+      const times = chart.locator(':scope > .rankings-chart-text');
+      await expect(times).toHaveCount(2);
+      // Measured at one moment: a chart whose panel is still taking its size is drawn again, a line lower or higher.
+      const { box, first, last } = await chart.evaluate((svg) => {
+        const rect = (el: Element) => {
+          const { x, y, width: w, height } = el.getBoundingClientRect();
+          return { x, y, width: w, height };
+        };
+        const texts = svg.querySelectorAll(':scope > .rankings-chart-text');
+        return { box: rect(svg), first: rect(texts[0]!), last: rect(texts[1]!) };
+      });
+      const at = `${width}px, chart ${box.width}px`;
+      expect(first.x + first.width <= last.x || first.y + first.height <= last.y + 1, at).toBe(true);
+      for (const time of [first, last]) {
+        expect(time.x, at).toBeGreaterThanOrEqual(box.x);
+        expect(time.x + time.width, at).toBeLessThanOrEqual(box.x + box.width + 1);
+        expect(time.y + time.height, at).toBeLessThanOrEqual(box.y + box.height + 1);
+      }
+      expect(await sidewaysScroll(page.locator('.projects-main')), at).toBe(0);
+    }
+  } finally {
+    await page.setViewportSize(before);
+    if (!agentWasOpen) await page.getByTestId('agent-toggle').click();
+  }
+});
+
+test('rankings-ten-competitors', async () => {
+  const long = (n: number) => `very-long-competitor-name-number-${n}-for-coffee-kettles.net`;
+  const added = Array.from({ length: 9 }, (_, n) => (n < 3 ? long(n) : `rival-${n}-frost-e2e.net`));
+  const panel = page.getByTestId('seo-sidebar');
+  const agentWasOpen = (await page.getByTestId('agent-toggle').getAttribute('aria-pressed')) === 'true';
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  await openProject('settings');
+  for (const domain of added) {
+    await page.getByTestId('projects-competitor-input').fill(domain);
+    await page.getByTestId('projects-competitor-add').click();
+    await expect(page.locator(`[data-testid="projects-competitor"][data-domain="${domain}"]`)).toBeVisible();
+  }
+  try {
+    // Wide enough for the SEO Sheet beside the Agent Panel: a runner's own window may not be.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1280);
+    if (!agentWasOpen) await page.getByTestId('agent-toggle').click();
+    await expect(panel).toHaveAttribute('data-open', 'true');
+    for (const size of [{ width: 1280, height: 800 }, { width: NARROW_WINDOW.width, height: 600 }]) {
+      const at = `${size.width}px`;
+      await page.setViewportSize(size);
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(size.width);
+      await openProject('rankings');
+      const scroller = page.getByTestId('rankings-scroller');
+      await expect(page.getByTestId('rankings-more'), at).toBeVisible({ timeout: READ_WAIT });
+      expect(await sidewaysScroll(page.locator('.projects-main')), at).toBe(0);
+      // By keyboard to the last column; the search stays where it was, and every column has room beside it.
+      await scroller.focus();
+      const search = rows().first().locator('th');
+      const left = (await search.boundingBox())!.x;
+      // Back to its start first (the last width left it at its end).
+      await expect(async () => {
+        await page.keyboard.press('ArrowLeft');
+        await expect(scroller).toHaveAttribute('data-more', 'end', { timeout: 50 });
+      }).toPass({ intervals: [20], timeout: 10_000 });
+      await expect(async () => {
+        await page.keyboard.press('ArrowRight');
+        await expect(scroller).toHaveAttribute('data-more', 'start', { timeout: 50 });
+      }).toPass({ intervals: [20], timeout: 10_000 });
+      expect((await search.boundingBox())!.x, at).toBeCloseTo(left, 0);
+      const heads = page.locator('[data-testid="rankings-table"] > thead th[data-competitor]');
+      await expect(heads).toHaveCount(10);
+      const box = (await scroller.boundingBox())!;
+      const last = (await heads.last().boundingBox())!;
+      expect(last.x + last.width, at).toBeLessThanOrEqual(box.x + box.width + 1);
+      expect(last.x, at).toBeGreaterThanOrEqual(left + (await search.boundingBox())!.width - 1);
+      // Every domain is written in full.
+      expect(await cutText(page.locator('[data-testid="rankings-table"] > thead')), at).toEqual([]);
+    }
+  } finally {
+    await page.setViewportSize(before);
+    if (!agentWasOpen) await page.getByTestId('agent-toggle').click();
+    await openProject('settings');
+    for (const domain of added) {
+      await page.locator(`[data-testid="projects-competitor"][data-domain="${domain}"]`).getByTestId('projects-competitor-remove').click();
+      await expect(page.locator(`[data-testid="projects-competitor"][data-domain="${domain}"]`)).toHaveCount(0);
+    }
+  }
+});
+
 test('rankings-compare-two-dates', async () => {
   await openProject('compare');
-  // It opens on the search, A on its older reading and B on its newer.
+  // It opens on the search, Before on its older reading and After on its newer, already compared.
   await expect(page.getByTestId('compare-search-a').locator('option:checked')).toHaveText(new RegExp(QUERY));
   await expect(page.getByTestId('compare-date-a').locator('option')).toHaveCount(2, { timeout: READ_WAIT });
   await expect(page.getByTestId('compare-date-b').locator('option')).toHaveCount(2);
   expect(await page.getByTestId('compare-date-a').inputValue()).not.toBe(await page.getByTestId('compare-date-b').inputValue());
-  await expect(page.getByTestId('compare-run')).toBeEnabled({ timeout: READ_WAIT });
-  await page.getByTestId('compare-run').click();
+  await expect(page.getByTestId('compare-headline')).toHaveText('Your site moved up 1, from 3 to 2', { timeout: READ_WAIT });
   const domain = (host: string) => page.locator(`[data-testid="compare-row"][data-domain="${host}"]`);
   // The site moved up, the competitor stayed first, a new domain came in, another went down.
   await expect(domain(SITE_HOST)).toHaveAttribute('data-movement', 'up', { timeout: READ_WAIT });
@@ -209,6 +315,11 @@ test('rankings-compare-two-dates', async () => {
   await expect(domain(NEW_HOST)).toHaveAttribute('data-movement', 'new');
   await expect(domain(OTHER_HOST)).toHaveAttribute('data-movement', 'down');
   await expect(page.getByTestId('compare-row')).toHaveCount(4);
+  await expect(page.getByTestId('compare-row').first()).toHaveAttribute('data-domain', SITE_HOST);
+  // The chips count the movements and list one.
+  await page.locator('[data-testid="compare-filter"][data-movement="down"]').click();
+  await expect(page.getByTestId('compare-row')).toHaveCount(1);
+  await expect(domain(OTHER_HOST)).toBeVisible();
   expect(offEngineRequests()).toEqual([]);
 });
 
@@ -221,6 +332,7 @@ test('rankings-copy-csv', async () => {
   await expect(rows()).toHaveCount(2, { timeout: READ_WAIT });
   // Copy CSV: main writes its own clipboard.
   await app.evaluate(({ clipboard }) => clipboard.writeText('before'));
+  await page.getByTestId('rankings-export').click();
   await expect(page.getByTestId('rankings-export-kind')).toHaveValue('table');
   await page.getByTestId('rankings-copy-csv').click();
   await expect(page.getByTestId('projects-status')).toHaveText(RANK_VIEW_TEXT.copied.replace('{n}', '2'), { timeout: READ_WAIT });

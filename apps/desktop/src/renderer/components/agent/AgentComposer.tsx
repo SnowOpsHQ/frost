@@ -4,7 +4,7 @@ import { AGENT_APPROVAL_WORDS, AGENT_ATTACH_MESSAGES, AGENT_ATTACH_WORDS, AGENT_
 import { MAX_CHAT_ATTACHMENTS } from '@app/specs/agent-tools.spec';
 import { SKILL_LIBRARY_WORDS } from '@app/specs/agent-data.spec';
 import { CHAT_TEXT_MAX_CHARS } from '@app/specs/agent-session.spec';
-import { SKILL_SLOT_MAX_CHARS } from '@app/specs/skills.spec';
+import { SKILL_SLOT_MAX_CHARS, skillChatNote } from '@app/specs/skills.spec';
 import type { PageRef } from '@app/specs/page-ref.spec';
 import { agentActions } from '../../agent-actions';
 import { focusIsNowhere } from '../../hooks/useHeldFocus';
@@ -36,6 +36,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { AgentContextMeter } from './AgentContextMeter';
 import { AgentLogo } from './AgentLogo';
 import { SendIcon, StopSquareIcon } from './agent-icons';
+import { SkillTarget, type SkillTab } from './SkillTarget';
 
 // The message box (`agent-panel.feature.md`, Composer and Message box; plan docs/plans/agent-ai-elements.md,
 // Decision 9): one bordered box (the vendored `PromptInput`) holding the attached tabs' chips, the skill's form
@@ -298,6 +299,7 @@ export function AgentComposer({
   setup,
   active = null,
   skillPage = null,
+  skillTab = null,
 }: {
   /** The selected chat (`null`: the next message starts a new one). */
   readonly chatId: string | null;
@@ -319,11 +321,15 @@ export function AgentComposer({
   readonly active?: AgentActiveChatView | null;
   /** The page a skill would run on (`skillPage` in `agent-view.ts`; `null`: the chat's tab is closed). */
   readonly skillPage?: PageRef | null;
+  /** That page's tab (`skillTab` in `agent-view.ts`). */
+  readonly skillTab?: SkillTab | null;
 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [skillId, setSkillId] = useState('');
+  // The page the skill was picked for: kept here, as the form goes while a request waits.
+  const [pickedPage, setPickedPage] = useState<PageRef | null>(null);
   const [fields, setFields] = useState<SkillFieldValues>({});
   const [menu, setMenu] = useState<AttachMenu | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -493,7 +499,7 @@ export function AgentComposer({
             {skill !== null ? (
               <div className="tw:flex tw:w-full tw:min-w-0 tw:flex-col tw:gap-1.5" data-testid="agent-skill">
                 <p className="tw:m-0 tw:text-sm tw:text-muted-foreground tw:wrap-anywhere" data-testid="agent-skill-description">
-                  {skill.description} {skill.pageNote}
+                  {[skill.description, skill.pageNote, skillChatNote(active)].filter((part) => part !== '').join(' ')}
                 </p>
                 {skill.inputs.map((input) => (
                   <input
@@ -508,6 +514,8 @@ export function AgentComposer({
                     onChange={(event) => setFields({ ...fields, [input.slot]: event.target.value })}
                   />
                 ))}
+                {/* Last, next to Run: in a low panel the foot scrolls, and what Run is about shows with it. */}
+                <SkillTarget picked={pickedPage} page={skillPage} tab={skillTab} />
               </div>
             ) : null}
           </PromptInputHeader>
@@ -572,6 +580,7 @@ export function AgentComposer({
                 pickerRef={pickerRef}
                 onPick={(id) => {
                   setSkillId(id);
+                  setPickedPage(skillPage);
                   setFields({});
                 }}
               />

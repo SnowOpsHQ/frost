@@ -2,6 +2,8 @@
 // `X-Robots-Tag` directives and HTTP `Link` header values (RFC 8288). Both scanners are linear and
 // bounded by their caps; header values are already cut by main (`RESPONSE_LIMITS`).
 
+import { wordsRead } from '../util';
+
 /** Directives that carry a value after a colon (`max-snippet: 20`), so `name:` before them is not a crawler. */
 const VALUED_DIRECTIVES = new Set(['unavailable_after', 'max-snippet', 'max-image-preview', 'max-video-preview']);
 
@@ -16,9 +18,10 @@ export interface XRobotsTag {
 
 /**
  * One `X-Robots-Tag` value: optionally `<crawler>:` first (unless that name is a directive that
- * takes a value), then comma-separated directives.
+ * takes a value), then comma-separated directives. `cut`: the value went on, so of its last directive
+ * only a word that decides counts (`wordsRead`).
  */
-export function parseXRobotsTag(value: string): XRobotsTag {
+export function parseXRobotsTag(value: string, cut = false): XRobotsTag {
   let agent: string | null = null;
   let rest = value;
   const prefixed = /^\s*([A-Za-z0-9_.-]+)\s*:(.*)$/s.exec(value);
@@ -32,9 +35,8 @@ export function parseXRobotsTag(value: string): XRobotsTag {
     .map((part) => {
       const colon = part.indexOf(':');
       return (colon < 0 ? part : part.slice(0, colon)).trim();
-    })
-    .filter((part) => part !== '');
-  return { agent, directives, value };
+    });
+  return { agent, directives: wordsRead(directives, cut), value };
 }
 
 export interface LinkValue {
@@ -49,9 +51,10 @@ export interface LinkValue {
 /**
  * The link values of one `Link` header value (RFC 8288: `<target>; rel="…"; hreflang=…`, comma
  * separated; quoted strings may hold commas and semicolons), at most `max`. Each parameter's first
- * occurrence counts. One pass.
+ * occurrence counts. One pass. `cut`: the value went on, so a parameter that was not ended before its end
+ * (by its closing quote, or what follows it) is left out; of a `rel` the words read stay (`wordsRead`).
  */
-export function parseLinkHeader(value: string, max: number): LinkValue[] {
+export function parseLinkHeader(value: string, max: number, cut = false): LinkValue[] {
   const out: LinkValue[] = [];
   const n = value.length;
   let i = 0;
@@ -75,6 +78,7 @@ export function parseLinkHeader(value: string, max: number): LinkValue[] {
     const target = value.slice(i + 1, close).trim();
     i = close + 1;
     const params = new Map<string, string>();
+    let relCut = false;
     while (i < n) {
       skipSpace();
       if (value[i] === ',') {
@@ -91,6 +95,7 @@ export function parseLinkHeader(value: string, max: number): LinkValue[] {
       while (i < n && !'=;,'.includes(value[i]!) && value[i] !== ' ' && value[i] !== '\t') name += value[i++];
       skipSpace();
       let param = '';
+      let ended = false;
       if (value[i] === '=') {
         i++;
         skipSpace();
@@ -100,19 +105,19 @@ export function parseLinkHeader(value: string, max: number): LinkValue[] {
             if (value[i] === '\\' && i + 1 < n) i++;
             param += value[i++];
           }
-          i++;
+          ended = i++ < n;
         } else {
           while (i < n && value[i] !== ';' && value[i] !== ',') param += value[i++];
           param = param.trim();
         }
       }
       const key = name.toLowerCase();
-      if (key !== '' && !params.has(key)) params.set(key, param);
+      const unended = cut && i >= n && !ended;
+      if (key === '' || params.has(key) || (unended && key !== 'rel')) continue;
+      params.set(key, param);
+      if (key === 'rel') relCut = unended;
     }
-    const rel = (params.get('rel') ?? '')
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((token) => token !== '');
+    const rel = wordsRead((params.get('rel') ?? '').toLowerCase().split(/\s+/), relCut);
     const hreflang = params.has('hreflang') ? params.get('hreflang')!.trim() : null;
     out.push({ target, rel, hreflang });
   }

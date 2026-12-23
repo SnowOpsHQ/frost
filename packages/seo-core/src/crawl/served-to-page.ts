@@ -26,30 +26,36 @@ const imageOf = (image: ServedSnapshot['images'][number]): PageImage => ({ src: 
  * The page snapshot of a served snapshot. Copied: `url`, `lang`, the titles, descriptions, robots
  * metas, canonicals, `ogUrl`, `viewport`, headings (no visibility check: a crawler sees hidden ones
  * too), links, `imageTotal`, JSON-LD, hreflang, `wordCount`, `textTruncated`, `partial`. Mapped:
- * `images`. Defaulted: `extractedAt` / `durationMs` (the fetch's), `social` (every tag `null`),
+ * `images`; when the HTML was not read to its end, a list with nothing in it counts one not read (and the
+ * hreflang and JSON-LD lists one more), and the headings and the text say they go on, so that no rule
+ * calls it missing. Defaulted: `extractedAt` / `durationMs` (the fetch's), `social` (every tag `null`),
  * `security` (empty), `microdata` / `rdfa` (none). Omitted: `hiddenHeadings`, `blockingScripts`,
  * `visibleText`; and the served snapshot's own `leadText`, `noscript` and `nodes`.
  */
 export function servedToPageSnapshot(served: ServedSnapshot, fetched: ServedFetchTiming): ExtractedSnapshot {
+  // The served totals count what was parsed: past that there may be more.
+  const total = (count: number, more = count === 0): number => (served.partial && more ? count + 1 : count);
   return {
     url: served.url,
     extractedAt: fetched.extractedAt,
     durationMs: fetched.durationMs,
     lang: served.lang,
     titles: served.titles,
-    titleTotal: served.titleTotal,
+    titleTotal: total(served.titleTotal),
     metaDescriptions: served.metaDescriptions,
-    metaDescriptionTotal: served.metaDescriptionTotal,
+    metaDescriptionTotal: total(served.metaDescriptionTotal),
     metaRobots: served.metaRobots,
     canonicals: served.canonicals,
-    canonicalTotal: served.canonicalTotal,
+    canonicalTotal: total(served.canonicalTotal),
+    truncatedFields: served.truncatedFields,
     ogUrl: served.ogUrl,
     social: { ...NO_SOCIAL },
     viewport: served.viewport,
     headings: served.headings,
-    headingTotal: served.headingTotal,
+    headingTotal: total(served.headingTotal),
+    ...(served.partial ? { headingsTruncated: true as const } : {}),
     wordCount: served.wordCount,
-    textTruncated: served.textTruncated,
+    textTruncated: served.textTruncated || served.partial,
     partial: served.partial,
     links: served.links,
     linkTotal: served.linkTotal,
@@ -57,12 +63,12 @@ export function servedToPageSnapshot(served: ServedSnapshot, fetched: ServedFetc
     imageTotal: served.imageTotal,
     security: { insecureResources: [], insecureResourceTotal: 0, resourcesTruncated: false, metaCsp: [], metaReferrer: null },
     jsonLd: served.jsonLd,
-    jsonLdTotal: served.jsonLdTotal,
+    jsonLdTotal: total(served.jsonLdTotal, true),
     microdata: [],
     microdataTotal: 0,
     rdfa: [],
     rdfaTotal: 0,
     hreflang: served.hreflang,
-    hreflangTotal: served.hreflangTotal,
+    hreflangTotal: total(served.hreflangTotal, true),
   };
 }

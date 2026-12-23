@@ -11,9 +11,9 @@ import {
 } from '@app/specs/seo-compliance.spec';
 import type { SeoRuleId, SeoSeverity } from '@app/specs/seo-rules.spec';
 import type { A11yViolation, PageSnapshot } from '@app/specs/seo-snapshot.spec';
-import { headerValues } from '../indexability';
+import { analyseIndexability, headerReading, headerValues } from '../indexability';
 import { parseUrl, withoutFragment } from '../util';
-import { allowsInlineScripts, frameAncestors, frameAncestorsProtect, parseCsp, scriptSources, upgradesInsecureRequests, type CspPolicy } from './csp';
+import { allowsInlineScripts, forbidsInlineScripts, frameAncestors, frameAncestorsProtect, parseCsp, scriptSources, upgradesInsecureRequests, type CspPolicy } from './csp';
 import { formatDuration, frameOptionsProtect, headerReferrerPolicy, isNosniff, metaReferrerPolicy, parseHsts } from './headers';
 import type { A11yImpactGroup, AccessibilityReport, ComplianceReport, MixedContent, SecurityFacts, SecurityHeaderRow, SecurityReport } from './model';
 
@@ -80,33 +80,60 @@ export function analyseSecurity(s: PageSnapshot): SecurityFacts {
   if (known) return known;
   const url = parseUrl(s.url);
   const headersKnown = s.response?.headersAvailable === true;
-  const hstsValue = headerValues(s, 'strict-transport-security')[0];
+  const { http } = analyseIndexability(s);
+  const cut = (name: SecurityHeaderName): boolean => headerReading(http, name) === 'part';
+  const headers = headersKnown ? s.response!.headers : [];
+  const all = (name: SecurityHeaderName) => headers.filter((header) => header.name === name);
+  // Browsers go by the first value of these: known unless it was cut, or none was kept of those sent.
+  const [hstsHeader] = all('strict-transport-security');
+  const [nosniffHeader] = all('x-content-type-options');
+  const nosniffCut = nosniffHeader ? nosniffHeader.truncated === true && !nosniffHeader.value.includes(',') : cut('x-content-type-options');
   const cspPolicies: CspPolicy[] = [...headerValues(s, 'content-security-policy').flatMap((value) => parseCsp(value, 'header')), ...s.security.metaCsp.flatMap((value) => parseCsp(value, 'meta'))];
-  // A CSP header main had to cut (`CSP_CUT_IS_UNKNOWN`): what it might say further on is unknown.
-  const cspCut = headersKnown && s.response!.headers.some((h) => h.name === 'content-security-policy' && h.truncated === true);
+  // A policy that was not read to its end (`CSP_CUT_IS_UNKNOWN`): what it might say further on is unknown.
+  const cspCut = cut('content-security-policy') || s.security.metaCspCut === true;
   const upgradeInsecure = upgradesInsecureRequests(cspPolicies);
-  const meta = metaReferrerPolicy(s.security.metaReferrer);
-  const header = headerReferrerPolicy(headerValues(s, 'referrer-policy'));
+  const referrerCut = s.security.metaReferrerCut === true;
+  const meta = referrerCut ? null : metaReferrerPolicy(s.security.metaReferrer);
+  // The last value that names a policy counts: one after it that was cut, or left out, may.
+  const policies = all('referrer-policy');
+  const lastCut = policies.findLastIndex((value) => value.truncated);
+  const afterCut = headerReferrerPolicy(policies.slice(lastCut + 1).map(({ value }) => value));
+  const policyCut = s.response?.headersDropped?.includes('referrer-policy') === true || (lastCut >= 0 && afterCut === null);
+  const header = referrerCut || policyCut ? null : afterCut;
   // An enforced frame-ancestors (header policies only) overrides X-Frame-Options, even when open.
   const ancestors = frameAncestors(cspPolicies);
+  const framing = all('x-frame-options');
+  const optionsProtect = frameOptionsProtect(framing.filter((entry) => !entry.truncated).map(({ value }) => value), framing.filter((entry) => entry.truncated).map(({ value }) => value));
+  const undecided: Partial<Record<SecurityHeaderName, boolean>> = {
+    'strict-transport-security': !headersKnown || (hstsHeader ? hstsHeader.truncated === true : cut('strict-transport-security')),
+    // Every policy counts: one in a header that was not read may be stricter than the page's own, unless that one settles it.
+    'content-security-policy': cspCut || (!headersKnown && !forbidsInlineScripts(cspPolicies)),
+    'x-content-type-options': !headersKnown || nosniffCut,
+    // A frame-ancestors after a policy's cut would override X-Frame-Options.
+    'x-frame-options': cspCut || !headersKnown || (ancestors.length === 0 && !optionsProtect && cut('x-frame-options')),
+    'referrer-policy': meta === null && (referrerCut || !headersKnown || policyCut),
+  };
   const result: SecurityFacts = {
     url: s.url,
     https: url?.protocol === 'https:',
     loopback: url !== null && isLoopbackHost(url.hostname),
     headersKnown,
     responseSource: s.response?.source ?? null,
-    hsts: hstsValue === undefined ? null : parseHsts(hstsValue),
+    hsts: hstsHeader === undefined || hstsHeader.truncated ? null : parseHsts(hstsHeader.value),
     cspPolicies,
-    inlineScriptsAllowed: !cspCut && allowsInlineScripts(cspPolicies),
+    inlineScriptsAllowed: headersKnown && !cspCut && allowsInlineScripts(cspPolicies),
     frameAncestorsSet: ancestors.length > 0,
     frameAncestors: ancestors.some(frameAncestorsProtect),
     upgradeInsecure,
     cspCut,
-    frameOptionsProtect: ancestors.length === 0 && frameOptionsProtect(headerValues(s, 'x-frame-options')),
-    nosniff: isNosniff(headerValues(s, 'x-content-type-options')),
+    headersCut: SECURITY_HEADERS.filter(cut),
+    undecided: SECURITY_HEADERS.filter((name) => undecided[name]),
+    frameOptionsProtect: ancestors.length === 0 && optionsProtect,
+    nosniff: !nosniffCut && isNosniff(headerValues(s, 'x-content-type-options')),
     referrerPolicy: meta ?? header,
     referrerFrom: meta !== null ? 'meta' : header !== null ? 'header' : null,
-    mixed: mixedContent(s, upgradeInsecure, cspCut),
+    referrerCut,
+    mixed: mixedContent(s, upgradeInsecure, cspCut || !headersKnown),
   };
   facts.set(s, result);
   return result;
@@ -123,6 +150,14 @@ function hstsNote(f: SecurityFacts): string | null {
   return [`max-age ${formatDuration(f.hsts.maxAge)}`, f.hsts.includeSubDomains ? 'includeSubDomains' : null, f.hsts.preload ? 'preload' : null].filter((part) => part !== null).join(' · ');
 }
 
+/** Why what header `name` says is not known (`SecurityFacts.undecided`), though something was sent for it. */
+function undecidedNote(name: SecurityHeaderName, f: SecurityFacts): string {
+  if (name === 'content-security-policy' && f.cspCut) return 'Cut: there is more of the policy than frost keeps, so what it says about inline scripts, framing and upgrades is unknown.';
+  if (!f.headersKnown) return 'From the page alone: its response headers were not read, and they may say otherwise.';
+  if (name === 'x-frame-options' && f.cspCut) return 'The Content-Security-Policy was read in part: a frame-ancestors in the rest of it would override this.';
+  return 'Read in part: frost keeps 8 values of up to 2 KB each.';
+}
+
 /** The header table's rows (`SECURITY_HEADERS`), from the facts and the failing rules. */
 function headerRows(s: PageSnapshot, f: SecurityFacts, failing: ReadonlySet<SeoRuleId>): SecurityHeaderRow[] {
   const row = (name: SecurityHeaderName): SecurityHeaderRow => {
@@ -132,14 +167,16 @@ function headerRows(s: PageSnapshot, f: SecurityFacts, failing: ReadonlySet<SeoR
     // A meta tag stands in for a missing or unknown header (CSP, referrer).
     const metaValues = name === 'content-security-policy' ? s.security.metaCsp : name === 'referrer-policy' && s.security.metaReferrer !== null ? [s.security.metaReferrer] : [];
     if (name === 'strict-transport-security' && !f.https) return { ...base, state: 'not-applicable', note: 'Browsers ignore HSTS on pages not served over https.' };
-    if (values.length === 0 && metaValues.length === 0) return { ...base, state: f.headersKnown ? 'missing' : 'unknown' };
+    const cut = f.headersCut.includes(name) || (name === 'content-security-policy' ? f.cspCut : name === 'referrer-policy' && f.referrerCut);
+    if (values.length === 0 && metaValues.length === 0) return { ...base, state: f.headersKnown && !cut ? 'missing' : 'unknown' };
     const fromMeta = values.length === 0;
     const shown = fromMeta ? metaValues : values;
+    // What was sent does not settle it (the other headers' rows only say what was sent).
+    if (f.undecided.includes(name)) return { ...base, values: shown, fromMeta, state: 'unknown', note: undecidedNote(name, f) };
     switch (name) {
       case 'strict-transport-security':
         return { ...base, values: shown, state: !hstsActive(f) ? 'weak' : failing.has('hsts-short-max-age') ? 'weak' : 'good', note: f.hsts ? hstsNote(f) : 'Not valid: browsers ignore it.' };
       case 'content-security-policy': {
-        if (f.cspCut && !fromMeta) return { ...base, values: shown, state: 'unknown', note: 'Cut: the policy is longer than frost keeps (16 KB), so what it says about inline scripts, framing and upgrades is unknown.' };
         const inline = failing.has('csp-unsafe-inline');
         const scripts = f.cspPolicies.some((policy) => scriptSources(policy) !== null);
         const note = inline ? "Allows inline scripts ('unsafe-inline')" : scripts ? 'Restricts scripts' : 'Does not restrict scripts';
@@ -169,10 +206,11 @@ function headerRows(s: PageSnapshot, f: SecurityFacts, failing: ReadonlySet<SeoR
   return SECURITY_HEADERS.map(row);
 }
 
-/** The security card's verdict (`SECURITY_VERDICTS`) from the failing security rules' severities. */
-export function securityVerdict(f: Pick<SecurityFacts, 'https' | 'loopback'>, severities: readonly SeoSeverity[]): SecurityVerdict {
+/** The security card's verdict (`SECURITY_VERDICTS`) from the failing security rules' severities and what is not known. */
+export function securityVerdict(f: Pick<SecurityFacts, 'https' | 'loopback'> & { readonly mixed: Pick<SecurityFacts['mixed'], 'upgradeUnknown'> }, severities: readonly SeoSeverity[]): SecurityVerdict {
   if (severities.includes('error')) return 'insecure';
   if (severities.includes('warning')) return 'attention';
+  if (f.mixed.upgradeUnknown) return 'unknown';
   // Local only while nothing above info fails.
   if (!f.https && f.loopback) return 'local';
   return 'secure';

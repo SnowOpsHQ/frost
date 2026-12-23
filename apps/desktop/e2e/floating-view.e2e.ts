@@ -18,11 +18,18 @@ import { chromeHelpers } from './helpers';
  * layer and takes focus every 50 ms, logging every pointer event it sees. `/typing`: a field that has the focus.
  * `/words`: "tea" 60 times. `/corner`: a page that can't scroll with "tea" in its top right corner, in a component's
  * heading, and "cocoa" far down a small scroller there. `/field`: a text area three times as high as the page, with "tea"
- * at the right end of its first line and "cocoa" at that of its 60th. Anything else a plain page.
+ * at the right end of its first line and "cocoa" at that of its 60th. `/late`: a page of tea whose load, and so its audit,
+ * ends once `finishLoad` is called. Anything else a plain page.
  */
 async function startSite() {
+  let held: (() => void)[] = [];
+  let holds = false;
   const server = createServer((request, response) => {
     const { pathname } = new URL(request.url ?? '/', 'http://x');
+    if (pathname === '/late.png') {
+      const end = () => void response.writeHead(404).end();
+      return holds ? void held.push(end) : end();
+    }
     const body =
       pathname === '/hostile'
         ? `<title>Hostile</title><style>#all{position:fixed;inset:0;z-index:2147483647;background:#f0f}dialog{inset:0;margin:0;width:100vw;height:100vh;max-width:none;max-height:none;background:#0ff}</style>
@@ -39,13 +46,21 @@ async function startSite() {
                  document.getElementById('here').attachShadow({ mode: 'open' }).innerHTML = '<h2><slot></slot></h2>';</script>`
               : pathname === '/field'
                 ? `<title>Field</title><style>body{margin:0}textarea{display:block;box-sizing:border-box;width:100%;height:300vh;padding:0;border:0;font:16px/20px monospace;text-align:right}</style><textarea>${Array.from({ length: 70 }, (_, line) => (line === 0 ? 'tea' : line === 59 ? 'cocoa' : '-')).join('\n')}</textarea>`
-                : `<title>Plain ${pathname}</title><p>plain</p>`;
+                : pathname === '/late'
+                  ? '<title>Late</title><p>A pot of tea, and <a href="/tea">more tea</a>.</p><img src="/late.png" alt="">'
+                  : `<title>Plain ${pathname}</title><p>plain</p>`;
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><html lang="en">${body}</html>`);
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address() as AddressInfo;
   return {
     origin: `http://127.0.0.1:${port}`,
+    holdLoad: () => void (holds = true),
+    finishLoad: () => {
+      holds = false;
+      for (const end of held) end();
+      held = [];
+    },
     close: () =>
       new Promise<void>((resolve) => {
         server.closeAllConnections();
@@ -73,6 +88,8 @@ async function open(path: string): Promise<number> {
 }
 const isFocused = (id: number) => app.evaluate(({ webContents }, id) => webContents.fromId(id)!.isFocused(), id);
 const focus = (id: number) => app.evaluate(({ webContents }, id) => webContents.fromId(id)!.focus(), id);
+/** The WebContents id of one of frost's own pages: the chrome, the floating view. */
+const idOf = (own: Page) => app.evaluate(({ webContents }, url) => webContents.getAllWebContents().find((one) => one.getURL() === url)!.id, own.url());
 const state = (promise: Promise<unknown>) => Promise.race([promise, new Promise((resolve) => setTimeout(resolve, 300, 'pending'))]);
 
 test.beforeAll(async () => {
@@ -484,6 +501,57 @@ test('find-left-for-the-chrome-stays-left', async () => {
   await expect.poll(floatingPlace).not.toBeNull();
   await expect.poll(() => isFocused(id)).toBe(true);
   expect(await viewFocused()).toBe(false);
+});
+
+test('a-late-button-of-the-seo-sheet-takes-no-focus', async () => {
+  const id = await open('/late');
+  const sidebar = page.getByTestId('seo-sidebar');
+  if ((await sidebar.getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
+  await page.locator('[data-testid="seo-rail-item"][data-panel="links"]').click();
+  const button = page.getByTestId('seo-link-checks-start');
+  const chrome = await idOf(page);
+  for (const shows of ['find', 'request'] as const) {
+    // The focus is on a button of the sheet as the page is loaded again: it goes, and is back once the new audit is.
+    await expect(button).toBeVisible();
+    await focus(chrome);
+    await button.focus();
+    site.holdLoad();
+    await app.evaluate(async ({ webContents }, id) => {
+      const contents = webContents.fromId(id)!;
+      const committed = new Promise((resolve) => contents.once('did-navigate', resolve));
+      contents.reload();
+      await committed;
+    }, id);
+    await expect(button).toHaveCount(0);
+    const asked = shows === 'request' ? runInFrame(id, ASK) : null;
+    if (shows === 'find') await press('chrome', 'F', ['mod']);
+    const view = shows === 'find' ? await findBar() : await request();
+    const viewId = await idOf(view);
+    if (shows === 'find') await expect.poll(() => isFocused(viewId)).toBe(true);
+    else expect(await isFocused(chrome)).toBe(true);
+    site.finishLoad();
+    await expect(button).toBeVisible();
+    // The keyboard stayed in the sheet for a request: the button has it back.
+    if (shows === 'request') await expect(button).toBeFocused();
+    await page.waitForTimeout(300);
+    // Find has kept the focus and what is typed. A request never had it.
+    expect(await isFocused(viewId), shows).toBe(shows === 'find');
+    expect(await isFocused(chrome), shows).toBe(shows === 'request');
+    if (shows === 'find') {
+      await app.evaluate(({ webContents }, id) => webContents.fromId(id)!.sendInputEvent({ type: 'char', keyCode: 't' }), viewId);
+      await expect(view.getByTestId('find-input')).toHaveValue('t');
+      await press(viewId, 'Escape');
+    } else {
+      await answer('block');
+      await expect(asked).resolves.toBe('denied');
+    }
+    await expect.poll(floatingPlace).toBeNull();
+    // Closed, the focus is in the sheet: on the button that is there now; after Find, on what held it as Find opened.
+    // (That one can't be told here: the chrome never hears that it lost the focus, as Playwright pretends it has it.)
+    await expect.poll(() => isFocused(chrome), shows).toBe(true);
+    if (shows === 'request') await expect(button).toBeFocused();
+    else await expect(page.getByTestId('seo-panel').locator(':focus')).toHaveCount(1);
+  }
 });
 
 test('find-leaves-a-sheet-as-it-is', async () => {

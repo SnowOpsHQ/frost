@@ -51,11 +51,14 @@ export function extractSecurity(document: SecurityDocument, L: SecurityLimits, s
   const metaCsp: string[] = [];
   let metaReferrer: string | null = null;
   const metas = document.querySelectorAll('meta');
+  const unseen = metas.length > L.maxMetaScan;
+  let cspCut = unseen;
   for (let i = 0; i < metas.length && i < L.maxMetaScan; i++) {
     const meta = metas[i]!;
     const content = meta.getAttribute('content');
     if (content === null) continue;
     if (lower(meta.getAttribute('http-equiv')) === 'content-security-policy') {
+      if (metaCsp.length >= L.maxMetaCsp || content.length > L.maxMetaChars) cspCut = true;
       if (metaCsp.length < L.maxMetaCsp) metaCsp.push(cut(content, L.maxMetaChars));
     } else if (lower(meta.getAttribute('name')) === 'referrer') {
       if (!referrers || referrers.includes(lower(content))) metaReferrer = cut(content, L.maxMetaChars);
@@ -165,7 +168,7 @@ export function extractSecurity(document: SecurityDocument, L: SecurityLimits, s
     }
   }
 
-  return { insecureResources, insecureResourceTotal: seen.size, resourcesTruncated, metaCsp, metaReferrer };
+  return { insecureResources, insecureResourceTotal: seen.size, resourcesTruncated, metaCsp, metaReferrer, ...(cspCut ? { metaCspCut: true } : {}), ...(unseen ? { metaReferrerCut: true } : {}) };
 }
 
 /** The call the extractor's script makes (its answer is the snapshot's `security`). */

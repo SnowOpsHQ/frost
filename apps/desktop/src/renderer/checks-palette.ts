@@ -1,7 +1,8 @@
 import type { TabState } from '@app/specs/browser.spec';
-import { pageRefOf, type PageRef } from '@app/specs/page-ref.spec';
+import { pageRefOf, type PageRef, type PageStart } from '@app/specs/page-ref.spec';
 import type { CheckKind, ChecksState } from '@app/specs/seo-checks.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
+import { pageStartMessage } from './page-start';
 import { readyAudit, type PaletteSource } from './palette/registry';
 
 // The checks in the command palette (spec `seo-checks.feature.md`, Command palette;
@@ -11,9 +12,9 @@ import { readyAudit, type PaletteSource } from './palette/registry';
 // the known state are injected) so availability is unit tested.
 
 export interface ChecksPaletteApi {
-  checkLinks(page: PageRef): Promise<boolean>;
-  checkSitemaps(page: PageRef): Promise<boolean>;
-  checkHreflang(page: PageRef): Promise<boolean>;
+  checkLinks(page: PageRef): Promise<PageStart>;
+  checkSitemaps(page: PageRef): Promise<PageStart>;
+  checkHreflang(page: PageRef): Promise<PageStart>;
   stop(tabId: number, check: CheckKind): Promise<boolean>;
   /** The last checks state the chrome saw for a tab (`undefined`: none yet). */
   known(tabId: number): ChecksState | undefined;
@@ -41,7 +42,7 @@ export function checksPaletteSources(api: ChecksPaletteApi): PaletteSource[] {
       available: (ctx) => onWebPage(ctx.tab) && readyAudit(ctx) !== null && readyAudit(ctx)!.page.linkList.length > 0,
       run: async (ctx) => {
         ctx.chrome.openPanel('links', { focus: true });
-        return (await api.checkLinks(pageRefOf(ctx.tab!))) ? 'Checking links' : 'The link check could not start';
+        return pageStartMessage(await api.checkLinks(pageRefOf(ctx.tab!)), 'Checking links', 'The link check could not start');
       },
     },
     {
@@ -66,7 +67,7 @@ export function checksPaletteSources(api: ChecksPaletteApi): PaletteSource[] {
       available: (ctx) => onWebPage(ctx.tab) && readyAudit(ctx) !== null,
       run: async (ctx) => {
         ctx.chrome.openPanel('indexability', { focus: true });
-        return (await api.checkSitemaps(pageRefOf(ctx.tab!))) ? 'Checking sitemaps' : 'The sitemap check could not start';
+        return pageStartMessage(await api.checkSitemaps(pageRefOf(ctx.tab!)), 'Checking sitemaps', 'The sitemap check could not start');
       },
     },
     {
@@ -81,7 +82,7 @@ export function checksPaletteSources(api: ChecksPaletteApi): PaletteSource[] {
       available: (ctx) => onWebPage(ctx.tab) && (readyAudit(ctx)?.indexability.hreflang.entries.length ?? 0) > 0,
       run: async (ctx) => {
         ctx.chrome.openPanel('indexability', { focus: true });
-        return (await api.checkHreflang(pageRefOf(ctx.tab!))) ? 'Checking hreflang return links' : 'The hreflang check could not start';
+        return pageStartMessage(await api.checkHreflang(pageRefOf(ctx.tab!)), 'Checking hreflang return links', 'The hreflang check could not start');
       },
     },
   ];

@@ -6,6 +6,7 @@ import {
   HistoryRemoveInputSchema,
   HistoryRetentionResultSchema,
   HistoryRetentionSettingsSchema,
+  HistoryPageAnswerSchema,
   JumpBackInAnswerSchema,
   SetSearchEngineInputSchema,
   SetWindowThemeInputSchema,
@@ -58,6 +59,7 @@ export const historyRouter = router({
     .use(enforceSender)
     .use(requireHistory)
     .input(HistoryListInputSchema)
+    .output(HistoryPageAnswerSchema)
     .query(({ ctx, input }) => (input.projectId === undefined ? ctx.history.list(input.query, input.after, input.limit) : ctx.history.list(input.query, input.after, input.limit, input.projectId))),
   jumpBackIn: publicProcedure
     .use(enforceSender)

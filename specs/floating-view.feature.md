@@ -233,6 +233,9 @@ while it is open.
 - **Scenario: find-takes-the-place-of-the-palette-only** — Mod+F and the menu with the palette open, and the palette's own action; Esc
   gives the focus back to the page, the Address Bar or Overview's Quick open, where that palette was opened.
 - **Scenario: find-left-for-the-chrome-stays-left** — Shift+Tab to the Address Bar, History opened and closed: Find doesn't get the focus.
+- **Scenario: a-late-button-of-the-seo-sheet-takes-no-focus** — the page is loaded again with the focus on a button of the SEO Sheet, which
+  goes until the new audit is there. Find, opened meanwhile, keeps the focus and what is typed as the button comes back, and
+  closed gives the focus back to the sheet; a request shown meanwhile takes none, and the button has its own again.
 - **Scenario: find-leaves-a-sheet-as-it-is** — seven sheets, and a filled bulk-add form in Projects: the same fields, the same focus,
   the line that says why, no Find. The screenshot editor (`screenshots.e2e.ts`, `annotate-crop-and-save-a-copy`) and the image
   preview (`seo-panels.e2e.ts`, `preview-images restores the Page Card and focus without opening a tab`) too.

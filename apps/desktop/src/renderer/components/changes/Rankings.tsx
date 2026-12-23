@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { DATA_CHECK_REFUSAL_MESSAGES, DATA_CHECK_TEXT, DATA_PROVIDER_LABELS, DATA_SPEND_NOTE } from '@app/specs/data-sources.spec';
 // Type-only from the Zod schema (its schemas must stay out of this bundle: strict Trusted Types).
 import type { DataCheckPlan, DataCheckProjectAnswer } from '@app/specs/data-sources.schema';
@@ -9,20 +9,27 @@ import {
   RANK_VIEW_TEXT,
   type RankCsvKind,
   type RankRange,
+  type RankPoint,
   type RankSeriesAnswer,
+  type RankSeriesCompetitor,
   type RankTableAnswer,
   type RankTableRow,
 } from '@app/specs/rankings.spec';
+import { useEscLayer } from '../../hooks/useEscLayer';
+import { useTableFit } from '../../hooks/useTableFit';
 import { CloseIcon } from '../../icons';
 import { createSerpProviderCache, dataSourcesPaletteSources, onApiCheckRequest, requestApiCheck, takeApiCheckRequest } from '../../data-sources-palette';
 import { rankingsActions } from '../../ipc';
 import { registerPaletteActions } from '../../palette/registry';
 import { dataSourcesActions } from '../../settings-data-sources-actions';
 import {
+  CHART_GEOMETRY,
   copyCsvText,
   emptyStates,
+  exportNote,
   historyNote,
   noReadingsText,
+  positionChart,
   rangeOptions,
   rankRowView,
   rankTableInput,
@@ -38,15 +45,17 @@ import {
 } from '../../rankings-view';
 import { rankCheckShown } from '../../projects-view';
 import { isolatedTooltip } from '../../seo-view';
+import { WaitButton } from '../WaitButton';
 import '../../rankings.css';
+import { useWriting } from './project-writes';
 import { lastOpenedProject, openProjects } from './projects-sheet';
 
 // A project's Rankings view (Phase 10 Task 6; acceptance `rankings.feature.md`, The views): the rank
-// table of its tracked searches over a range and a tag, the history note, the empty states, Copy CSV
-// and Save CSV… (main writes the clipboard and asks for the file), and one search's series with "Open
-// this result page"; with no site set, a button to the project's Settings (Task 7). Everything from a
-// reading (queries, URLs, domains) is React text in a `<bdi>`; the trend is an SVG polyline drawn from
-// numbers (`trendPoints`); no inline styles (strict CSP).
+// table of its tracked searches over a range and a tag, the history note, the empty states, Export… (main
+// writes the clipboard and asks for the file), and one search opened straight below its row: its position
+// chart, its readings and "Open this result page"; with no site set, a button to the project's Settings
+// (Task 7). Everything from a reading (queries, URLs, domains) is React text in a `<bdi>`; the trend and
+// the chart are SVG drawn from numbers (`trendPoints`, `positionChart`); no inline styles (strict CSP).
 // Phase 12 Task 4 (`projects.feature.md`, Checking searches via a data API): "Check via API", shown only
 // while main's `dataSources.checkPlan` is anything but `unavailable` (the legal gate: as shipped, never),
 // enabled only when it is `ready` (else disabled with the reason), and asking first in the view ("This
@@ -88,9 +97,11 @@ function checkedText(answer: DataCheckProjectAnswer | null): string {
 function useApiCheck({ projectId, refreshKey, busy, say, onChecked }: { readonly projectId: string; readonly refreshKey: unknown; readonly busy: boolean; readonly say: (text: string) => void; readonly onChecked: () => void }) {
   const [plan, setPlan] = useState<DataCheckPlan | null | undefined>(undefined);
   const [confirm, setConfirm] = useState<Extract<DataCheckPlan, { status: 'ready' }> | null>(null);
-  const [checking, setChecking] = useState(false);
+  const [checking, whileChecking] = useWriting(projectId, 'api check');
   const [asked, setAsked] = useState(false);
   const [generation, setGeneration] = useState(0);
+  const checkButton = useRef<HTMLButtonElement>(null);
+  const confirmPanel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let live = true;
@@ -130,34 +141,45 @@ function useApiCheck({ projectId, refreshKey, busy, say, onChecked }: { readonly
     if (fresh?.status === 'ready') setConfirm(fresh);
     else say(fresh === null ? DATA_CHECK_TEXT.failed : DATA_CHECK_REFUSAL_MESSAGES[fresh.reason]);
   };
+  /** Closes the confirm; focus that was in it goes back to the button that opened it. */
+  const closeConfirm = () => {
+    if (confirmPanel.current?.contains(document.activeElement)) checkButton.current?.focus();
+    setConfirm(null);
+  };
+  // Esc is Cancel; a check under way is not cancelled by it, and not in the way of it.
+  useEscLayer(confirmPanel, confirm !== null && !checking, () => {
+    checkButton.current?.focus();
+    setConfirm(null);
+  });
   const send = async () => {
     if (confirm === null) return;
-    setChecking(true);
     say(DATA_CHECK_TEXT.checking(DATA_PROVIDER_LABELS[confirm.provider]));
-    try {
-      say(checkedText(await dataSourcesActions.checkProjectSearches({ projectId, provider: confirm.provider, requests: confirm.requests })));
-    } finally {
-      setConfirm(null);
-      setChecking(false);
-      setGeneration((n) => n + 1);
-      onChecked();
-    }
+    await whileChecking(async () => {
+      try {
+        say(checkedText(await dataSourcesActions.checkProjectSearches({ projectId, provider: confirm.provider, requests: confirm.requests })));
+      } finally {
+        closeConfirm();
+        setGeneration((n) => n + 1);
+        onChecked();
+      }
+    });
   };
 
   // Hidden while main has not answered, could not, or says no vendor is offered in this build (the legal gate).
   const shown = plan !== undefined && plan !== null && !(plan.status === 'refused' && plan.reason === 'unavailable');
   const reason = plan?.status === 'refused' ? DATA_CHECK_REFUSAL_MESSAGES[plan.reason] : null;
   const button = shown ? (
-    <button
+    <WaitButton
+      ref={checkButton}
       type="button"
       className="projects-small-button"
       data-testid="rankings-api-check"
-      disabled={plan.status !== 'ready' || busy || checking || confirm !== null}
+      waiting={plan.status !== 'ready' || busy || checking || confirm !== null}
       title={reason ?? undefined}
       onClick={() => void ask()}
     >
       {DATA_CHECK_TEXT.button}
-    </button>
+    </WaitButton>
   ) : null;
   const note =
     shown && reason !== null ? (
@@ -167,17 +189,18 @@ function useApiCheck({ projectId, refreshKey, busy, say, onChecked }: { readonly
     ) : null;
   const panel =
     confirm !== null ? (
-      <div className="rankings-notice" role="group" aria-label={DATA_CHECK_TEXT.button} data-testid="rankings-api-check-confirm">
+      <div ref={confirmPanel} className="rankings-notice" role="group" aria-label={DATA_CHECK_TEXT.button} data-testid="rankings-api-check-confirm">
         <p className="projects-note">{DATA_CHECK_TEXT.confirm(confirm.requests, DATA_PROVIDER_LABELS[confirm.provider])}</p>
         <p className="projects-note">{DATA_SPEND_NOTE}</p>
         {/* The app's confirm buttons (as AI answers' Send / Cancel): Send is the primary action. */}
         <div className="rankings-notice-actions">
-          <button type="button" className="panel-button panel-button-primary" data-testid="rankings-api-check-send" disabled={checking || busy} onClick={() => void send()}>
+          {/* Of what it says it sends: the palette can ask again meanwhile, with another plan. */}
+          <WaitButton key={`${confirm.provider} ${confirm.requests}`} type="button" className="panel-button panel-button-primary" data-testid="rankings-api-check-send" waiting={checking || busy} onClick={() => void send()}>
             {DATA_CHECK_TEXT.send(confirm.requests)}
-          </button>
-          <button type="button" className="panel-button" data-testid="rankings-api-check-cancel" disabled={checking} onClick={() => setConfirm(null)}>
+          </WaitButton>
+          <WaitButton type="button" className="panel-button" data-testid="rankings-api-check-cancel" waiting={checking} onClick={closeConfirm}>
             {DATA_CHECK_TEXT.cancel}
-          </button>
+          </WaitButton>
         </div>
       </div>
     ) : null;
@@ -192,6 +215,9 @@ function Text({ value, className, testId }: { readonly value: string; readonly c
   );
 }
 
+/** The columns set from the right, as numbers. */
+const NUMBER_COLUMNS: ReadonlySet<string> = new Set(['Position', 'Change', 'Best']);
+
 /** The trend of a row's points: an inline SVG from numbers only. */
 function Trend({ row }: { readonly row: RankTableRow }) {
   const trend = trendPoints(row.points);
@@ -205,6 +231,90 @@ function Trend({ row }: { readonly row: RankTableRow }) {
         <circle key={index} className="rankings-trend-dot" cx={dot.x} cy={dot.y} r={1.8} />
       ))}
     </svg>
+  );
+}
+
+/** The position chart: the site and its competitors by time, 1 at the top, each line named where it ends. */
+function PositionChart({ points, competitors, siteHost }: { readonly points: readonly RankPoint[]; readonly competitors: readonly RankSeriesCompetitor[]; readonly siteHost: string | null }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (element === null || typeof ResizeObserver === 'undefined') return;
+    const measure = () => setWidth(element.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const chart = positionChart(points, competitors, siteHost, width);
+  if (chart === null) return <p className="projects-empty">{RANK_VIEW_TEXT.nothingToDraw}</p>;
+  return (
+    <div className="rankings-chart-box" ref={box}>
+      <svg className="rankings-chart" data-testid="rankings-chart" width={chart.width} height={chart.height} role="img" aria-label={chart.label}>
+        {chart.yTicks.map((tick) => (
+          <g key={tick.position}>
+            <line className="rankings-chart-grid" x1={chart.left} x2={chart.right} y1={tick.y} y2={tick.y} />
+            <text className="rankings-chart-text" x={chart.left - 8} y={tick.y} textAnchor="end" dominantBaseline="central">
+              {tick.position}
+            </text>
+          </g>
+        ))}
+        {chart.times.map((time) => (
+          <text key={time.anchor} className="rankings-chart-text" x={time.x} y={time.y} textAnchor={time.anchor}>
+            {time.label}
+          </text>
+        ))}
+        {/* The site last: its line is over a competitor's where they cross. */}
+        {[...chart.lines].reverse().map((line) => (
+          <g key={`${line.role} ${line.host}`} className="rankings-chart-line" data-testid="rankings-chart-line" data-role={line.role} data-host={line.host}>
+            {line.segments.map((segment, index) => (
+              <polyline key={index} points={segment} fill="none" />
+            ))}
+            {line.dots.map((dot, index) => (
+              <circle key={index} cx={dot.x} cy={dot.y} r={4} />
+            ))}
+            <foreignObject x={chart.labelX} y={line.labelY} width={chart.labelWidth} height={CHART_GEOMETRY.labelHeight}>
+              <div className="rankings-chart-end">
+                <Text value={line.host} className="rankings-chart-host" />
+                <span>{line.caption}</span>
+              </div>
+            </foreignObject>
+          </g>
+        ))}
+      </svg>
+      {points.length === 1 ? <p className="projects-note">{RANK_VIEW_TEXT.oneReading}</p> : null}
+    </div>
+  );
+}
+
+/** The rank table's card: a table wider than it scrolls sideways inside it, and it says so. */
+function TableScroller({ children }: { readonly children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const { wide, more, onScroll } = useTableFit(box);
+  const id = useId();
+  return (
+    <>
+      {wide ? (
+        <p className="projects-note" id={id} data-testid="rankings-more">
+          {RANK_VIEW_TEXT.moreColumns}
+        </p>
+      ) : null}
+      {/* In the tab order only while it scrolls; still focusable after, so it never loses focus to the page. */}
+      <div
+        ref={box}
+        className="rankings-table-wrap"
+        data-testid="rankings-scroller"
+        data-more={more}
+        role="region"
+        aria-label={RANK_VIEW_TEXT.tableRegion}
+        aria-describedby={wide ? id : undefined}
+        tabIndex={wide ? 0 : -1}
+        onScroll={onScroll}
+      >
+        {children}
+      </div>
+    </>
   );
 }
 
@@ -233,43 +343,31 @@ function RankRowItem({
           data-testid="rankings-row-open"
           aria-expanded={selected}
           aria-controls={selected ? seriesId : undefined}
-          aria-label={`History of ${searchSummary(row.params)}`}
+          aria-label={`History of ${searchSummary(row.params, row.filters)}`}
           title={isolatedTooltip(view.search)}
           onClick={onOpen}
         >
           <Text value={view.search} />
         </button>
+        <span className="rankings-detail">
+          <Text value={view.detail} />
+          {view.filters !== '' ? <Text value={view.filters} className="rankings-filters" /> : null}
+          {view.tags.map((tag) => (
+            <Text key={tag} value={tag} className="rankings-tag" />
+          ))}
+        </span>
         {view.alsoIn !== '' ? <span className="rankings-also-in">{view.alsoIn}</span> : null}
       </th>
-      <td className="rankings-engine" title={isolatedTooltip(view.engine)}>
-        <Text value={view.engine} />
-      </td>
-      <td className="rankings-locale">
-        <Text value={view.locale} />
-      </td>
-      <td className="rankings-device">{view.device}</td>
-      <td className="rankings-filters">
-        <Text value={view.filters} />
-      </td>
-      <td className="rankings-tags">
-        {view.tags.map((tag) => (
-          <Text key={tag} value={tag} className="rankings-tag" />
-        ))}
-      </td>
       <td className="rankings-number rankings-position" data-testid="rankings-position">
         <span data-testid="rankings-position-value">{view.position}</span>
-        {view.source !== '' ? (
-          <span className="rankings-also-in" data-testid="rankings-source">
-            {view.source}
-          </span>
-        ) : null}
       </td>
-      <td className="rankings-number rankings-change" data-direction={view.direction}>
-        {view.change}
+      <td className="rankings-number">
+        <span className="rankings-change" data-direction={view.direction}>
+          {view.change}
+        </span>
       </td>
-      <td className="rankings-number">{view.best}</td>
-      <td className="rankings-trend-cell">
-        <Trend row={row} />
+      <td className="rankings-number">
+        {view.best}
         {view.capped !== null ? (
           <span className="rankings-capped" data-testid="rankings-capped" title={view.capped}>
             <span aria-hidden="true">*</span>
@@ -277,12 +375,16 @@ function RankRowItem({
           </span>
         ) : null}
       </td>
-      <td className="rankings-when" title={view.lastChecked}>
-        {view.lastCheckedLines.map((line, index) => (
-          <span key={index} className="rankings-when-line">
-            {line}
+      <td className="rankings-trend-cell">
+        <Trend row={row} />
+      </td>
+      <td className="rankings-when">
+        {view.lastChecked}
+        {view.source !== '' ? (
+          <span className="rankings-also-in" data-testid="rankings-source">
+            {view.source}
           </span>
-        ))}
+        ) : null}
       </td>
       {view.competitors.map((competitor) => (
         <td key={competitor.host} className="rankings-number" data-competitor={competitor.host}>
@@ -293,13 +395,14 @@ function RankRowItem({
   );
 }
 
-/** One search's series: date, position and URL per reading, newest first, and "Open this result page". */
+/** One search opened: its position chart, then date, position, source and URL per reading, newest first, and "Open this result page". */
 function Series({
   id,
   projectId,
   row,
   range,
   url,
+  siteHost,
   busy,
   onOpenUrl,
   onClose,
@@ -309,6 +412,7 @@ function Series({
   readonly row: RankTableRow;
   readonly range: RankRange;
   readonly url: string | null;
+  readonly siteHost: string | null;
   readonly busy: boolean;
   readonly onOpenUrl: (url: string) => void;
   readonly onClose: () => void;
@@ -327,12 +431,12 @@ function Series({
   const problem = answer === undefined ? null : rankingsRefusalText(answer);
   const points = answer?.status === 'ok' ? seriesRows(answer.points) : [];
   const capped = answer?.status === 'ok' && answer.capped === true;
-  const summary = searchSummary(row.params);
+  const summary = searchSummary(row.params, row.filters);
   return (
     <section className="rankings-series" id={id} data-testid="rankings-series-view" data-capped={capped ? 'true' : undefined} aria-label={`History of ${summary}`}>
       <div className="rankings-series-head">
         <h4 className="rankings-series-title">
-          <Text value={summary} />
+          {RANK_VIEW_TEXT.positionOverTime}
           {capped ? (
             <span className="rankings-capped" data-testid="rankings-series-capped" title={RANK_VIEW_TEXT.capped}>
               <span aria-hidden="true">*</span>
@@ -340,15 +444,18 @@ function Series({
             </span>
           ) : null}
         </h4>
-        <button type="button" className="projects-small-button" data-testid="rankings-open-result" disabled={url === null || busy} title={url === null ? undefined : isolatedTooltip(url)} onClick={() => url !== null && onOpenUrl(url)}>
+        <WaitButton key={url} type="button" className="projects-small-button" data-testid="rankings-open-result" waiting={url === null || busy} title={url === null ? undefined : isolatedTooltip(url)} onClick={() => url !== null && onOpenUrl(url)}>
           {RANK_VIEW_TEXT.openResultPage}
-        </button>
+        </WaitButton>
         <button type="button" className="projects-icon-button" data-testid="rankings-series-close" aria-label="Close this history" title="Close" onClick={onClose}>
           <CloseIcon />
         </button>
       </div>
       {problem !== null ? <p className="projects-empty">{problem}</p> : null}
       {answer?.status === 'ok' && points.length === 0 ? <p className="projects-empty">{RANK_VIEW_TEXT.seriesEmpty}</p> : null}
+      {points.length > 0 ? (
+        <PositionChart points={answer?.status === 'ok' ? answer.points : []} competitors={answer?.status === 'ok' ? answer.competitors : []} siteHost={siteHost} />
+      ) : null}
       {points.length > 0 ? (
         <table className="rankings-table rankings-series-table">
           <thead>
@@ -386,6 +493,7 @@ export function Rankings({
   busy,
   onOpenUrl,
   say,
+  onChecked,
   onOpenSettings,
 }: {
   readonly projectId: string;
@@ -396,19 +504,26 @@ export function Rankings({
   /** Loads `url` in the active tab through `browser.navigate` (and closes the sheet). */
   readonly onOpenUrl: (url: string) => void;
   readonly say: (text: string) => void;
+  /** A "Check via API" ended, maybe after this view was left: reads the project again (and so changes `refreshKey`). */
+  readonly onChecked: () => void;
   /** Shows the project's Settings view (where its site is set; Phase 10 Task 7). */
   readonly onOpenSettings?: () => void;
 }) {
   const id = useId();
-  // A "Check via API" stored readings: the table is read again.
-  const [checks, setChecks] = useState(0);
-  const onChecked = useCallback(() => setChecks((n) => n + 1), []);
   const apiCheck = useApiCheck({ projectId, refreshKey, busy, say, onChecked });
   const [filter, setFilter] = useState<RankFilter>({ range: DEFAULT_RANK_RANGE, tag: null });
-  const [answer, setAnswer] = useState<RankTableAnswer | null | undefined>(undefined);
+  /** Main's last answer, and the range and tag it is for. */
+  const [read, setRead] = useState<{ readonly filter: RankFilter; readonly answer: RankTableAnswer | null } | undefined>(undefined);
   const [selected, setSelected] = useState<string | null>(null);
   const [kind, setKind] = useState<RankCsvKind>('table');
+  const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportButton = useRef<HTMLButtonElement>(null);
+  const exportOptions = useRef<HTMLDivElement>(null);
+  useEscLayer(exportOptions, exportOpen, () => {
+    setExportOpen(false);
+    exportButton.current?.focus();
+  });
   /** Each row's open button, so closing the series gives focus back to the row it was opened from. */
   const openButtons = useRef(new Map<string, HTMLButtonElement>());
   /** The tags the project had at the last answer: a tag it no longer has is not asked for. */
@@ -418,7 +533,7 @@ export function Rankings({
     let live = true;
     void rankingsActions.table(rankTableInput(projectId, filter, knownTags.current)).then((next) => {
       if (!live) return;
-      setAnswer(next);
+      setRead({ filter, answer: next });
       if (next?.status === 'ok') {
         knownTags.current = next.tags;
         if (filter.tag !== null && !next.tags.includes(filter.tag)) setFilter((current) => ({ ...current, tag: null }));
@@ -427,7 +542,7 @@ export function Rankings({
     return () => {
       live = false;
     };
-  }, [projectId, filter, refreshKey, checks]);
+  }, [projectId, filter, refreshKey]);
 
   const input = rankTableInput(projectId, filter, knownTags.current);
   const exportCsv = async (save: boolean) => {
@@ -439,12 +554,13 @@ export function Rankings({
     }
   };
 
+  // Another range or tag was chosen since: its figures are not the last answer's.
+  const answer = read?.filter === filter ? read.answer : undefined;
   const ok = answer?.status === 'ok' ? answer : null;
   const rows = ok ? rowsForTag(ok.rows, input.tag ?? null) : [];
   const competitors = ok?.competitors ?? [];
   const states = ok ? emptyStates({ site: ok.site, rows }) : [];
   const note = ok ? historyNote(ok.retention) : null;
-  const selectedRow = rows.find((row) => row.searchKey === selected) ?? null;
   const problem = answer === undefined ? null : rankingsRefusalText(answer);
   const seriesId = `${id}-series`;
   const closeSeries = () => {
@@ -469,7 +585,7 @@ export function Rankings({
         <label className="projects-field projects-profile">
           <span>Tag</span>
           <select className="projects-select" data-testid="rankings-tag" value={input.tag ?? ''} onChange={(event) => setFilter((current) => ({ ...current, tag: event.target.value === '' ? null : event.target.value }))}>
-            {tagOptions(ok?.tags ?? []).map((option) => (
+            {tagOptions(knownTags.current).map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
@@ -477,30 +593,42 @@ export function Rankings({
           </select>
         </label>
         <span className="rankings-toolbar-gap" />
-        <label className="projects-field projects-profile">
-          <span>Export</span>
-          <select className="projects-select" data-testid="rankings-export-kind" value={kind} onChange={(event) => setKind(event.target.value as RankCsvKind)}>
-            {RANK_CSV_KINDS.map((option) => (
-              <option key={option} value={option}>
-                {RANK_VIEW_TEXT.exportKinds[option]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button type="button" className="projects-small-button" data-testid="rankings-copy-csv" disabled={ok === null || exporting} onClick={() => void exportCsv(false)}>
-          Copy CSV
-        </button>
-        <button type="button" className="projects-small-button" data-testid="rankings-save-csv" disabled={ok === null || exporting} onClick={() => void exportCsv(true)}>
-          Save CSV…
-        </button>
         {apiCheck.button}
+        <WaitButton ref={exportButton} type="button" className="projects-small-button" data-testid="rankings-export" aria-expanded={exportOpen} aria-controls={exportOpen ? `${id}-export` : undefined} waiting={ok === null} onClick={() => setExportOpen((open) => !open)}>
+          {RANK_VIEW_TEXT.exportOpen}
+        </WaitButton>
       </div>
+      {exportOpen ? (
+        <div ref={exportOptions} className="rankings-toolbar rankings-export" id={`${id}-export`} role="group" aria-label="Export">
+          <label className="projects-field projects-profile">
+            <span>Export</span>
+            <select className="projects-select" data-testid="rankings-export-kind" value={kind} onChange={(event) => setKind(event.target.value as RankCsvKind)}>
+              {RANK_CSV_KINDS.map((option) => (
+                <option key={option} value={option}>
+                  {RANK_VIEW_TEXT.exportKinds[option]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <WaitButton type="button" className="projects-small-button" data-testid="rankings-copy-csv" waiting={ok === null || exporting} onClick={() => void exportCsv(false)}>
+            Copy CSV
+          </WaitButton>
+          <WaitButton type="button" className="projects-small-button" data-testid="rankings-save-csv" waiting={ok === null || exporting} onClick={() => void exportCsv(true)}>
+            Save CSV…
+          </WaitButton>
+          {exportNote(kind, rows) !== null ? (
+            <p className="projects-note" data-testid="rankings-export-note">
+              {exportNote(kind, rows)}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {apiCheck.note}
       {apiCheck.panel}
 
-      {note !== null ? (
-        <p className="projects-note" data-testid="rankings-history-note" data-limited={note.limited ? 'true' : undefined}>
-          {note.text}
+      {answer === undefined ? (
+        <p className="projects-note" role="status" data-testid="rankings-reading">
+          {RANK_VIEW_TEXT.reading}
         </p>
       ) : null}
       {problem !== null ? (
@@ -532,55 +660,59 @@ export function Rankings({
       ) : null}
 
       {rows.length > 0 ? (
-        <div className="rankings-table-wrap">
+        <TableScroller>
           <table className="rankings-table" data-testid="rankings-table">
             <thead>
               <tr>
                 {RANK_TABLE_COLUMNS.map((column) => (
-                  <th key={column} scope="col">
+                  <th key={column} scope="col" className={column === 'Trend' ? 'rankings-trend-cell' : NUMBER_COLUMNS.has(column) ? 'rankings-number' : undefined}>
                     {column}
                   </th>
                 ))}
                 {competitors.map((host) => (
-                  <th key={host} scope="col" className="rankings-competitor" data-competitor={host} title={isolatedTooltip(host)}>
+                  <th key={host} scope="col" className="rankings-number rankings-competitor" data-competitor={host} title={isolatedTooltip(host)}>
                     <Text value={host} />
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
-                <RankRowItem
-                  key={row.searchKey}
-                  row={row}
-                  view={rankRowView(row, competitors)}
-                  selected={row.searchKey === selected}
-                  seriesId={seriesId}
-                  buttonRef={(element) => {
-                    if (element) openButtons.current.set(row.searchKey, element);
-                    else openButtons.current.delete(row.searchKey);
-                  }}
-                  onOpen={() => setSelected((current) => (current === row.searchKey ? null : row.searchKey))}
-                />
-              ))}
+              {rows.map((row) => {
+                const view = rankRowView(row, competitors);
+                const open = row.searchKey === selected;
+                return (
+                  <Fragment key={row.searchKey}>
+                    <RankRowItem
+                      row={row}
+                      view={view}
+                      selected={open}
+                      seriesId={seriesId}
+                      buttonRef={(element) => {
+                        if (element) openButtons.current.set(row.searchKey, element);
+                        else openButtons.current.delete(row.searchKey);
+                      }}
+                      onOpen={() => setSelected((current) => (current === row.searchKey ? null : row.searchKey))}
+                    />
+                    {open ? (
+                      <tr className="rankings-series-row">
+                        <td colSpan={RANK_TABLE_COLUMNS.length + competitors.length}>
+                          <Series id={seriesId} projectId={projectId} row={row} range={input.range} url={view.url} siteHost={ok?.site?.domain ?? null} busy={busy} onOpenUrl={onOpenUrl} onClose={closeSeries} />
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                );
+              })}
             </tbody>
           </table>
-        </div>
+        </TableScroller>
       ) : null}
       {ok?.truncated ? <p className="projects-note">{RANK_VIEW_TEXT.truncated}</p> : null}
-
-      {selectedRow !== null ? (
-        <Series
-          key={selectedRow.searchKey}
-          id={seriesId}
-          projectId={projectId}
-          row={selectedRow}
-          range={input.range}
-          url={rankRowView(selectedRow, []).url}
-          busy={busy}
-          onOpenUrl={onOpenUrl}
-          onClose={closeSeries}
-        />
+      {rows.length > 0 ? <p className="projects-note">{RANK_VIEW_TEXT.lowerIsBetter}</p> : null}
+      {note !== null ? (
+        <p className="projects-note" data-testid="rankings-history-note" data-limited={note.limited ? 'true' : undefined}>
+          {note.text}
+        </p>
       ) : null}
     </section>
   );

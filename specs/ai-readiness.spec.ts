@@ -427,6 +427,8 @@ export const AI_READINESS_COPY = {
   scoreLabel: 'Score',
   tileTitle: 'AI readiness',
   openLabel: 'Open AI readiness',
+  /** The Overview's row before there is a score. */
+  tilePending: 'No score yet',
   pendingValue: '—',
   pendingBasis: 'No score yet: it needs this page’s audit (its indexability, robots.txt and served-HTML checks).',
   partialHint: 'Run the visibility probes to add how AI agents reach the page.',

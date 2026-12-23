@@ -241,7 +241,7 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
   the SEO Rail just above App Settings, outside the scrolling list. No Chrome Band or change to
   Page Card bounds. Open it without taking focus. Show “Update available”, the running version and the
   offered one on one line, the track (below), Download, Release notes and a close button. Close, Escape within the notice, or the trigger collapse it to the button.
-  The button can reopen it. Keep dismissal for that state and version in this window.
+  The button can reopen it. Beside the rail's names it is a row like the panels', labelled Update. Keep dismissal for that state and version in this window.
 - **Scenario: update-notice-track** — the same card follows an offer to the end: an ordered list
   (`UPDATE_TRACK_LABEL`) of Download, Check and the last step, `Restart` where frost stages updates
   (`canStage`, or `install: 'restart'`) and `Show file` where the user installs by hand. Under each, a

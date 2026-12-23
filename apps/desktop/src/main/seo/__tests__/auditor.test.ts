@@ -2,11 +2,14 @@
 // (SEO_AUDIT_STATUSES, SEO_UNAVAILABLE_REASONS), specs/browser.spec.ts (TabState.auditVersion)
 // Acceptance: specs/seo-sidebar.feature.md (Auditor), specs/seo-schema.feature.md (Analysis off the main thread)
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { ChangeIntelRepository } from '@app/db';
 import { AUDIT_LOAD_DELAY_MS, AUDIT_DEBOUNCE_MS, AUDIT_MAX_WAIT_MS, EXTRACT_TIMEOUT_MS, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { commit, FakeHostWindow, FakeTabContents, FakeTabView } from '../../../test/controller-fakes';
 import { fakeEvent } from '../../../test/electron-fake';
 import { rawSnapshot } from '../../../test/seo-fakes';
 import { createBrowserController, type BrowserController, type HostWindow, type TabView } from '../../browser/controller';
+import { canCapture } from '../../../renderer/changes-view';
+import { changesTabs, createChangesService } from '../../changes/service';
 import { analyseSnapshot } from '../analyse';
 import type { AnalysisResult } from '../analysis';
 
@@ -74,6 +77,13 @@ function load(url: string, contents?: FakeTabContents): FakeTabContents {
 function pushState(contents: FakeTabContents, url: string, isMainFrame = true) {
   if (isMainFrame) contents.url = url;
   contents.emit('did-navigate-in-page', fakeEvent(), url, isMainFrame, 1, 1);
+}
+
+/** Main's capture service over the controller, its extraction answering nothing. */
+function captures(contents: FakeTabContents) {
+  const target = { getURL: () => contents.url, executeJavaScriptInIsolatedWorld: async () => null };
+  const store = { project: async () => null } as unknown as ChangeIntelRepository;
+  return { service: createChangesService({ store, tabs: changesTabs(controller, () => target), extract: async () => null, log: () => undefined }) };
 }
 
 /** Lets settled promises run their continuations. */
@@ -270,10 +280,10 @@ describe('auditor', () => {
     await flush();
     const first = tabState().documentSeq;
     expect(seq()).toBe(first);
-    // Reloaded: the answer is still the last document's, and says so, until the new one is audited.
+    // Reloaded: there is no answer, the last document's neither, until the new one is audited.
     load(A, contents);
     expect(tabState().documentSeq).toBe(first + 1);
-    expect(seq()).toBe(first);
+    expect(seq()).toBe('pending');
     await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
     runs[1]!.resolve(rawSnapshot(A));
     await flush();
@@ -340,6 +350,84 @@ describe('auditor', () => {
     contents.emit('did-finish-load');
     await vi.advanceTimersByTimeAsync(AUDIT_DEBOUNCE_MS);
     expect(runs).toHaveLength(2);
+  });
+
+  test('capture-is-offered-as-main-takes-it', async () => {
+    const now = (url: string) => ({ ...rawSnapshot(url), extractedAt: Date.now() });
+    const contents = load(A);
+    const { service } = captures(contents);
+    // Offered by the panel, and taken by main (which then fails on the extraction, as told to).
+    const both = async (): Promise<[boolean, boolean]> => {
+      const answer = await service.capture(activeId());
+      return [canCapture(tabState(), audit()), !(answer.status === 'refused' && answer.reason === 'no-audit')];
+    };
+    expect(await both()).toEqual([false, false]);
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
+    runs[0]!.resolve(now(A));
+    await flush();
+    expect(await both()).toEqual([true, true]);
+    // An audit taken before the load ended is not of the whole page: it stays on screen, and is not captured.
+    await vi.advanceTimersByTimeAsync(1_000);
+    contents.emit('did-finish-load');
+    expect(audit().status).toBe('ready');
+    expect(await both()).toEqual([false, false]);
+  });
+
+  test('a-new-document-has-no-audit-yet', async () => {
+    const contents = load(A);
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
+    runs[0]!.resolve(rawSnapshot(A));
+    await flush();
+    expect(audit().status).toBe('ready');
+    // The same address loaded again, its audit held back: the last document's is not given as this one's.
+    const { auditVersion, auditSummary } = tabState();
+    commit(contents, A, 'Again');
+    expect(audit()).toEqual({ status: 'pending', url: A });
+    expect(tabState().auditVersion).toBeGreaterThan(auditVersion);
+    expect(tabState().auditSummary).toEqual(auditSummary);
+    contents.emit('did-finish-load');
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
+    expect(runs).toHaveLength(2);
+    expect(audit().status).toBe('pending');
+    // Nor is one that was under way in the document that went.
+    commit(contents, A, 'And again');
+    runs[1]!.resolve(rawSnapshot(A));
+    await flush();
+    expect(audit().status).toBe('pending');
+    contents.emit('did-finish-load');
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
+    runs[2]!.resolve(rawSnapshot(A));
+    await flush();
+    expect(audit().status).toBe('ready');
+  });
+
+  test('a-load-that-was-stopped-is-audited', async () => {
+    const contents = load(A);
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
+    runs[0]!.resolve(rawSnapshot(A));
+    await flush();
+    // Reloaded, and stopped before its end: no `did-finish-load`. What there is of the page is audited.
+    commit(contents, A, 'Again');
+    contents.emit('did-fail-load', fakeEvent(), -3, 'ERR_ABORTED', A, true);
+    contents.emit('did-stop-loading');
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
+    expect(runs).toHaveLength(2);
+    runs[1]!.resolve(rawSnapshot(A));
+    await flush();
+    expect(audit().status).toBe('ready');
+    // A load that ended has its audit already: that it stops loading, now or after more of it came, asks for none.
+    contents.emit('did-stop-loading');
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS + AUDIT_MAX_WAIT_MS);
+    expect(runs).toHaveLength(2);
+    commit(contents, A, 'Once more');
+    contents.emit('did-finish-load');
+    contents.emit('did-stop-loading');
+    contents.emit('did-stop-loading');
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS + AUDIT_MAX_WAIT_MS);
+    expect(runs).toHaveLength(3);
+    contents.emit('did-stop-loading');
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS + AUDIT_MAX_WAIT_MS);
+    expect(runs).toHaveLength(3);
   });
 
   test('audit-timeout-is-unavailable', async () => {

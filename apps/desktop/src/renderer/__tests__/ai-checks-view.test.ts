@@ -25,7 +25,7 @@ const fake = vi.hoisted(() => ({
   agent: null as unknown,
   calls: [] as { path: string; input: unknown }[],
   setModeAnswer: (mode: string): Promise<unknown> => Promise.resolve(mode),
-  checkNowAnswer: true,
+  checkNowAnswer: 'started',
   notes: { query: '', generation: 0 },
 }));
 vi.mock('../ipc', () => {
@@ -138,7 +138,7 @@ function QualityHarness({ url }: { readonly url: string }) {
 }
 
 beforeEach(() => {
-  Object.assign(fake, { state: null, waiters: [], agent: null, calls: [], setModeAnswer: (mode: string) => Promise.resolve(mode), checkNowAnswer: true, notes: { query: '', generation: 0 } });
+  Object.assign(fake, { state: null, waiters: [], agent: null, calls: [], setModeAnswer: (mode: string) => Promise.resolve(mode), checkNowAnswer: 'started', notes: { query: '', generation: 0 } });
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -450,7 +450,7 @@ describe('AI checks: the Overview card and the Quality row', () => {
     const checks: PageRef[] = [];
     const opened: string[] = [];
     const sources = aiChecksPaletteSources({
-      checkNow: async (page) => (checks.push(page), true),
+      checkNow: async (page) => (checks.push(page), 'started'),
       openSettings: (section) => void opened.push(section),
     });
     const actions = sources.flatMap((source) => (typeof source === 'function' ? [] : [source]));

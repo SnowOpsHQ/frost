@@ -3,6 +3,7 @@
 // specs/agent-data.feature.md (Skills library)
 import { describe, expect, test, vi } from 'vitest';
 import { AGENT_PALETTE_NEW_CHAT_ID, AGENT_PALETTE_SETTINGS_ID, AGENT_PALETTE_SKILL_ID_PREFIX, AGENT_PALETTE_TOGGLE_ID } from '@app/specs/agent-panel.spec';
+import { skillChatNote } from '@app/specs/skills.spec';
 import { agentPaletteSources, onAgentPanelRequest, requestAgentPanel, setPaletteSkills, type AgentPanelRequest, type PaletteSkills } from '../agent-palette';
 import { SKILLS } from './agent-fixtures';
 import { builtinPaletteSources, type PaletteApi } from '../palette/builtins';
@@ -68,6 +69,14 @@ describe('agent palette actions', () => {
     expect(skillActions().map((a) => a.description)).toEqual(SKILLS.map((skill) => `Runs in the agent panel. ${skill.pageNote}`));
     await skillActions()[1]!.run(ctx);
     expect(request).toHaveBeenLastCalledWith({ kind: 'run-skill', skillId: 'rewrite-title-meta' });
+    // In the chat it would run in (the chat of the tab on screen), what else goes with it is said first.
+    const active = { id: 'c', tabId: 3, messages: [{}], attachments: [{}] } as unknown as PaletteSkills['active'];
+    const on = { ...ctx, tab: { id: 3 } as PaletteContext['tab'] };
+    current = { skills: SKILLS, running: false, active };
+    expect(skillActions()[0]!.detail?.(on)).toBe(`${skillChatNote(active!)} ${SKILLS[0]!.description}`);
+    // Another tab's chat: it runs in a new one.
+    current = { skills: SKILLS, running: false, active: { ...active!, tabId: 99 } };
+    expect(skillActions()[0]!.detail?.(on)).toBe(SKILLS[0]!.description);
     // Not offered while a turn runs; gone when main lists none.
     current = { skills: SKILLS, running: true };
     expect(skillActions()).toEqual([]);

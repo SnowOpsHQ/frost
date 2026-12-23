@@ -1,7 +1,7 @@
 import { DESCRIPTION_MAX_CHARS, DESCRIPTION_MIN_CHARS, TITLE_MAX_CHARS, TITLE_MIN_CHARS } from '@app/specs/seo-rules.spec';
 import type { CappedText, FindingDetails, PageSnapshot } from '../types';
 import { inScope, type NoindexScope } from '../indexability/scope';
-import { characters, details, fact, formatCount, parseUrl, siteHost, tokens, withoutFragment } from '../util';
+import { characters, details, fact, formatCount, isCut, mayMatch, parseUrl, part, siteHost, tokens, withoutFragment } from '../util';
 import { formatPx, minSnippetWidth, snippetText, textWidth } from '../content/widths';
 
 // Checks on the document's head: title, meta description, canonical, meta robots, lang and
@@ -27,9 +27,10 @@ function lengthFacts(label: string, value: CappedText, min: number, max: number)
 
 /**
  * Facts for a text narrower than its minimum (Phase 2.5 Task 3 review, `seo-content.spec.ts`): the
- * length facts and its width against `minSnippetWidth`; `null` when it is wide enough.
+ * length facts and its width against `minSnippetWidth`; `null` when it is wide enough, or not read to its end.
  */
 function tooNarrow(label: string, value: CappedText, kind: 'title' | 'description', min: number, max: number): FindingDetails | null {
+  if (isCut(value)) return null;
   const width = textWidth(snippetText(value.text), kind);
   const least = minSnippetWidth(kind);
   return width < least ? details([...lengthFacts(label, value, min, max), fact('Width', formatPx(width)), fact('At least', `about ${formatPx(least)}`)]) : null;
@@ -37,7 +38,7 @@ function tooNarrow(label: string, value: CappedText, kind: 'title' | 'descriptio
 
 /** The robots metas (generic or crawler-specific, in `scope`) carrying any of `directives`. */
 export function robotsWith(s: PageSnapshot, directives: readonly string[], scope: NoindexScope = 'all'): PageSnapshot['metaRobots'] {
-  return s.metaRobots.filter((meta) => inScope(meta.name, scope) && tokens(meta.content).some((token) => directives.includes(token)));
+  return s.metaRobots.filter((meta) => inScope(meta.name, scope) && tokens(meta.content, meta.truncated).some((token) => directives.includes(token)));
 }
 
 /** A fact per robots meta, named after its crawler (`Meta robots (googlebot)`); the generic tag is plain `Meta robots`. */
@@ -51,15 +52,16 @@ function canonicalUrl(s: PageSnapshot): URL | null {
 }
 
 export const HEAD_CHECKS = {
-  'title-missing': (s) => (s.titleTotal === 0 ? details([fact('Title', 'None')]) : null),
-  'title-empty': (s) => (s.titleTotal > 0 && s.titles[0]?.text === '' ? details([fact('Title', 'Empty')]) : null),
+  'title-missing': (s) => (s.titleTotal === 0 && !s.truncatedFields?.includes('titles') ? details([fact('Title', 'None')]) : null),
+  'title-empty': (s) => (s.titles[0]?.text === '' && !isCut(s.titles[0]) ? details([fact('Title', 'Empty')]) : null),
   'title-multiple': (s) => (s.titleTotal > 1 ? details([fact('Titles', formatCount(s.titleTotal))], s.titles.map((t) => t.text || '(empty)'), s.titleTotal) : null),
   'title-too-short': (s) => {
     const title = titled(s);
     return title ? tooNarrow('Title', title, 'title', TITLE_MIN_CHARS, TITLE_MAX_CHARS) : null;
   },
 
-  'meta-description-missing': (s) => (described(s) ? null : details([fact('Meta description', s.metaDescriptionTotal === 0 ? 'None' : 'Empty')])),
+  // One the page has and frost did not read is not missing (nor empty).
+  'meta-description-missing': (s) => (described(s) || s.metaDescriptions.length < s.metaDescriptionTotal ? null : details([fact('Meta description', s.metaDescriptionTotal === 0 ? 'None' : 'Empty')])),
   'meta-description-too-short': (s) => {
     const description = described(s);
     return description ? tooNarrow('Description', description, 'description', DESCRIPTION_MIN_CHARS, DESCRIPTION_MAX_CHARS) : null;
@@ -84,7 +86,8 @@ export const HEAD_CHECKS = {
   'canonical-og-url-mismatch': (s) => {
     const canonical = canonicalUrl(s);
     const og = parseUrl(s.ogUrl, s.url);
-    if (!canonical || !og || withoutFragment(canonical) === withoutFragment(og)) return null;
+    // (One that was cut may be any address it is the start of.)
+    if (!canonical || !og || mayMatch(part(withoutFragment(canonical), s.canonicals[0]!.truncated), part(withoutFragment(og), s.truncatedFields?.includes('ogUrl')))) return null;
     return details([fact('Canonical', canonical.href), fact('og:url', s.ogUrl ?? '')]);
   },
   'canonical-has-query': (s) => {

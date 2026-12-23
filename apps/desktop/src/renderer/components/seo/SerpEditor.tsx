@@ -9,6 +9,8 @@ import { searchShown, type SearchShown } from '../../serp-view';
 import { onSerpEditorRequest, serpEditorModel, takeSerpEditorRequest, editorApply, editorFieldRows, trackAnswerText, trackProjectChoices, trackView, unsupportedNote, type SerpEditorMode, type SerpEditorModel } from '../../serp-editor-view';
 import { notifyProjectsChanged, openProjects } from '../changes/projects-sheet';
 import { Flash, useFlash } from './actions';
+import { KeptDetails } from './SheetSection';
+import { useSheetFlash } from './sheet-status';
 
 // The SERP panel's "Edit search" and "Track this search…" (acceptance `serp-panels.feature.md`, Edit
 // search; spec `serp-param-editor.spec.ts`). The editor offers closed menus only and builds the URL
@@ -29,6 +31,7 @@ import { Flash, useFlash } from './actions';
 export function OpenInAi({ search, testId }: { readonly search: SearchShown; readonly testId: string }) {
   const [busy, setBusy] = useState(false);
   const [message, flash] = useFlash();
+  const say = useSheetFlash();
   const noteId = useId();
   return (
     <div className="serp-open-in" data-testid={testId} role="group" aria-label="Open this search in an AI engine" aria-describedby={noteId}>
@@ -48,7 +51,9 @@ export function OpenInAi({ search, testId }: { readonly search: SearchShown; rea
               setBusy(true);
               void serpActions.openDestination(search, destination.id).then((result) => {
                 setBusy(false);
-                flash(openDestinationMessage(destination, result));
+                // The page that changed may take this row with it: said on the sheet.
+                const changed = result?.status === 'refused' && result.reason === 'search-changed';
+                (changed ? say : flash)(openDestinationMessage(destination, result));
               });
             }}
           >
@@ -289,7 +294,7 @@ export function SearchTools({ state, children, tools }: { readonly state: SerpTa
       </div>
       {mode === 'edit' && model.fields.length > 0 ? <Editor key={pageKey} model={model} search={searchShown(state.serp)} onClose={close} /> : null}
       {children}
-      <details className="sheet-details serp-toolbox" ref={disclosure}>
+      <KeptDetails id="serp-tools" className="sheet-details serp-toolbox" ref={disclosure}>
         <summary>Tools · Tracking, engines, intent and selectors</summary>
         <div className="seo-panel-tools">
           <button
@@ -313,7 +318,7 @@ export function SearchTools({ state, children, tools }: { readonly state: SerpTa
 
         {mode === 'track' && track.search !== null ? <Track key={pageKey} model={model} onClose={close} /> : null}
         {tools}
-      </details>
+      </KeptDetails>
     </div>
   );
 }

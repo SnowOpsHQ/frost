@@ -202,15 +202,17 @@ describe('built-in palette actions', () => {
     for (const key of ['title', 'meta-description', 'h1', 'status-code', 'robots-meta']) expect(none, key).not.toContain(`copy.${key}`);
     expect(none).toEqual(expect.arrayContaining(['copy.url', 'copy.canonical']));
     expect(none.filter((id) => id.startsWith('copy.json-ld.'))).toEqual([]);
-    // The row previews the value as text, cut.
-    const long = 'T'.repeat(PALETTE_DETAIL_MAX_CHARS * 2);
-    const { get, ctx } = setup({ audit: ready(audit({ title: long })) });
-    const detail = get('copy.title').detail!(ctx)!;
+    // The pane previews the value as text.
+    const { get, ctx } = setup();
+    expect(get('copy.status-code').preview!(ctx)).toMatchObject({ kind: 'text', text: '200' });
+    // JSON-LD rows name the block's types, cut.
+    expect(get('copy.json-ld.0').detail!(ctx)).toContain('Organization');
+    const long = audit();
+    const [first] = long.schema.entities;
+    const named = setup({ audit: ready({ ...long, schema: { ...long.schema, entities: [{ ...first!, types: ['T'.repeat(PALETTE_DETAIL_MAX_CHARS * 2)] }] } }) });
+    const detail = named.get('copy.json-ld.0').detail!(named.ctx)!;
     expect([...detail].length).toBeLessThanOrEqual(PALETTE_DETAIL_MAX_CHARS);
     expect(detail.endsWith('…')).toBe(true);
-    expect(get('copy.status-code').detail!(ctx)).toBe('200');
-    // JSON-LD rows name the block's types.
-    expect(get('copy.json-ld.0').detail!(ctx)).toContain('Organization');
     expect(get('copy.json-ld.1').label).toContain('2');
   });
 

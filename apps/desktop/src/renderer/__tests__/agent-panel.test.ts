@@ -11,7 +11,7 @@ import { act, createElement, Fragment } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { AGENT_PANEL_STORAGE_KEY, AGENT_POLISH_TEST_IDS, AGENT_VIEW_TITLES, AGENT_VIEWS, agentViewBack, agentViewHasComposer, type AgentView } from '@app/specs/agent-panel.spec';
-import { APPROVAL_ENABLE_DELAY_MS, type AgentState } from '@app/specs/agent-session.spec';
+import { AGENT_NOTICE_MESSAGES, APPROVAL_ENABLE_DELAY_MS, type AgentState } from '@app/specs/agent-session.spec';
 import { SKILLS, approval, state as makeState } from './agent-fixtures';
 
 // The panel's state comes from a stand-in for `useAgentState` that the test sets.
@@ -159,6 +159,77 @@ test('agent-panel-palette-requests-move-focus', () => {
   expect(document.activeElement).toBe(byTestId('agent-skill-picker'));
   ask({ kind: 'new-chat' });
   expect(document.activeElement).toBe(byTestId('agent-skill-picker'));
+});
+
+test('agent-refusal-comes-into-view', () => {
+  // In a low panel the foot scrolls: each new refusal is brought into view, where the focus stays as it is.
+  const seen: (string | undefined)[] = [];
+  const original = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: HTMLElement) {
+    seen.push(this.dataset['testid']);
+  };
+  try {
+    const refusal = (seq: number) => ({ kind: 'page-changed', message: AGENT_NOTICE_MESSAGES['page-changed'], seq }) as const;
+    show(makeState({ skills: [...SKILLS] }));
+    if (!isOpen()) click('agent-toggle');
+    byTestId('agent-input')!.focus();
+    seen.length = 0;
+    show(makeState({ skills: [...SKILLS], notice: refusal(4) }));
+    expect(seen).toEqual(['agent-notice']);
+    // Any other state leaves the scrolling alone; the same refusal again is a new one.
+    show(makeState({ skills: [...SKILLS], notice: refusal(4), running: true }));
+    expect(seen).toHaveLength(1);
+    show(makeState({ skills: [...SKILLS], notice: refusal(5) }));
+    expect(seen).toEqual(['agent-notice', 'agent-notice']);
+    expect(document.activeElement).toBe(byTestId('agent-input'));
+  } finally {
+    Element.prototype.scrollIntoView = original;
+  }
+});
+
+test('agent-refusal-shows-beside-the-composer-in-every-view', () => {
+  const notice = { kind: 'setup-needed', message: AGENT_NOTICE_MESSAGES['setup-needed'], seq: 4 } as const;
+  show(makeState({ skills: [...SKILLS] }));
+  if (!isOpen()) click('agent-toggle');
+  const foot = () => host.querySelector<HTMLElement>('.agent-foot')!;
+  const beside = () => foot().querySelector<HTMLElement>('[data-testid="agent-notice"]');
+  const views: [view: AgentView, open: () => void][] = [
+    ['chat', () => undefined],
+    ['chats', () => click('agent-chats-toggle')],
+    ['settings', () => click('agent-settings-toggle')],
+    ['skills', () => click('agent-open-skills')],
+  ];
+  for (const [view, openView] of views) {
+    show(makeState({ skills: [...SKILLS] }));
+    openView();
+    expect(byTestId('agent-panel')!.dataset['view']).toBe(view);
+    expect(beside()).toBeNull();
+    show(makeState({ skills: [...SKILLS], notice }));
+    expect(beside()!.textContent, view).toContain(AGENT_NOTICE_MESSAGES['setup-needed']);
+    expect(beside()!.getAttribute('role')).toBe('status');
+    expect(host.querySelectorAll('[data-testid="agent-notice"]')).toHaveLength(1);
+    // It shows where the message box does; in Agent settings and its pages, with the line that has Stop, and with
+    // no link to where the person is already.
+    expect(foot().hidden, view).toBe(!agentViewHasComposer(view));
+    expect(beside()!.querySelector('.agent-link') !== null, view).toBe(agentViewHasComposer(view));
+    show(makeState({ skills: [...SKILLS], notice, running: true, approval: { request: approval(), queued: 0 } }));
+    expect(foot().hidden, view).toBe(false);
+    expect(byTestId(AGENT_POLISH_TEST_IDS.waiting)).not.toBeNull();
+    expect(beside(), view).not.toBeNull();
+  }
+  // Back in the chat it is still there. Dismissed: gone in every view, and the focus goes to the composer; the next
+  // refusal shows.
+  show(makeState({ skills: [...SKILLS], notice }));
+  click('agent-settings-toggle');
+  click('agent-settings-toggle');
+  expect(foot().hidden).toBe(false);
+  act(() => beside()!.querySelector<HTMLElement>('[aria-label="Dismiss"]')!.click());
+  expect(beside()).toBeNull();
+  expect(document.activeElement).toBe(byTestId('agent-input'));
+  click('agent-chats-toggle');
+  expect(beside()).toBeNull();
+  show(makeState({ skills: [...SKILLS], notice: { ...notice, seq: 5 } }));
+  expect(beside()).not.toBeNull();
 });
 
 test('agent-toggle-badge-and-focus', () => {

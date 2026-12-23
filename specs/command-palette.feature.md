@@ -71,8 +71,9 @@ named test.
   session ends with frost) and the key that undoes it. A copy shows the text it would copy, built by the
   functions main copies with. The pane is the selected option's accessible description. It holds no
   control, and a press in it keeps focus in the search box; Alt+↑/↓ scroll it, a hint in the foot says so while
-  it holds more than it shows, and another command or text starts at its top. In a narrow palette it goes, and each row has
-  its second line back (its detail, else its description).
+  it holds more than it shows, and another command or text starts at its top. In a palette too narrow for
+  two columns the pane is under the list: every word stays (a command that sends something says so before it runs),
+  the name, the scale and the facts go, and its height is the same for every command, so no row moves.
 - **Few matches leave no empty list.** Under a query's matches ("Matches"), related commands fill the
   list up to `PALETTE_RELATED_FILL` rows: the ones available now in the best match's group (Page and
   Audit count as one). They never come before a match, the count says matches only, and a query that
@@ -242,6 +243,13 @@ named test.
 - **Scenario: consent-remembers-a-tool-on-a-site** (`consent.test.ts`) — a grant is one tool and one site; no other
   tool, site, parent or port has it. Grants are kept (deduplicated, capped at `OPEN_IN_CONSENT_MAX`, malformed storage
   ignored, storage errors swallowed).
+- **Scenario: consent-forgets-the-oldest-past-the-cap-at-once** — there is one list of grants, in storage or, when that
+  can't be written, in memory: a site pushed out past `OPEN_IN_CONSENT_MAX` is asked about again at once, not after a restart.
+- **Scenario: consent-keeps-every-site-that-can-be-asked-about** — a grant is kept for every site `isPublicHost` lets
+  through, in the one form `openInSite` gives (`example.com.` is `example.com`).
+- **Scenario: palette-question-fits-the-smallest-palette** (`command-palette.e2e.ts`) — a site with a 63-character label,
+  asked about in a palette 300px wide and `PALETTE_SHEET_MIN_HEIGHT` high: no line runs past the edges, and the question's
+  first line can be scrolled to.
 - **Scenario: consent-drops-the-old-answers-per-host** — `OPEN_IN_OLD_CONSENT_STORAGE_KEY` is removed and grants nothing.
 - **Scenario: sheet-sizes-match-styles** (`apps/desktop/src/__tests__/palette-styles.test.ts`) —
   `tokens.css` declares `PALETTE_SHEET_HEIGHT`, `PALETTE_PAGE_MIN_VISIBLE` and
@@ -268,7 +276,7 @@ named test.
   stop only while loading; zoom reset only off 100 %; next / previous only with two tabs; page and
   audit actions only for a tab showing a web page with a ready audit; show / hide by the sidebar.
 - **Scenario: copy-actions-need-a-value** — a copy action is offered only for a ready audit whose
-  value exists, and previews it (cut to `PALETTE_DETAIL_MAX_CHARS`).
+  value exists. A JSON-LD block's detail names its types (cut to `PALETTE_DETAIL_MAX_CHARS`).
 - **Scenario: handlers-call-procedures** — each handler calls its procedure with the active tab and
   the shown audit's ref (copy), the tool's id and the page asked about (open in), the command (page), and
   answers a status line.
@@ -282,6 +290,10 @@ named test.
 - **Scenario: copies-preview-the-text** — a copy previews what `copyValueOf` gives; a longer text is cut
   to `PALETTE_PREVIEW_MAX_LINES` and `PALETTE_PREVIEW_MAX_CHARS` and says so. "Copy snippet as HTML",
   the CSV exports and the JSON-LD blocks preview the text main's own builder gives.
+- **Scenario: palette-json-ld-preview-says-what-the-block-is** (`command-palette-view.test.ts`) — above the text of a
+  JSON-LD block the pane names its types and whether it is JSON, invalid JSON or cut short. A long block says that only its
+  start is shown and more is copied; one frost read only part of (also inside "Copy the JSON-LD blocks", and there when
+  the page has more blocks than frost keeps) says `PALETTE_PREVIEW_PARTIAL_NOTE` instead. No note says all of it is copied.
 - **Scenario: open-in-asks-once-per-tool-and-site** — an "Open in" action not yet granted for the page's site has a
   confirmation step (`OPEN_IN_CONSENT_MESSAGE` with its host, `OPEN_IN_REMEMBER_NOTE` with the site); a run after a yes
   grants that tool on that site and only it; a granted one has none.
@@ -339,6 +351,9 @@ named test.
   sidebar on it, and the palette is gone.
 - **Scenario: palette-copy-writes-main-clipboard** — "Copy title" puts the audit's title on the
   system clipboard (read in main), and a status line says so.
+- **Scenario: palette-narrow-says-what-a-command-sends** — in a palette of 540px or less, "Run skill: Audit this page"
+  shows under the list, inside the pane, that it sends the AI provider the page's address with its query and its title;
+  the pane keeps its height from command to command.
 - **Scenario: palette-previews-the-effect** — with "Zoom in" selected the pane shows 100% → 110%, the
   page's host and both keys; running it zooms to 110 %. Moving to "Zoom out" shows 100% → 90%. A press
   in the pane leaves the palette open with the search box focused. The page's bounds never change while

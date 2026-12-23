@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { SeoAudit, SeoAuditResponse } from '@app/seo-core';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
-import { OPEN_IN_QUERY_NOTE, OPEN_IN_REMEMBER_NOTE, PALETTE_CONFIRM_STALE_MESSAGE, PALETTE_FAILED_MESSAGE, PALETTE_SHEET_MIN_HEIGHT } from '@app/specs/command-palette.spec';
+import { OPEN_IN_QUERY_NOTE, OPEN_IN_REMEMBER_NOTE, PALETTE_CONFIRM_STALE_MESSAGE, PALETTE_FAILED_MESSAGE, PALETTE_PREVIEW_CUT_NOTE, PALETTE_PREVIEW_PARTIAL_NOTE, PALETTE_SHEET_MIN_HEIGHT } from '@app/specs/command-palette.spec';
 import type { PaletteConfirm, PaletteContext } from '../palette/registry';
 
 const focusPage = vi.fn(async () => true);
@@ -335,6 +335,53 @@ test('palette-preview-scrolls-by-keyboard-and-starts-at-the-top', () => {
   type('copy meta description');
   expect(active()).toBe('copy.meta-description');
   expect(pane().scrollTop).toBe(0);
+});
+
+test('palette-json-ld-preview-says-what-the-block-is', () => {
+  const long = JSON.stringify({ '@type': 'Article', keywords: Array.from({ length: 80 }, (_, i) => `tea ${i}`) });
+  const block = (index: number, status: string, text: string) => ({ index, text, length: text.length, status, error: null, entities: [], droppedKeys: 0, overLimit: false });
+  const shows = (blocks: ReturnType<typeof block>[], types: string[], blockTotal = blocks.length) => {
+    const base = audit('T', 'D');
+    const entities = types.map((type, key) => ({ key, block: 0, types: [type], topLevel: true }));
+    render({ audit: { status: 'ready', url: ARTICLE, audit: { ...base, schema: { blocks, blockTotal, entities } } } as unknown as SeoAuditResponse });
+  };
+  const detail = () => byId('command-palette-preview-detail')?.textContent;
+  const pane = () => byId('command-palette-preview')!.textContent;
+  type('copy json-ld block 1');
+  // Valid and short: what it is, beside all of its text.
+  shows([block(0, 'valid', '{"@type":"Article"}')], ['Article', 'Person']);
+  expect(active()).toBe('copy.json-ld.0');
+  expect(detail()).toBe('Article, Person · JSON');
+  expect(byId('command-palette-preview-text')!.textContent).toContain('"@type"');
+  for (const note of [PALETTE_PREVIEW_CUT_NOTE, PALETTE_PREVIEW_PARTIAL_NOTE]) expect(pane()).not.toContain(note);
+  // Valid and long: the pane is short, the copy is not.
+  shows([block(0, 'valid', long)], ['Article']);
+  expect(detail()).toBe('Article · JSON');
+  expect(pane()).toContain(PALETTE_PREVIEW_CUT_NOTE);
+  expect(pane()).not.toContain(PALETTE_PREVIEW_PARTIAL_NOTE);
+  shows([block(0, 'invalid', '{"@type":')], []);
+  expect(detail()).toBe('invalid JSON');
+  expect(pane()).not.toContain(PALETTE_PREVIEW_PARTIAL_NOTE);
+  // Cut when frost read the page: whatever the pane shows, not all of the block is copied.
+  for (const text of ['{"@type":', long.slice(0, -9)]) {
+    shows([block(0, 'cut', text)], []);
+    expect(detail()).toBe('cut short');
+    expect(pane()).toContain(PALETTE_PREVIEW_PARTIAL_NOTE);
+    expect(pane()).not.toContain('All of it');
+    expect(pane().includes('Only the start is shown here.')).toBe(text.length > 20);
+  }
+  // Every block at once, one of them cut.
+  shows([block(0, 'valid', long), block(1, 'cut', '{"@type":')], ['Article']);
+  type('copy the json-ld blocks');
+  expect(active()).toBe('copy.all-schema-json');
+  expect(pane()).toContain(PALETTE_PREVIEW_PARTIAL_NOTE);
+  // All of them whole, but the page has more blocks than frost keeps.
+  shows([block(0, 'valid', '{"@type":"Article"}')], ['Article'], 33);
+  expect(pane()).toContain(PALETTE_PREVIEW_PARTIAL_NOTE);
+  shows([block(0, 'valid', '{"@type":"Article"}')], ['Article']);
+  expect(pane()).not.toContain(PALETTE_PREVIEW_PARTIAL_NOTE);
+  // A copy ends at `COPY_VALUE_MAX_CHARS`, so no note says that all of anything is copied.
+  expect(PALETTE_PREVIEW_CUT_NOTE).toBe('Only the start is shown here. More than this is copied.');
 });
 
 test('palette-preview-scrolls-by-keyboard-and-starts-at-the-top: no hint for a pane that fits', () => {

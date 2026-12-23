@@ -232,8 +232,8 @@ const header = z.string().max(CRAWL_MAX_HEADER_CHARS);
  * One crawled page for the crawl worker (`crawl` job): the URL the HTML came from (the fetch's final
  * URL), its media type, the body as read (at most `CRAWL_LIMITS.maxBodyBytes`, cut by main before it
  * is sent), the final status, the kept headers (`CRAWL_KEEP_HEADERS`; `x-robots-tag` values apart in
- * `xRobotsTag`), the redirect hops followed, when the fetch started and how long it took, and the
- * origin's robots.txt as main's robots fetcher answered (checked in the worker with
+ * `xRobotsTag`; `xRobotsTagCut` when not all of them are), whether the body was cut (`truncated`), the
+ * redirect hops followed, when the fetch started and how long it took, and the origin's robots.txt as main's robots fetcher answered (checked in the worker with
  * `RobotsFetchSchema`; anything else reads as none).
  */
 export const CrawlPageJobSchema = z.strictObject({
@@ -243,6 +243,8 @@ export const CrawlPageJobSchema = z.strictObject({
   status,
   headers: z.strictObject(Object.fromEntries(CRAWL_KEEP_HEADERS.map((name) => [name, header.optional()])) as Record<(typeof CRAWL_KEEP_HEADERS)[number], z.ZodOptional<typeof header>>),
   xRobotsTag: z.array(z.string().max(RESPONSE_LIMITS.maxHeaderValueChars * RESPONSE_LIMITS.maxValuesPerHeader)).max(RESPONSE_LIMITS.maxValuesPerHeader),
+  xRobotsTagCut: z.literal(true).optional(),
+  truncated: z.literal(true).optional(),
   chain: z.array(z.strictObject({ url: z.string().min(1).max(L.maxUrlChars), status, location: z.string().min(1).max(L.maxUrlChars) })).max(CRAWL_MAX_CHAIN),
   extractedAt: time,
   durationMs: z.number().nonnegative(),

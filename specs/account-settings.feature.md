@@ -167,7 +167,7 @@ to one named test.
 
 ## The SEO Rail's button (`apps/desktop/src/renderer/__tests__/settings-button.test.ts`)
 - `settings-button-requests-account` — the SEO Rail's gear (`SETTINGS_BUTTON`) asks for Account with a click, each time: with Settings closed it opens on Account and focuses the section, and with it open (on another section) it asks again and focus returns to Account; it never closes the sheet.
-- `settings-button-is-a-plain-tool` — the gear is a `.tool` button named "Settings" with the title `SETTINGS_BUTTON.title`, last in the SEO Rail, and it is not a pressed toggle (no `aria-pressed`).
+- `settings-button-is-a-plain-tool` — the gear is a `.tool` button named "Settings" with the title `SETTINGS_BUTTON.title`, first in the SEO Rail's foot (the names toggle alone follows it), and it is not a pressed toggle (no `aria-pressed`).
 
 ## Palette (`apps/desktop/src/renderer/__tests__/settings-palette.test.ts`)
 - `settings-palette-actions` — the four actions, in the Browser group, each open its section and move focus themselves; "Sign in to frost" is offered only while signed out; "Search Console settings" only while Search Console is shown (not once main says it is not `configured`).

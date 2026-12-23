@@ -98,8 +98,8 @@ export interface PaletteConfirm {
 export type PalettePreview =
   /** A value now and after, and their places on the scale of values frost steps through (`-1`: off it). */
   | { readonly kind: 'change'; readonly before: string; readonly after: string; readonly scale: readonly string[]; readonly now: number; readonly next: number }
-  /** Text that would be copied (page text: rendered inert and bidi-isolated); `cut`: only its start. */
-  | { readonly kind: 'text'; readonly text: string; readonly cut: boolean };
+  /** Text that would be copied (page text: rendered inert and bidi-isolated). `cut`: only its start is shown; `partial`: frost read only part of the source, so the copy is short too. */
+  | { readonly kind: 'text'; readonly text: string; readonly cut: boolean; readonly partial?: true };
 
 /**
  * A handler's answer: a short status line (frost's own words) to show after the palette closed, or nothing.

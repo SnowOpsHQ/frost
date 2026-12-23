@@ -188,7 +188,10 @@ describe('AI readiness views', () => {
     const expected = aiTileView(audit(), probes());
     expect(expected.state).toBe('full');
     expect(one('[data-testid="ai-readiness-score"]', tile)!.textContent).toBe(expected.value);
-    expect(one('[data-testid="ai-readiness-basis"]', tile)!.textContent).toBe(expected.basis);
+    expect(one('[data-testid="ai-readiness-basis"]', tile)!.textContent).toBe('from all 4 checks');
+    const marks = () => all('[data-testid="ai-readiness-tile"] .result-mark').map((mark) => mark.dataset.status);
+    expect(marks()).not.toContain('unchecked');
+    expect(marks()).toHaveLength(4);
     // The health score keeps its own test ids; the tile's are its own.
     expect(all('[data-testid="seo-score"]')).toHaveLength(1);
     expect(tile.contains(one('[data-testid="seo-score"]'))).toBe(false);
@@ -200,7 +203,8 @@ describe('AI readiness views', () => {
     // Without a run the tile is partial, like the panel.
     fake.probes = null;
     await render(createElement(Overview, { audit: audit(), tab: TAB, onOpenPanel }));
-    expect(one('[data-testid="ai-readiness-tile"] [data-testid="ai-readiness-basis"]')!.textContent).toBe('Based on 3 of 4 checks');
+    expect(one('[data-testid="ai-readiness-tile"] [data-testid="ai-readiness-basis"]')!.textContent).toBe('so far, 3 of 4 run');
+    expect(marks()).toEqual(['pass', 'pass', 'pass', 'unchecked']);
     // The palette's "Open AI readiness" opens the same panel.
     const [action] = aiReadinessPaletteSources();
     const chrome = { openPanel: vi.fn(), setSidebarOpen: vi.fn() };

@@ -33,6 +33,9 @@ over `samePage`), compared in the same turn as the call that sends:
 - `aiChecks.checkNow` and `agent.send` wait before they read the page, so they compare again after the wait.
 - `checks.*` read the audit, so main also refuses unless the ready audit is of the document the tab shows
   (`seo-checks.feature.md`).
+- **Every refusal is said.** A refused button says it on the SEO Sheet itself (`SheetFlash`), not in its panel: the
+  reload that caused the refusal replaces the panel. A palette command says it in the status line. The old answer stays.
+  The six that only start something answer `PageStart`, so "the page changed" is not mistaken for another reason.
 - A refused `agent.send` shows the Agent panel's `page-changed` notice, whether the router or the session refused.
 - A skill works on its chat's tab, which need not be the active one; every other row is about the active tab.
 
@@ -53,6 +56,11 @@ Not in the table, because main cannot put another page in its place:
   An input without `page`, or with a malformed one, is `BAD_REQUEST` (`serp.openDestination`: a malformed part).
 - **Scenario: skill-from-an-empty-tab-reaches-the-session** (`page-ref-router.test.ts`) — a new tab is a page of its own
   (sequence 0, no address), not a changed one.
+- **Scenario: page-refusal-is-said-by-the-control-that-asked** (`renderer/__tests__/page-refusals.test.ts`) — for each button
+  over a `PAGE_SEND_PROCEDURES` entry: a refusal shows its words on the sheet, also once the panel is gone; a start says nothing there.
+  The palette's commands answer the same words.
+- **Scenario: checks-refused-after-a-reload-say-so-e2e** (`seo-checks.e2e.ts`) — the same address is reloaded under a pressed
+  "Check again": the sheet says nothing was sent, no link is asked for, and it still says so while the page is audited again.
 - **Scenario: page-send-waits-then-compares-again** — `aiChecks.checkNow` (service test) and a skill run (session test)
   send nothing when the page changes while they wait for the store, the runtime, the served HTML, a chat, another
   check or a dialog.

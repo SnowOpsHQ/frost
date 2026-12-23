@@ -1,4 +1,4 @@
-import { useSheetStatus } from './sheet-status';
+import { useSheetFlash, useSheetStatus } from './sheet-status';
 import { useId, useRef, useState } from 'react';
 import type { SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
@@ -6,7 +6,7 @@ import type { IntentAnswer } from '@app/specs/intent-classifier.spec';
 import { PROBE_DISCLOSURE, type ProbeAgentId } from '@app/specs/visibility-probes.spec';
 import type { ProbesState } from '@app/specs/visibility-probes.schema';
 import { isWebUrl } from '@app/specs/web-url.spec';
-import { pageRefOf } from '@app/specs/page-ref.spec';
+import { PAGE_CHANGED_MESSAGE, pageRefOf } from '@app/specs/page-ref.spec';
 import { serpActions, useIntentState, useProbes } from '../../hooks/useSerp';
 import { RobotIcon, SearchIcon, StopIcon, WarningGlyph } from '../../icons';
 import { intentChip } from '../../serp-view';
@@ -15,6 +15,7 @@ import { CLASSIFY_QUERY_MAX, classifyQueryInput, probeComparison, probeNotes, pr
 import { AiReadiness } from './AiReadiness';
 import { PageText, Section } from './parts';
 import { EnableIntent } from './Serp';
+import { KeptDetails, useKept } from './SheetSection';
 
 // The Visibility panel (acceptance `serp-panels.feature.md`): "Run visibility probes" for the active
 // tab's page, with the disclosure shown before it; while it runs, Stop; then a chip per crawler (those
@@ -59,8 +60,8 @@ function ProbeCellView({ agent, cell }: { readonly agent: ProbeAgentId; readonly
  */
 function ProbeResults({ table }: { readonly table: ProbeTable }) {
   // `null`: the comparison's own choice (the first crawler that differs).
-  const [chosen, setChosen] = useState<ProbeAgentId | null>(null);
-  const [diffFirst, setDiffFirst] = useState(true);
+  const [chosen, setChosen] = useKept<ProbeAgentId | null>('probe-agent', null);
+  const [diffFirst, setDiffFirst] = useKept('probe-differences', true);
   const tableId = useId();
   const comparison = probeComparison(table, chosen);
   if (comparison === null) return null;
@@ -159,6 +160,7 @@ function Probes({ tab, probes }: { readonly tab: TabState; readonly probes: Prob
   // The tab whose run could not start (so the line resets with the tab).
   const [refusedTab, setRefusedTab] = useState<number | null>(null);
   const refused = refusedTab === tab.id;
+  const say = useSheetFlash();
   const onWebPage = isWebUrl(tab.url) && tab.error === null && !tab.crashed;
   const running = probes?.status === 'running';
   const table = probes ? probeTable(probes) : null;
@@ -182,8 +184,9 @@ function Probes({ tab, probes }: { readonly tab: TabState; readonly probes: Prob
             onClick={() => {
               const tabId = tab.id;
               setRefusedTab(null);
-              void serpActions.runProbes(pageRefOf(tab)).then((started) => {
-                if (!started) setRefusedTab(tabId);
+              void serpActions.runProbes(pageRefOf(tab)).then((outcome) => {
+                if (outcome === 'page-changed') say(PAGE_CHANGED_MESSAGE);
+                else if (outcome === 'not-started') setRefusedTab(tabId);
               });
             }}
           >
@@ -293,10 +296,10 @@ export function Visibility({ tab, audit }: { readonly tab: TabState; readonly au
     <div className="visibility" data-testid="visibility-panel">
       <AiReadiness audit={audit} probes={probes} />
       <Probes tab={tab} probes={probes} />
-      <details className="sheet-details">
+      <KeptDetails id="query-intent" className="sheet-details">
         <summary>Query intent</summary>
         <QueryIntent />
-      </details>
+      </KeptDetails>
     </div>
   );
 }

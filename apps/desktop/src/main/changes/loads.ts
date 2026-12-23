@@ -1,7 +1,7 @@
 // When each tab last loaded (Phase 6 Task 3; acceptance `changes-capture.feature.md`, The
-// service). The auditor keeps a tab's ready audit on screen through a same-URL reload until the new
-// one settles, so a capture asks this instead: an audit taken before the tab's latest load is the
-// previous load's, and is not captured. A load is what makes the auditor audit again: a new document
+// service). An audit taken while the page was still loading stays on screen until the next one
+// settles, so a capture asks this: an audit taken before the tab's latest load is not of all of the
+// page, and is not captured. A load is what makes the auditor audit again: a new document
 // (`did-navigate`), the end of a load (`did-finish-load`), or a main-frame move to another URL in
 // the page (`did-navigate-in-page`; a fragment-only move is not one).
 

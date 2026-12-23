@@ -1,4 +1,4 @@
-import { crawlAudit, crawlContext, crawlRobotsParse, crawlRobotsRulesOf, servedToPageSnapshot, type CrawlRobotsParse } from '@app/seo-core';
+import { crawlAudit, crawlContext, crawlRobotsParse, crawlRobotsRulesOf, relFlags, servedToPageSnapshot, type CrawlRobotsParse } from '@app/seo-core';
 import { SitemapJobSchema, type SitemapJob } from '@app/specs/seo-checks.schema';
 import type { ServedParseInput } from '@app/specs/seo-javascript.schema';
 import { ROBOTS_FETCH_LIMITS } from '@app/specs/seo-indexability.spec';
@@ -28,11 +28,9 @@ export type CrawlSitemapResult = { readonly ok: true; readonly sitemap: SitemapP
 export { crawlRobotsRulesOf };
 
 /** The served parse's input for a crawl job: the bytes, their type and URL, and no extra text (`skipExtraText`). */
-export function crawlParseInput(job: Pick<CrawlPageJob, 'url' | 'contentType' | 'body'>): ServedParseInput {
-  return { url: job.url, contentType: job.contentType, body: job.body, skipExtraText: true };
+export function crawlParseInput(job: Pick<CrawlPageJob, 'url' | 'contentType' | 'body' | 'truncated'>): ServedParseInput {
+  return { url: job.url, contentType: job.contentType, body: job.body, ...(job.truncated ? { truncated: true } : {}), skipExtraText: true };
 }
-
-const tokens = (rel: string): string[] => rel.toLowerCase().split(/\s+/).filter(Boolean);
 
 /** Validates and runs one page's job (`CrawlPageJobSchema`); never throws. */
 export function analyseCrawlPage(raw: unknown): CrawlPageResult {
@@ -48,8 +46,8 @@ export function analyseCrawlPage(raw: unknown): CrawlPageResult {
   if (!served.ok) return { ok: false, reason: 'parse-failed' };
   try {
     const robots = RobotsFetchSchema.safeParse(job.robots);
-    const snapshot = servedToPageSnapshot(served.snapshot, { extractedAt: job.extractedAt, durationMs: job.durationMs });
-    const context = crawlContext({ url: job.url, status: job.status, headers: job.headers, xRobotsTag: job.xRobotsTag, chain: job.chain }, robots.success ? robots.data : null);
+    const snapshot = servedToPageSnapshot(job.truncated ? { ...served.snapshot, partial: true } : served.snapshot, { extractedAt: job.extractedAt, durationMs: job.durationMs });
+    const context = crawlContext({ url: job.url, status: job.status, headers: job.headers, xRobotsTag: job.xRobotsTag, xRobotsTagCut: job.xRobotsTagCut, chain: job.chain }, robots.success ? robots.data : null);
     const audit = crawlAudit(snapshot, context);
     const seen = new Set<string>();
     const page: CrawlPageAnalysis = {
@@ -61,7 +59,7 @@ export function analyseCrawlPage(raw: unknown): CrawlPageResult {
       canonical: audit.indexability.canonical.effective,
       wordCount: served.snapshot.wordCount,
       linkTotal: served.snapshot.linkTotal,
-      links: served.snapshot.links.filter((link) => link.scheme === 'http:' || link.scheme === 'https:').map((link) => ({ url: link.href, nofollow: tokens(link.rel).includes('nofollow') })),
+      links: served.snapshot.links.filter((link) => link.scheme === 'http:' || link.scheme === 'https:').map((link) => ({ url: link.href, nofollow: relFlags(link).nofollow })),
     };
     const checked = CrawlPageAnalysisSchema.safeParse(page);
     return checked.success ? { ok: true, page: checked.data } : { ok: false, reason: 'analysis-failed' };

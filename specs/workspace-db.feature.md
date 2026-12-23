@@ -106,12 +106,39 @@ test; unless named otherwise it is in `packages/db/src/change-intel/__tests__/wo
   more than `MAX_PROJECT_TAGS` distinct tags; `projectTags(projectId)` lists the project's live tags.
   Project flags: `setProjectFavorite`, `setProjectSite` (a lowercase host of at most
   `DOMAIN_MAX_CHARS`, or `null`, and the subdomains switch; never on Unfiled), `setProjectCadence`
-  (`CAPTURE_CADENCES`), `setProjectAutoCapture`; `projectWorkspace(id)` and `projectWorkspaces()` read
+  (`CAPTURE_CADENCES`), `setProjectAutoCapture`; `projectWorkspace(id)` and `projectWorkspaces(ids)` read
   them for live projects. `lastProjectRunAt(projectId)` answers the newest `source = 'project'`
-  capture's time (or `null`), for "due". `projectsLastCapturedAt()` answers, in one grouped read
-  (`max(created_at)` of `ci_captures` by `project_id`), every live project's newest capture time of
-  any source (a project without captures is absent), for the project list's `last-captured` sort
-  (Test: `last-captured-at-per-project`).
+  capture's time (or `null`), for "due". `projectsLastCapturedAt(ids)` answers, in one statement
+  (the end of each live project's `(project_id, created_at)` index: never a read of all its captures),
+  the newest capture time of any source of each live project of `ids` (a project without captures is absent, one
+  whose captures have no usable time is `null`), for the project list's `last-captured` sort
+  (Test: `last-captured-at-per-project`). `projectEntryCounts(ids)` answers, in one grouped read, how many
+  live pages and saved-search rows each of them holds (a project with neither is absent;
+  Test: `entry-counts`). These three read exactly the projects asked for, with no limit of their own: a list
+  cut at `MAX_PROJECTS` in its own order and a figure read cut in another one would give a project 0 pages it
+  does not have (Test: `figures-are-of-the-projects-asked-for`). `projectCount()` counts the live projects, so
+  `projects()`, which holds `MAX_PROJECTS` of them at most, can be told from all of them; `projectCount(url)`
+  does the same for `projectsForPage(url)`.
+  **Times.** Only a whole number of ms in a JavaScript date's range (`date-range.spec.ts`) is a time to show,
+  order or page by. The reads filter by it before any `LIMIT`, so rows without one never take the place of
+  others, and a version without one is never the newest; captures without one still count (versions), with no
+  last capture (`null`) (Tests: `times-out-of-range`, `version-times-out-of-range`). `entryCaptures({ projectId, pageUrls, searches })` answers, for the pages and saved searches
+  asked for and nothing else (a removed entry's captures and other pages' are not read), what the
+  project's captures of each hold: how many different versions, the last capture's time and the newest
+  version's stored change count (`null`: a first version), all three from the same captures; one never
+  captured is absent. A page's captures are those at its URL and the others of their lanes; a saved
+  search's are those of the landings given for it. A lane another project captures too is read for this
+  project's captures only, however many the other has (Test: `entry-captures-newest-of-a-shared-lane`).
+  Each lane (for a saved search: with its landings) is read **once**, however many of the entries share it:
+  one search lands at many URLs, and 200 of them saved as pages cost what one does
+  (Test: `entry-captures-read-a-shared-lane-once`).
+  `searchLandings(projectId, queries)` answers where the project's captures of result pages for those
+  queries (exact text) landed: each lane with its search parameters and the filter parameters of the URLs
+  landed at, each once. Which of them is a saved search's only main can say: the search key is a hash of
+  the parameters **and** the landed URL's filters (`search-key.ts`), which SQL has no way to compute, and a
+  capture need not have a reading (from before Phase 10, or arrived through sync). A fixed number of
+  statements, whatever the number of entries
+  (Tests: `entry-captures-by-key`, `entry-captures-follow-the-search`).
 - **The `updated_at` rule (Decision 9).** The flag setters change their own column only and **never
   `updated_at`**: `ci_projects` merges last-writer-wins on `updated_at`, so a device-local star on one
   device must never beat a real rename on another. Renames, render profiles, retention and deletes

@@ -6,7 +6,7 @@ import type { AiCheckPage } from './input';
 export interface AiCheckTabPage extends AiCheckPage {
   /** The document it is and its address: what a check asked for, or its extract, must still be about. */
   readonly ref: PageRef;
-  /** Its audit is ready, and read this very document (after a reload the last document's stays for a moment). */
+  /** Its audit is ready, and read this very document (a reload of the same address is another). */
   readonly auditReady: boolean;
 }
 

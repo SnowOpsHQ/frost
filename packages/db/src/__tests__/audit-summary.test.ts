@@ -65,7 +65,11 @@ describe('audit summary', () => {
     // Visited and audited within one batch.
     await visit(PAGE, 30, FIRST);
     expect(await read()).toMatchObject({ visitCount: 3, auditSummary: FIRST });
-    expect((await history.list({ query: '', after: null })).visits[0]).not.toHaveProperty('auditSummary');
+    // The History view's rows carry it beside the change count; a page never audited has none.
+    await visit('https://b.example/', 5);
+    const listed = (await history.list({ query: '', after: null })).visits;
+    expect(listed[0]).toEqual({ url: PAGE, title: '', visitCount: 3, lastVisitAt: 30, changeCount: 0, versionCount: 0, auditSummary: FIRST });
+    expect(listed[1]).not.toHaveProperty('auditSummary');
     expect((await repo.recentVisits())[0]).toEqual({ url: PAGE, title: '', visitCount: 3, lastVisitAt: 30 });
   });
 

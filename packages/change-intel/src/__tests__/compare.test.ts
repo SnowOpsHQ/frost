@@ -41,7 +41,7 @@ test('compare-two-readings', () => {
     ),
     NOW,
   );
-  const comparison = compareSerps(a, b, { site: SITE, competitors: [RIVAL] });
+  const comparison = compareSerps(a, b, { site: SITE, competitors: [RIVAL], readsFeature: () => true });
   expect(comparison.rows.map((row) => [row.domain, row.a?.position ?? null, row.b?.position ?? null, row.movement, row.change, row.role])).toEqual([
     ['up.org', 3, 1, 'up', 2, null],
     ['same.org', 2, 2, 'same', 0, null],
@@ -59,7 +59,7 @@ test('compare-two-readings', () => {
     { type: 'people-also-ask', a: true, b: true },
     { type: 'ai-overview', a: false, b: true },
   ]);
-  expect(comparison.a).toEqual({ readingId: a.id, at: NOW - DAY, params: a.params, filters: {}, status: 'ready', organicRead: 7, complete: true, features: ['featured-snippet', 'people-also-ask'] });
+  expect(comparison.a).toEqual({ readingId: a.id, at: NOW - DAY, params: a.params, filters: {}, status: 'ready', organicRead: 7, organicUnnamed: 0, complete: true, featuresComplete: true, features: ['featured-snippet', 'people-also-ask'] });
   expect(comparison.b).toMatchObject({ readingId: b.id, status: 'ready', organicRead: 6, features: ['people-also-ask', 'ai-overview'] });
   expect(comparison.site?.a).toMatchObject({ outcome: 'ranked', position: 5, alsoIn: ['featured-snippet'] });
   expect(comparison.site?.b).toMatchObject({ outcome: 'ranked', position: 6 });
@@ -73,7 +73,56 @@ test('compare-two-readings', () => {
   const half = compareSerps(observe(UNREADABLE, NOW - DAY), b, { site: null });
   expect(half.site).toBeNull();
   expect(half.a).toMatchObject({ status: 'unreadable', organicRead: 0, features: [] });
-  expect(half.rows.every((row) => row.movement === 'new')).toBe(true);
+  expect(half.rows).not.toHaveLength(0);
+  expect(half.rows.every((row) => row.movement === 'unknown')).toBe(true);
+});
+
+test('compare-claims-only-what-was-read', () => {
+  // spec: rankings.feature.md — Comparison: new and gone need the other side read whole
+  const whole = observe(ready([organic('https://both.org/1'), organic('https://only.org/2')]), NOW);
+  const movements = (a: SerpObservation, b: SerpObservation) => Object.fromEntries(compareSerps(a, b, { site: null }).rows.map((row) => [row.domain, row.movement]));
+  const unreadable = observe(UNREADABLE, NOW - DAY);
+  expect(movements(whole, unreadable)).toEqual({ 'both.org': 'unknown', 'only.org': 'unknown' });
+  expect(movements(unreadable, whole)).toEqual({ 'both.org': 'unknown', 'only.org': 'unknown' });
+  // A reader cap cut the organic results: what is read is compared, what is missing may be further down.
+  const snapshot = ready([organic('https://x.org/1'), organic('https://both.org/2')]);
+  const cut = observe({ ...snapshot, ownership: { ...snapshot.ownership, complete: false } }, NOW - DAY);
+  expect(movements(cut, whole)).toEqual({ 'both.org': 'up', 'only.org': 'unknown', 'x.org': 'gone' });
+  expect(movements(whole, cut)).toEqual({ 'both.org': 'down', 'only.org': 'unknown', 'x.org': 'new' });
+  // Both read whole: new and gone, as before.
+  expect(movements(observe(ready([organic('https://both.org/1')]), NOW - DAY), whole)).toEqual({ 'both.org': 'same', 'only.org': 'new' });
+});
+
+test('compare-counts-organic-results-without-a-domain', () => {
+  // spec: rankings.feature.md — Comparison: a result whose redirect could not be resolved is in no row, and counted
+  const [first, second] = [ready([organic('https://a.org/1'), organic('https://b.org/2')]), ready([organic('https://a.org/1')])];
+  const hidden = (snapshot: SerpReadyShape, ranks: readonly number[]): SerpReadyShape => ({ ...snapshot, results: snapshot.results.map((result) => (ranks.includes(result.rank) ? { ...result, url: null, domain: null } : result)) });
+  const none = compareSerps(observe(hidden(first, [1, 2]), NOW - DAY), observe(hidden(second, [1]), NOW), { site: SITE });
+  expect(none.rows).toEqual([]);
+  expect([none.a.organicRead, none.a.organicUnnamed, none.b.organicRead, none.b.organicUnnamed]).toEqual([2, 2, 1, 1]);
+  const some = compareSerps(observe(hidden(first, [1]), NOW - DAY), observe(second, NOW), { site: SITE });
+  expect(some.rows.map((row) => row.domain)).toEqual(['a.org', 'b.org']);
+  expect([some.a.organicUnnamed, some.b.organicUnnamed]).toEqual([1, 0]);
+});
+
+test('compare-features-only-where-read', () => {
+  // spec: rankings.feature.md — Comparison: a missing feature is `false` only of a page read to its end, by a source that looks for it
+  const shop = { type: 'shopping', url: 'https://shop.org/' } as const;
+  const [withShop, without] = [ready([organic('https://x.org/1'), shop]), ready([organic('https://x.org/1')])];
+  const cell = (snapshot: SerpReadyShape, reads?: (observation: SerpObservation, type: string) => boolean) => {
+    const comparison = compareSerps(observe(withShop, NOW - DAY), observe(snapshot, NOW), { site: null, ...(reads ? { readsFeature: reads } : {}) });
+    return [comparison.features[0]!.a, comparison.features[0]!.b, comparison.b.complete, comparison.b.featuresComplete];
+  };
+  expect(cell(without, () => true)).toEqual([true, false, true, true]);
+  // The cap took other results than the organic ones: those are whole, the features are not.
+  expect(cell({ ...without, truncated: true }, () => true)).toEqual([true, null, true, false]);
+  // One that was read is there, however the page was cut.
+  expect(cell({ ...withShop, truncated: true }, () => true)).toEqual([true, true, true, false]);
+  // Read to its end by a source that never looks for it, one frost knows nothing of, and one that throws.
+  expect(cell(without, (observation, type) => observation.snapshot !== without && type === 'shopping')).toEqual([true, null, true, true]);
+  expect(cell(without)).toEqual([true, null, true, true]);
+  expect(cell(without, () => { throw new Error('no'); })).toEqual([true, null, true, true]);
+  expect(compareSerps(observe(withShop, NOW - DAY), observe(UNREADABLE, NOW), { site: null, readsFeature: () => true }).features).toEqual([{ type: 'shopping', a: true, b: null }]);
 });
 
 test('compare-is-bounded', () => {

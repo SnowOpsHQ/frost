@@ -11,7 +11,8 @@ import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { fitRenderViewport } from '@app/specs/render-profile.spec';
 import { AGENT_PANEL_WIDTH } from '@app/specs/agent-panel.spec';
-import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH } from '@app/specs/seo-sidebar.spec';
+import { SEO_CATEGORIES } from '@app/specs/seo-rules.spec';
+import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH, SIDEBAR_RAIL_NAMED_WIDTH } from '@app/specs/seo-sidebar.spec';
 import { NARROW_WINDOW, PAGE_SHEET_INSET, pageViewRadius, TIGHT_WORKSPACE_BELOW, WORKSPACE_GAP, WORKSPACE_GAP_TIGHT, workspaceGap, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
 import { floatingHelpers } from './floating-helpers';
 import { closeApp, launchApp } from './harness';
@@ -123,8 +124,8 @@ const PLAIN = pageViewRadius({ fullscreen: false });
 
 test('default-width-keeps-its-layout', async () => {
   // The default 1280px window (the chrome laid out at that width: a tiling window manager ignores the
-  // window's own), the SEO sheet open at its default width: nothing moved but the collapsed agent's
-  // rail, whose room and gap the page sheet takes (specs/workspace-layout.feature.md). `card` below is the
+  // window's own), the SEO sheet open at its default width beside the rail's names, which fit with the
+  // agent open too (specs/workspace-layout.feature.md). `card` below is the
   // page sheet: the sheet beside the others, which holds the page card.
   await go(`${origin}/default`);
   await contentsIdAt(`${origin}/default`);
@@ -144,7 +145,7 @@ test('default-width-keeps-its-layout', async () => {
   };
   try {
     await page.setViewportSize({ width: 1280, height });
-    const collapsed = { leftEdge: G, railToSheet: G, sheet: SIDEBAR_PANEL_WIDTH, sheetToCard: G, rightInset: G, card: workspaceRowWidth(1280) - workspaceRowChrome({ sidebar: true, agent: false }) - SIDEBAR_PANEL_WIDTH };
+    const collapsed = { leftEdge: G, railToSheet: G, sheet: SIDEBAR_PANEL_WIDTH, sheetToCard: G, rightInset: G, card: workspaceRowWidth(1280) - workspaceRowChrome({ sidebar: true, agent: false }, G, SIDEBAR_RAIL_NAMED_WIDTH) - SIDEBAR_PANEL_WIDTH };
     await expect
       .poll(async () => {
         const m = await measure();
@@ -304,8 +305,8 @@ test('narrow-window-keeps-the-sheets-whole', async () => {
   if ((await page.getByTestId('seo-panel').getAttribute('data-panel')) !== 'overview') await page.locator('[data-testid="seo-rail-item"][data-panel="overview"]').click();
   await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', 'overview');
   await expect(page.getByTestId('agent-panel')).toHaveCount(0);
-  // The audit is in: Overview shows its score card.
-  await expect(page.locator('.seo-score-card')).toBeVisible({ timeout: 30_000 });
+  // The audit is in: Overview shows its summary.
+  await expect(page.locator('.overview-hero')).toBeVisible({ timeout: 30_000 });
   const padding = () => page.locator('.seo-body').evaluate((el) => getComputedStyle(el).paddingLeft);
   // Inside the window's own height (main clamps the view to the window; a tiling window manager sets it).
   const height = Math.min(700, (await viewState()).content.height);
@@ -313,10 +314,10 @@ test('narrow-window-keeps-the-sheets-whole', async () => {
     // A width the panel's minimum fits: the canvas's 16px.
     await page.setViewportSize({ width: 900, height });
     await expect.poll(padding).toBe('16px');
-    // Overview's summary at the default panel width: one card, each 64px ring beside its words, nothing cut,
-    // and the findings straight above it, --space-4 (12px) down (seo-sidebar.feature.md, Overview, the summary).
-    expect(await summaryLayout()).toEqual({ rings: [64, 64], beside: [true, true], issuesGap: 12 });
-    expect(await cutText(page.locator('.seo-summary'))).toEqual([]);
+    // Overview's summary at the default panel width: one card, the score beside its words, nothing cut, and
+    // the findings straight below it, --space-4 (12px) down (seo-sidebar.feature.md, Overview, the summary).
+    expect(await summaryLayout()).toEqual({ beside: true, marks: SEO_CATEGORIES.length, issuesGap: 12 });
+    expect(await cutText(page.locator('.overview-hero'))).toEqual([]);
     // The window's minimum, and the earlier ones (626px before the Settings button joined the chrome row,
     // 588px before the agent's toggle did), which a tiling window manager may still impose: the same rules
     // hold at each.
@@ -359,10 +360,11 @@ test('narrow-window-keeps-the-sheets-whole', async () => {
           const sample = footer.cloneNode(true) as HTMLElement;
           footer.after(sample);
           try {
-            const summary = sample.querySelector('summary')!;
+            const summary = sample.querySelector('[data-testid="seo-duration"]')!;
             const quick = sample.querySelector('.finding-quick')!;
             return ['9:59:59 AM', '12:59:59 PM'].map((time) => {
-              summary.textContent = `Audited ${time}`;
+              // React's text nodes: "Audited ", the time, a space.
+              summary.childNodes[1]!.textContent = time;
               const audit = summary.getBoundingClientRect();
               const button = quick.getBoundingClientRect();
               return audit.right <= button.left && audit.top >= button.top && audit.bottom <= button.bottom;
@@ -375,21 +377,21 @@ test('narrow-window-keeps-the-sheets-whole', async () => {
       }
       const facts = await page.locator('.seo-body').evaluate((body) => {
         const limit = body.getBoundingClientRect().right - parseFloat(getComputedStyle(body).paddingRight);
-        const card = body.querySelector('.seo-score-card')!;
-        const text = card.querySelector('.seo-score-text') as HTMLElement | null;
+        const card = body.querySelector('.overview-hero')!;
+        const text = card.querySelector('.overview-score-text') as HTMLElement | null;
         const control = body.querySelector('.seo-toggle, .seo-action') as HTMLElement | null;
         const cut = (el: Element) => el.scrollWidth > el.clientWidth;
         return {
-          cardInside: [card, ...card.querySelectorAll('*')].every((el) => el.getBoundingClientRect().right <= limit + 0.5),
+          cardInside: [card, ...card.querySelectorAll('*:not(.visually-hidden)')].every((el) => el.getBoundingClientRect().right <= limit + 0.5),
           bodyScrolls: body.scrollWidth > body.clientWidth,
           textCut: text === null ? 'missing' : [text, ...text.children].filter(cut).map((el) => el.className.toString()),
           controlCut: control === null ? 'missing' : cut(control),
         };
       });
       expect(facts).toEqual({ cardInside: true, bodyScrolls: false, textCut: [], controlCut: false });
-      // The summary's rings stay beside their words, 48px under the panel's minimum (they stacked above them).
-      expect(await summaryLayout(), `${width}px`).toEqual({ rings: [48, 48], beside: [true, true], issuesGap: 12 });
-      expect(await cutText(page.locator('.seo-summary')), `${width}px`).toEqual([]);
+      // The summary's score stays beside its words, every mark of its strip in the card.
+      expect(await summaryLayout(), `${width}px`).toEqual({ beside: true, marks: SEO_CATEGORIES.length, issuesGap: 12 });
+      expect(await cutText(page.locator('.overview-hero')), `${width}px`).toEqual([]);
       // Changes: its capture card's Screenshot row and Project picker stack, so the body doesn't scroll
       // sideways and no screenshot kind (nor its label) or Project picker part is cut inside its own box
       // (overlapping kinds were cut that way, inside a body that only just fitted).
@@ -431,23 +433,18 @@ test('narrow-window-keeps-the-sheets-whole', async () => {
 });
 
 /**
- * Overview's summary card: each score row's ring width, whether the ring sits beside its words (it ends
- * where the text column starts or before, their vertical extents overlapping), and the gap from the findings
- * to the summary below (specs/margin.feature.md).
+ * Overview's summary card: whether the score sits beside its words (it ends where they start or before,
+ * their vertical extents overlapping), the strip's marks a pointer can hit inside the card, and the gap to
+ * the findings below it.
  */
-async function summaryLayout(): Promise<{ rings: number[]; beside: boolean[]; issuesGap: number }> {
-  return page.locator('.seo-summary').evaluate((summary) => {
-    const rows = [summary.querySelector('.seo-score-card'), summary.querySelector('[data-testid="ai-readiness-tile"] .ai-score')];
-    const rings: number[] = [];
-    const beside: boolean[] = [];
-    for (const row of rows) {
-      const ring = row?.querySelector('.seo-ring')?.getBoundingClientRect();
-      const text = row?.querySelector('.seo-score-text')?.getBoundingClientRect();
-      rings.push(ring ? Math.round(ring.width) : -1);
-      beside.push(!!ring && !!text && ring.right <= text.left + 0.5 && ring.top < text.bottom && text.top < ring.bottom);
-    }
+async function summaryLayout(): Promise<{ beside: boolean; marks: number; issuesGap: number }> {
+  return page.locator('.overview-hero').evaluate((summary) => {
+    const card = summary.getBoundingClientRect();
+    const score = summary.querySelector('.overview-score-value')!.getBoundingClientRect();
+    const text = summary.querySelector('.overview-score-text')!.getBoundingClientRect();
+    const marks = [...summary.querySelectorAll('.result-pick')].map((mark) => mark.getBoundingClientRect()).filter((mark) => mark.width >= 8 && mark.left >= card.left && mark.right <= card.right);
     const issues = summary.parentElement!.querySelector('.seo-issues')!.getBoundingClientRect();
-    return { rings, beside, issuesGap: Math.round(summary.getBoundingClientRect().top - issues.bottom) };
+    return { beside: score.right <= text.left + 0.5 && score.top < text.bottom && text.top < score.bottom, marks: marks.length, issuesGap: Math.round(issues.top - card.bottom) };
   });
 }
 

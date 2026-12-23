@@ -478,8 +478,12 @@ export function createAiChecksService(deps: AiChecksDeps): AiChecksMainService {
       if (running !== null && samePage(running.page, asked)) return true;
       wanted.set(tabId, { page: asked, again: again === true });
       await schedule();
+      // The request can be dropped while it waits: with its document or its tab, or by Clear Browsing Data (`idle`).
+      const shown = pageOf(tabId);
+      if (shown === null || !samePage(shown.ref, asked)) return false;
       const view = state(tabId).check;
-      return view.status !== 'unavailable' || view.reason === 'served-pending' || view.reason === 'busy-chat';
+      if (view.status === 'unavailable') return view.reason === 'served-pending' || view.reason === 'busy-chat';
+      return view.status !== 'idle';
     },
 
     refresh() {

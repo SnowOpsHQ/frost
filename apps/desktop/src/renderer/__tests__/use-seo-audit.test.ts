@@ -43,15 +43,15 @@ describe('use-seo-audit', () => {
     read.mockResolvedValueOnce(ready(1));
     await show(tab({}));
     expect(statuses()).toEqual(['ready', 'ready']);
-    // The same URL again, audited again: the read hangs. What may be copied is unknown at once; the panels
+    // The same document, audited again: the read hangs. What may be copied is unknown at once; the panels
     // keep their place for a moment, not for good.
     let answer!: (response: SeoAuditResponse) => void;
     read.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
-    await show(tab({ auditVersion: 2, documentSeq: 2 }));
+    await show(tab({ auditVersion: 2 }));
     expect(statuses()).toEqual(['ready', 'pending']);
     await pass(AUDIT_READ_GRACE_MS);
     expect(statuses()).toEqual(['pending', 'pending']);
-    await act(async () => answer(ready(2)));
+    await act(async () => answer(ready(1)));
     expect(statuses()).toEqual(['ready', 'ready']);
   });
 
@@ -68,11 +68,16 @@ describe('use-seo-audit', () => {
     expect(read).toHaveBeenCalledTimes(3);
   });
 
-  test('a-reload-is-not-current-until-audited', async () => {
+  test('a-reload-is-not-shown-until-audited', async () => {
     read.mockResolvedValue(ready(1));
     await show(tab({}));
-    // Reloaded: the panels keep the last audit until the new one is in, as main answers; the palette waits.
+    // Reloaded: neither the panels nor the palette have the last document's audit, whatever main still answers.
     await show(tab({ documentSeq: 2 }));
-    expect(statuses()).toEqual(['ready', 'pending']);
+    expect(statuses()).toEqual(['pending', 'pending']);
+    await show(tab({ auditVersion: 2, documentSeq: 2 }));
+    expect(statuses()).toEqual(['pending', 'pending']);
+    read.mockResolvedValue(ready(2));
+    await show(tab({ auditVersion: 3, documentSeq: 2 }));
+    expect(statuses()).toEqual(['ready', 'ready']);
   });
 });

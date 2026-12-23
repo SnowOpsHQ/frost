@@ -1,4 +1,4 @@
-import { formatBytes, type HreflangEntry, type HttpReport, type IndexabilityReport, type RobotsAgentVerdict, type RobotsReport } from '@app/seo-core';
+import { formatBytes, headerReading, type AuditCoverage, type HreflangEntry, type HttpReport, type IndexabilityReport, type RobotsAgentVerdict, type RobotsReport } from '@app/seo-core';
 import { ROBOTS_ALLOW_ALL_OUTCOMES, ROBOTS_OUTCOME_LABELS, type IndexabilityVerdict, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 import { formatCount } from './seo-view';
 
@@ -125,21 +125,24 @@ export interface Signal {
 
 const NOINDEX = ['noindex', 'none'];
 
-/** The verdict card's five signals: status, robots meta, X-Robots-Tag, robots.txt for Googlebot, canonical. */
-export function verdictSignals(report: IndexabilityReport): Signal[] {
+/** The verdict card's five signals: status, robots meta, X-Robots-Tag, robots.txt for Googlebot, canonical. `read`: a tag or header not read is not "None", and a part of them not "index". */
+export function verdictSignals(report: IndexabilityReport, read?: Pick<AuditCoverage['inputs'], 'robotsMeta' | 'canonical'>): Signal[] {
   const http = report.http;
   const metaNoindex = report.robotsMeta.some((meta) => meta.content.split(/[\s,]+/).some((token) => NOINDEX.includes(token)));
   const headerNoindex = report.xRobotsTag.some((tag) => tag.directives.some((d) => NOINDEX.includes(d)));
   const googlebot = report.robots?.agents.find((agent) => agent.agent === 'Googlebot');
   const canonical = report.canonical;
+  const metaRead = read?.robotsMeta.read ?? 'full';
+  const headerRead = headerReading(http, 'x-robots-tag');
+  const noCanonical = read?.canonical.read === 'none' ? 'Not read' : headerReading(http, 'link') !== 'full' ? 'None in HTML' : 'None';
   return [
     { id: 'http', label: 'HTTP', value: http ? (http.status === null ? 'Unknown' : String(http.status)) : 'Not seen', tone: http ? statusTone(http.status) : 'muted' },
-    { id: 'meta', label: 'Meta robots', value: metaNoindex ? 'noindex' : report.robotsMeta.length > 0 ? 'index' : 'None', tone: metaNoindex ? 'error' : 'ok' },
+    { id: 'meta', label: 'Meta robots', value: metaNoindex ? 'noindex' : metaRead !== 'full' ? (metaRead === 'none' ? 'Not read' : 'Partial') : report.robotsMeta.length > 0 ? 'index' : 'None', tone: metaNoindex ? 'error' : metaRead !== 'full' ? 'muted' : 'ok' },
     {
       id: 'header',
       label: 'X-Robots-Tag',
-      value: !http?.headersAvailable ? 'Unknown' : headerNoindex ? 'noindex' : report.xRobotsTag.length > 0 ? 'index' : 'None',
-      tone: !http?.headersAvailable ? 'muted' : headerNoindex ? 'error' : 'ok',
+      value: headerNoindex ? 'noindex' : headerRead !== 'full' ? (headerRead === 'none' ? 'Unknown' : 'Partial') : report.xRobotsTag.length > 0 ? 'index' : 'None',
+      tone: headerNoindex ? 'error' : headerRead !== 'full' ? 'muted' : 'ok',
     },
     {
       id: 'robots',
@@ -150,8 +153,8 @@ export function verdictSignals(report: IndexabilityReport): Signal[] {
     {
       id: 'canonical',
       label: 'Canonical',
-      value: canonical.effective === null ? 'None' : canonical.conflict ? 'Conflict' : canonical.elsewhere ? 'Elsewhere' : 'Self',
-      tone: canonical.effective === null ? 'muted' : canonical.conflict ? 'warn' : canonical.elsewhere ? 'warn' : 'ok',
+      value: canonical.effective === null ? noCanonical : canonical.conflict ? 'Conflict' : canonical.elsewhere ? 'Elsewhere' : canonical.unsure ? 'Partial' : 'Self',
+      tone: canonical.effective === null ? 'muted' : canonical.conflict ? 'warn' : canonical.elsewhere ? 'warn' : canonical.unsure ? 'muted' : 'ok',
     },
   ];
 }

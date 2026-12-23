@@ -333,10 +333,13 @@ export function clearHistoryRangeMessage(range: HistoryClearRange): string {
  * The History view's project filter: every visit, or only visits whose URL (without its fragment) is
  * a live page of that live project (Unfiled included: it can hold pages) (`history.list`'s `projectId`). Each listed visit carries
  * `changeCount`: how many times frost recorded the page changing, summed over its capture lanes
- * (`ci_versions` stored at that URL, less one per lane); `0` when never captured or never changed.
+ * (the versions stored at that URL or in a lane one of its captures went into, less one per lane); `0` when never captured or never changed; and
+ * `versionCount`: how many versions of the page are stored (`0`: never captured).
  */
 export const HISTORY_ALL_PAGES_LABEL = 'All pages' as const;
 export const HISTORY_PROJECT_FILTER_LABEL = 'Show pages from' as const;
+/** The project filter is chips up to this many projects (Unfiled included), a select past it. */
+export const HISTORY_PROJECT_CHIPS_MAX = 4;
 export const HISTORY_CLEAR_RANGE_LABEL = 'Clear history from' as const;
 
 /** A visit's change count as the row shows it (`null` for none). */
@@ -344,6 +347,36 @@ export function historyChangeLabel(count: number | undefined): string | null {
   if (count === undefined || count <= 0) return null;
   return count === 1 ? '1 change' : `${count.toLocaleString('en-US')} changes`;
 }
+
+/** The page's stored versions and the changes between them, as a visit's details say them. */
+export function historyVersionsLabel(versions: number | undefined, changes: number | undefined): string {
+  if (versions === undefined) return HISTORY_VIEW_TEXT.versionsNotKnown;
+  if (versions <= 0) return HISTORY_VIEW_TEXT.noVersions;
+  const saved = versions === 1 ? '1 version' : `${versions.toLocaleString('en-US')} versions`;
+  const changed = historyChangeLabel(changes);
+  return changed === null ? saved : `${saved}, ${changed}`;
+}
+
+/** The History view's details and its clear controls. */
+export const HISTORY_VIEW_TEXT = {
+  address: 'Address',
+  lastVisit: 'Last visit',
+  project: 'Project',
+  noProject: 'Not in a project',
+  projectFailed: 'The projects could not be read.',
+  /** The visits could not be read (never said as "No history yet"). */
+  unread: 'Your history could not be read. Close this sheet and open it again.',
+  moreUnread: 'The next visits could not be read. Try again.',
+  versions: 'Saved versions',
+  noVersions: 'None',
+  versionsNotKnown: 'Not known',
+  audit: 'Last audit',
+  openNewTab: 'Open in a new tab',
+  openHere: 'Open here',
+  addToProject: 'Add to a project…',
+  remove: 'Delete from history',
+  clear: 'Clear history…',
+} as const;
 
 /** The Settings view's History section (`SETTINGS_SECTIONS`: `history`). */
 export const HISTORY_SETTINGS_TEXT = {

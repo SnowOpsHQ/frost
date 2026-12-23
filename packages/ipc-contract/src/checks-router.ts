@@ -4,7 +4,7 @@ import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { ChecksPageInputSchema, ChecksStopInputSchema, ChecksWatchInputSchema } from '@app/specs/seo-checks.schema';
 import type { ChecksState } from '@app/specs/seo-checks.spec';
 import type { ChecksService } from './checks-service';
-import { onPage } from './page-ref';
+import { startOnPage } from './page-ref';
 import { enforceSender, middleware, publicProcedure, router } from './trpc';
 
 // The link, sitemap and hreflang checks ↔ main (Phase 2.5 Task 7; spec `seo-checks.schema.ts`;
@@ -36,7 +36,7 @@ async function watchChecks(checks: ChecksService, tabId: number, sinceVersion: n
 
 /**
  * `watch` answers the tab's checks (`ChecksState`) once they change after `sinceVersion`;
- * `checkLinks`, `checkSitemaps` and `checkHreflang` whether that check runs now; `stop` whether one
+ * `checkLinks`, `checkSitemaps` and `checkHreflang` whether that check runs now, or why not (`PageStart`); `stop` whether one
  * was stopped.
  */
 export const checksRouter = router({
@@ -49,17 +49,17 @@ export const checksRouter = router({
     .use(enforceSender)
     .use(requireChecks)
     .input(ChecksPageInputSchema)
-    .mutation(({ ctx, input }) => onPage(ctx, input.page) && ctx.checks.checkLinks(input.page.tabId) === true),
+    .mutation(({ ctx, input }) => startOnPage(ctx, input.page, () => ctx.checks.checkLinks(input.page.tabId))),
   checkSitemaps: publicProcedure
     .use(enforceSender)
     .use(requireChecks)
     .input(ChecksPageInputSchema)
-    .mutation(({ ctx, input }) => onPage(ctx, input.page) && ctx.checks.checkSitemaps(input.page.tabId) === true),
+    .mutation(({ ctx, input }) => startOnPage(ctx, input.page, () => ctx.checks.checkSitemaps(input.page.tabId))),
   checkHreflang: publicProcedure
     .use(enforceSender)
     .use(requireChecks)
     .input(ChecksPageInputSchema)
-    .mutation(({ ctx, input }) => onPage(ctx, input.page) && ctx.checks.checkHreflang(input.page.tabId) === true),
+    .mutation(({ ctx, input }) => startOnPage(ctx, input.page, () => ctx.checks.checkHreflang(input.page.tabId))),
   stop: publicProcedure
     .use(enforceSender)
     .use(requireChecks)

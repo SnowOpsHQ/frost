@@ -46,7 +46,7 @@
  * `RANK_CSV_SAVE_DIALOG`). Zod side: `rankings.schema.ts`; acceptance: `rankings.feature.md`, Router and Export.
  */
 import type { SearchEngineId } from './browser-polish.spec';
-import type { RetentionMode } from './capture-db.spec';
+import { RETENTION_FILTERS_NOTE, type RetentionMode } from './capture-db.spec';
 import type { SerpResultType } from './serp-selector-pack.spec';
 import type { SerpDevice, SerpFeatureType } from './serp.spec';
 import { MAX_PROJECT_COMPETITORS, SEARCH_KEY_VERSION, type SerpReadingSource } from './workspace-db.spec';
@@ -349,13 +349,34 @@ export function changeLabel(change: RankRow['change']): string {
 }
 
 /**
+ * The Compare view's headline: how the site itself moved between two readings of one search (`site` a
+ * before, b after), from the two stored points only. "Up" and "down" need a position on both sides; with
+ * two different searches (`sameSearch` false) nothing moved, so it only says where the site is in each.
+ * It is about organic positions only and says so: the site may still be in a SERP feature of the page.
+ */
+export function compareHeadline(site: { readonly a: RankPoint; readonly b: RankPoint } | null, sameSearch: boolean): string {
+  if (site === null) return sameSearch ? 'What moved between two readings' : 'Two searches side by side';
+  const [a, b] = [rankLabel(site.a), rankLabel(site.b)];
+  if (!sameSearch) return `Your site's organic position: ${a} in the first search, ${b} in the second`;
+  const [before, after] = [site.a.outcome, site.b.outcome];
+  if (before === 'ranked' && after === 'ranked' && site.a.position !== null && site.b.position !== null && site.a.page === site.b.page) {
+    const change = site.a.position - site.b.position;
+    return change === 0 ? `Your site stayed at ${b}` : `Your site moved ${change > 0 ? 'up' : 'down'} ${Math.abs(change)}, from ${a} to ${b}`;
+  }
+  if (before === 'not-found' && after === 'ranked') return `Your site came into the organic results of this page at ${b}, from ${a}`;
+  if (before === 'ranked' && after === 'not-found') return `Your site dropped out of the organic results of this page, from ${a} to ${b}`;
+  if (before === 'not-found' && after === 'not-found') return 'Your site has no organic position in either reading';
+  return `Your site's organic position: ${a} before, ${b} after`;
+}
+
+/**
  * The rankings view's note on how far back history goes (Decision 15: a reading lives as long as its
  * capture), by the project's retention mode (`{n}` its value), and on whose view a position is.
  */
 export const RANK_HISTORY_NOTE = {
-  forever: 'This project keeps every capture, so its rank history reaches back to the first reading.',
-  versions: 'This project keeps the newest {n} versions of each search, so its rank history reaches back only that far; result pages change often, so that can be days.',
-  days: 'This project keeps captures for {n} days, so its rank history reaches back {n} days.',
+  forever: 'This project keeps every capture, so its rank history reaches back to the oldest one stored.',
+  versions: `This project keeps the newest {n} versions of each search in each render profile, and the newest {n} API readings of each search, so its rank history reaches back only that far; result pages change often, so that can be days. ${RETENTION_FILTERS_NOTE}`,
+  days: `This project keeps captures and API readings for {n} days, and always the newest version of each search in each render profile and the newest API reading of each search, so its rank history reaches back {n} days, and further only for those. ${RETENTION_FILTERS_NOTE}`,
   profile: 'Positions are as your signed-in browser profile sees them: an engine may tailor results to the account, location and history of that profile.',
 } as const;
 
@@ -367,11 +388,20 @@ export function rankHistoryNote(policy: { readonly mode: RetentionMode; readonly
 
 // ---- Comparing two readings ---------------------------------------------------------------------
 
-/** How a domain moved from reading A (the earlier pick) to reading B. */
-export const COMPARE_MOVEMENTS = ['up', 'down', 'same', 'new', 'gone'] as const;
+/**
+ * How a domain moved from reading A (the earlier pick) to reading B; `unknown`: it is missing from a side
+ * that was not read whole (unreadable, or a reader cap cut its organic results), so it may be there.
+ */
+export const COMPARE_MOVEMENTS = ['up', 'down', 'same', 'new', 'gone', 'unknown'] as const;
 export type CompareMovement = (typeof COMPARE_MOVEMENTS)[number];
 
-/** One side of a comparison. `features` lists the SERP feature types on its page (in page order, each once). */
+/**
+ * One side of a comparison. `organicRead`: its organic results; `organicUnnamed`: those of them whose domain
+ * could not be identified (a redirect that could not be resolved), so they are in no row. `complete`: every
+ * organic result of its page was read; `featuresComplete`: the
+ * page was read to its end, whatever it held (a reader cap may cut the features and not the organic
+ * results). `features` lists the SERP feature types read on it (in page order, each once).
+ */
 export interface SerpComparisonSide {
   readonly readingId: string;
   readonly at: number;
@@ -379,7 +409,9 @@ export interface SerpComparisonSide {
   readonly filters: SerpFilters;
   readonly status: 'ready' | 'unreadable';
   readonly organicRead: number;
+  readonly organicUnnamed: number;
   readonly complete: boolean;
+  readonly featuresComplete: boolean;
   readonly features: readonly SerpFeatureType[];
 }
 
@@ -403,7 +435,8 @@ export interface SerpComparisonRow {
 }
 
 /**
- * Two readings side by side (`compareSerps`): per owner domain, then which feature types each page has,
+ * Two readings side by side (`compareSerps`): per owner domain, then which feature types each page has
+ * (`null`: not known, as the page was not read to its end, or frost does not look for that type there),
  * and the site's own point on each side (the full Decision 7 rule; `null` with no site). `truncated`
  * when `RANK_LIMITS.maxRows` cut the rows (the site's and competitors' rows are always kept).
  */
@@ -411,7 +444,7 @@ export interface SerpComparison {
   readonly a: SerpComparisonSide;
   readonly b: SerpComparisonSide;
   readonly rows: readonly SerpComparisonRow[];
-  readonly features: readonly { readonly type: SerpFeatureType; readonly a: boolean; readonly b: boolean }[];
+  readonly features: readonly { readonly type: SerpFeatureType; readonly a: boolean | null; readonly b: boolean | null }[];
   readonly site: { readonly a: RankPoint; readonly b: RankPoint } | null;
   readonly truncated: boolean;
 }
@@ -464,8 +497,16 @@ export type RankTableAnswer =
  * `rankings.series`: one search's points in the range (oldest first, at most
  * `RANK_LIMITS.maxPointsPerSeries`), `capped` as a table row's is: the store held more of its readings in
  * the range than it answered (past `maxPointsPerSeries`, or cut by the read's byte budget).
+ * `competitors`: the project's competitors, each with its position in the very readings of `points`
+ * (one per point, in their order; `null`: no position known in that reading).
  */
-export type RankSeriesAnswer = { readonly status: 'ok'; readonly searchKey: string; readonly points: readonly RankPoint[]; readonly capped: boolean } | RankingsRefused;
+export interface RankSeriesCompetitor {
+  readonly host: string;
+  readonly positions: readonly (number | null)[];
+}
+export type RankSeriesAnswer =
+  | { readonly status: 'ok'; readonly searchKey: string; readonly points: readonly RankPoint[]; readonly capped: boolean; readonly competitors: readonly RankSeriesCompetitor[] }
+  | RankingsRefused;
 
 /** One reading of a search, as the Compare view's date picker lists it. */
 export interface ReadingDate {
@@ -477,8 +518,8 @@ export interface ReadingDate {
 /** At most this many dates per search (`rankings.readingDates`; the newest). */
 export const MAX_READING_DATES = RANK_LIMITS.maxPointsPerSeries;
 
-/** `rankings.readingDates`: one search's readings, newest first, at most `MAX_READING_DATES`. */
-export type ReadingDatesAnswer = { readonly status: 'ok'; readonly dates: readonly ReadingDate[] } | RankingsRefused;
+/** `rankings.readingDates`: one search's readings, newest first, at most `MAX_READING_DATES`; `truncated` when it has older ones. */
+export type ReadingDatesAnswer = { readonly status: 'ok'; readonly dates: readonly ReadingDate[]; readonly truncated: boolean } | RankingsRefused;
 
 /** `rankings.compare`: two readings of one live project side by side (`compareSerps`). */
 export type CompareAnswer = { readonly status: 'ok'; readonly comparison: SerpComparison } | RankingsRefused;
@@ -535,9 +576,13 @@ export const DEFAULT_RANK_RANGE: RankRange = '30d';
 
 /**
  * The rank table's columns, in order (the view's header; one more per competitor, named by its
- * domain, after them). Not the CSV's (`RANK_CSV_COLUMNS`).
+ * domain, after them). The search's cell also names its engine, locale, device, filters and tags. Not
+ * the CSV's (`RANK_CSV_COLUMNS`).
  */
-export const RANK_TABLE_COLUMNS = ['Search', 'Engine', 'Locale', 'Device', 'Filters', 'Tags', 'Position', 'Change', 'Best', 'Trend', 'Last checked'] as const;
+export const RANK_TABLE_COLUMNS = ['Search', 'Position', 'Change', 'Best', 'Trend', 'Last checked'] as const;
+
+/** How a tracked search's position changed, in words (`{n}`: places; `up` is closer to 1). */
+export const RANK_CHANGE_LABELS = { up: 'Up {n}', down: 'Down {n}', same: 'Same', new: 'New', lost: 'Lost' } as const;
 
 /** How a domain moved, as the Compare view says it (`{n}`: places). */
 export const COMPARE_MOVEMENT_LABELS: Readonly<Record<CompareMovement, string>> = {
@@ -546,6 +591,7 @@ export const COMPARE_MOVEMENT_LABELS: Readonly<Record<CompareMovement, string>> 
   same: 'Same',
   new: 'New',
   gone: 'Gone',
+  unknown: 'Not known',
 };
 
 /** The Rankings and Compare views' own wording. */
@@ -562,18 +608,61 @@ export const RANK_VIEW_TEXT = {
   noReading: 'Never',
   openResultPage: 'Open this result page',
   seriesEmpty: 'No readings of this search in this range.',
+  /** Said under the rank table: which way is better, in words. */
+  lowerIsBetter: 'Position 1 is the top of the results: a lower number is better.',
+  /** The table of the chosen range and tag is being read (the last one's figures are not shown as its own). */
+  reading: 'Reading…',
+  /** Said over a rank table that is wider than its sheet. */
+  moreColumns: 'There are more columns: scroll the table sideways to see them.',
+  tableRegion: 'Rank table',
+  positionOverTime: 'Position over time',
+  oneReading: 'One reading in this range: a line needs two.',
+  nothingToDraw: 'None of these readings has a position to draw.',
+  exportOpen: 'Export…',
   alsoIn: 'Also in',
   copied: 'Copied {n} rows as CSV.',
   notCopied: 'Nothing was copied.',
   saved: 'Saved {n} rows as CSV.',
   saveCancelled: 'Nothing was saved.',
-  exportKinds: { table: 'The table as shown', history: 'Every reading' },
-  compareNeedsTwo: 'Choose a search and a date on each side.',
+  exportKinds: { table: 'The table as shown', history: 'Its readings, one per line' },
+  /** Said with that choice when a search has more readings in the range than were read (`RankTableRow.capped`). */
+  exportCapped: 'Some searches have more readings in this range: only the newest ones read are exported.',
+  compareNeedsTwo: 'Choose a search and two of its readings.',
+  compareOther: 'Compare other readings',
+  compareDifferentSearch: 'Compare with a different search',
+  compareOneSearch: 'Compare two readings of one search',
+  /** Two different searches are side by side: nothing between them happened over time. */
+  compareDifferentNote: 'These are two different searches: a difference between them is not a change over time.',
+  compareSides: { before: 'Before', after: 'After', first: 'First search', second: 'Second search', firstReading: 'First reading', secondReading: 'Second reading' },
+  compareAll: 'All',
+  /** The same chip when `truncated` cut the domains: its count, and every other's, is of the ones listed. */
+  compareAllShown: 'All shown',
+  /** Said by the pickers when they do not hold every search, or every reading of one. */
+  compareSearchesTruncated: `Only the first ${RANK_LIMITS.maxRows} searches of this project can be chosen here.`,
+  compareDatesTruncated: `Only the newest ${RANK_LIMITS.maxPointsPerSeries} readings of a search can be chosen here.`,
   compareNoDates: 'This search has no readings yet.',
   compareSame: 'Choose two different readings.',
-  compareTruncated: `Showing the first ${RANK_LIMITS.maxRows} domains; your site and competitors are always listed.`,
+  compareTruncated: `Showing ${RANK_LIMITS.maxRows} of the domains on these pages: your site and competitors, then the others by position. The numbers here count only these.`,
   unreadableDate: 'unreadable',
+  /** A side of a comparison frost could not read, and one it read only the first organic results of (`{side}`, `{n}`). */
+  compareUnreadable: '{side}: this result page could not be read, so what was on it is not known.',
+  compareCut: '{side}: only the first {n} organic results were read, so a domain missing here may still be on the page.',
+  /** A side whose page was not read to its end, though its organic results were. */
+  compareFeaturesCut: '{side}: the page was not read to its end, so a SERP feature missing here may still be on it.',
+  /** Organic results that are in no row, by side (`{n}` of its `{total}`). */
+  compareUnnamed: '{side}: the site of {n} of its {total} organic results could not be identified. They are not listed, and a domain missing here may be one of them.',
+  /** Said under the SERP features when a side was read whole by a source not known to look for every type. */
+  compareFeatureNotReported:
+    'Unknown: frost does not look for that feature on that engine, the data API does not report it, or the page was read with another version of its selector pack, so what it looked for is no longer known.',
+  compareNoResults: 'No organic results on either page.',
+  /** Organic results were read, but not one of them has a domain. */
+  compareNoDomains: 'The site of none of the organic results read could be identified, so there are no domains to compare.',
+  /** What a side says of a domain or feature it cannot be asked about: it was not read, or not read whole. */
+  unreadable: 'Unreadable',
+  unknown: 'Unknown',
   siteRole: 'Your site',
+  /** The site's owner domain in Compare, where its positions are not the exact site's (subdomains not counted). */
+  siteDomainRole: 'Your domain with its subdomains',
   competitorRole: 'Competitor',
   present: 'Yes',
   absent: 'No',

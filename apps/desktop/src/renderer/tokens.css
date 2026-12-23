@@ -33,7 +33,7 @@
   --palette-width: 640px;
 
   /* ---- Browser polish: History (was in styles.css) */
-  --history-width: 760px;
+  --history-width: 980px;
 
   /* ---- Projects (was in styles.css) */
   --projects-width: 980px;
@@ -134,6 +134,7 @@
   --h-field: 38px;
   --h-chrome: 56px;
   --w-rail: 48px;
+  --w-rail-named: 152px;
   --w-panel: 360px;
   --icon-size: 18px;
   --icon-stroke: 1.9;

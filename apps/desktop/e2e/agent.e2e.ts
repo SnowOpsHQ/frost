@@ -50,6 +50,7 @@ import {
   SKILL_LIBRARY_WORDS,
   SKILL_USER_LABEL,
 } from '@app/specs/agent-data.spec';
+import { IPC_BRIDGE_KEY } from '@app/specs/ipc-transport.spec';
 import { BUILTIN_SKILL_CATEGORY, BUILTIN_SKILL_IDS, SKILL_CATEGORIES, SKILL_CATEGORY_LABELS, SKILL_USER_MARK } from '@app/specs/skills.spec';
 import { AGENT_MCP_PARTITION, MCP_NO_SANDBOX_SENTENCE, mcpCommandLine } from '@app/specs/agent-mcp.spec';
 import { MCP_PRESET_WORDS, MCP_PRESETS } from '@app/specs/agent-mcp-presets.spec';
@@ -428,6 +429,80 @@ const coveredLines = (id: string) =>
     return { lines: lines().length, covered };
   });
 
+test('agent-notice-and-skill-page-fit-a-short-panel', async () => {
+  const next = `${tlsSite.origin}/next/${'a-long-path/'.repeat(20)}`;
+  const id = await launchWith([{ text: ['Hello.'] }, { toolCalls: [{ toolName: 'navigate', input: { url: next } }] }, { text: ['Not opened.'] }], `/start?${'a-long-address-'.repeat(12)}`);
+  const notice = page.getByTestId('agent-notice');
+  /** A send main refuses, as from another window: the panel shows why. */
+  const refused = (input: Record<string, unknown>) =>
+    page.evaluate(({ key, input }) => (window as unknown as Record<string, { invoke(e: unknown): Promise<unknown> }>)[key]!.invoke({ type: 'mutation', path: 'agent.send', input }), { key: IPC_BRIDGE_KEY, input });
+  /** Whether all of `id` is on screen in the panel, with nothing over its ends. */
+  const whole = (id: string) =>
+    page.getByTestId(id).evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const panel = el.closest('[data-testid="agent-panel"]')!.getBoundingClientRect();
+      const seen = (y: number) => el.contains(document.elementFromPoint(box.left + box.width / 2, y));
+      return box.height > 0 && box.top >= panel.top && box.bottom <= panel.bottom && box.left >= panel.left && box.right <= panel.right && seen(box.top + 3) && seen(box.bottom - 3);
+    });
+  const settled = () => page.waitForTimeout(300);
+  await send('Hello');
+  await expect(assistantTexts().last()).toHaveText('Hello.');
+  await page.getByTestId('new-tab').click();
+  await go(`${site.origin}/next`);
+  await contentsIdAt(`${site.origin}/next`);
+  await page.setViewportSize({ width: 1_280, height: 680 });
+  try {
+    await menu(DEVTOOLS_MENU_ID);
+    await expect(page.getByTestId('devtools')).toBeVisible();
+    // The other tab's page named, and a refusal over it: both can be read, and Run shows with the page it is about.
+    await openSkillMenu();
+    await skillOption('audit-this-page').click();
+    await expect(page.getByTestId('agent-skill-target')).toContainText('“This page” is another tab: ');
+    for (const [width, height] of [[1_280, 680], [664, 560]] as const) {
+      await page.setViewportSize({ width, height });
+      await settled();
+      const run = page.getByTestId('agent-skill-run');
+      await run.focus();
+      await run.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+      for (const id of ['agent-skill-target', 'agent-skill-run']) expect.soft(await whole(id), `${id} at ${width}x${height}`).toBe(true);
+      // Refused there, it comes into view by itself, and the focus stays on Run.
+      await refused({ chatId: null, skillId: 'audit-this-page', page: { tabId: 1, documentSeq: 99, url: 'https://gone.example/' } });
+      await expect.poll(() => whole('agent-notice'), `notice at ${width}x${height}`).toBe(true);
+      await expect(run).toBeFocused();
+      // The chat's page moves on while the line is out of view: it comes into view, naming the new page.
+      await run.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+      await app!.evaluate(({ webContents }, { id, to }) => webContents.fromId(id)!.executeJavaScript(`history.pushState({}, '', ${JSON.stringify(to)})`), { id: id!, to: `/start?moved=${width}` });
+      await expect(page.getByTestId('agent-skill-target')).toContainText(`moved=${width}`);
+      await expect.poll(() => whole('agent-skill-target'), `a changed page at ${width}x${height}`).toBe(true);
+    }
+    // A request waits: it has the room, and the refusal gives way to it until it is answered.
+    await openSkillMenu();
+    await skillOption('').click();
+    await page.setViewportSize({ width: 1_280, height: 680 });
+    await send('Open the secure next page');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    await refused({ chatId: null, text: 'Another' });
+    await expect(notice).toHaveCount(1);
+    for (const [width, height] of [[1_280, 680], [664, 560]] as const) {
+      await page.setViewportSize({ width, height });
+      await settled();
+      await expect(notice, `${width}x${height}`).toBeHidden();
+      const room = await approvalCard().evaluate((el) => el.clientHeight - (el.lastElementChild as HTMLElement).offsetHeight);
+      expect.soft(room, `${width}x${height}`).toBeGreaterThanOrEqual(34);
+      expect.soft(await whole('agent-deny'), `Deny at ${width}x${height}`).toBe(true);
+    }
+    await page.setViewportSize({ width: 1_280, height: 680 });
+    await page.getByTestId('agent-deny').click();
+    await expect(assistantTexts().last()).toHaveText('Not opened.');
+    await expect(notice).toBeVisible();
+    await notice.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(page.getByTestId('agent-input')).toBeFocused();
+  } finally {
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
 test('agent-approval-reads-in-a-short-panel', async () => {
   // The SEO Devtools Drawer open leaves the panel little height; a site that can be always allowed has the tallest answers.
   const next = `${tlsSite.origin}/next/${'a-long-path/'.repeat(20)}?q=${'z'.repeat(200)}`;
@@ -455,7 +530,14 @@ test('agent-approval-reads-in-a-short-panel', async () => {
         await page.setViewportSize({ width, height });
         const name = `${ask} at ${width}x${height}`;
         await setHash('');
-        const before = await answers();
+        // The panels around the card take their new sizes over a few frames (more of them on a slow runner): from there on it stands.
+        let before = await answers();
+        await expect(async () => {
+          const last = before;
+          await page.waitForTimeout(200);
+          before = await answers();
+          expect(before).toEqual(last);
+        }, name).toPass({ intervals: [0], timeout: 10_000 });
         const card = (await approvalCard().boundingBox())!;
         // Two lines of the request at least; nothing shows under the answers, and nothing runs sideways.
         const fit = await approvalCard().evaluate((el) => ({ room: el.clientHeight - (el.lastElementChild as HTMLElement).offsetHeight, under: Math.round(el.getBoundingClientRect().bottom - el.lastElementChild!.getBoundingClientRect().bottom), sideways: el.scrollWidth - el.clientWidth }));
@@ -1512,6 +1594,27 @@ test('agent-skill-narrows-tools', async () => {
   expect(await urlOf(id!)).toBe(`${site.origin}/start`);
   // Back to a message field once the run started.
   await expect(page.getByTestId('agent-input')).toBeVisible();
+});
+
+test('agent-skill-names-the-tab-it-is-about', async () => {
+  await launchWith([{ text: ['Hello.'] }, { text: ['That page reads well.'] }]);
+  await send('Hello');
+  await expect(assistantTexts().last()).toHaveText('Hello.');
+  // Another tab comes on screen; the chat stays on its own.
+  await page.getByTestId('new-tab').click();
+  await go(`${site.origin}/next`);
+  await contentsIdAt(`${site.origin}/next`);
+  await openSkillMenu();
+  await skillOption('audit-this-page').click();
+  const target = page.getByTestId('agent-skill-target');
+  await expect(target).toBeVisible();
+  await expect(target).toContainText('“This page” is another tab: ');
+  await expect(target).toContainText(`${site.origin}/start`);
+  // Its own tab on screen again: "this page" is the page the person sees, so nothing is added.
+  await strip().first().click();
+  await expect(target).toHaveText('');
+  await page.getByTestId('agent-skill-run').click();
+  await expect(assistantTexts().last()).toHaveText('That page reads well.');
 });
 
 test('agent-skill-pack-listed', async () => {

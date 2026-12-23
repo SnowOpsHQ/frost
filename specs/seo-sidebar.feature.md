@@ -69,6 +69,11 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   still extract once `AUDIT_MAX_WAIT_MS` after the first.
 - **Scenario: audit-ignores-fragment-changes** — a `#fragment`-only in-page navigation keeps the
   ready audit (no extraction, still `ready` for the new URL); a reload of the same URL audits again.
+- **Scenario: a-new-document-has-no-audit-yet** — once a document commits (a reload of the same URL too)
+  the last one's audit, and one still under way in it, is no answer: `pending` until its own is there. The
+  audit summary stays.
+- **Scenario: a-load-that-was-stopped-is-audited** — a document that stops loading before its end (Stop, a
+  dropped connection) is audited as far as it came; a load that ended is not audited again for it.
 - **Scenario: audit-active-tab-only** — Events in a background tab extract nothing. On activation,
   a missing or stale audit waits `AUDIT_DEBOUNCE_MS`, including after a background route change.
   A current audit does not rerun. A tab whose debounce is pending when another tab is activated does not extract
@@ -84,7 +89,7 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   before its fragment is matched by its first `maxUrlChars` characters: its audit is ready (first
   and final analyses alike), and a snapshot that differs within them is still dropped.
 - **Scenario: audit-names-its-document** — a ready answer carries the `documentSeq` its extraction read: after a
-  reload of the same URL it is still the last document's until the new one is audited.
+  reload of the same URL there is none until the new document is audited.
 - **Scenario: audit-runs-coalesce** — while an extraction is in flight in a tab (even past its
   timeout), page events and reruns start no second one; it runs once, after the first settles. A
   new document (`did-navigate`) releases the wait.
@@ -123,19 +128,20 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
 - **Scenario: length-indicator** — below the minimum `short`, above the maximum `long`, else `ok`;
   missing `missing`.
 - **Scenario: rail-statuses** — each available panel's dot comes from `panelStatus`; unavailable
-  panels have none; nothing without a ready audit.
+  panels have none; nothing without a ready audit. A panel with nothing to fix is `unchecked` ("Not fully
+  checked", a dashed ring), never a pass, while one of its areas was not read in full (`auditCoverage`):
+  Compliance until the accessibility check has run, JavaScript while the served HTML is read, Overview with any.
 - **Scenario: tooltip-is-bidi-isolated** — a page value's tooltip is wrapped in U+2068 … U+2069.
-- **Scenario: response-matches-tab** — an answer is shown only for the tab it was fetched for and
-  only while its `url` is the tab's URL; otherwise the sidebar shows `pending`. When the tab's audit changed
-  (`auditKey`: `auditVersion`, an error, a crash), the last answer stays while the new one is read, so a panel
-  keeps its place, but not once that read is late.
+- **Scenario: response-matches-tab** — an answer is shown only for the tab it was fetched for, while its `url` is
+  the tab's URL and, with an audit, while the tab shows the document it read (`documentSeq`, main's own mark: the same address loaded
+  again is another); otherwise the sidebar shows `pending`. When the audit of the same document changed (`auditKey`: `auditVersion`,
+  an error, a crash), the last answer stays while the new one is read, so a panel keeps its place, but not once that read is late.
 - **Scenario: current-response-is-the-tabs-very-audit** — the Command Palette, whose copies preview what they
-  copy, gets main's latest answer or `pending`: never the last one while another is read, nor an audit of
-  another document (`documentSeq`: main keeps answering the last document's audit while a reload is audited).
+  copy, gets what is shown only when it is main's latest answer: never the last one while another is read.
 - **Scenario: a-late-audit-read-shows-no-old-audit** (`use-seo-audit.test.ts`) — a read that fails, or has no answer
   after `AUDIT_READ_GRACE_MS`, makes the answer `pending`; a failed one is asked again after as long.
-- **Scenario: a-reload-is-not-current-until-audited** (`use-seo-audit.test.ts`) — after a reload of the same URL the
-  panels keep the audit main still answers; what the palette gets is `pending` until the new document is audited.
+- **Scenario: a-reload-is-not-shown-until-audited** (`use-seo-audit.test.ts`) — after a reload of the same URL the
+  panels and the palette are `pending` until the new document is audited.
 
 ## Sidebar (renderer)
 - Docks left of the page area: the rail (`SIDEBAR_RAIL_WIDTH`) at the window's edge, then the
@@ -150,31 +156,62 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   disabled, labelled `COMING_SOON_LABEL`, without a dot. Since Tasks 5 and 6 every panel is available.
   Unpinned panels are in the rail's "More panels" menu (`MORE_PANELS_LABEL`), whose dot is the worst
   status it holds; an open unpinned panel also shows on the rail while it is open.
-- A rail item's label shows as a tooltip within `RAIL_TOOLTIP_DELAY_MS` of hovering or focusing it while the
+- **The rail's names** (surface polish 6, pick SEO Rail C). Every panel has its name beside its icon and
+  its status at the right, in one column, so the rail reads without a tooltip. A gap with a hairline
+  parts the kinds of panel (`RAIL_GROUPS`), between two shown items of different kinds only. The
+  rail is then `SIDEBAR_RAIL_NAMED_WIDTH` (152px) wide, 104px more than its icons. Names are the
+  default. The toggle at the rail's foot, after App Settings, folds them away and brings them back
+  (`RAIL_TOGGLE_LABELS`); frost remembers the choice (`SIDEBAR_RAIL_STORAGE_KEY`).
+- **The names fold by themselves in a narrow row.** They show only where the named rail, the open
+  docks at their default widths and the page's minimum fit together (`railNamesFit`). At 1280px that
+  is every combination of docks; the SEO Sheet alone needs 864px, the Agent Panel alone 884px and both
+  1252px. At the 664px minimum window the names show while both docks are closed, and opening either
+  dock leaves the 48px icon rail, so there the names never cost a dock any room, nor the page any
+  while a dock is open. The
+  choice is kept: with room again, the names return. While they have no room the toggle stays in
+  its place, `aria-disabled`, and its tooltip says why (`RAIL_NAMES_NO_ROOM`). The SEO Sheet folding for
+  the Agent Panel (`margin-lends-room-to-agent`) still counts the icon rail: names go first.
+- On the icon rail, an item's label shows as a tooltip within `RAIL_TOOLTIP_DELAY_MS` of hovering or focusing it while the
   panel is open (drawn over the panel; moving to the next item shows its label at once). With the
   panel collapsed the tab's view sits beside the rail and would cover it, so the item keeps the
   native `title` tooltip instead.
-- Overview (see `seo-sheet-workflows.feature.md`): keep every error and warning visible in
-  ranked order. Opening the notices disclosure shows all findings. Each issue expands to its
-  reason, remedy, facts and samples. Show the health score and count of checks that ran and
-  passed (`SeoAudit.passed`, `seo-rules.feature.md`) once below the findings.
+- Overview (see `seo-sheet-workflows.feature.md`; surface polish 6, pick Overview C): the summary card
+  first. It has the health score at `--text-display`, its band and the count of checks that ran and
+  passed (`SeoAudit.passed`, `seo-rules.feature.md`), then the 19 check areas (`SEO_CATEGORIES`) as one
+  strip (`ResultStrip`, `surface-parts.feature.md`) with a legend of the counts it has, then the
+  AI-readiness row. A mark moves to its row in the Checks list at the end of the panel.
+- An area whose check did not run, or did not read all it needs, is dashed with the reason, and the legend
+  counts it apart from the passes: Accessibility until its test ran whole ("Not run", "Checking…", "Partial"),
+  Page speed with a vital or a request size missing ("Partial"), a head tag the page has that was not read
+  ("Not read") and so on. Which, and why, is `auditCoverage`'s to say (`seo-rules.feature.md`, What was read).
+  Findings such an area has already win over that, and both are said.
+- "Every on-page check passed." stands only with all 19 areas passed; else, with nothing to fix, it is "No errors
+  or warnings." The search preview says a title or description was not read rather than missing.
+- Then the findings: every error and warning visible in ranked order, "Highlight" (everything) at the
+  right of the "N to fix" line, and the first one open on its fix, its "Open in …" button and "Why and
+  evidence" (reason, facts and samples) in one row. An open finding is one card. The notices disclosure
+  shows the rest.
 - Overview, "Page" card (Phase 9 Task 8, `page-type.feature.md`): the page type worked out on this
   device (`audit.pageType`), its confidence and the signals that decided it; and the intent of the
   page's target query (the Content panel's), classified on this device only when a target is set
   and on-device intent is ready.
-- Overview, AI-readiness tile (Phase 9 Task 8, `ai-readiness.feature.md`, AI readiness views): the
-  AI-readiness score (pending, or the score with "Based on k of n checks"), separate from the health
-  score, and "Open AI readiness", which opens the Visibility panel and moves focus to its rail item.
-- Overview, Margin (`margin.feature.md`): lead with the compact status and ranked findings, then
-  the detailed summary. The summary keeps the health score, AI-readiness tile
-  and "Highlight everything" together. Its 64px rings stay beside their words, 48px under the
-  panel's minimum. The gap from the findings to the summary is 12px. See
+- Overview, AI-readiness row (Phase 9 Task 8, `ai-readiness.feature.md`, AI readiness views): the
+  AI-readiness score ("100 so far, 3 of 4 run", "100 from all 4 checks", or "No score yet"), separate from the
+  health score, its scored checks as a small strip with an empty mark for one not run, and "Open" (named
+  "Open AI readiness"), which opens the Visibility panel and moves focus to its rail item.
+- Overview's gaps (`margin.feature.md`): 12px between the summary card, the findings and the cards
+  after them. Nothing in the summary is cut under the panel's minimum. See
   `margin-prioritises-findings` and `narrow-window-keeps-the-sheets-whole`.
-- On-Page: title (with its length and an indicator against `TITLE_MIN_CHARS`…`TITLE_MAX_CHARS`;
-  since Phase 2.5 Task 3 "too long" is the width a result shows, `seo-content.feature.md`),
-  meta description (likewise), URL, canonical, meta robots, lang, viewport, the heading outline
-  (indented, `H1`…`H6` tags), word count, link summary (internal, external, nofollow) and image
-  summary (total, missing alt).
+- On-Page (surface polish 6, picks SEO Sheet C and On-Page C): one card of section rows (`SheetSection`), each
+  with its one-line answer: Search appearance and Headings, open to start with, then URL and indexing,
+  Content, Links and Images. Search appearance has the title (its length against
+  `TITLE_MIN_CHARS`…`TITLE_MAX_CHARS`; since Phase 2.5 Task 3 "too long" is the width a result shows,
+  `seo-content.feature.md`) and the meta description (likewise), each with its verdict at the right of its
+  name, the words a result drops marked in the text (mobile's cut, the shorter one), and one line of
+  characters and width. Headings has the levels in use and the whole outline (indented, `H1`…`H6`
+  tags), with highlight and Copy as CSV as icons. The rest: URL, canonical, meta robots, lang,
+  viewport; word count; link summary (internal, external, nofollow, other); image summary (total, missing
+  alt); each of the last three with a button to its panel.
 - States: `pending` shows a skeleton; `unavailable` its reason's message and Retry (`seo.rerun`); an
   empty tab a hint. The audit is fetched while the panel is collapsed too, so the rail's dots stay
   current.
@@ -183,7 +220,12 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   `seo-panels.feature.md`). Long values are cut with CSS, the full value in `title`,
   wrapped in U+2068 … U+2069 so a bidi override in it cannot reorder the tooltip.
 - A noindexed page's score card says `NOT_INDEXABLE_LABEL` in place of the band and names the tags.
-- Collapsing the panel from inside it moves focus to the open panel's rail item.
+- Collapsing the panel from inside it moves focus to the open panel's rail item. What the reader opened, the
+  scroll position and the focus over an audit, a reload and a visit to another panel: `surface-parts.feature.md`,
+  The SEO Sheet's frame.
+- **Scenario: rail-scroll-hands-the-focus-on** (`seo-rail.test.ts`) — when the window grows until every rail item
+  fits, the scroll button goes: focus on it moves to the open panel's item, else the last one in view. Focus
+  elsewhere stays.
 
 ## End to end (`apps/desktop/e2e/seo-sidebar.e2e.ts`, loopback pages)
 - **Scenario: good-page-scores-high** — a well-formed page scores at least 90 (band `good`) with no
@@ -230,6 +272,43 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
 - **Scenario: narrow-window-keeps-page-usable** — with the chrome 500 px wide the tab's view keeps
   `PAGE_MIN_WIDTH` less the page sheet's inset at both sides (312px), the sidebar narrows (the rail stays), and a click in the page still lands.
 
+## The rail's names (`renderer/__tests__/sidebar-layout.test.ts`, `seo-rail.test.ts`)
+- **Scenario: rail-names-fit-the-row** — `railNamesFit` holds from the exact width where the named
+  rail, the open docks' defaults, the gaps and the page's minimum fit; at 1280px with both docks, not at
+  664px with either; never decided by a dragged width.
+- **Scenario: rail-choice-is-remembered** — `names` by default and for an unreadable value; the toggle
+  stores `icons` and `names`; a row without room shows icons and stores nothing.
+- **Scenario: named-rail-takes-its-room** — with its names the rail takes 152px of the row, and the
+  docks' room and maximums follow.
+- **Scenario: rail-shows-names-and-groups** — with names, each item shows its panel's name and no
+  tooltip, the first shown item of each kind but the first starts a group, and Settings then the toggle
+  end the rail; with icons the names stay in the accessible names, the groups go.
+- **Scenario: rail-names-fold-and-return** (e2e `seo-sidebar.e2e.ts`) — at 1280px with both docks open
+  the rail is 152px with its names; "Show icons only" folds it to 48px and the page takes the 104px; the
+  choice survives a reload. At 664px the names show alone, and opening the SEO Sheet or the Agent Panel
+  leaves 48px and the page its minimum, with the toggle `aria-disabled`; closing it brings the names back.
+
+## Overview and On-Page (`renderer/__tests__/overview-view.test.ts`, `overview-page-type.test.ts`, `on-page.test.ts`)
+- **Scenario: check-areas-worst-first** — each area's worst severity, its counts in words, and the legend:
+  only the counts there are, adding up to the 19 areas.
+- **Scenario: check-areas-not-run** — an area whose check did not run is `unchecked` with its reason, never
+  a pass; findings it has still show, with the reason beside them. A ready JavaScript report on a served page
+  cut short is "Partial", and without the response's headers so is what a Link header may add to.
+- **Scenario: check-areas-read-in-part** — a list cut at its limit, a page read in part and an unread robots.txt
+  are not passes; hidden headings alone are no reason, nor is a head tag that was read.
+- **Scenario: all-clear-only-when-every-area-ran** — "Every on-page check passed." needs every area passed.
+- **Scenario: preview-does-not-call-an-unread-tag-missing** — "(title not read)", "Meta description not read."
+- **Scenario: strip-jumps-to-the-check** — a mark moves focus to its row in the Checks list.
+- **Scenario: first-finding-starts-open** — the worst finding is open on its fix, and a click closes it; with
+  nothing to fix, or only notices, none is.
+- **Scenario: a-late-first-finding-starts-open** (`seo-sheet-sequences.test.ts`) — the page is clean until robots.txt
+  answers for the same extraction: its finding is open. A worse one after it leaves the open one open, and one the
+  reader closed stays closed.
+- **Scenario: on-page-sections-answer** — the six rows in order, the first two open, each with its answer;
+  a description cut on mobile has the dropped words marked and the verdict "Cut off on mobile".
+- **Scenario: on-page-evidence-says-what-was-not-read** — under the answers too: hidden headings are said to be
+  left out, "Showing the first 300 of 900" is only for a full list, and what was not read is not a zero.
+
 ## Resize and pins (Phase 11 Task 10, Decision 12; `renderer/__tests__/sidebar-layout.test.ts`)
 Spec: `SIDEBAR_PANEL_WIDTH_RANGE`, `SIDEBAR_WIDTH_STORAGE_KEY`, `SIDEBAR_PINS_STORAGE_KEY`,
 `ALWAYS_PINNED_PANELS`, `MORE_PANELS_LABEL`, `PIN_PANEL_LABEL`; the agent pane's
@@ -250,11 +329,11 @@ Spec: `SIDEBAR_PANEL_WIDTH_RANGE`, `SIDEBAR_WIDTH_STORAGE_KEY`, `SIDEBAR_PINS_ST
   Home / End go to the ends, other keys do nothing; never past the allowed range.
 - **Scenario: pins-persist-overview-stays** — the unpinned list round-trips through storage; unknown
   ids and Overview are ignored; Overview cannot be unpinned.
-- **Scenario: more-shows-worst-status** — the More dot is `error` over `warn` over `pass` among the
+- **Scenario: more-shows-worst-status** — the More dot is `error` over `warn` over `unchecked` over `pass` among the
   unpinned panels; none when none of them has a status.
 - **Scenario: jump-to-unpinned-panel-shows-it** — the open unpinned panel is on the rail in its
   `SEO_PANELS` place; once another panel opens (or the sidebar collapses) it is gone again.
-- **Scenario: drag-resize-moves-page-view** (e2e `seo-sidebar.e2e.ts`) — from the default width
+- **Scenario: drag-resize-moves-page-view** (e2e `seo-sidebar.e2e.ts`) — on the icon rail, from the default width
   and again from the panel's minimum (Home), dragging the separator by 100 px moves the tab's view's
   left edge by 100 px and narrows it by as much (the width is stored). The drag from the default
   width is skipped on Windows, for a cause a CI probe confirmed (run 43893592708): the runner parks

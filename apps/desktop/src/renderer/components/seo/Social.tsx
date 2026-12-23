@@ -1,11 +1,11 @@
 import { PreviewImage } from '../PreviewImage';
-import { useState } from 'react';
 import { socialPreview, type SeoAudit, type SocialCard, type SocialImage, type SocialSource } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SOCIAL_TAGS, type SocialTag } from '@app/specs/seo-limits.spec';
 import { ImagePlaceholderArt } from '../../icons';
 import { auditRef, Flash, PanelIssues, UrlActions, useFlash } from './actions';
 import { FactRow, PageText, Section } from './parts';
+import { KeptDetails, useKept } from './SheetSection';
 
 // Social (acceptance `seo-panels.feature.md`, Social): the Open Graph and Twitter card tags, and two
 // previews drawn by frost from their text, each from its own fallback chain: the large-image card
@@ -66,7 +66,7 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
   const preview = socialPreview(audit.page);
   const { large, summary } = preview;
   const site = preview.siteName ?? preview.domain;
-  const [mode, setMode] = useState('Open Graph');
+  const [mode, setMode] = useKept('social-card', 'Open Graph');
   const insecure = audit.findings.find((f) => f.ruleId === 'og-image-not-https');
   const sameImage = !!large.image?.resolved && summary.image !== null && large.image.resolved === summary.image.resolved;
   return (
@@ -146,14 +146,14 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
         ) : null}
       </Section>
 
-      <details className="sheet-details">
+      <KeptDetails id="og-tags" className="sheet-details">
         <summary>Open Graph tags</summary>
         <TagRows tags={OG_TAGS} values={audit.page.social} ogUrl={audit.page.ogUrl} />
-      </details>
-      <details className="sheet-details">
+      </KeptDetails>
+      <KeptDetails id="twitter-tags" className="sheet-details">
         <summary>Twitter card tags</summary>
         <TagRows tags={TWITTER_TAGS} values={audit.page.social} />
-      </details>
+      </KeptDetails>
       <Flash message={message} testId="seo-social-flash" />
     </div>
   );

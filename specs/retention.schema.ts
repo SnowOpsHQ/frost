@@ -5,6 +5,7 @@
  * here). Every input is strict; a policy is `forever` with no N, or N within its bounds.
  */
 import { z } from 'zod';
+import { MAX_DATE_TIME } from './date-range.spec';
 import { PURGE_REASONS, RETENTION_MODES, UUIDV7_PATTERN } from './capture-db.spec';
 import {
   PURGE_LOG_LIMIT,
@@ -22,6 +23,8 @@ export * from './retention.spec';
 
 const id = z.string().regex(UUIDV7_PATTERN);
 const count = z.int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+/** A time shown, ordered or paged by (`date-range.spec.ts`): past it every date formatter throws. */
+const time = z.int().nonnegative().max(MAX_DATE_TIME);
 const bounded = (mode: keyof typeof RETENTION_VALUE_BOUNDS) => z.int().min(RETENTION_VALUE_BOUNDS[mode].min).max(RETENTION_VALUE_BOUNDS[mode].max);
 
 // ---- Inputs ------------------------------------------------------------------------------------
@@ -85,10 +88,11 @@ export const PurgeLogAnswerSchema = z.strictObject({
         policy: z.strictObject({ mode: z.enum([...RETENTION_MODES, 'all']), value: count.nullable() }).nullable(),
         counts,
         bytes: count,
-        createdAt: count,
+        createdAt: time,
       }),
     )
     .max(PURGE_LOG_LIMIT),
+  unread: z.literal(true).optional(),
 }) satisfies z.ZodType<PurgeLogAnswer>;
 
 export const CompactAnswerSchema = z.discriminatedUnion('status', [z.strictObject({ status: z.literal('compacted'), before: count, after: count }), refused]) satisfies z.ZodType<CompactAnswer>;

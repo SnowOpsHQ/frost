@@ -177,6 +177,14 @@ async function openContent(url: string): Promise<void> {
   await expect(page.getByTestId('seo-content')).toBeVisible({ timeout: AUDIT_WAIT });
 }
 
+/** Shows one of the panel's four views (seo-content.feature.md, Panel). */
+async function showView(view: 'snippet' | 'query' | 'ngrams' | 'readability'): Promise<void> {
+  const segment = page.locator(`[data-testid="seo-content-view"][data-view="${view}"]`);
+  await segment.click();
+  await expect(segment).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId(`seo-content-${view}`)).toBeVisible();
+}
+
 /** A box the sentence overlay draws (document coordinates, CSS px) and its label (`''` on a sentence's later lines). */
 interface SentenceBox {
   readonly label: string;
@@ -245,6 +253,7 @@ test('content-panel-on-article', async () => {
   await expect(railItem('content')).toHaveAttribute('aria-label', 'Content');
   await openContent(articleUrl());
   // n-grams: counts as information, with where each phrase appears.
+  await showView('ngrams');
   await page.locator('[data-testid="seo-ngram-size"][data-size="2"]').click();
   const greenTea = page.getByTestId('seo-ngram').filter({ has: page.getByTestId('seo-ngram-text').getByText('green tea', { exact: true }) });
   await expect(greenTea).toHaveCount(1);
@@ -268,13 +277,16 @@ test('content-panel-on-article', async () => {
 
 test('snippet-editor-previews', async () => {
   await openContent(articleUrl());
+  await showView('snippet');
   // The page's own title is wider than a desktop result shows: cut with an ellipsis, within budget.
   const desktopTitle = page.getByTestId('seo-serp-desktop-title');
   await expect(desktopTitle).toHaveAttribute('data-truncated', 'true');
-  const shown = (await desktopTitle.textContent())!;
-  expect(shown.endsWith(SNIPPET_ELLIPSIS)).toBe(true);
-  expect(WIDE_TITLE.startsWith(shown.slice(0, -1))).toBe(true);
-  expect(textWidth(shown, 'title')).toBeLessThanOrEqual(SNIPPET_BUDGETS_PX.titleDesktop);
+  // The whole title stays in sight: what shows, then the lost words struck through.
+  const lost = (await desktopTitle.locator('s').textContent())!;
+  expect(lost.length).toBeGreaterThan(0);
+  expect((await desktopTitle.textContent())!.replace('Not shown: ', '')).toBe(WIDE_TITLE);
+  expect(textWidth(WIDE_TITLE.slice(0, -lost.length).trimEnd() + SNIPPET_ELLIPSIS, 'title')).toBeLessThanOrEqual(SNIPPET_BUDGETS_PX.titleDesktop);
+  await expect(page.getByTestId('seo-width-description-text')).toHaveText('Cut on mobile');
   await expect(page.getByTestId('seo-width-title')).toHaveAttribute('data-state', 'over');
   // The description fits on desktop but not on mobile.
   await expect(page.getByTestId('seo-serp-desktop-description')).toHaveText(DESCRIPTION);
@@ -284,7 +296,8 @@ test('snippet-editor-previews', async () => {
   // No favicon or other image is loaded into the chrome: the previews use a drawn glyph.
   expect(await sidebar().evaluate((root) => ({ img: root.querySelectorAll('img').length, glyphs: root.querySelectorAll('.seo-serp-glyph').length }))).toEqual({ img: 0, glyphs: 2 });
   // At 300px (design-tokens.feature.md, The panels at 300px): the address line breaks only between its
-  // crumbs, a meter's verdict keeps each number with its unit, and no text is cut.
+  // crumbs, a ruler's width keeps its number with its unit, and no text is cut.
+  await page.locator('[data-testid="seo-serp-device"][data-device="both"]').click();
   const meters = page.locator('.seo-width-meters').first();
   await atNarrowestPanel(page, async () => {
     for (const device of ['desktop', 'mobile'] as const) {
@@ -300,7 +313,11 @@ test('snippet-editor-previews', async () => {
       expect(split).toHaveLength(0);
       expect(await cutText(page.getByTestId(`seo-serp-${device}`))).toEqual([]);
     }
-    expect(await page.getByTestId('seo-width-title-text').textContent()).toMatch(/^[\d,]+\u00a0px of about [\d,]+\u00a0px: cut$/);
+    expect(await page.getByTestId('seo-width-title').locator('.seo-width-meter-width').textContent()).toMatch(/^[\d,]+\u00a0px of about 580\u00a0px$/);
+    // The two limits' numbers stay apart.
+    const limits = await page.getByTestId('seo-width-description').locator('text').evaluateAll((all) => all.map((text) => text.getBoundingClientRect()).map(({ left, right }) => ({ left, right })));
+    expect(limits).toHaveLength(2);
+    expect(limits[0]!.right).toBeLessThan(limits[1]!.left);
     expect(await cutText(meters)).toEqual([]);
   });
 
@@ -311,6 +328,7 @@ test('snippet-editor-previews', async () => {
   expect(await app!.evaluate(({ clipboard }) => clipboard.readText())).toBe(`<title>${WIDE_TITLE}</title>\n<meta name="description" content="${DESCRIPTION}">`);
 
   // A draft starts from the page's values; editing it updates both previews live.
+  await showView('snippet');
   await page.getByTestId('seo-snippet-add').click();
   await expect(page.getByTestId('seo-draft-title')).toHaveValue(WIDE_TITLE);
   await page.getByTestId('seo-draft-title').fill('Green tea & <biscuits>: a short guide');
@@ -322,16 +340,17 @@ test('snippet-editor-previews', async () => {
   expect(
     await page.getByTestId('seo-width-title').locator('.seo-width-meter-fill').evaluate((element) => {
       const fill = element as unknown as SVGRectElement;
+      const group = fill.parentElement!;
       const track = fill.ownerSVGElement!.querySelector('.seo-width-meter-track')!;
       const clip = fill.ownerSVGElement!.querySelector('clipPath');
       const shape = clip?.querySelector('rect');
       return {
-        refersToIt: clip !== null && fill.getAttribute('clip-path') === `url(#${clip.id})`,
+        refersToIt: clip !== null && group.getAttribute('clip-path') === `url(#${clip.id})`,
         shape: shape ? ['x', 'y', 'width', 'height', 'rx'].map((a) => shape.getAttribute(a)) : null,
         track: ['x', 'y', 'width', 'height', 'rx'].map((a) => track.getAttribute(a)),
       };
     }),
-  ).toEqual({ refersToIt: true, shape: ['0', '0', '100', '6', '3'], track: ['0', '0', '100', '6', '3'] });
+  ).toEqual({ refersToIt: true, shape: ['0', '3', '100%', '6', '3'], track: ['0', '3', '100%', '6', '3'] });
   await page.getByTestId('seo-draft-description').fill('Short "quoted" text.');
   await expect(page.getByTestId('seo-serp-mobile-description')).toHaveText('Short "quoted" text.');
   // Copy as HTML of the draft: saved first, escaped by main.
@@ -345,8 +364,32 @@ test('snippet-editor-previews', async () => {
 });
 
 // Phase 11 Task 3: the result preview's schema facts, toggles, site-name override and rich variants.
+// What the reader copies is the page's text: frost's own "Not shown:" at the cut is for assistive technology alone.
+test('cut-text-copies-as-the-page-wrote-it', async () => {
+  await openContent(articleUrl());
+  /** Selects the whole text of `testId` and copies it as the user would. */
+  const copied = async (testId: string) => {
+    await expect(page.getByTestId(testId).locator('.cut-lost')).not.toHaveCount(0);
+    await app!.evaluate(({ clipboard }) => clipboard.writeText('before'));
+    await page.getByTestId(testId).evaluate((el) => getSelection()!.selectAllChildren(el));
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.copy());
+    await expect.poll(() => app!.evaluate(({ clipboard }) => clipboard.readText())).not.toBe('before');
+    return app!.evaluate(({ clipboard }) => clipboard.readText());
+  };
+  await showView('snippet');
+  await page.locator('[data-testid="seo-serp-device"][data-device="both"]').click();
+  expect(await copied('seo-serp-desktop-title')).toBe(WIDE_TITLE);
+  expect(await copied('seo-serp-mobile-description')).toBe(DESCRIPTION);
+  await railItem('on-page').click();
+  expect(await copied('seo-fact-title-value')).toBe(WIDE_TITLE);
+  expect(await copied('seo-fact-description-value')).toBe(DESCRIPTION);
+  // Assistive technology still hears it.
+  await expect(page.getByTestId('seo-fact-title-value')).toContainText('Not shown: ');
+});
+
 test('serp-preview-schema-facts-and-variants', async () => {
   await openContent(`${site.origin}/guides/sencha`);
+  await showView('snippet');
   const host = new URL(site.origin).host;
   // The standard previews: the WebSite's name (markup is text), a drawn monogram, the schema trail in position order, the date and rating.
   for (const device of ['desktop', 'mobile']) {
@@ -361,6 +404,12 @@ test('serp-preview-schema-facts-and-variants', async () => {
   // No favicon, thumbnail or other image is loaded into the chrome; the page's markup made no element.
   expect(await sidebar().evaluate((root) => ({ img: root.querySelectorAll('img').length, b: root.querySelectorAll('b').length, style: root.querySelectorAll('[style]').length }))).toEqual({ img: 0, b: 0, style: 0 });
 
+  // Both devices, and Preview options, which stays open under the preview.
+  await page.locator('[data-testid="seo-serp-device"][data-device="both"]').click();
+  const options = page.getByTestId('seo-serp-options');
+  const optionsAnswer = page.getByTestId('seo-serp-options-answer');
+  await expect(optionsAnswer).toHaveText('Standard format');
+  await options.locator('summary').click();
   // The toggles hide their parts (session only).
   const toggle = (name: string) => page.locator(`[data-testid="seo-serp-toggle"][data-toggle="${name}"]`);
   await toggle('date').click();
@@ -383,22 +432,19 @@ test('serp-preview-schema-facts-and-variants', async () => {
   const variant = (name: string) => page.locator(`[data-testid="seo-serp-variant"][data-variant="${name}"]`);
   const card = page.getByTestId('seo-serp-variant-card');
   const lines = () => card.getByTestId('seo-serp-card-line').allTextContents();
-  await page.locator('.format-menu summary').click();
   await variant('top-stories').click();
+  await expect(optionsAnswer).toHaveText('Top stories format');
   await expect(card).toHaveAttribute('data-variant', 'top-stories');
   await expect(page.getByTestId('seo-serp-desktop')).toHaveCount(0);
   expect(await lines()).toEqual(['L' + RICH_SITE_NAME, 'How to brew sencha', 'Mar 4, 2025']);
-  await page.locator('.format-menu summary').click();
   await variant('video').click();
   await expect(card).toHaveAttribute('data-variant', 'video');
   expect(await lines()).toEqual(['2:05', 'Brewing sencha in two minutes', `${RICH_SITE_NAME} · Mar 1, 2025`]);
-  await page.locator('.format-menu summary').click();
   await variant('recipe').click();
   await expect(card).toHaveAttribute('data-variant', 'recipe');
   expect(await lines()).toEqual(['Iced sencha', 'L' + RICH_SITE_NAME, '1 hr 10 min · Makes 2 glasses']);
   await expect(page.getByTestId('seo-serp-preview-note')).toHaveText(SERP_PREVIEW_NOTE);
   expect(await sidebar().evaluate((root) => root.querySelectorAll('img').length)).toBe(0);
-  await page.locator('.format-menu summary').click();
   await variant('standard').click();
   await expect(page.getByTestId('seo-serp-desktop')).toBeVisible();
 
@@ -418,6 +464,7 @@ test('serp-preview-schema-facts-and-variants', async () => {
 // Phase 11 Task 3: Copy JSON-LD, through main's clipboard.
 test('copy-jsonld', async () => {
   await openContent(`${site.origin}/guides/sencha`);
+  await showView('snippet');
   // The page's own blocks that fed the preview: every one but the Organization, formatted.
   await app!.evaluate(({ clipboard }) => clipboard.writeText('before'));
   await page.getByTestId('seo-snippet-copy-jsonld').click();
@@ -425,6 +472,7 @@ test('copy-jsonld', async () => {
   const copied = await app!.evaluate(({ clipboard }) => clipboard.readText());
   expect(copied.split('\n\n').map((block) => JSON.parse(block) as unknown)).toEqual(RICH_BLOCKS.slice(1));
   // A suggested JSON-LD main builds, with the session's site-name override; every < escaped.
+  await page.getByTestId('seo-serp-options').locator('summary').click();
   await page.getByTestId('seo-serp-site-name-input').fill('Tea <shop>');
   await page.getByTestId('seo-snippet-copy-jsonld-suggested').click();
   await expect(page.getByTestId('seo-content-flash')).toHaveText('Copied suggested JSON-LD');
@@ -447,8 +495,10 @@ test('target-query-persists', async () => {
   // A function: the page object changes with the relaunch below.
   const draft = () => page.locator('[data-testid="seo-snippet-source"][data-source="draft"]');
   await expect(draft()).toHaveCount(0);
+  await showView('snippet');
   await page.getByTestId('seo-snippet-add').click();
   await page.getByTestId('seo-draft-title').fill('A draft that survives a relaunch');
+  await showView('query');
   await page.getByTestId('seo-query-input').fill('green tea');
   const place = (name: string) => page.locator(`[data-testid="seo-query-place"][data-place="${name}"]`);
   await expect(place('title')).toHaveAttribute('data-presence', 'all');
@@ -476,11 +526,13 @@ test('target-query-persists', async () => {
   await expect(page.getByTestId('seo-query-input')).toHaveValue('green tea kettle');
   await expect(place('title')).toHaveAttribute('data-presence', 'some');
   await expect(draft()).toHaveCount(1);
+  await showView('snippet');
   await draft().click();
   await expect(page.getByTestId('seo-draft-title')).toHaveValue('A draft that survives a relaunch');
   // Deleting the draft and clearing the query remove them.
   await page.getByTestId('seo-draft-delete').click();
   await expect(draft()).toHaveCount(0);
+  await showView('query');
   await page.getByTestId('seo-query-clear').click();
   await expect(page.getByTestId('seo-query-input')).toHaveValue('');
   await expect(page.getByTestId('seo-query-checklist')).toHaveCount(0);
@@ -523,7 +575,9 @@ async function clearBrowsingDataAsks(calls: () => Promise<unknown[]>): Promise<v
 /** Stores a query and a draft for the article (through the panel), and waits until main has them. */
 async function writeNotes(): Promise<void> {
   await openContent(articleUrl());
+  await showView('query');
   await page.getByTestId('seo-query-input').fill('loose leaf');
+  await showView('snippet');
   await page.getByTestId('seo-snippet-add').click();
   await page.getByTestId('seo-draft-title').fill('A note to delete');
   await railItem('overview').click();
@@ -560,7 +614,8 @@ test('delete-all-notes-and-clear-browsing-data', async () => {
   await expect(page.getByTestId('seo-content-flash')).toHaveText('Nothing was deleted');
   expect((await calls())[0]).toMatchObject({ message: 'Delete all content notes?' });
   expect(await storedNotes()).toEqual({ query: 'loose leaf', drafts: 1 });
-  await page.getByTestId('seo-content-notes').locator('summary').click();
+  // The row is as the reader left it.
+  await expect(page.getByTestId('seo-content-notes')).toHaveAttribute('open');
   await page.getByTestId('seo-notes-delete-all').click();
   await expect(page.getByTestId('seo-content-flash')).toHaveText('Every content note deleted');
   // The open panel drops them at once.
@@ -574,6 +629,7 @@ test('clear-browsing-data-resets-open-content-panel', async () => {
   const drafts = () => page.locator('[data-testid="seo-snippet-source"][data-source="draft"]');
   await writeNotes();
   // An edit not saved yet (saves wait for typing to pause) when the notes are deleted.
+  await showView('query');
   await page.getByTestId('seo-query-input').fill('loose leaf tin');
   const calls = await stubMessageBoxes([{ response: 0, checkboxChecked: true }]);
   await clearBrowsingDataAsks(calls);
@@ -583,9 +639,11 @@ test('clear-browsing-data-resets-open-content-panel', async () => {
   // The pending edit was not saved afterwards: main has nothing.
   expect(await storedNotes()).toEqual({ query: '', drafts: 0 });
   // A later edit stores only itself; nothing deleted comes back with it.
+  await showView('query');
   await page.getByTestId('seo-query-input').fill('oolong');
   await expect.poll(storedNotes).toEqual({ query: 'oolong', drafts: 0 });
   // Leaves no note for the other tests.
+  await showView('query');
   await page.getByTestId('seo-query-clear').click();
   await expect.poll(storedNotes).toEqual({ query: '', drafts: 0 });
 });
@@ -594,8 +652,10 @@ test('content-page-text-is-inert', async () => {
   await openContent(`${site.origin}/inert`);
   await expect(page.getByTestId('seo-serp-desktop-title')).toHaveText('<img src=x onerror=top.__pwned=1> ‮evil title');
   await expect(page.getByTestId('seo-serp-desktop-description')).toHaveText('<script>top.__pwned=2</script> described');
+  await showView('ngrams');
   await page.locator('[data-testid="seo-ngram-size"][data-size="1"]').click();
   expect(await page.getByTestId('seo-ngram-text').allTextContents()).toEqual(expect.arrayContaining(['onerror', 'reversed']));
+  await showView('query');
   await page.getByTestId('seo-query-input').fill('<img src=x>');
   await expect(page.getByTestId('seo-query-checklist')).toBeVisible();
   const elements = await sidebar().evaluate((root) => ({
@@ -665,6 +725,7 @@ test('content-highlight-sentences-leaves-no-residue', async () => {
   expect(await run(id, `(() => { const d = document.createElement('div'); d.setAttribute('style', 'position: absolute'); document.body.append(d); const p = getComputedStyle(d).position; d.remove(); return p; })()`)).toBe('static');
   await expect(page.getByTestId('seo-difficult-heading')).toHaveText('Difficult sentences (3)');
   const before = await pageDom(id);
+  await showView('readability');
   const toggle = page.getByTestId('seo-highlight-sentences');
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await toggle.click();
@@ -728,6 +789,7 @@ test('content-highlight-sentences-leaves-no-residue', async () => {
   await expect(page.getByTestId('seo-highlight-sentences')).toHaveAttribute('aria-pressed', 'false');
 
   // On again, then a navigation (the Content panel stays open): the mode resets and nothing is left in the new page either.
+  await showView('readability');
   await page.getByTestId('seo-highlight-sentences').click();
   await expect.poll(async () => (await overlay(id))?.boxes ?? 0).toBeGreaterThan(0);
   const next = `${site.origin}/es/te-verde`;
@@ -743,6 +805,7 @@ test('highlight-keyphrase-from-ngram', async () => {
   await openContent(url);
   const id = await contentsIdAt(url);
   const before = await pageDom(id);
+  await showView('ngrams');
   await page.locator('[data-testid="seo-ngram-size"][data-size="2"]').click();
   const row = page.getByTestId('seo-ngram').filter({ has: page.getByTestId('seo-ngram-text').getByText('running shoes', { exact: true }) });
   await expect(row.getByTestId('seo-ngram-count')).toHaveText('4');
@@ -764,6 +827,7 @@ test('highlight-keyphrase-from-ngram', async () => {
   await expect.poll(async () => (await pageDom(id)).html).toBe(before.html);
   expect(await overlay(id)).toBeNull();
   await railItem('content').click();
+  await showView('ngrams');
   await page.locator('[data-testid="seo-ngram-size"][data-size="2"]').click();
   await expect(row.getByTestId('seo-ngram-highlight')).toHaveAttribute('aria-pressed', 'false');
 });
@@ -805,6 +869,7 @@ test('content-gsc-suggestion-sets-target', async () => {
 
   await connectSearchConsole();
   await openContent(articleUrl());
+  await showView('query');
   const suggestions = page.getByTestId('gsc-target-suggestions');
   await expect(suggestions).toHaveAttribute('data-state', 'list');
   // The page's top queries (the fake's, most clicks first), at most five, each with "Use as target".
@@ -851,6 +916,7 @@ test('content-target-pages-marks-this-page', async () => {
   await openContent(articleUrl());
   await expect(page.getByTestId('gsc-target-suggestions')).toHaveAttribute('data-state', 'list');
   // A target query of this test's own, set as the user does.
+  await showView('query');
   await page.getByTestId('gsc-target-suggestion').nth(2).getByTestId('gsc-target-use').click();
   await expect(page.getByTestId('seo-query-input')).toHaveValue('fake query 3');
   // The query→page check: the property's pages Google showed for it, this page marked, its place said.

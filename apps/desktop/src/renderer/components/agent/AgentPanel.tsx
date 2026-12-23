@@ -9,7 +9,7 @@ import type { FloatingRect } from '@app/specs/floating-view.spec';
 import { pageRefOf } from '@app/specs/page-ref.spec';
 import { agentActions } from '../../agent-actions';
 import { agentPaletteSources, onAgentPanelRequest, setPaletteSkills } from '../../agent-palette';
-import { chatHeading, runningChatId, skillPage, skillRunChatId } from '../../agent-view';
+import { chatHeading, runningChatId, skillPage, skillRunChatId, skillTab } from '../../agent-view';
 import { ChevronIcon, PlusIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { usePaneLayout } from '../../sidebar-layout';
@@ -19,6 +19,7 @@ import { AgentChatList } from './AgentChatList';
 import { ChatgptComposerBar } from './AgentChatgpt';
 import { AgentComposer } from './AgentComposer';
 import { AgentGrants } from './AgentGrants';
+import { AgentNotice } from './AgentNotice';
 import { AgentSettings } from './AgentSettings';
 import { AgentSkills } from './AgentSkills';
 import { BackIcon, ChatsIcon, SlidersIcon } from './agent-icons';
@@ -81,9 +82,10 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
   // The palette's "Run skill" actions offer what main lists now, and nothing while a turn runs.
   const skills = state?.skills;
   const running = state?.running === true;
+  const onScreen = state?.active ?? null;
   useEffect(() => {
-    setPaletteSkills({ skills: skills ?? [], running });
-  }, [skills, running]);
+    setPaletteSkills({ skills: skills ?? [], running, active: onScreen });
+  }, [skills, running, onScreen]);
   useEffect(() => () => setPaletteSkills({ skills: [], running: false }), []);
 
   // The palette's requests.
@@ -234,7 +236,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
           <>
             <div className="agent-body">
               {view === 'chat' ? (
-                <AgentChat active={active} running={state.running} setup={state.setup} notice={state.notice} audit={chatAudit} onOpenSettings={() => go('settings')} />
+                <AgentChat active={active} running={state.running} setup={state.setup} audit={chatAudit} onOpenSettings={() => go('settings')} />
               ) : view === 'chats' ? (
                 <AgentChatList chats={state.chats} activeId={active?.id ?? null} onSelected={() => go('chat')} onOpenRetention={() => go('history')} chatRetention={state.chatRetention} />
               ) : (
@@ -254,6 +256,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
                 on the panel's lower edge, so a thread that grows while it waits never moves its answers. */}
             {state.approval !== null ? <AgentApprovalCard key={state.approval.request.id} denyRef={deny} approval={state.approval} covered={covered} floatingAt={floatingAt} context={{ activeChatId: active?.id ?? null, chats: state.chats, tab: tab === undefined ? null : { id: tab.id, url: tab.url } }} /> : null}
             <footer className="agent-foot" hidden={!agentViewHasComposer(view) && !waiting}>
+              <AgentNotice notice={state.notice} onOpenSettings={agentViewHasComposer(view) ? () => go('settings') : null} onDismissed={() => (input.current ?? picker.current)?.focus()} />
               <ChatgptComposerBar setup={state.setup} />
               <AgentComposer
                 chatId={active?.id ?? null}
@@ -267,6 +270,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
                 setup={state.setup}
                 active={active}
                 skillPage={skillPage(active, tabs, tab?.id ?? null)}
+                skillTab={skillTab(active, tabs, tab?.id ?? null)}
               />
             </footer>
           </>

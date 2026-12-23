@@ -114,13 +114,24 @@
   margin: 0;
 }
 
-/* Too narrow for two columns: the list alone, each row with its second line back (styles.css). */
+/* Too narrow for two columns: the pane under the list, with its words only (what a command does and sends is
+   read here before it runs). Its height is the same for every command, so no row moves as the selection does. */
 @container palette (max-width: 540px) {
   .palette-body {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(48px, 1fr) minmax(0, 104px);
   }
 
   .palette-preview {
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+    border-top: 1px solid var(--divider);
+    border-left: 0;
+  }
+
+  .palette-preview-title,
+  .palette-scale,
+  .palette-preview > .palette-preview-facts {
     display: none;
   }
 }

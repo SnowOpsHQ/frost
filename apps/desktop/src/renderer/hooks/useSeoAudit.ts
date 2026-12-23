@@ -16,8 +16,8 @@ export interface SeoAuditView {
  * The active tab's SEO audit (`seo.getAudit`), fetched again whenever the tab, its URL, its
  * `auditVersion` or its error / crash state changes (`browser.watch` delivers those), and once more every
  * `AUDIT_READ_GRACE_MS` while a read fails. Fetched while the panel is collapsed too: the rail keeps its
- * status dots. An answer is shown only for the tab and URL it was fetched for (`shownResponse`), and is
- * `current` only for the very document and audit the tab has now (`currentResponse`).
+ * status dots. An answer is shown only for the tab, document and URL the tab has (`shownResponse`), and is
+ * `current` only when it is main's latest one (`currentResponse`).
  */
 export function useSeoAudit(tab: TabState | undefined): SeoAuditView {
   const [fetched, setFetched] = useState<FetchedAudit | null>(null);

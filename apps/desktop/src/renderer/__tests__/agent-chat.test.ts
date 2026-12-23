@@ -78,7 +78,7 @@ const chat = (messages: readonly AgentMessageView[]): AgentActiveChatView => ({
   attachments: [],
 });
 const draw = async (active: AgentActiveChatView | null, running = false, ready = true) => {
-  act(() => root.render(createElement(AgentChat, { active, running, setup: setup({ ready }), notice: null, onOpenSettings: () => undefined })));
+  act(() => root.render(createElement(AgentChat, { active, running, setup: setup({ ready }), onOpenSettings: () => undefined })));
   await act(async () => {
     await import('../components/agent/AgentSurface');
     await import('../components/agent/markdown');
@@ -229,7 +229,7 @@ describe('agent chat on AI Elements', () => {
   test('empty-chat-offers-the-audit', async () => {
     const finding = (ruleId: string, title: string, severity: string) => ({ ruleId, title, severity, category: 'title' });
     const audit = { score: 72, band: 'fair', indexable: true, counts: { error: 1, warning: 1, info: 1 }, page: { url: 'https://a.example/', title: { text: '<b>Shop</b>', length: 11 } }, findings: [finding('w', 'Title is short', 'warning'), finding('i', 'A notice', 'info'), finding('e', 'Title is missing', 'error')] } as unknown as SeoAudit;
-    const empty = (value: SeoAudit | null, running = false) => act(() => root.render(createElement(AgentChat, { active: null, running, setup: setup({ ready: true }), notice: null, audit: value, onOpenSettings: () => undefined })));
+    const empty = (value: SeoAudit | null, running = false) => act(() => root.render(createElement(AgentChat, { active: null, running, setup: setup({ ready: true }), audit: value, onOpenSettings: () => undefined })));
     empty(audit);
     const box = one(AGENT_POLISH_TEST_IDS.emptyAudit)!;
     expect(box.textContent).toContain('72');

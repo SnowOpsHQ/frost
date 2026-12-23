@@ -28,11 +28,12 @@ const count = z.int().nonnegative().max(L.maxCount);
  * A page string a rule measures: its first `maxChars` characters (whitespace runs collapsed to one
  * space, trimmed) and the length of the whole normalised value in Unicode code points. A value of
  * more than 65 536 UTF-16 code units is measured in code units instead (no full scan of a huge
- * string), which only ever over-counts.
+ * string), which only ever over-counts. `truncated`: the value itself was not read to its end (an
+ * element's nodes, the deadline, or served HTML that stops inside it), so both are what was read of it.
  */
-function cappedText(maxChars: number) {
+export function cappedText(maxChars: number) {
   return z
-    .strictObject({ text: z.string().max(maxChars), length: count })
+    .strictObject({ text: z.string().max(maxChars), length: count, truncated: z.literal(true).optional() })
     .refine((value) => value.length >= [...value.text].length, { message: 'length is below the text kept' });
 }
 
@@ -40,8 +41,14 @@ function cappedText(maxChars: number) {
 const urlText = z.string().max(L.maxUrlChars);
 const attribute = z.string().max(L.maxAttributeChars);
 
-/** A robots meta tag: its (lowercased) `name`, one of `ROBOTS_META_NAMES`, and its `content` (lowercased, normalised). */
-export const RobotsMetaSchema = z.strictObject({ name: z.enum(ROBOTS_META_NAMES), content: attribute });
+/**
+ * What was left out of a value says so where the value is (acceptance `seo-rules.feature.md`, What was
+ * read): `truncated` on it, absent when all of it was read. Lists say it with their totals.
+ */
+const truncated = z.literal(true).optional();
+
+/** A robots meta tag: its (lowercased) `name`, one of `ROBOTS_META_NAMES`, and its `content` (lowercased, normalised; `truncated` when cut). */
+export const RobotsMetaSchema = z.strictObject({ name: z.enum(ROBOTS_META_NAMES), content: attribute, truncated });
 
 /*
  * Hidden elements (headings and the word count both skip them): an element with the `hidden`
@@ -55,19 +62,21 @@ export const RobotsMetaSchema = z.strictObject({ name: z.enum(ROBOTS_META_NAMES)
  * still take part in layout).
  */
 
-/** `link[rel=canonical]`: the `href` attribute as written, and resolved against the document (`null` if it does not parse). */
-export const CanonicalSchema = z.strictObject({ href: urlText, resolved: urlText.nullable() });
+/** `link[rel=canonical]`: the `href` attribute as written, and resolved against the document (`null` if it does not parse); `truncated` when either was cut. */
+export const CanonicalSchema = z.strictObject({ href: urlText, resolved: urlText.nullable(), truncated });
 
 /**
  * `h1`…`h6` that are not hidden (see Hidden elements above), in document order: the level and text
  * (its text nodes read in order, normalised, capped; `''` if empty). `headingTotal` counts every
- * heading element, hidden ones too.
+ * heading element, hidden ones too. `truncated`: not all of its text was read (its characters, its
+ * nodes or the deadline).
  */
 export const HeadingSchema = z.strictObject({
   level: z.int().min(1).max(6),
   text: z.string().max(L.maxHeadingChars),
   /** No text nodes, with an image providing the heading (possibly missing its alt). */
   imageOnly: z.literal(true).optional(),
+  truncated,
 });
 
 /**
@@ -85,6 +94,9 @@ export type LinkKind = (typeof LINK_KINDS)[number];
  * whitespace-normalised tokens), the anchor text: its text content, else `aria-label`, else the
  * `alt` of an image inside it, else `title` (normalised, capped; `''` when there is none), and its
  * `target` attribute as written (trimmed, capped at `maxTargetChars`; `null` when absent).
+ * Each value says for itself that it was cut: `hrefTruncated`, `relTruncated`, and `textTruncated` for
+ * a text that is `''` though its content was not read to its end (a longer text that was only cut is no
+ * loss: no check reads more of it).
  */
 export const LinkSchema = z.strictObject({
   href: urlText,
@@ -93,6 +105,9 @@ export const LinkSchema = z.strictObject({
   text: z.string().max(L.maxAnchorChars),
   kind: z.enum(LINK_KINDS),
   target: z.string().max(L.maxTargetChars).nullable(),
+  hrefTruncated: truncated,
+  relTruncated: truncated,
+  textTruncated: truncated,
 });
 
 const pixels = z.int().nonnegative().max(L.maxImagePixels);
@@ -119,9 +134,15 @@ export const ImageSizeSchema = z.strictObject({ width: pixels, height: pixels })
  *   for an image missing its `width` or `height` attribute (`false` otherwise);
  * - `inFirstViewport`: its box overlaps the first viewport, the top `innerHeight` × `innerWidth`
  *   CSS px of the document (wherever the page is scrolled to now); `false` without a box.
+ *
+ * `srcTruncated`: `src` was cut. `unread`: which of the measured values could not be told, the search for
+ * it having ended at a limit or the deadline (`rendered`: whether it is shown at all; `natural`: which
+ * `srcset` candidate it is; `cssSized`: a stylesheet rule that sizes it).
  */
+export const IMAGE_MEASURES = ['rendered', 'natural', 'cssSized'] as const;
 export const ImageSchema = z.strictObject({
   src: urlText,
+  srcTruncated: truncated,
   alt: cappedText(L.maxAltChars).nullable(),
   width: z.string().max(L.maxImageAttributeChars).nullable(),
   height: z.string().max(L.maxImageAttributeChars).nullable(),
@@ -130,6 +151,7 @@ export const ImageSchema = z.strictObject({
   natural: ImageSizeSchema.nullable(),
   inFirstViewport: z.boolean(),
   cssSized: z.boolean(),
+  unread: z.array(z.enum(IMAGE_MEASURES)).min(1).max(IMAGE_MEASURES.length).optional(),
 });
 
 const isUrlTag = (tag: SocialTag): boolean => (SOCIAL_URL_TAGS as readonly SocialTag[]).includes(tag);
@@ -151,9 +173,11 @@ export const SocialSchema = z.strictObject(
  * `maxJsonLdChars` UTF-16 code units (fewer, down to none, once the page's `maxJsonLdTotalChars`
  * are used up), and the full text's length in code units. A block whose `length` is above its
  * text's was cut: main does not parse it (`schema-over-limit`). The page never parses it either.
+ * `truncated`: the block itself was not read to its end (its nodes, the deadline, or served HTML that
+ * stops inside it), so `length` is what was read of it; it counts as cut too.
  */
 export const JsonLdBlockSchema = z
-  .strictObject({ text: z.string().max(L.maxJsonLdChars), length: count })
+  .strictObject({ text: z.string().max(L.maxJsonLdChars), length: count, truncated })
   .refine((block) => block.length >= block.text.length, { message: 'length is below the text kept' });
 
 const schemaName = z.string().max(L.maxSchemaNameChars);
@@ -161,9 +185,11 @@ const schemaName = z.string().max(L.maxSchemaNameChars);
 /**
  * A property of a markup item: its name as written (one `itemprop` / `property` token) with a text
  * value (`maxSchemaValueChars`), or with a nested item (`item`: that item's index in the same list).
+ * `truncated`: the value was not read to its end (the page's budget for markup text, or an element with
+ * nothing read of it), so what it says is not known.
  */
 export const MarkupPropertySchema = z.union([
-  z.strictObject({ name: schemaName.min(1), value: z.string().max(L.maxSchemaValueChars) }),
+  z.strictObject({ name: schemaName.min(1), value: z.string().max(L.maxSchemaValueChars), truncated: z.literal(true).optional() }),
   z.strictObject({ name: schemaName.min(1), item: z.int().nonnegative().max(L.maxMarkupItems - 1) }),
 ]);
 
@@ -173,7 +199,9 @@ export const MarkupPropertySchema = z.union([
  * - `id`: `itemid` (microdata) or `resource`, else `about` (RDFa), trimmed; `null` when absent;
  * - `vocab`: the RDFa `vocab` in effect (the nearest `[vocab]` at or above it); always `null` for
  *   microdata, whose `itemtype` is a full IRI;
- * - `properties`: in document order, at most `maxItemProperties`.
+ * - `properties`: in document order, at most `maxItemProperties`;
+ * - `truncated`: the item has properties (or types) that are not listed (past a limit or the deadline, or
+ *   named by `itemref`), so what it seems to lack is not known.
  *
  * A property's value: microdata reads a `content` attribute when the element has one (any element:
  * pages put it on spans too), else `src` (`audio`, `embed`, `iframe`, `img`, `source`, `track`,
@@ -187,6 +215,7 @@ export const MarkupItemSchema = z.strictObject({
   id: z.string().max(L.maxSchemaValueChars).nullable(),
   vocab: schemaName.nullable(),
   properties: z.array(MarkupPropertySchema).max(L.maxItemProperties),
+  truncated: z.literal(true).optional(),
 });
 
 /**
@@ -216,9 +245,15 @@ const markupItems = z
 /**
  * `<link rel~="alternate" hreflang>` in `<head>` (Task 4), in document order: the `hreflang` value
  * (trimmed, cut to `maxHreflangChars`), the `href` as written (trimmed, cut) and resolved against
- * the document (`null` if it does not parse).
+ * the document (`null` if it does not parse); `hreflangTruncated` and `hrefTruncated` when they were cut.
  */
-export const HreflangLinkSchema = z.strictObject({ hreflang: z.string().max(L.maxHreflangChars), href: urlText, resolved: urlText.nullable() });
+export const HreflangLinkSchema = z.strictObject({ hreflang: z.string().max(L.maxHreflangChars), href: urlText, resolved: urlText.nullable(), hreflangTruncated: truncated, hrefTruncated: truncated });
+
+/** The snapshot's single values that can be cut (`truncatedFields`); `titles`: more title elements than are looked at. */
+export const TRUNCATED_FIELDS = ['url', 'titles', 'lang', 'ogUrl', 'viewport'] as const;
+export type TruncatedField = (typeof TRUNCATED_FIELDS)[number];
+/** Those of them that were cut; absent when none was. */
+export const TruncatedFieldsSchema = z.array(z.enum(TRUNCATED_FIELDS)).min(1).max(TRUNCATED_FIELDS.length).optional();
 
 /**
  * The page's visible text for the content analysis (Phase 2.5 Task 3, `seo-content.spec.ts`,
@@ -246,7 +281,7 @@ function markupChars(items: readonly { readonly properties: readonly ({ readonly
  * - `titles`: each HTML `<title>` element's text (SVG titles are not page titles).
  * - `metaDescriptions`: each `meta[name=description]`'s `content`.
  * - `metaRobots`: each robots meta (`ROBOTS_META_NAMES`, together at most `maxRepeated`), in
- *   document order, with its name.
+ *   document order, with its name; `metaRobotsTotal` how many the page has (absent: not counted).
  * - `canonicals`: each `link[rel~=canonical]`.
  * - `ogUrl`: the first `meta[property="og:url"]`'s `content` (`null` when absent).
  * - `social`: the Open Graph and Twitter card tags (`SocialSchema`).
@@ -258,8 +293,12 @@ function markupChars(items: readonly { readonly properties: readonly ({ readonly
  *   `Intl.Segmenter` is missing, a run of letters or digits. Words split across text nodes count
  *   once per node. `textTruncated` when the walk stopped at `maxTextNodes`, `maxTextScanChars` or
  *   the deadline (`EXTRACT_BUDGET_MS`), or `maxTextScanChars` cut a text node short (the last one too).
- * - `partial`: the extractor reached `EXTRACT_BUDGET_MS` and stopped early: some lists may hold
- *   fewer entries than their cap allows (their totals are still the page's).
+ * - `partial`: the extractor reached `EXTRACT_BUDGET_MS` and stopped early, somewhere. Which value or list
+ *   that left short is said there: a list of fewer than its total, `truncated` on a value,
+ *   `headingsTruncated`, `textTruncated`. Nothing is judged by `partial` alone.
+ * - `headingsTruncated`: not every heading was looked at (the deadline), or whether one is shown could not
+ *   be told (`headingTotal` counts hidden ones, so it cannot say it).
+ * - `truncatedFields`: the single values that were cut (`TRUNCATED_FIELDS`).
  * - `jsonLd`: each JSON-LD block (`JsonLdBlockSchema`), their text together at most
  *   `maxJsonLdTotalChars`; `microdata` / `rdfa`: the markup items (`MarkupItemSchema`), their text
  *   values together at most `maxMarkupTotalChars`, with `microdataTotal` / `rdfaTotal` the items the
@@ -279,6 +318,7 @@ export const PageSnapshotSchema = z
     metaDescriptions: z.array(cappedText(L.maxTextChars)).max(L.maxRepeated),
     metaDescriptionTotal: count,
     metaRobots: z.array(RobotsMetaSchema).max(L.maxRepeated),
+    metaRobotsTotal: count.optional(),
     canonicals: z.array(CanonicalSchema).max(L.maxRepeated),
     canonicalTotal: count,
     ogUrl: urlText.nullable(),
@@ -286,6 +326,8 @@ export const PageSnapshotSchema = z
     viewport: attribute.nullable(),
     headings: z.array(HeadingSchema).max(L.maxHeadings),
     headingTotal: count,
+    headingsTruncated: truncated,
+    truncatedFields: TruncatedFieldsSchema,
     // Phase 2.5 Task 2 review (`seo-javascript.spec.ts`): the first hidden headings, for the served-HTML comparison.
     hiddenHeadings: z.array(HeadingSchema).max(L.maxHiddenHeadings).optional(),
     wordCount: count,
@@ -313,6 +355,7 @@ export const PageSnapshotSchema = z
     (s) =>
       s.titleTotal >= s.titles.length &&
       s.metaDescriptionTotal >= s.metaDescriptions.length &&
+      (s.metaRobotsTotal ?? s.metaRobots.length) >= s.metaRobots.length &&
       s.canonicalTotal >= s.canonicals.length &&
       s.headingTotal >= s.headings.length &&
       s.linkTotal >= s.links.length &&
@@ -353,6 +396,8 @@ export const RedirectHopSchema = z.strictObject({ url: urlText, status, location
  * - `url`: the URL the response is for (the document's URL; for `in-page`, the tab's URL now);
  * - `status`: the final HTTP status, `null` when unknown (`in-page`, or no code);
  * - `headers`: the allowlisted headers in arrival order (empty when not `headersAvailable`);
+ * - `headersDropped`: the names of those a value was left out of (`maxValuesPerHeader`, `maxHeaders`),
+ *   absent when none was: what such a header lacks is not known;
  * - `redirects`: the first `maxRedirects` hops before it, `redirectTotal` all of them.
  */
 export const ResponseMetaSchema = z
@@ -362,6 +407,7 @@ export const ResponseMetaSchema = z
     status: status.nullable(),
     headersAvailable: z.boolean(),
     headers: z.array(ResponseHeaderSchema).max(RESPONSE_LIMITS.maxHeaders),
+    headersDropped: z.array(z.enum(RESPONSE_HEADER_ALLOWLIST)).max(RESPONSE_HEADER_ALLOWLIST.length).optional(),
     redirects: z.array(RedirectHopSchema).max(RESPONSE_LIMITS.maxRedirects),
     redirectTotal: count,
   })

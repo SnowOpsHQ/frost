@@ -68,7 +68,7 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `seo-search-console-lower` | seo-search-console | the same at its end: the top queries, the freshness line | |
 | `seo-changes` | seo-changes | Changes: two captures, the diff by region | `changes` capture-first-version, diff-by-region |
 | `seo-changes-lower` | seo-changes | the rest of the region diff, with history and Screenshots collapsed | |
-| `seo-content` | seo-content | Content: the guide’s mobile cutoff, format menu, width meters and tools | `seo-content` |
+| `seo-content` | seo-content | Content: the guide’s snippet view: the words mobile drops, both rulers, the copy tools and Preview options | `seo-content` |
 | `seo-content-lower` | seo-content | the same at its end: readability, a long difficult sentence, the notes | |
 | `seo-javascript` | seo-javascript | JavaScript: the guide served and rendered alike | `seo-javascript` |
 | `seo-serp` | seo-serp | SERP: the guide is no result page (the bundled selectors) | `serp` serp-not-a-result-page |
@@ -87,7 +87,7 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `ai-answers-sheet` | ai-answers-sheet | the AI answers sheet with no key set and no answers | `ai-answers` (the view, before any key) |
 | `ai-answers-sheet-answers` | ai-answers-run | the same app, both data-source keys set in Settings (the stand-in keychain), two answers asked from the sheet (Perplexity, then OpenAI web search; the fake data API's fixed answers) and the watched domain typed, `.help-body` from the Answers section down: the two picks, the second shown and pressed, its cited domains and both its citations whole, the watched ones marked | `ai-answers` ai-answers-keys-set-in-settings, ai-answers-agent-and-view-end-to-end |
 | `projects` | projects | the Projects sheet: a project with two pages | `projects` projects-create-and-add-pages |
-| `projects-lower` | projects | the same, `.projects-main` at its end: search queries, Retention and disk usage, Purge log | |
+| `projects-lower` | projects | the same project's Settings, `.projects-main` at its end: What to keep and Delete project | |
 | `projects-rankings` | projects | the same project's Rankings view: no site and no reading yet: its toolbar and two notices | `rankings` |
 | `render-on-notes` | render-on-notes | the guide with the phone preset and Googlebot smartphone and cookies off for the tab (Browser menu items clicked by id in main, `render-helpers.ts`), not reloaded: the address bar's render control "on" with its "Render" label, the status bar's one render chip ("3 render changes · Reload to apply"), the notes row opened by cookies off (a cell each for the phone, the crawler with "Not the real crawler", and cookies off) over Limits and exceptions, Reload to apply and its close button, the device outline in the page area | `render-control` crawler-tag-with-notes-closed, notes-open-rule-across-a-tab-switch |
 | `render-control-narrow` | render-on-notes | the same at the window's 664px minimum (as `narrow-window`): the render control's label dropped (icon and chevron), the status bar's render chip inside the window, the notes row open, its cells stacked and scrolling over its foot | `render-control` render-label-drops-in-a-narrow-address-bar, status-bar-fits-the-narrowest-window |

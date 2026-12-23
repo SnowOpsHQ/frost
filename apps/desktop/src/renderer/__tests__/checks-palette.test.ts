@@ -19,7 +19,7 @@ function ready(links = 2, hreflang = 0): SeoAuditResponse {
 }
 
 function setup(context: Partial<PaletteContext> = {}, known?: ChecksState) {
-  const api = { checkLinks: vi.fn(async () => true), checkSitemaps: vi.fn(async () => false), checkHreflang: vi.fn(async () => true), stop: vi.fn(async () => true), known: vi.fn(() => known) } satisfies ChecksPaletteApi;
+  const api = { checkLinks: vi.fn(async () => 'started' as const), checkSitemaps: vi.fn(async () => 'not-started' as const), checkHreflang: vi.fn(async () => 'started' as const), stop: vi.fn(async () => true), known: vi.fn(() => known) } satisfies ChecksPaletteApi;
   const registry = createPaletteRegistry();
   registry.register(...checksPaletteSources(api));
   const active = 'tab' in context ? context.tab : tab();

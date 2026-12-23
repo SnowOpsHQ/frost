@@ -5,14 +5,16 @@ import type { Finding, SchemaEntity, SeoAudit, SeoAuditResponse } from '@app/seo
 import { TITLE_MAX_CHARS, TITLE_MIN_CHARS } from '@app/specs/seo-rules.spec';
 import { LINK_FILTER_QUERY_MAX_CHARS, SEO_PANELS } from '@app/specs/seo-sidebar.spec';
 import { SCHEMA_PANEL_LIMITS } from '@app/specs/schema-types.spec';
-import { auditKey, currentResponse, declaredSize, entityIndex, errorExcerpt, firstShown, formatSize, moreShown, openByDefault, rawSegments, highlightToClear, isolatedTooltip, lengthIndicator, linkQuery, openableUrl, oversizeRatio, railStatuses, schemaTypeSummary, shownResponse, UNTYPED_LABEL } from '../seo-view';
+import { auditKey, currentResponse, declaredSize, entityIndex, errorExcerpt, firstShown, formatSize, moreShown, openByDefault, rawSegments, highlightToClear, isolatedTooltip, lengthIndicator, linkQuery, openableUrl, oversizeRatio, schemaTypeSummary, shownResponse, UNTYPED_LABEL } from '../seo-view';
+import { railStatuses } from '../overview-view';
+import { audit as cleanAudit } from './ai-readiness-fixtures';
 
 function finding(severity: Finding['severity'], category: Finding['category']): Finding {
   return { ruleId: 'title-missing', category, severity, title: 't', why: 'w', fix: 'f', details: { facts: [], samples: [] } };
 }
 
 function ready(url: string, findings: Finding[]): SeoAuditResponse {
-  return { status: 'ready', url, audit: { url, findings } as unknown as SeoAudit };
+  return { status: 'ready', url, audit: { ...cleanAudit(), url, findings } as unknown as SeoAudit };
 }
 
 describe('seo view helpers', () => {
@@ -61,13 +63,15 @@ describe('seo view helpers', () => {
 
   test('response-matches-tab', () => {
     const tab = { id: 3, url: 'https://a.example/b', auditVersion: 5, documentSeq: 2, error: null, crashed: false };
-    const answer = ready('https://a.example/b', []);
+    const answer = { ...ready('https://a.example/b', []), documentSeq: 2 };
     const fetched = { tabId: 3, key: auditKey(tab), response: answer };
     expect(shownResponse(tab, fetched, false)).toBe(answer);
     // Another tab's answer, or one for another URL (an SPA moved on), is never shown.
     const pending = { status: 'pending', url: tab.url };
     expect(shownResponse(tab, { ...fetched, tabId: 4 }, false)).toEqual(pending);
     expect(shownResponse({ ...tab, url: 'https://a.example/c' }, fetched, false)).toEqual({ status: 'pending', url: 'https://a.example/c' });
+    // Nor is the last document's, when the same address was loaded again.
+    expect(shownResponse({ ...tab, documentSeq: 3 }, fetched, false)).toEqual(pending);
     expect(shownResponse(tab, null, false)).toEqual(pending);
     // Audited again: the last answer stays while the new one is read, but not once that read is late.
     const again = { ...tab, auditVersion: 6 };

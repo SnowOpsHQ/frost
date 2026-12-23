@@ -95,8 +95,8 @@ describe('aiChecks router', () => {
     expect(aiChecks.watch).toHaveBeenCalledWith(1, 3, expect.any(AbortSignal));
     await expect(call(ctxFor(aiChecks), 'setMode', { mode: 'automatic' })).resolves.toBe('automatic');
     expect(aiChecks.setMode).toHaveBeenCalledExactlyOnceWith('automatic');
-    await expect(call(ctxFor(aiChecks), 'checkNow', { page: PAGE })).resolves.toBe(true);
-    await expect(call(ctxFor(aiChecks), 'checkNow', { page: PAGE, again: true })).resolves.toBe(true);
+    await expect(call(ctxFor(aiChecks), 'checkNow', { page: PAGE })).resolves.toBe('started');
+    await expect(call(ctxFor(aiChecks), 'checkNow', { page: PAGE, again: true })).resolves.toBe('started');
     expect(aiChecks.checkNow.mock.calls).toEqual([
       [PAGE, false, expect.any(Function)],
       [PAGE, true, expect.any(Function)],
@@ -104,7 +104,7 @@ describe('aiChecks router', () => {
   });
 
   test('outputs-strict', async () => {
-    // Every procedure answers through an output schema of its own (`checkNow` too: a boolean).
+    // Every procedure answers through an output schema of its own (`checkNow` too).
     for (const name of Object.keys(PROCEDURES)) {
       expect((appRouter._def.procedures as unknown as Record<string, { _def: { output?: unknown } }>)[`aiChecks.${name}`]?._def.output, name).toBeDefined();
     }
@@ -138,8 +138,8 @@ describe('aiChecks router', () => {
     const odd = fakeAiChecks();
     odd.setMode.mockResolvedValueOnce('everything' as never);
     expect((await errorOf(call(ctxFor(odd), 'setMode', { mode: 'automatic' }))).code).toBe(IPC_INTERNAL_ERROR_CODE);
-    // A non-boolean answer to checkNow is read as false, never forwarded.
+    // A non-boolean answer to checkNow is read as not started, never forwarded.
     odd.checkNow.mockResolvedValueOnce({ started: true } as never);
-    await expect(call(ctxFor(odd), 'checkNow', { page: PAGE })).resolves.toBe(false);
+    await expect(call(ctxFor(odd), 'checkNow', { page: PAGE })).resolves.toBe('not-started');
   });
 });

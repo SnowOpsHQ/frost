@@ -194,6 +194,9 @@ function auditActions(api: PaletteApi): PaletteAction[] {
   ];
 }
 
+/** Whether a copy of `block` lacks some of what the page has: cut when it was read, or too long to write out. */
+const blockIsPartial = (block: SeoAudit['schema']['blocks'][number]): boolean => block.status === 'cut' || (block.status === 'valid' && formatJson(block.text).cut);
+
 function copyActions(api: PaletteApi): PaletteSource[] {
   const values = COPY_VALUE_KEYS.map(
     (key): PaletteAction => ({
@@ -203,18 +206,13 @@ function copyActions(api: PaletteApi): PaletteSource[] {
       description: 'Puts this text on the clipboard, as the audit shown read it.',
       preview: (ctx) => {
         const audit = readyAudit(ctx);
-        return audit ? textPreview(copyValueOf(audit, key)) : null;
+        return audit ? textPreview(copyValueOf(audit, key), key === 'all-schema-json' && (audit.schema.blockTotal > audit.schema.blocks.length || audit.schema.blocks.some(blockIsPartial))) : null;
       },
       keywords: ['clipboard', ...key.split('-')],
       icon: 'copy',
       available: (ctx) => {
         const audit = readyAudit(ctx);
         return auditReady(ctx) && audit !== null && copyValueOf(audit, key) !== null;
-      },
-      detail: (ctx) => {
-        const audit = readyAudit(ctx);
-        const value = audit ? copyValueOf(audit, key) : null;
-        return value === null ? null : cutDetail(value);
       },
       run: async (ctx) => {
         const audit = readyAudit(ctx)!;
@@ -234,7 +232,7 @@ function copyActions(api: PaletteApi): PaletteSource[] {
         group: 'copy',
         description: 'Puts this block of structured data on the clipboard, as the audit shown read it.',
         // As main writes it (`seo.copySchemaJson`): indented when it parsed, else as the page has it.
-        preview: () => textPreview(block.status === 'valid' ? formatJson(block.text).text : block.text),
+        preview: () => textPreview(block.status === 'valid' ? formatJson(block.text).text : block.text, blockIsPartial(block)),
         keywords: ['clipboard', 'schema', 'structured data', 'json'],
         icon: 'code',
         detail: () => {
@@ -309,7 +307,6 @@ function pageActions(api: PaletteApi): PaletteAction[] {
   const pageCommand = (command: PageCommand) => async () => {
     await api.pageCommand(command);
   };
-  const zoomDetail = (ctx: PaletteContext) => (ctx.tab ? `Now ${zoomLabel(ctx.tab.zoom)}` : null);
   const place = (factor: number) => ZOOM_FACTORS.findIndex((step) => Math.abs(step - factor) <= ZOOM_TOLERANCE);
   const zoomPreview = (direction: ZoomDirection) => (ctx: PaletteContext): PalettePreview | null => {
     if (!ctx.tab) return null;
@@ -401,7 +398,6 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       keywords: ['bigger', 'larger', 'magnify'],
       icon: 'zoom-in',
       shortcut: 'Mod+=',
-      detail: zoomDetail,
       available: (ctx) => showsPage(ctx.tab) && zoomMoves(ctx.tab.zoom, 'in'),
       run: pageCommand('zoom-in'),
     },
@@ -415,7 +411,6 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       keywords: ['smaller'],
       icon: 'zoom-out',
       shortcut: 'Mod+-',
-      detail: zoomDetail,
       available: (ctx) => showsPage(ctx.tab) && zoomMoves(ctx.tab.zoom, 'out'),
       run: pageCommand('zoom-out'),
     },
@@ -428,7 +423,6 @@ function pageActions(api: PaletteApi): PaletteAction[] {
       keywords: ['actual size', '100', 'zoom'],
       icon: 'zoom-reset',
       shortcut: 'Mod+0',
-      detail: zoomDetail,
       available: (ctx) => showsPage(ctx.tab) && zoomMoves(ctx.tab.zoom, 'reset'),
       run: pageCommand('zoom-reset'),
     },

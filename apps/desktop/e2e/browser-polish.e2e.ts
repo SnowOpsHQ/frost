@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
-import { CLEAR_HISTORY, CLEAR_HISTORY_RANGE, clearHistoryRangeMessage, FIND_IN_FIELD, FIND_PAGE_MOVED, FIND_QUOTES_UNAVAILABLE, HISTORY_ALL_PAGES_LABEL, HISTORY_EMPTY_MESSAGE, HISTORY_MENU_ID, HISTORY_NO_MATCHES, JUMP_BACK_IN_TITLE, searchEngineUrl } from '@app/specs/browser-polish.spec';
+import { CLEAR_HISTORY, CLEAR_HISTORY_RANGE, clearHistoryRangeMessage, FIND_IN_FIELD, FIND_PAGE_MOVED, FIND_QUOTES_UNAVAILABLE, HISTORY_ALL_PAGES_LABEL, HISTORY_EMPTY_MESSAGE, HISTORY_MENU_ID, HISTORY_NO_MATCHES, HISTORY_VIEW_TEXT, JUMP_BACK_IN_TITLE, searchEngineUrl } from '@app/specs/browser-polish.spec';
 import { DB_FILE_NAME } from '@app/specs/browser-session-db.spec';
 import { FLOATING_GEOMETRY } from '@app/specs/floating-view.spec';
 import { EXPLORE_FROST, HELP_URLS, KEYBOARD_SHORTCUTS, SHORTCUTS_TEXT, WHATS_NEW_SEEN_SETTING_KEY } from '@app/specs/help.spec';
@@ -489,15 +489,22 @@ test('history-lists-searches-deletes-clears', async () => {
   await page.getByTestId('history-search').fill('BETA');
   await expect(rows()).toHaveCount(1);
   await expect(rows().first()).toContainText('Beta page');
-  await rows().first().getByTestId('history-delete').click();
+  await page.getByTestId('history-delete').click();
   await expect(rows()).toHaveCount(0);
   await expect(page.getByTestId('history-empty')).toBeVisible();
   await page.getByTestId('history-search').fill('');
   await expect(row('alpha')).toBeVisible();
   await expect(row('beta')).toHaveCount(0);
 
-  // Opening a row loads it in this tab and closes the sheet.
-  await row('alpha').getByTestId('history-open').click();
+  // The details name the chosen visit; "Open here" loads it in this tab and closes the sheet.
+  await row('alpha').click();
+  await expect(row('alpha')).toHaveAttribute('aria-selected', 'true');
+  await expect(history()).toBeVisible();
+  const details = page.getByTestId('history-details');
+  await expect(details).toContainText(`${site.origin}/h/alpha`);
+  await expect(page.getByTestId('history-details-project')).toHaveText(HISTORY_VIEW_TEXT.noProject);
+  await expect(page.getByTestId('history-details-versions')).toHaveText(HISTORY_VIEW_TEXT.noVersions);
+  await page.getByTestId('history-open').click();
   await expect(history()).toHaveCount(0);
   await contentsIdAt(`${site.origin}/h/alpha`);
   await expect(activeTab()).toHaveAttribute('title', 'Alpha page');
@@ -506,6 +513,7 @@ test('history-lists-searches-deletes-clears', async () => {
   await menu(HISTORY_MENU_ID);
   await expect(row('gamma')).toBeVisible();
   try {
+    await page.getByTestId('history-clear-open').click();
     await answerDialogs(CLEAR_HISTORY.dialog.cancelId);
     await page.getByTestId('history-clear-all').click();
     await expect.poll(dialogsAsked).toBe(1);
@@ -535,10 +543,11 @@ test('history-project-filter-and-clear-hour', async () => {
   await page.getByTestId('projects-create-name').fill('Fruit stand');
   await page.getByTestId('projects-create').click();
   await expect(page.getByTestId('projects-name')).toHaveText('Fruit stand');
+  await page.getByTestId('projects-page-open-form').click();
   await page.getByTestId('projects-page-url').fill(`${site.origin}/h/mango`);
   await page.getByTestId('projects-page-add').click();
   await expect(page.getByTestId('projects-status')).toHaveText('Page added.');
-  await page.getByTestId('projects-page-url').press('Escape');
+  await page.getByTestId('projects-close').click();
 
   await menu(HISTORY_MENU_ID);
   await expect(history()).toBeVisible();
@@ -547,16 +556,17 @@ test('history-project-filter-and-clear-hour', async () => {
   await expect(row('mango')).toBeVisible();
   // The project's pages only; back to every page.
   const filter = page.getByTestId('history-project');
-  await expect(filter.locator('option').first()).toHaveText(HISTORY_ALL_PAGES_LABEL);
-  await filter.selectOption({ label: 'Fruit stand' });
+  await expect(filter.getByRole('button').first()).toHaveText(HISTORY_ALL_PAGES_LABEL);
+  await filter.getByRole('button', { name: 'Fruit stand' }).click();
   await expect(rows()).toHaveCount(1);
   await expect(row('mango')).toContainText('Mango page');
+  await expect(page.getByTestId('history-details-project')).toHaveText('Fruit stand');
   // Never captured: no change count.
   await expect(row('mango').getByTestId('history-changes')).toHaveCount(0);
   await page.getByTestId('history-search').fill('kiwi');
   await expect(page.getByTestId('history-empty')).toHaveText(HISTORY_NO_MATCHES);
   await page.getByTestId('history-search').fill('');
-  await filter.selectOption({ label: HISTORY_ALL_PAGES_LABEL });
+  await filter.getByRole('button', { name: HISTORY_ALL_PAGES_LABEL }).click();
   await expect(row('kiwi')).toBeVisible();
 
   // "Last hour" asks in main, naming the range: Cancel keeps everything, Clear removes the hour's visits.
@@ -573,6 +583,7 @@ test('history-project-filter-and-clear-hour', async () => {
   const asked = () => app.evaluate(() => (globalThis as { __rangeBoxes?: string[] }).__rangeBoxes ?? []);
   const answer = (index: number) => app.evaluate((_electron, index) => void ((globalThis as { __rangeAnswer?: number }).__rangeAnswer = index), index);
   try {
+    await page.getByTestId('history-clear-open').click();
     await expect(page.getByTestId('history-clear-range')).toHaveValue('hour');
     await answer(CLEAR_HISTORY_RANGE.dialog.cancelId);
     await page.getByTestId('history-clear-range-run').click();
@@ -589,6 +600,56 @@ test('history-project-filter-and-clear-hour', async () => {
     });
   }
   await page.keyboard.press('Escape');
+  await expect(history()).toHaveCount(0);
+});
+
+// specs/browser-polish.feature.md — List and details: a row's title keeps its room at every sheet width.
+test('history-row-keeps-its-title', async () => {
+  const url = `${site.origin}/h/papaya`;
+  await go(url);
+  await contentsIdAt(url);
+  await menu(HISTORY_MENU_ID);
+  const row = page.locator(`[data-testid="history-row"][data-url="${url}"]`);
+  await expect(row).toBeVisible();
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  /** The sheet at `wanted` px wide, then the row with both notes: the title's and the address's width, and whether any two parts overlap. */
+  const at = async (wanted: number) => {
+    const { width, inner } = await history().evaluate((el) => ({ width: el.clientWidth, inner: innerWidth }));
+    await page.setViewportSize({ width: inner + wanted - width, height: 800 });
+    await expect.poll(() => history().evaluate((el) => el.clientWidth)).toBe(wanted);
+    return row.evaluate((el) => {
+      // The widest a row gets: a change count and an audit beside the time (this page has neither, or only the audit).
+      const note = (className: string, text: string) => {
+        const span = document.createElement('span');
+        span.className = className;
+        span.textContent = text;
+        el.insertBefore(span, el.querySelector('.history-time'));
+        return span;
+      };
+      const added = [note('history-changes', '12 changes'), ...(el.querySelector('.history-audit') ? [] : [note('history-audit', '12 to fix')])];
+      const boxes = [...el.children].map((child) => child.getBoundingClientRect());
+      const page = el.querySelector('.history-page')!.getBoundingClientRect().width;
+      const outer = el.getBoundingClientRect();
+      const overlap = boxes.some((a, i) => boxes.some((b, j) => i < j && Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1));
+      const outside = boxes.some((box) => box.right > outer.right + 1 || box.left < outer.left - 1);
+      for (const span of added) span.remove();
+      return { page, overlap, outside };
+    });
+  };
+  try {
+    if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) === 'true') await page.getByTestId('seo-toggle').click();
+    // Just above the width where the details go under the list, where the list is narrowest beside them.
+    for (const width of [681, 760, 840, 900, 1000]) {
+      const found = await at(width);
+      expect(found, `${width}px`).toMatchObject({ overlap: false, outside: false });
+      expect(found.page, `${width}px`).toBeGreaterThanOrEqual(110);
+    }
+  } finally {
+    await page.setViewportSize(before);
+    if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
+  }
+  // Focus is on the SEO button by now, outside the sheet: its own button closes it.
+  await page.getByTestId('history-close').click();
   await expect(history()).toHaveCount(0);
 });
 

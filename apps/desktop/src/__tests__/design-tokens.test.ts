@@ -62,7 +62,7 @@ import {
   type SignalToken,
   type SignalTokenGroup,
 } from '@app/specs/design-tokens.spec';
-import { SIDEBAR_PANEL_WIDTH, SIDEBAR_RAIL_WIDTH } from '@app/specs/seo-sidebar.spec';
+import { SIDEBAR_PANEL_WIDTH, SIDEBAR_RAIL_NAMED_WIDTH, SIDEBAR_RAIL_WIDTH } from '@app/specs/seo-sidebar.spec';
 import { TAB_TRACK } from '@app/specs/tabs.spec';
 import { PAGE_FRAME } from '@app/specs/workspace-layout.spec';
 
@@ -484,6 +484,7 @@ test('legacy-aliases-point-at-signal-tokens', () => {
   // The sidebar's widths now come from Signal; they still match the layout constants in the sidebar spec.
   expect(LIGHT.get('--w-panel')).toBe(`${SIDEBAR_PANEL_WIDTH}px`);
   expect(LIGHT.get('--w-rail')).toBe(`${SIDEBAR_RAIL_WIDTH}px`);
+  expect(LIGHT.get('--w-rail-named')).toBe(`${SIDEBAR_RAIL_NAMED_WIDTH}px`);
 });
 
 test('signal-contrast-meets-aa', () => {

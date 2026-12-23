@@ -49,7 +49,7 @@ function setup(context: Partial<PaletteContext> = {}, known: Known = {}) {
     checkPackUpdate: vi.fn(async () => 'installed' as const),
     enableIntent: vi.fn(async () => 'ready' as const),
     refreshIntent: vi.fn(async () => 'ready' as const),
-    runProbes: vi.fn(async () => true),
+    runProbes: vi.fn(async () => 'started' as const),
     stopProbes: vi.fn(async () => true),
     openEditor: vi.fn(),
     openDestination: vi.fn(async (_search: SearchShown, _destination: string) => ({ status: 'opened' as const, tabId: 11 })),
@@ -176,7 +176,7 @@ describe('SERP palette actions', () => {
     expect(running.api.stopProbes).toHaveBeenCalledWith(3);
     expect(setup({}, { probes: probes('done') }).ids()).toContain('probes.run');
     const refused = setup();
-    (refused.api.runProbes as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+    (refused.api.runProbes as ReturnType<typeof vi.fn>).mockResolvedValue('not-started');
     await expect(Promise.resolve(refused.action('probes.run').run(refused.ctx))).resolves.toBe('The probes could not start');
   });
 

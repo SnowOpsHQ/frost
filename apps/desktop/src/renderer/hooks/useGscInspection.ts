@@ -18,7 +18,7 @@ export const gscInspectionStore = createGscInspectionStore((input) => ipc.gsc.in
 /** The palette's view of it (`gsc-palette.ts`): main's connection as last answered, and asking for a page. */
 export const gscInspectPaletteApi = {
   status: (): GscStatus | null => gscStore.current(),
-  inspect: (page: PageRef): void => gscInspectionStore.inspect(page, false),
+  inspect: (page: PageRef) => gscInspectionStore.inspect(page, false),
 };
 
 export interface GscInspection {
@@ -26,8 +26,8 @@ export interface GscInspection {
   readonly status: GscStatus | null;
   /** The page's shared entry (`null`: nothing asked). */
   readonly entry: GscInspectionEntry | null;
-  /** Asks main about the page (`fresh`: past its cache, "Inspect again"). */
-  readonly inspect: (fresh: boolean) => void;
+  /** Asks main about the page (`fresh`: past its cache, "Inspect again"); `page-changed` when it asked nothing for that. */
+  readonly inspect: (fresh: boolean) => Promise<'page-changed' | null>;
   /** Asks main to open the Search Console page of its answer for the page (`no-link` on an IPC failure). */
   readonly openLink: () => Promise<GscOpenLinkResult>;
 }

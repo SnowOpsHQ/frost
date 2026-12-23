@@ -18,6 +18,8 @@ export interface CrawlFetchFacts {
   readonly headers: Readonly<Record<string, string | undefined>>;
   /** The `X-Robots-Tag` values, kept apart. */
   readonly xRobotsTag: readonly string[];
+  /** Not all of its values are there: the fetch left some out. */
+  readonly xRobotsTagCut?: boolean;
   /** The redirect hops followed before the answer, oldest first. */
   readonly chain: readonly { readonly url: string; readonly status: number; readonly location: string }[];
 }
@@ -51,12 +53,14 @@ export function crawlResponse(fetched: CrawlFetchFacts): ResponseMeta {
     if (typeof value === 'string') headers.push(headerOf(name as ResponseHeaderName, value));
   }
   for (const value of fetched.xRobotsTag.slice(0, RESPONSE_LIMITS.maxValuesPerHeader)) headers.push(headerOf('x-robots-tag', value));
+  const dropped = fetched.xRobotsTagCut === true || fetched.xRobotsTag.length > RESPONSE_LIMITS.maxValuesPerHeader;
   return {
     url: fetched.url,
     source: 'network',
     status: fetched.status,
     headersAvailable: true,
-    headers: headers.slice(0, RESPONSE_LIMITS.maxHeaders),
+    headers,
+    ...(dropped ? { headersDropped: ['x-robots-tag' as const] } : {}),
     redirects: fetched.chain.slice(0, RESPONSE_LIMITS.maxRedirects).map((hop) => ({ url: hop.url, status: hop.status, location: hop.location, internal: false })),
     redirectTotal: fetched.chain.length,
   };

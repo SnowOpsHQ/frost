@@ -41,6 +41,8 @@ function security(changes: Partial<SecurityReport> = {}): SecurityReport {
     frameAncestors: false,
     upgradeInsecure: false,
     cspCut: false,
+    headersCut: [], undecided: [],
+    referrerCut: false,
     frameOptionsProtect: true,
     nosniff: true,
     referrerPolicy: 'same-origin',
@@ -106,6 +108,7 @@ describe('compliance view helpers', () => {
     const unknown = security({ cspCut: true, mixed: { active: [{ kind: 'script', url: 'http://x/', tag: 'script' }], passive: [], upgraded: [], upgradeUnknown: true, total: 1, truncated: false } });
     expect(Object.fromEntries(securitySignals(unknown).map((s) => [s.id, [s.value, s.tone]]))['mixed']).toEqual(['Unknown', 'muted']);
     expect(mixedNote(unknown.mixed)).toMatch(/cut/);
+    expect(securitySummary({ ...unknown, verdict: 'unknown' })).toBe('Served over HTTPS. The page asks for something over plain HTTP, and what browsers do with it is not known.');
     expect(mixedNote(security().mixed)).toBeNull();
     // A partial run says not every rule ran; a timed-out one that the page may stay busy.
     expect(a11ySummary({ kind: 'results', report: { ...done, partial: true } })).toBe('Partial');
