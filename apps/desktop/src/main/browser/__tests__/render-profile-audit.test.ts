@@ -67,17 +67,25 @@ describe('audits keep the profile they ran under', () => {
     const first = controller.seo.getAudit(activeId());
     expect(first).toMatchObject({ status: 'ready', renderProfile: null });
 
-    // A profile, then a reload: the new run's extraction is under way while the first audit is
-    // still the one shown. That audit keeps its own label (it ran under no profile).
+    // A profile, then a rescoring of the same document: the new run's extraction is under way while
+    // the first audit is still the one shown. That audit keeps its own label (it ran under no profile).
     controller.setRenderProfile(activeId(), PHONE_BOT);
     await flush();
-    load(contents, URL_A);
-    await vi.advanceTimersByTimeAsync(AUDIT_DEBOUNCE_MS);
+    controller.rescoreAudit(activeId());
+    await flush();
     expect(extractions).toHaveLength(1);
     const held = controller.seo.getAudit(activeId());
     expect(held.status).toBe('ready');
     expect(held.status === 'ready' && first.status === 'ready' && held.audit).toBe(first.status === 'ready' && first.audit);
     expect(held).toMatchObject({ renderProfile: null });
+
+    // A reload is another document: the held audit goes with the old one, and so does that run.
+    load(contents, URL_A);
+    expect(controller.seo.getAudit(activeId()).status).toBe('pending');
+    extractions.shift()!(rawSnapshot(URL_A));
+    await vi.advanceTimersByTimeAsync(AUDIT_DEBOUNCE_MS);
+    expect(controller.seo.getAudit(activeId()).status).toBe('pending');
+    expect(extractions).toHaveLength(1);
 
     // The new run settles: its audit carries the profile it ran under.
     extractions.shift()!(rawSnapshot(URL_A));
