@@ -179,6 +179,22 @@ describe('changes service', () => {
     expect(rows('ci_captures')).toMatchObject([{ id: first.captureId, version_id: first.versionId, project_id: UNFILED_PROJECT_ID, page_url: PAGE, source: 'manual' }]);
   });
 
+  test('capture-takes-the-audit-completed-meanwhile', async () => {
+    const { service, state, extract, rows } = setup();
+    // The first audit of a load is followed by the complete one of the same reading: another object, the same `takenAt`.
+    state.response = { status: 'ready', url: PAGE, audit: auditOf(PAGE, { extractedAt: 5 }), renderProfile: null };
+    const first = buildCaptureSnapshot(state.response.audit, regionAnswer(PAGE), sha256Hex);
+    const last = auditOf(PAGE, { extractedAt: 5, titles: [{ text: 'Known at last', length: 13 }] });
+    extract.mockImplementationOnce(async () => {
+      state.response = { status: 'ready', url: PAGE, audit: last, renderProfile: null };
+      return regionAnswer(PAGE);
+    });
+    captured(await service.capture(1));
+    const [version] = rows('ci_versions');
+    expect(version!['snapshot_hash']).toBe(identityHash(buildCaptureSnapshot(last, regionAnswer(PAGE), sha256Hex)));
+    expect(version!['snapshot_hash']).not.toBe(identityHash(first));
+  });
+
   test('capture-waits-for-a-settled-audit-of-this-load', async () => {
     const { service, state, extract, rows } = setup();
     const takenAt = (state.response as Extract<SeoAuditResponse, { status: 'ready' }>).audit.takenAt;
