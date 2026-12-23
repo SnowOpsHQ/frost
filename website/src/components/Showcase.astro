@@ -26,10 +26,17 @@ import { features } from "../lib/showcase";
   import "../lib/preview";
 </script>
 <style>
-  .showcase { overflow-x: clip; padding-bottom: clamp(48px, 6.7vw, 104px); }
-  #features { scroll-margin-top: 47dvh; }
+  .showcase {
+    /* The whole window fits on the screen, above the tabs that change it. */
+    --demo-width: min(86.2vw, 1324px, max(48rem, (100dvh - 12rem) * 1.6));
+    --demo-height: calc(var(--demo-width) / 1.6);
+    --tabs-gap: clamp(40px, 5vw, 76px);
+    overflow-x: clip; padding-bottom: clamp(48px, 6.7vw, 104px);
+  }
+  /* Features brings the window into view from its top, with its tabs where both fit. */
+  #features { scroll-margin-top: calc(var(--demo-height) + var(--tabs-gap) + 1.5rem); }
   .feature-tabs {
-    width: min(81%, 1240px); margin: clamp(48px, 6.8vw, 106px) auto 0;
+    width: min(81%, 1240px); margin: var(--tabs-gap) auto 0;
     display: flex; justify-content: space-between; border-bottom: 1px solid var(--rule);
   }
   .feature-tabs button {
@@ -61,8 +68,12 @@ import { features } from "../lib/showcase";
   .description a :global(svg) { width: 1.15em; height: 1.15em; transition: transform .2s; }
   .description a:hover :global(svg) { transform: translate(2px,-2px); }
   @media (max-width: 66.25rem) {
+    .showcase { --demo-width: min(91vw, max(41rem, (100dvh - 12rem) * 1.6)); }
     .feature-tabs { width: var(--page-width); }
     .feature-tabs button { padding-inline: .5em; gap: .5em; }
+  }
+  @media (max-width: 45.6rem) {
+    .showcase { --demo-width: min(100vw - 36px, 28rem); --demo-height: calc(var(--demo-width) * 1.72); }
   }
   @container page (width <= 50.625rem) {
     .feature-tabs button { flex-direction: column; justify-content: start; padding: .9em .12em; text-wrap: balance; }

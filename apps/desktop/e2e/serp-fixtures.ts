@@ -43,8 +43,8 @@ export function resultPage(query: string, domains?: readonly string[]): string {
 /** A result page whose results area is not there (the pack cannot read it). */
 export const UNREADABLE_PAGE = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>A new layout</title></head><body><section id="something-else"><p>Results moved somewhere the selectors do not look.</p></section></body></html>';
 
-/** The test pack: one engine on the synthetic host (frost's own selectors for the markup above). */
-export function testPack(): string {
+/** The test pack: one engine, shown as `label`, on the synthetic host (frost's own selectors for the markup above). */
+export function testPack(label = 'Frost test search'): string {
   const pack = {
     format: 1,
     version: PACK_VERSION,
@@ -52,7 +52,7 @@ export function testPack(): string {
     engines: [
       {
         id: 'frost-e2e',
-        label: 'Frost test search',
+        label,
         hosts: [SEARCH_HOST],
         paths: ['/search'],
         params: { query: ['q'], gl: ['gl'], hl: ['hl'], page: { param: 'start', kind: 'offset', perPage: 10, offsetBase: 0 } },
@@ -72,9 +72,9 @@ export function testPack(): string {
 }
 
 /** An ephemeral Ed25519 key (SPKI base64, as `--frost-e2e-serp-pack-key` takes it), and the pack signed with it. */
-export function signedTestPack(): { spki: string; bytes: Buffer; signature: string } {
+export function signedTestPack(label?: string): { spki: string; bytes: Buffer; signature: string } {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-  const bytes = Buffer.from(testPack(), 'utf8');
+  const bytes = Buffer.from(testPack(label), 'utf8');
   return { spki: publicKey.export({ type: 'spki', format: 'der' }).toString('base64'), bytes, signature: sign(null, bytes, privateKey).toString('base64') };
 }
 

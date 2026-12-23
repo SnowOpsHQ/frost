@@ -1,7 +1,5 @@
 import {
   Activity, ChartNoAxesColumn, RotateCcwClock, Layers, Sparkles,
-  House, FileText, FilePenLine, Link, Image, Share2, Braces,
-  SearchCheck, Zap, SlidersHorizontal,
 } from "@lucide/astro";
 
 export const features = [
@@ -52,88 +50,30 @@ export const features = [
   },
 ] as const;
 
-// The preview uses fixed examples. Nothing here contacts the example domain or a model.
-export const auditPanels = [
-  {
-    name: "Overview", icon: House, summary: "Top findings",
-    rows: [
-      ["Images without alt text", "Describe the exterior in the main photo’s alt text so people using screen readers know what it shows.", true],
-      ["Missing meta description", "Add a short description of the studio and its work to the page head.", true],
-      ["Page is indexable", "The page returns 200 OK and allows indexing. Search engines can still choose a different canonical URL."],
-    ],
-  },
-  {
-    name: "On-Page", icon: FileText, summary: "Page metadata",
-    rows: [
-      ["Title", "Forma® — Architecture"],
-      ["Missing meta description", "Add a brief summary of the studio’s work.", true],
-      ["Canonical URL", "https://forma.studio/"],
-      ["Heading outline", "The page has one H1 and three H2 headings."],
-    ],
-  },
-  {
-    name: "Content", icon: FilePenLine, summary: "Target query · forest homes",
-    rows: [
-      ["Title missing query", "Consider mentioning forest homes if they’re a focus of the studio.", true],
-      ["Query in heading", "The heading “Forest homes” contains both words."],
-      ["Query in introduction", "Both words occur in the first 100 words."],
-    ],
-  },
-  {
-    name: "Links", icon: Link, summary: "Links on this page",
-    rows: [
-      ["12 internal links", "These include the Work, Studio and Contact pages."],
-      ["3 external links", "Three project credits point to other websites."],
-      ["Descriptive link text", "Each link has text that describes its destination."],
-    ],
-  },
-  {
-    name: "Images", icon: Image, summary: "8 images",
-    rows: [
-      ["1 image without alt text", "forest-house.webp needs a description of the house and its setting.", true],
-      ["8 images sized correctly", "All eight images specify width and height."],
-      ["Loading priority", "The first visible image loads immediately."],
-    ],
-  },
-  {
-    name: "Social", icon: Share2, summary: "Social previews",
-    rows: [
-      ["Open Graph title", "Forma® — Architecture"],
-      ["Preview image", "forest-house.webp · 1200 × 630"],
-      ["Twitter card", "Large image summary card"],
-    ],
-  },
-  {
-    name: "Schema", icon: Braces, summary: "Structured data",
-    rows: [
-      ["Organization", "The JSON-LD names Forma as the studio."],
-      ["WebSite", "The site URL matches the canonical page."],
-      ["Valid JSON-LD", "Both structured data blocks parse successfully."],
-    ],
-  },
-  {
-    name: "Indexability", icon: SearchCheck, summary: "Indexable",
-    rows: [
-      ["200 OK", "The page loads without redirects."],
-      ["Robots directives", "No noindex directive in HTML or HTTP headers."],
-      ["Self-referencing canonical", "The canonical link points to https://forma.studio/."],
-      ["robots.txt", "Googlebot and Bingbot can access this URL."],
-    ],
-  },
-  {
-    name: "Page Speed", icon: Zap, summary: "Core Web Vitals",
-    rows: [
-      ["LCP · 1.8 s", "The largest visible element renders in 1.8 seconds."],
-      ["CLS · 0.02", "The layout stays stable as images load."],
-      ["INP · 95 ms", "The page responds quickly to input."],
-    ],
-  },
-  {
-    name: "Compliance", icon: SlidersHorizontal, summary: "Security and accessibility",
-    rows: [
-      ["HTTPS", "The page loads over a secure connection."],
-      ["No mixed content", "All linked resources use HTTPS."],
-      ["Image descriptions", "The featured image has no text alternative.", true],
-    ],
-  },
-] as const satisfies { name: string; icon: typeof House; summary: string; rows: readonly [string, string, boolean?][] }[];
+// The preview shows frost itself on a sample site (apps/desktop/e2e/website-captures.ts).
+// Describe what each capture in src/assets/app/ shows.
+export const views = {
+  audit: "frost with the sample site forma.studio open beside the Overview panel. The page scores 82, with two things to fix: no meta description and an image without alt text.",
+  agent: "The AI agent beside the page, asked what to fix first. It suggests alt text for the main photo and a meta description, and offers two follow-up questions.",
+  render: "The page in a phone viewport, beside the JavaScript panel. Of 14 fields, 11 match. JavaScript changes the word count, links and headings.",
+  rank: "A project’s Rankings with four searches. The site ranks 3rd for forest homes, and a chart shows it climbing from 7th over three weeks.",
+  history: "The Changes panel comparing two versions of the page, saved a week apart. It marks 12 changes, including a new title and a Forest homes heading.",
+} as const satisfies Record<(typeof features)[number]["id"], string>;
+
+// The rail items people can open in the preview, and where each one starts in the 1280 × 800 window.
+export const railPanels = [
+  { id: "overview", name: "Overview", y: 64 },
+  { id: "on-page", name: "On-Page", y: 112, alt: "On-Page shows the title at a good length, a missing meta description and the page’s five headings." },
+  { id: "content", name: "Content", y: 148, alt: "Content previews the page as a search result and measures its title." },
+  { id: "links", name: "Links", y: 184, alt: "Links lists nine internal links with a status for each." },
+  { id: "images", name: "Images", y: 220, alt: "Images reports that the page’s one image has no alt text." },
+  { id: "social", name: "Social", y: 256, alt: "Social previews the card people see when they share the page. Every check passed." },
+  { id: "schema", name: "Schema", y: 292, alt: "Schema finds valid structured data for an organization and a website." },
+  { id: "indexability", name: "Indexability", y: 340, alt: "Indexability confirms that search engines may crawl and index the page." },
+  { id: "speed", name: "Page Speed", y: 376, alt: "Page Speed rates the largest paint and layout shift as good." },
+  { id: "compliance", name: "Compliance", y: 412, alt: "Compliance shows a secure page with two security headers to add." },
+  { id: "javascript", name: "JavaScript", y: 448, alt: "JavaScript compares the served HTML with the rendered page. Of 14 fields, 11 match." },
+  { id: "visibility", name: "Visibility", y: 532, alt: "Visibility gives the page a partial AI readiness score of 84." },
+  { id: "changes", name: "Changes", y: 616 },
+  { id: "inspector", name: "Inspector", y: 652, alt: "Inspector shows the page’s document tree and a button to pick an element." },
+] as const;

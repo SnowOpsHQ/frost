@@ -433,7 +433,7 @@ Acceptance: `changes-capture.feature.md`, `changes-diff.feature.md`, `changes-pa
 
 - **Changes panel** (a rail item after Visibility). It shows the current page's history, newest
   first.
-  - **Capture now** records the page from its settled audit plus a region read. Captures go into
+  - **Save version** records the page from its settled audit plus a region read. Captures go into
     the project chosen in the panel's picker: the first project listing the page, else Unfiled.
   - A capture identical to the page's latest version adds a capture of that version, not a new
     version.
@@ -459,7 +459,7 @@ Acceptance: `changes-capture.feature.md`, `changes-diff.feature.md`, `changes-pa
     Reveal in folder and Copy image.
   - Files are PNGs named by their SHA-256 under `<userData>/frost-captures/screenshots/`, with the
     directory `0700` and files `0600`, never named by anything the page or the chrome supplies.
-- **Projects** (a sheet over the page area, from the Changes panel or the palette).
+- **Projects** (a sheet over the page area, from the Chrome Row, the Changes panel or the palette).
   - A project holds pages and searches (engine, query, country, language, device: desktop, mobile or
     tablet), and an optional render profile. A search is stored as the parameters the SERP panel
     reads from its URL, so a run's capture of it and a capture you take of the same results page

@@ -1,6 +1,6 @@
 # frost website
 
-Static Astro site for [frost](https://github.com/SnowOpsHQ/frost). The preview uses local illustrations and sample audit data. It makes no requests to the example site, an AI provider, or the GitHub API. Downloads link directly to GitHub Releases.
+Static Astro site for [frost](https://github.com/SnowOpsHQ/frost). The preview shows captures of the real app on a sample site. It makes no requests to the example site, an AI provider, or the GitHub API. Downloads link directly to GitHub Releases.
 
 ## Run locally
 
@@ -54,7 +54,8 @@ After deployment, check HTTPS on both hosts, the redirect for `https://www.frost
 
 Before publishing, check both pages on the production preview.
 
-- At 1024 × 1024 and at 900 × 1600 with a 20px browser default font, choose Features from the prism and click the center of Render profiles in the demo toolbar. Confirm the demo switches to Render profiles and the prism stays closed. A quick mouse click on the prism followed by moving away should dismiss the links.
+- At 1024 × 1024 and at 900 × 1600 with a 20px browser default font, choose Features from the prism and click the center of Render in the preview’s address bar. Confirm the preview switches to Render profiles and the prism stays closed. A quick mouse click on the prism followed by moving away should dismiss the links.
+- Try every preview tab and, above 1060 CSS pixels, every button on the preview’s sidebar. Each button should sit on the item it opens. On a phone, the tabs should stay in place when the preview’s height changes.
 - Navigate with Tab, Shift+Tab, arrow keys, Home and End. Open the installer picker, close it with Escape and check that focus returns to the button.
 - At 900 × 1600 with a 20px default font, open `/docs/#render-profiles`. Follow Rank tracking, Change history and Rank tracking again. Check that exactly one sidebar link is highlighted and matches the selected topic, even when the page cannot scroll farther. Repeat with JavaScript off.
 - With JavaScript on, scroll back up and confirm the highlight follows the section. Check that searching for text in an inactive tab reveals its panel in browsers that support `hidden="until-found"`.
@@ -64,9 +65,25 @@ Before publishing, check both pages on the production preview.
 
 ## Update the SEO panel screenshots
 
-The light and dark PNGs in `src/assets/panels/` come from [frost’s v0.1.0-alpha.2 desktop visual tests](https://github.com/SnowOpsHQ/frost/tree/v0.1.0-alpha.2/apps/desktop/e2e/__screenshots__/visual.e2e.ts). They show the real app with sample data. The tests hide changing values such as load times and capture timestamps.
+The light and dark PNGs in `src/assets/panels/` are copies of the desktop visual test baselines in `apps/desktop/e2e/__screenshots__/visual.e2e.ts/` as of v0.1.0-alpha.12. They show the real app with sample data. The tests hide changing values such as load times and capture timestamps.
 
-Keep each pair named `seo-<panel id>-{light,dark}.png` using the IDs in `src/lib/guide.ts`. For SERP and Visibility, use the populated `seo-serp-ownership` and `seo-visibility-table` captures. The original files are 1280 × 800. If the app layout changes, check the sidebar crop in `src/components/SeoPanels.astro` and update the alt text.
+Keep each pair named `seo-<panel id>-{light,dark}.png` using the IDs in `src/lib/guide.ts`. For SERP and Visibility, use the populated `seo-serp-ownership` and `seo-visibility-table` captures. The original files are 1280 × 800. If the app layout changes, check the crop in `src/components/SeoPanels.astro`. Compare the alt text and the instructions in `src/pages/docs.astro` with the new captures.
+
+## Update the homepage preview
+
+`apps/desktop/e2e/website-captures.ts` runs the real app on a sample architecture site served from your computer and photographs its window. The agent’s reply is scripted and the search results are synthetic. The pictures in `src/assets/app/` are made from those captures.
+
+You need Linux with Xvfb and ImageMagick, plus both sets of dependencies: the workspace’s and this site’s. Run these commands from the repository root. The window must be the only one on the virtual display.
+
+```sh
+export WEBSITE_CAPTURES="$(mktemp -d)"
+pnpm --filter @app/desktop build
+env -u WAYLAND_DISPLAY GDK_SCALE=1 xvfb-run -a -s "-screen 0 2560x1600x24" \
+  pnpm --filter @app/desktop exec playwright test -c playwright.website.config.ts
+npm --prefix website run images:app -- "$WEBSITE_CAPTURES"
+```
+
+Look at every picture before you publish it. If the app layout changed, update the crops in `scripts/app-images.mjs`, the button positions in `src/styles/demo.css` and `src/lib/showcase.ts`, and the alt text in `src/lib/showcase.ts`.
 
 ## Update a download
 
@@ -77,4 +94,4 @@ Keep each pair named `seo-<panel id>-{light,dark}.png` using the IDs in `src/lib
 5. Run `npm run ci`, then merge the website update to `main` through a pull request. Cloudflare deploys the site.
 6. Run `npm run check:release -- --live` after deployment and `node scripts/engine-updates.mjs --watch` from the repository root. Check that the homepage, installation guide and `/llms.txt` all point to the published release.
 
-The official Crystal Prism icon and social preview come from the [frost brand kit](https://github.com/SnowOpsHQ/frost/tree/v0.1.0-alpha.2/docs/brand). The homepage uses Geist with the Clear wordmark. The guide and error page retain Space Grotesk. The homepage prism opens on hover, tap or keyboard activation. On mobile it tucks into the top edge while scrolling. The two decorative ice assets follow the preview’s responsive layout. Both fonts are served locally. The alpine backgrounds and the architecture photograph are generated artwork.
+The official Crystal Prism icon and social preview come from the [frost brand kit](https://github.com/SnowOpsHQ/frost/tree/v0.1.0-alpha.2/docs/brand). The homepage uses Geist with the Clear wordmark. The guide and error page retain Space Grotesk. The homepage prism opens on hover, tap or keyboard activation. It is centered at every width and tucks into the top edge while scrolling. The two decorative ice assets follow the preview’s responsive layout. Both fonts are served locally. The alpine backgrounds are generated artwork, as is the photograph on the preview’s sample site (`apps/desktop/e2e/assets/forest-house.webp`).

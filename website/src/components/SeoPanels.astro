@@ -85,8 +85,8 @@ const examples = panels.map(panel => {
       title.textContent = panel.dataset.name!;
       frame.replaceChildren(panel.querySelector("picture")!.cloneNode(true));
       viewer.showModal();
-      // On narrow phones, start with the panel text in view. The icon rail is to its left.
-      viewport.scrollTo(Math.min(64, viewport.scrollWidth - viewport.clientWidth), 0);
+      // On narrow phones, start with the panel text in view. The rail is to its left.
+      viewport.scrollTo(Math.min(166, viewport.scrollWidth - viewport.clientWidth), 0);
     });
   }
 </script>
@@ -114,17 +114,17 @@ const examples = panels.map(panel => {
   .panel-tabs .current { margin-left: auto; width: 1em; }
   :global(.panel-explorer svg), form :global(svg) { width: 1.1em; height: 1.1em; }
   h3, .panel-picker { display: none; }
-  [role="tabpanel"] { grid-area: 1 / 2; width: min(100%, 432px); margin-inline: auto; }
+  [role="tabpanel"] { grid-area: 1 / 2; width: min(100%, 532px); margin-inline: auto; }
   [role="tabpanel"]:not([hidden]) { animation: appear .2s ease-out; }
   p { margin: 0 0 1em; min-height: 3lh; color: var(--muted); font-size: .95em; text-wrap: pretty; }
   .shot {
     position: relative; overflow: hidden;
-    aspect-ratio: 432 / 732;
+    aspect-ratio: 532 / 732;
     background: var(--mist);
     border-radius: 1em;
     box-shadow: 0 0 0 1px var(--rule), 0 8px 24px #101b4012;
   }
-  /* Show the rail and panel (x 0–432, y 48–780) of each original 1280×800 capture. */
+  /* Show the rail and panel (x 0–532, y 48–780) of each original 1280×800 capture. */
   .shot img {
     position: absolute; inset: 0;
     width: 100%; height: calc(100% * 800 / 732);
@@ -143,7 +143,7 @@ const examples = panels.map(panel => {
   .enlarge:hover :global(svg) { color: var(--blue); border-color: currentColor; }
   .enlarge:focus-visible { outline-offset: -3px; }
   dialog {
-    width: min(35rem, 96%); max-width: none; max-height: 94dvh;
+    width: min(41rem, 96%); max-width: none; max-height: 94dvh;
     background: var(--paper); color: var(--ink); border: 0; border-radius: 1.2em;
     padding: 0 .75em .75em; box-shadow: 0 20px 90px #0004;
   }
@@ -152,7 +152,7 @@ const examples = panels.map(panel => {
     overflow: auto; max-height: calc(94dvh - 5em);
     overscroll-behavior: contain; border-radius: .8em;
   }
-  .viewport .shot { min-width: 432px; }
+  .viewport .shot { min-width: 532px; }
   form {
     display: flex; justify-content: space-between; align-items: center; padding-block: .5em;
   }
@@ -165,7 +165,7 @@ const examples = panels.map(panel => {
     .panel-picker {
       grid-area: 1 / 1 / auto / -1;
       display: flex; gap: .6em; justify-content: space-between;
-      margin: 0 auto 1em; width: min(100%, 432px);
+      margin: 0 auto 1em; width: min(100%, 532px);
     }
     .panel-picker button, select { background: var(--paper); border: 1px solid var(--rule); }
     .panel-picker div { flex: 1; min-width: 0; position: relative; }

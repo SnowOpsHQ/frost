@@ -66,11 +66,25 @@ requires neither the desktop toolchain nor access to a Cloudflare account.
   widths, including with enlarged fonts. Keyboard focus stays visible in a
   scrollable list. Links work by keyboard and without scripting. The guide and
   error page retain their home links and conventional navigation.
-- **Scenario: mobile prism** — On viewports up to 812 CSS pixels wide, the centered
-  button opens a symmetrical downward arc over a blurred backdrop at any scroll
-  position. Opening and closing leave the page in place. Scrolling down tucks
+- **Scenario: centered prism** — At every width the button is centered above the
+  wordmark and opens a symmetrical downward arc over a blurred backdrop at any
+  scroll position. The backdrop covers the page on viewports up to 812 CSS pixels
+  wide, and only the area around the arc on wider ones. Opening and closing leave the page in place. Scrolling down tucks
   the closed crystal partly above the top edge. Hovering or tapping the visible
   portion restores it and opens the menu. Scrolling to the top restores it.
+- **Scenario: app captures** (`app-captures`) — The preview shows the real app,
+  photographed on a sample site served from the same computer, so it matches the
+  release people download. The agent’s reply is scripted and the search results
+  are synthetic. Normal builds use the committed pictures and need neither the
+  desktop app nor a display.
+- **Scenario: preview views** — The tabs show Live audits, AI agent, Render
+  profiles, Rank tracking and Change history. In the picture, Render and the
+  agent button switch to their views and back. Above 1060 CSS pixels, the SEO
+  Rail opens the panels. A new picture replaces the old one only once it is
+  ready. Up to 730 CSS pixels wide, each view shows the part it describes at a
+  readable size, and the tabs stay in place when its height changes. Choosing
+  Features brings the preview into view from its top, with its tabs where both fit. Every
+  picture has alt text. With scripting disabled, the preview shows Live audits.
 - **Scenario: crystal rim** — Ice forms around the outside of the interactive
   preview, with reflected light on the wordmark and near the pointer. The artwork
   does not intercept controls or change the layout. Reduced motion shows the

@@ -28,9 +28,9 @@ const linkedTopics = topics.map(([id]) => `.guide:has(#${id}:target) #topics a[h
       </section>
       <section tabindex="-1" id="first-audit">
         <h2>Your first audit</h2>
-        <p>Enter a URL in frost. When the page loads, open <strong>Overview</strong> in the SEO sidebar. You’ll see a health score out of 100 and a list of findings in priority order.</p>
-        <p>Open a finding to see the evidence and a suggested fix. For example, if an image needs alt text, inspect it in <strong>Images</strong>. After updating your site, reload the page to check the result.</p>
-        <p>To toggle the sidebar, choose <strong>View → SEO Sidebar</strong>. Use <kbd>⌘ K</kbd> on Mac or <kbd>Ctrl K</kbd> on Windows and Linux to find a panel or command by name.</p>
+        <p>Enter a URL in frost. When the page loads, open <strong>Overview</strong> in the SEO sidebar. You’ll see a health score out of 100, then what to fix, most important first. The address bar shows how many things there are to fix.</p>
+        <p>Open a finding to see a suggested fix. Choose <strong>Why and evidence</strong> for the details, or go to the panel it came from. After updating your site, reload the page to check the result.</p>
+        <p>The marks in the sidebar show which panels have errors or warnings. To hide or show the sidebar, choose <strong>View → SEO Sidebar</strong>. Use <kbd>⌘ K</kbd> on Mac or <kbd>Ctrl K</kbd> on Windows and Linux to find a panel or command by name.</p>
       </section>
       <section tabindex="-1" id="seo-panels">
         <h2>SEO panels</h2>
@@ -39,27 +39,27 @@ const linkedTopics = topics.map(([id]) => `.guide:has(#${id}:target) #topics a[h
       </section>
       <section tabindex="-1" id="ai-agent">
         <h2>AI agent</h2>
-        <p>Open the sparkle icon in the toolbar and choose <strong>Agent settings</strong>. Sign in with your ChatGPT plan or enter your own OpenAI, Anthropic, or Vercel AI Gateway key. Select a model.</p>
-        <p>With a page open, try asking “Which three issues should I fix first?” You can also choose <strong>Skill</strong> in the chat box to run one of 14 built-in SEO skills.</p>
+        <p>Select the sparkle icon in the toolbar, then open <strong>Agent settings</strong>. Sign in with your ChatGPT plan or enter your own OpenAI, Anthropic, or Vercel AI Gateway key. You can also use Claude Code, Antigravity, or Pi if it’s installed on your computer. Then choose a model.</p>
+        <p>With a page open, try asking “What should I fix first?” The agent can answer with a list of issues and follow-up questions you can select. You can also choose <strong>Skill</strong> in the chat box to run one of 14 built-in SEO skills.</p>
         <p>Your chosen provider receives the conversation and any page data the agent uses. Review requests for actions like clicking a link. You can manage site permissions in <strong>Site grants</strong>.</p>
       </section>
       <section tabindex="-1" id="render-profiles">
         <h2>Render profiles</h2>
-        <p>Choose <strong>Render</strong> in the address bar. Try a phone viewport, change the network speed, or switch off JavaScript. Reload the page to apply the profile to this tab.</p>
+        <p>Choose <strong>Render</strong> in the address bar. Try a phone viewport, change the network speed, or disable JavaScript. If frost shows <strong>Reload to apply</strong>, reload the page. The profile applies only to this tab.</p>
         <p>Open <strong>JavaScript</strong> to compare the original HTML with the rendered page. Look for headings, links, or canonical tags that appear only after scripts run.</p>
-        <p>A crawler profile changes the user agent. The request still comes from your connection, so a real crawler may receive different content. Choose <strong>Reset</strong> to return to normal browsing.</p>
+        <p>A crawler profile changes the user agent. The request still comes from your connection, so a real crawler may receive different content. Choose <strong>Render → Reset Render Profile</strong> to return to normal browsing.</p>
       </section>
       <section tabindex="-1" id="rank-tracking">
         <h2>Rank tracking</h2>
-        <p>Open <strong>Projects</strong> from the Changes panel or the command palette. Create a project, set its site in Settings, and add the search queries you want to track.</p>
-        <p>Choose <strong>Capture now</strong> to open the saved searches. Repeat on a later date with the same search settings. Open <strong>Rankings</strong> to compare positions or export the results to CSV.</p>
+        <p>Select the folder icon in the toolbar to open <strong>Projects</strong>. Create a project, set your site in its <strong>Settings</strong> tab, and add the searches you want to track in <strong>Overview</strong>.</p>
+        <p>Choose <strong>Capture now</strong> to open the saved searches. Repeat on a later date with the same search settings. Open <strong>Rankings</strong> to see each position, its change, and its trend, or to export a CSV. Use <strong>Compare</strong> to see how two dates differ.</p>
         <p>Rankings come from search results captured on this device. In this alpha, you start captures manually.</p>
       </section>
       <section tabindex="-1" id="change-history">
         <h2>Change history</h2>
-        <p>Before you publish an edit, open <strong>Changes</strong> and select <strong>Capture now</strong>. Reload after publishing and capture the same URL with the same render profile.</p>
-        <p>Select two versions to compare text, metadata, structured data, and audit findings. If the page hasn’t changed, frost records another capture of the existing version.</p>
-        <p>Captures and screenshots stay on your device. In Projects, you can set how many versions or days to keep.</p>
+        <p>Before you publish an edit, open <strong>Changes</strong> and select <strong>Save version</strong>. After publishing, reload the page and save another version with the same render profile.</p>
+        <p>frost compares the two and marks what changed in the text, metadata, structured data, and audit findings. Use <strong>Before</strong> and <strong>After</strong> to choose other versions. If the page hasn’t changed, frost adds a capture to the existing version.</p>
+        <p>Captures and screenshots stay on your device. In a project’s <strong>Settings</strong> tab, you can set how many versions or days to keep.</p>
         <p>Found a problem in the alpha? <a href={`${repository}/issues`}>Report it on GitHub</a>.</p>
       </section>
     </article>

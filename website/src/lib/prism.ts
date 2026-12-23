@@ -40,20 +40,17 @@ function layout() {
   nav.toggleAttribute("data-list", w < 300 || h < 285 || items[2].caption.offsetWidth > (phone.matches ? 82 : 98));
   origin = button.offsetWidth / 2;
   radius = group.querySelector<HTMLElement>(".drop")!.offsetWidth / 2;
-  // On small screens mirror two pairs around the vertical. On desktop bring
-  // Changelog a little closer to GitHub when space for the labels gets tight.
+  // Mirror two pairs of links around the vertical, below the centered prism.
   const rx = phone.matches
     ? Math.min(218, (w / 2 - Math.min(50, w * 0.14)) / Math.cos(Math.PI / 6))
     : Math.min(274, Math.max(187, w * 0.181));
   const ry = phone.matches
     ? Math.min(212, Math.max(147, w * 0.45), Math.max(112, h - 125))
     : Math.min(Math.max(154, h - 132), Math.max(173, Math.min(w * 0.152, 225)));
-  const angles = phone.matches
-    ? [30, 70, 110, 150].map((degrees) => (degrees * Math.PI) / 180)
-    : [0, 0.5, 1.016 + Math.max(0, 207 - rx) * 0.0027, Math.PI / 2];
+  const angles = [30, 70, 110, 150].map((degrees) => (degrees * Math.PI) / 180);
   nav.style.setProperty("--rx", rx + "px");
   nav.style.setProperty("--ry", ry + "px");
-  const inset = phone.matches ? 0.735 : 0.806;
+  const inset = 0.735;
   const beads = guide.querySelectorAll("circle");
   items.forEach((item, i) => {
     item.x = -Math.cos(angles[i]) * rx;
@@ -91,7 +88,7 @@ function strand(path: SVGPathElement, x: number, y: number, size: number, t: num
 
 function positionOrb() {
   const offset = window.scrollY;
-  const depth = !phone.matches ? 0 : reduced.matches ? Number(offset >= 36) : ease((offset - 4) / 64);
+  const depth = reduced.matches ? Number(offset >= 36) : ease((offset - 4) / 64);
   button.style.setProperty("--tuck", String(depth * (1 - ease(progress / 0.31))));
   return depth;
 }
@@ -103,12 +100,12 @@ function draw() {
   veil.style.opacity = String(ease(progress / 0.7));
   const trail = ease((t - 0.31) / 0.57);
   guide.style.opacity = String(trail);
-  arc.style.strokeDasharray = phone.matches ? trail + " 1" : "1";
-  arc.style.strokeDashoffset = String(phone.matches ? (trail - 1) / 2 : 1 - trail);
+  arc.style.strokeDasharray = trail + " 1";
+  arc.style.strokeDashoffset = String((trail - 1) / 2);
 
   items.forEach(({ link, x, y, stream, caption, shine }, i) => {
-    const delay = phone.matches ? (i === 1 || i === 2 ? 0 : 0.093) : 0.058 * i;
-    const u = clamp((t - delay) / (phone.matches ? 0.907 : 0.826));
+    const delay = i === 1 || i === 2 ? 0 : 0.093;
+    const u = clamp((t - delay) / 0.907);
     const p = u * u * (2.1 - 1.1 * u);
     const travel = 1 - (1 - p) ** 2.95 * Math.cos(3.74 * p);
     const size = 0.17 + 0.83 * ease(u / 0.55) + 0.042 * wave((u - 0.45) / 0.55);
@@ -216,7 +213,7 @@ group.addEventListener("click", () => toggle(false));
 window.addEventListener(
   "scroll",
   () => {
-    if (phone.matches && !open) positionOrb();
+    if (!open) positionOrb();
   },
   { passive: true },
 );

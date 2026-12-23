@@ -57,6 +57,17 @@ test("current-release links on both pages include all six downloads, checksums a
   checkDownloadLinks(docs, "/docs/");
 });
 
+test("preview views and app captures have alt text, and one shows without scripting", () => {
+  const shots = [...home.matchAll(/<picture\b([^>]*data-shot="([^"]+)"[^>]*)>([\s\S]*?)<\/picture>/g)];
+  const ids = shots.map(([, , id]) => id);
+  for (const view of ["audit", "agent", "render", "rank", "history"]) assert.ok(ids.includes(view), view);
+  for (const [, , id, body] of shots) assert.match(body, /<img\b[^>]*alt="[^"]{20,}"/, id);
+  assert.deepEqual(shots.filter(([, attributes]) => !/\shidden\b/.test(attributes)).map(([, , id]) => id), ["audit"]);
+  // Every button on the rail opens a picture. Overview and Changes are views of their own.
+  const buttons = [...home.matchAll(/data-panel="([^"]+)"/g)].map(match => match[1]);
+  for (const id of buttons) assert.ok(["overview", "changes"].includes(id) || ids.includes(`panel-${id}`), id);
+});
+
 test("discovery: locate both pages and exclude the error page", () => {
   assert.ok(read("dist/robots.txt").includes(`Sitemap: ${origin}/sitemap-index.xml`));
   assert.deepEqual(locations(read("dist/sitemap-index.xml")), [origin + "/sitemap-0.xml"]);
