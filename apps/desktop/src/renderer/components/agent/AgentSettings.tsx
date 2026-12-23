@@ -1,24 +1,31 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CHATGPT_UI } from '@app/specs/agent-chatgpt.spec';
-import { AGENT_CLI_WORDS, AGENT_ROUTE_LOGOS } from '@app/specs/agent-panel.spec';
+import { AGENT_CLI_WORDS, AGENT_POLISH_TEST_IDS, AGENT_ROUTE_LOGOS, AGENT_SETTINGS_WORDS, AGENT_VIEW_TITLES, type AgentView } from '@app/specs/agent-panel.spec';
 import type { CredentialSlot } from '@app/specs/agent-proxy.spec';
-import type { ChatRetention } from '@app/specs/agent-data.spec';
-import type { AgentSetupView } from '@app/specs/agent-session.spec';
+import { CHAT_RETENTION_VALUES, type ChatRetention } from '@app/specs/agent-data.spec';
+import type { AgentSetupView, AgentSkillView } from '@app/specs/agent-session.spec';
 import { isCliRoute, type AgentModelId, type CliRoute, type ModelRoute } from '@app/specs/agent-tools.spec';
 import type { AgentMcpView } from '@app/specs/agent-mcp.spec';
 import { agentActions } from '../../agent-actions';
 import { AgentMcp } from './AgentMcp';
 import { AgentLogo } from './AgentLogo';
 import { ChatgptAccountSection } from './AgentChatgpt';
+import { ComputerIcon, OpenIcon } from './agent-icons';
+import { StatusMark } from '../StatusMark';
 import {
   cliProgramLine,
+  countOrNone,
   deleteAllChatsMessage,
   isolationLine,
   keySlotsFor,
+  keysValue,
   keyStateLabel,
+  modelLabel,
   modelLogo,
   modelOptionGroups,
+  modelStepText,
   previewModel,
+  processValue,
   protectionMessage,
   reasoningChoice,
   reasoningSelect,
@@ -26,6 +33,7 @@ import {
   retentionOptions,
   routeChoice,
   routeOptionGroups,
+  routeStep,
   runtimeLine,
   setKeyMessage,
   slotForRoute,
@@ -47,6 +55,86 @@ import {
 // (`agent-cli-panel.feature.md`): Claude Code, Antigravity and Pi in their own route group, each with
 // its program's one default model and a Local program section (`CliProgramSection`) in place of the
 // key and ChatGPT sections.
+//
+// docs/plans/surface-polish.md, PR 11: the first page draws the route (frost, the service or program, the model),
+// with what is missing at the step that needs it, then one row per page with its current value; each row opens
+// its own page (`page`), and every field lives on one of them. This one component draws them all, so a ChatGPT
+// plan picked and not stored yet (`preview`) stays picked while the user moves between pages.
+
+/** Agent settings' own pages (`grants` and `skills` are the panel's). */
+export type AgentSettingsPage = Extract<AgentView, 'settings' | 'route' | 'keys' | 'history' | 'process' | 'mcp'>;
+
+function Step({ mark, label, text, children }: { readonly mark: ReactNode; readonly label: string; readonly text: ReactNode; readonly children?: ReactNode }) {
+  return (
+    <li className="agent-step">
+      <span className="agent-step-mark" aria-hidden="true">
+        {mark}
+      </span>
+      <span className="agent-row-text">
+        <span className="agent-row-label">{label}</span>
+        <span className="agent-row-help">{text}</span>
+      </span>
+      {children}
+    </li>
+  );
+}
+
+function RouteCard({ setup, onOpen }: { readonly setup: AgentSetupView; readonly onOpen: (page: AgentView) => void }) {
+  const step = routeStep(setup);
+  return (
+    <section className="agent-card agent-path" aria-label={AGENT_SETTINGS_WORDS.path} data-testid={AGENT_POLISH_TEST_IDS.routeCard}>
+      <ol>
+        <Step mark={<ComputerIcon />} label={AGENT_SETTINGS_WORDS.app} text={AGENT_SETTINGS_WORDS.appPlace} />
+        <Step
+          mark={<AgentLogo name={AGENT_ROUTE_LOGOS[setup.route]} />}
+          label={step.label}
+          text={
+            <span className="agent-step-state">
+              {step.ok ? null : <StatusMark status="warning" />}
+              {step.state}
+            </span>
+          }
+        >
+          {step.action !== null ? (
+            <button type="button" className="agent-button agent-button-primary" data-testid={AGENT_POLISH_TEST_IDS.routeAction} onClick={() => onOpen(step.action!.page)}>
+              {step.action.label}
+            </button>
+          ) : null}
+        </Step>
+        <Step mark={<AgentLogo name={modelLogo(setup.modelId)} />} label={modelLabel(setup.modelId, setup.chatgpt.models)} text={modelStepText(setup)}>
+          <button type="button" className="agent-button" data-testid={AGENT_POLISH_TEST_IDS.modelAction} aria-label={`${AGENT_SETTINGS_WORDS.change}: ${AGENT_VIEW_TITLES.route}`} onClick={() => onOpen('route')}>
+            {AGENT_SETTINGS_WORDS.change}
+          </button>
+        </Step>
+      </ol>
+      <p className="agent-path-note">{AGENT_SETTINGS_WORDS.pathNote}</p>
+      {step.keychain !== null ? (
+        <p className="agent-path-note agent-path-warning" data-testid={AGENT_POLISH_TEST_IDS.keychainWarning}>
+          {step.keychain}.
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function PageRows({ title, rows, onOpen }: { readonly title: string; readonly rows: readonly { readonly page: Exclude<AgentView, 'chat'>; readonly value: string }[]; readonly onOpen: (page: AgentView) => void }) {
+  return (
+    <section className="agent-group" aria-label={title}>
+      <h3 className="agent-caps">{title}</h3>
+      <ul className="agent-card agent-rows">
+        {rows.map((row) => (
+          <li key={row.page}>
+            <button type="button" className="agent-row agent-row-button" data-testid={AGENT_POLISH_TEST_IDS.openPage + row.page} onClick={() => onOpen(row.page)}>
+              <span className="agent-row-text agent-row-label">{AGENT_VIEW_TITLES[row.page]}</span>
+              <span className="agent-row-value">{row.value}</span>
+              <OpenIcon />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 /**
  * A CLI route's account and trust, said plainly (cli-account-guidance, cli-detection-wording): what to
@@ -151,7 +239,8 @@ function ChatHistorySection({ chatRetention }: { readonly chatRetention: ChatRet
   const [busy, setBusy] = useState(false);
   return (
     <section className="agent-section" data-testid="agent-chat-history">
-      <h3 className="agent-section-title">Chat history</h3>
+      {/* The header names the page. */}
+      <h3 className="tw:sr-only">Chat history</h3>
       <label className="agent-field-label" htmlFor="agent-retention">
         How long frost keeps chats
       </label>
@@ -247,20 +336,24 @@ function ReasoningSetting({ setup, onFailed }: { readonly setup: AgentSetupView;
 }
 
 export function AgentSettings({
+  page = 'settings',
   setup,
+  skills = [],
   grantsCount,
   readToolsAllowed,
   chatRetention,
   mcp,
   onOpen,
 }: {
+  readonly page?: AgentSettingsPage;
   readonly setup: AgentSetupView;
+  readonly skills?: readonly AgentSkillView[];
   readonly grantsCount: number;
   readonly readToolsAllowed: boolean;
   readonly chatRetention: ChatRetention;
   /** The MCP servers (Task 10); absent: none, and none can be added. */
   readonly mcp?: AgentMcpView;
-  readonly onOpen: (view: 'grants' | 'skills') => void;
+  readonly onOpen: (view: AgentView) => void;
 }) {
   const [saveFailed, setSaveFailed] = useState(false);
   /** The ChatGPT plan picked before its account listed a model: shown, not stored. */
@@ -285,74 +378,98 @@ export function AgentSettings({
   }, [preview, listed, setup.route]);
   const route: ModelRoute = preview ?? setup.route;
   const slot = slotForRoute(route);
+  const servers = mcp?.servers ?? [];
   return (
-    <div className="agent-settings" data-testid="agent-settings">
-      <section className="agent-section">
-        <h3 className="agent-section-title">Model</h3>
-        <label className="agent-field-label" htmlFor="agent-route">
-          How frost reaches the model
-        </label>
-        <div className="agent-logo-field">
-          <AgentLogo name={AGENT_ROUTE_LOGOS[route]} />
-          <select id="agent-route" className="agent-select" data-testid="agent-route" value={route} onChange={(event) => pickRoute(event.target.value as ModelRoute)}>
-            {routeOptionGroups().map((group) => (
-              <optgroup key={group.label} label={group.label}>
-                {group.options.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </div>
-        {route === 'chatgpt' && (preview !== null || setup.allowedModels.length === 0) ? (
-          // No account list yet: nothing to choose, so a heading (no label pointing at a missing select).
-          <>
-            <p className="agent-field-label">Model</p>
-            <p className="agent-section-text agent-muted" data-testid="agent-model-none">
-              {setup.chatgpt.account.state === 'signed-in' ? CHATGPT_UI.noModels : CHATGPT_UI.signInToChooseModel}
-            </p>
-          </>
-        ) : (
-          <>
-            <label className="agent-field-label" htmlFor="agent-model">
-              Model
+    <div className="agent-settings" data-testid="agent-settings" data-page={page}>
+      {page === 'settings' ? (
+        <>
+          <RouteCard setup={setup} onOpen={onOpen} />
+          <PageRows
+            title={AGENT_SETTINGS_WORDS.mayDo}
+            onOpen={onOpen}
+            rows={[
+              { page: 'grants', value: countOrNone(grantsCount) },
+              { page: 'skills', value: `${skills.filter((skill) => skill.enabled).length} on` },
+              { page: 'mcp', value: countOrNone(servers.length) },
+            ]}
+          />
+          <PageRows
+            title={AGENT_SETTINGS_WORDS.onComputer}
+            onOpen={onOpen}
+            rows={[
+              { page: 'keys', value: keysValue(setup) },
+              { page: 'history', value: CHAT_RETENTION_VALUES[chatRetention] },
+              { page: 'process', value: processValue(setup) },
+            ]}
+          />
+        </>
+      ) : page === 'route' ? (
+        <>
+          <section className="agent-section">
+            <h3 className="agent-section-title">Model</h3>
+            <label className="agent-field-label" htmlFor="agent-route">
+              How frost reaches the model
             </label>
             <div className="agent-logo-field">
-              <AgentLogo name={modelLogo(setup.modelId)} />
-              <select id="agent-model" className="agent-select" data-testid="agent-model" value={setup.modelId} onChange={(event) => store(setup.route, event.target.value as AgentModelId)}>
-                {modelOptionGroups(setup).map((group) => {
-                  const options = group.options.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ));
-                  return group.label === null ? (
-                    options
-                  ) : (
-                    <optgroup key={group.label} label={group.label}>
-                      {options}
-                    </optgroup>
-                  );
-                })}
+              <AgentLogo name={AGENT_ROUTE_LOGOS[route]} />
+              <select id="agent-route" className="agent-select" data-testid="agent-route" value={route} onChange={(event) => pickRoute(event.target.value as ModelRoute)}>
+                {routeOptionGroups().map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.options.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
               </select>
             </div>
-            <ReasoningSetting setup={setup} onFailed={setSaveFailed} />
-          </>
-        )}
-        {saveFailed ? (
-          <p className="agent-key-message" role="status">
-            That choice could not be saved.
-          </p>
-        ) : null}
-      </section>
-      {route === 'chatgpt' ? <ChatgptAccountSection account={setup.chatgpt.account} /> : null}
-      {isCliRoute(route) ? (
-        <CliProgramSection route={route} found={setup.route === route && setup.ready} />
-      ) : (
-        <section className="agent-section">
-          <h3 className="agent-section-title">Keys</h3>
+            {route === 'chatgpt' && (preview !== null || setup.allowedModels.length === 0) ? (
+              // No account list yet: nothing to choose, so a heading (no label pointing at a missing select).
+              <>
+                <p className="agent-field-label">Model</p>
+                <p className="agent-section-text agent-muted" data-testid="agent-model-none">
+                  {setup.chatgpt.account.state === 'signed-in' ? CHATGPT_UI.noModels : CHATGPT_UI.signInToChooseModel}
+                </p>
+              </>
+            ) : (
+              <>
+                <label className="agent-field-label" htmlFor="agent-model">
+                  Model
+                </label>
+                <div className="agent-logo-field">
+                  <AgentLogo name={modelLogo(setup.modelId)} />
+                  <select id="agent-model" className="agent-select" data-testid="agent-model" value={setup.modelId} onChange={(event) => store(setup.route, event.target.value as AgentModelId)}>
+                    {modelOptionGroups(setup).map((group) => {
+                      const options = group.options.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ));
+                      return group.label === null ? (
+                        options
+                      ) : (
+                        <optgroup key={group.label} label={group.label}>
+                          {options}
+                        </optgroup>
+                      );
+                    })}
+                  </select>
+                </div>
+                <ReasoningSetting setup={setup} onFailed={setSaveFailed} />
+              </>
+            )}
+            {saveFailed ? (
+              <p className="agent-key-message" role="status">
+                That choice could not be saved.
+              </p>
+            ) : null}
+          </section>
+          {route === 'chatgpt' ? <ChatgptAccountSection account={setup.chatgpt.account} /> : null}
+          {isCliRoute(route) ? <CliProgramSection route={route} found={setup.route === route && setup.ready} /> : null}
+        </>
+      ) : page === 'keys' ? (
+        <section className="agent-section" aria-label={AGENT_VIEW_TITLES.keys}>
           <p className="agent-section-text" data-testid="agent-protection" data-protection={setup.protection}>
             {protectionMessage(setup)}
           </p>
@@ -361,33 +478,27 @@ export function AgentSettings({
           ))}
           <p className="agent-section-text">Keys stay with frost's main process. The page, the agent process and the model never see them.</p>
         </section>
+      ) : page === 'process' ? (
+        <section className="agent-section" aria-label={AGENT_VIEW_TITLES.process}>
+          <p className="agent-section-text" data-testid="agent-isolation">
+            {isolationLine(setup)}
+          </p>
+          <p className="agent-section-text agent-muted" data-testid="agent-isolation-note">
+            {setup.isolation.note}
+          </p>
+          <p className="agent-section-text" data-testid="agent-runtime-status" data-status={setup.runtime.status}>
+            Agent process status: {runtimeLine(setup.runtime)}
+          </p>
+          <p className="agent-section-text">
+            {readToolsAllowed ? 'Reading tools run without asking on public pages.' : 'Reading tools ask first.'} Opening pages and clicking ask first unless you
+            allowed a site; running JavaScript and MCP tools ask every time. Standing site grants: {grantsCount}.
+          </p>
+        </section>
+      ) : page === 'mcp' ? (
+        <AgentMcp mcp={mcp ?? { available: false, servers: [] }} />
+      ) : (
+        <ChatHistorySection chatRetention={chatRetention} />
       )}
-      <section className="agent-section">
-        <h3 className="agent-section-title">Safety</h3>
-        <p className="agent-section-text" data-testid="agent-isolation">
-          {isolationLine(setup)}
-        </p>
-        <p className="agent-section-text agent-muted" data-testid="agent-isolation-note">
-          {setup.isolation.note}
-        </p>
-        <p className="agent-section-text" data-testid="agent-runtime-status" data-status={setup.runtime.status}>
-          Agent process status: {runtimeLine(setup.runtime)}
-        </p>
-        <p className="agent-section-text">
-          {readToolsAllowed ? 'Reading tools run without asking on public pages.' : 'Reading tools ask first.'} Opening pages and clicking ask first unless you
-          allowed a site; running JavaScript and MCP tools ask every time. Standing site grants: {grantsCount}.
-        </p>
-        <div className="agent-key-row">
-          <button type="button" className="agent-button" data-testid="agent-open-grants" onClick={() => onOpen('grants')}>
-            Site grants…
-          </button>
-          <button type="button" className="agent-button" data-testid="agent-open-skills" onClick={() => onOpen('skills')}>
-            Skills…
-          </button>
-        </div>
-      </section>
-      <AgentMcp mcp={mcp ?? { available: false, servers: [] }} />
-      <ChatHistorySection chatRetention={chatRetention} />
     </div>
   );
 }

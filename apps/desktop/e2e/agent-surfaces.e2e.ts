@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { AGENT_E2E_SCRIPT_SWITCH } from '@app/specs/agent-session.spec';
-import { AGENT_CHAT_TEST_IDS, AGENT_PANEL_WIDTH_RANGE, AGENT_TRACE_TITLES } from '@app/specs/agent-panel.spec';
+import { AGENT_CHAT_TEST_IDS, AGENT_PANEL_WIDTH_RANGE, AGENT_POLISH_TEST_IDS, AGENT_TRACE_TITLES } from '@app/specs/agent-panel.spec';
 import { AGENT_SURFACE_LIMITS, SURFACE_FIXTURE_INPUT, SURFACE_TEST_IDS } from '@app/specs/agent-surfaces.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { closeApp, launchApp } from './harness';
@@ -106,7 +106,11 @@ test('surface-draws-in-the-panel', async () => {
   await expect(card).toHaveAttribute('data-status', 'done');
   const surface = drawnSurfaces().getByTestId(SURFACE_TEST_IDS.surface);
   await expect(surface).toBeVisible();
-  // In the reply after the text it came with, never inside the call's row.
+  // The reply is complete: its closing sentence leads it, the card follows the text it came with, and the
+  // steps are in the line that ends it, never holding the card.
+  await expect(page.getByTestId('agent-send')).toBeVisible();
+  await expect(page.getByTestId(AGENT_POLISH_TEST_IDS.turn)).toHaveAttribute('data-complete', 'true');
+  await expect(assistantTexts()).toHaveText(['The missing title is the first thing to fix.', 'Here is what I found on this page.']);
   await expect(card.getByTestId(SURFACE_TEST_IDS.surface)).toHaveCount(0);
   await expect(card.getByTestId(AGENT_CHAT_TEST_IDS.traceToggle)).toContainText(AGENT_TRACE_TITLES.show_surface.done);
   expect(
@@ -114,7 +118,12 @@ test('surface-draws-in-the-panel', async () => {
       .locator('[data-testid="agent-message"][data-kind="assistant"]')
       .filter({ has: drawnSurfaces() })
       .evaluate((message) => [...message.children].map((child) => child.getAttribute('data-testid'))),
-  ).toEqual([AGENT_CHAT_TEST_IDS.trace, 'agent-assistant-text', AGENT_CHAT_TEST_IDS.surfaces, AGENT_CHAT_TEST_IDS.footer]);
+  ).toEqual(['agent-assistant-text', AGENT_CHAT_TEST_IDS.surfaces]);
+  // The same line opens the reply's words in the order they were written.
+  await expect(card).toBeHidden();
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.steps).click();
+  await expect(card).toBeVisible();
+  await expect(page.getByTestId(AGENT_POLISH_TEST_IDS.asWritten)).toContainText(/Here is what I found on this page\.\s*The missing title is the first thing to fix\./);
   // The trace keeps compact arguments. Only main builds the A2UI components.
   await expect(card.getByTestId('agent-tool-input')).toContainText('"items"');
   await expect(card.getByTestId('agent-tool-input')).not.toContainText('"components"');
@@ -135,7 +144,6 @@ test('surface-draws-in-the-panel', async () => {
   await expect(suggestions).toHaveText([FIRST_LABEL, 'Show every warning on this page']);
   // A shown surface stands in for the call's output: the row's output block is not drawn.
   await expect(card.getByTestId('agent-tool-output')).toHaveCount(0);
-  await expect(assistantTexts().last()).toHaveText('The missing title is the first thing to fix.');
   // Nothing was refused by the CSP or Trusted Types, and no stylesheet or script was injected.
   expect(await page.evaluate(() => document.querySelectorAll('style').length)).toBe(0);
   expect(await page.evaluate(() => document.adoptedStyleSheets.length)).toBe(0);

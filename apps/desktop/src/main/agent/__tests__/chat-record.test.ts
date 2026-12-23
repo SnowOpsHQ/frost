@@ -113,6 +113,14 @@ describe('stored surfaces', () => {
     }
   });
 
+  test('stored-reply-keeps-whether-it-finished', () => {
+    const done: EntrySnapshot = { kind: 'assistant', text: 'Fix the title first.', tools: [], finished: true };
+    const cut: EntrySnapshot = { kind: 'assistant', text: 'The page is', tools: [] };
+    const decoded = decodeRows({ messages: [], entries: encodeEntries([done, cut]) });
+    expect(decoded).toMatchObject({ exact: true });
+    expect(decoded.entries).toEqual([done, cut]);
+  });
+
   test('stored-surface-is-rechecked: the largest entry fits a stored row and is read back exact', () => {
     const views = Array.from({ length: L.maxSurfacesPerTurn }, (_, n) => largestView(`call-s${n}`));
     for (const view of views) {

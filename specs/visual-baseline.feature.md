@@ -95,9 +95,9 @@ screenshot-only stylesheet `apps/desktop/e2e/visual.css`; config: `apps/desktop/
 | `permission-bar` | permission-bar | the notification prompt bar, armed | `permissions` allow-grants-and-is-remembered-e2e |
 | `page-error` | page-error | a load Chromium refuses (port 9, `ERR_UNSAFE_PORT`), the Error View with Try again and On-Page showing Audit unavailable, including when run alone | `browse-guard` connection-refused-shows-error-panel-e2e |
 | `update-bar` | update-bar | the SEO Rail Update Notice offering 99.0.0 (signed fake feed over TLS) | `update` update-available-download-verify-show |
-| `agent-empty` | agent-empty | the Agent Panel open, the default lab logo above the starter prompts and beside the model name | `agent` `launchWith` |
-| `agent-conversation` | agent-conversation | one scripted turn with a `page_text` tool card and answer, the Model button with its logo beside Effort, the context meter and Send | `agent` agent-chat-export-and-restore (scripted model seam), `agent-model-logos` agent-logo-toolbar-fit |
-| `agent-surface` | agent-surface | the Agent Panel at its smallest width in its own app, with the Model button and its logo on a separate row. One scripted turn draws an Agent Result Card with a metric, three issues and two suggestions, the second the longest a label may be, wrapped | `agent-surfaces` surface-draws-in-the-panel |
+| `agent-empty` | agent-empty | the Agent Panel open, the page's audit card above the starter prompts, and the default lab's logo beside the model name | `agent` `launchWith` |
+| `agent-conversation` | agent-conversation | one finished scripted turn: the answer, its `page_text` step folded in the reply's last line, the Model button with its logo beside Effort, the context meter and Send | `agent` agent-chat-export-and-restore (scripted model seam), `agent-model-logos` agent-logo-toolbar-fit |
+| `agent-surface` | agent-surface | the Agent Panel at its smallest width in its own app, its toolbar (Skill as its icon alone, Model with its logo, Effort) on one row. One scripted turn draws an Agent Result Card with a metric, three issues and two suggestions, the second the longest a label may be, wrapped | `agent-surfaces` surface-draws-in-the-panel |
 
 49 captures, 98 images. No state is skipped. The ChatGPT route's conversation is not captured: the
 scripted-model turn already shows the same chat surface without a sign-in. The page header (the tabs
