@@ -114,13 +114,17 @@ test('request-over-a-hostile-page', async () => {
   const bar = (await page.locator('.chrome-row .address').boundingBox())!;
   expect(Math.abs(place.x - bar.x)).toBeLessThanOrEqual(1);
   // What is painted is the view, edge to edge: nothing beside the card takes a click meant for the page.
-  const painted = await view.locator('.floating').evaluate((el) => {
-    const { x, y, width, height } = el.getBoundingClientRect();
-    return { x, y, width, height, view: [innerWidth, innerHeight], scrolls: el.scrollHeight - el.clientHeight };
-  });
-  // (Within the pixel a fractional display scale rounds away.)
-  expect([painted.x, painted.y, painted.scrolls]).toEqual([0, 0, 0]);
-  for (const [css, dip] of [[painted.width, place.width], [painted.height, place.height], [painted.view[0]!, place.width], [painted.view[1]!, place.height]] as const) expect(Math.abs(css - dip)).toBeLessThanOrEqual(1);
+  // (Once the first card's font is there: it can change the height, and the view follows.)
+  await expect(async () => {
+    const place = (await floatingPlace())!;
+    const painted = await view.locator('.floating').evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return { x, y, width, height, view: [innerWidth, innerHeight], scrolls: el.scrollHeight - el.clientHeight };
+    });
+    // (Within the pixel a fractional display scale rounds away.)
+    expect([painted.x, painted.y, painted.scrolls]).toEqual([0, 0, 0]);
+    for (const [css, dip] of [[painted.width, place.width], [painted.height, place.height], [painted.view[0]!, place.width], [painted.view[1]!, place.height]] as const) expect(Math.abs(css - dip)).toBeLessThanOrEqual(1);
+  }).toPass();
   await run(id, 'window.seen.length = 0');
   await answer('allow');
   await expect(asked).resolves.toBe('granted');
@@ -523,6 +527,8 @@ test('a-late-button-of-the-seo-sheet-takes-no-focus', async () => {
       await committed;
     }, id);
     await expect(button).toHaveCount(0);
+    // In a window that is in front, the page that is loaded takes the focus: the reader is back in the sheet.
+    await focus(chrome);
     const asked = shows === 'request' ? runInFrame(id, ASK) : null;
     if (shows === 'find') await press('chrome', 'F', ['mod']);
     const view = shows === 'find' ? await findBar() : await request();
@@ -561,7 +567,15 @@ test('find-leaves-a-sheet-as-it-is', async () => {
     await fromPalette(name);
     await expect(sheet()).toBeVisible();
     const field = sheet().locator('input:is([type="text"], [type="search"], [type="url"], :not([type])), textarea').locator('visible=true').first();
-    if ((await field.count()) > 0) await field.fill(`https://typed.example/${name.length}`);
+    const typed = `https://typed.example/${name.length}`;
+    // (Site crawl puts the page's address in as it opens, which can come after this.)
+    if ((await field.count()) > 0) {
+      await expect(async () => {
+        await field.fill(typed);
+        await page.waitForTimeout(100);
+        expect(await field.inputValue()).toBe(typed);
+      }).toPass();
+    }
     await findStaysShut(name);
     await page.keyboard.press('Escape');
     await expect(sheet(), name).toHaveCount(0);

@@ -1385,7 +1385,7 @@ test('every capture has a baseline', () => {
   // A plain text search: it guards against leftover names, not against a call that is commented
   // out or skipped, and it expects the name on the same line as `capture(`.
   const source = readFileSync(fileURLToPath(import.meta.url), 'utf8');
-  expect(CAPTURES.filter((name) => !source.includes(`capture('${name}'`)), 'CAPTURES entries no capture() call uses').toEqual([]);
+  expect(CAPTURES.filter((name) => !source.includes(`capture('${name}'`) && !source.includes(`captureFloating('${name}'`)), 'CAPTURES entries no capture() call uses').toEqual([]);
   const expected = baselineFiles();
   const dir = path.dirname(test.info().snapshotPath(expected[0]!, { kind: 'screenshot' }));
   // No orphans (a renamed or removed state's images), here and in CI.
