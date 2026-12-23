@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import type { HreflangEntry, HttpReport, IndexabilityReport, RobotsAgentVerdict, RobotsReport } from '@app/seo-core';
 import { formatBytes, hreflangFlags, robotsFetchText, robotsGroupText, robotsRuleText, robotsVerdictLabel, sourceNote, statusText, statusTone, verdictSignals, verdictSummary } from '../indexability-view';
 
-const http = (changes: Partial<HttpReport> = {}): HttpReport => ({ url: 'https://a.example/', source: 'network', status: 200, headersAvailable: true, headers: [], redirects: [], redirectTotal: 0, serverRedirects: 0, ...changes });
+const http = (changes: Partial<HttpReport> = {}): HttpReport => ({ url: 'https://a.example/', source: 'network', status: 200, headersAvailable: true, headers: [], headersCut: [], redirects: [], redirectTotal: 0, serverRedirects: 0, ...changes });
 const agent = (changes: Partial<RobotsAgentVerdict> = {}): RobotsAgentVerdict => ({ agent: 'Googlebot', allowed: true, groupAgents: ['*'], groupLine: 1, fallback: true, rule: null, ...changes });
 const robots = (changes: Partial<RobotsReport> = {}): RobotsReport => ({
   url: 'https://a.example/robots.txt',
@@ -111,8 +111,14 @@ describe('indexability view helpers', () => {
     expect(values(unknown).slice(2)).toEqual([
       ['header', 'Unknown', 'muted'],
       ['robots', 'Not checked', 'muted'],
-      ['canonical', 'None', 'muted'],
+      // The Link header may name one.
+      ['canonical', 'None in HTML', 'muted'],
     ]);
+    expect(values(report({ canonical: { html: null, header: null, effective: null, elsewhere: false, conflict: false } }))[4]).toEqual(['canonical', 'None', 'muted']);
+    // More values were sent than were kept: what they lack is not known, what they say is.
+    const cut = http({ headersCut: ['x-robots-tag'] });
+    expect(values(report({ http: cut }))[2]).toEqual(['header', 'Partial', 'muted']);
+    expect(values(report({ http: cut, xRobotsTag: [{ agent: null, directives: ['noindex'], value: 'noindex' }] }))[2]).toEqual(['header', 'noindex', 'error']);
     expect(values(report({ http: null }))[0]).toEqual(['http', 'Not seen', 'muted']);
     expect(verdictSummary('indexable')).toMatch(/permit indexing/);
     expect(verdictSummary('not-indexable')).toMatch(/can prevent indexing/);

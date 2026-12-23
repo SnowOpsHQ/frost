@@ -270,7 +270,9 @@ describe('page reads', () => {
     const ready = served({ titles: [], titleTotal: 0, wordCount: 5 });
     if (ready.status !== 'ready') throw new Error(`expected a comparison, got ${ready.status}`);
     expect(ready.changed).toBeGreaterThan(0);
-    expect(await javascriptOf(ready)).toEqual({ status: 'ready', verdict: ready.verdict, verdictLabel: JS_VERDICT_LABELS[ready.verdict], changedFields: ready.changed, partial: false });
+    expect(await javascriptOf(ready)).toEqual({ status: 'ready', verdict: ready.verdict, verdictLabel: JS_VERDICT_LABELS[ready.verdict!], changedFields: ready.changed, partial: false });
+    // Read in part with nothing changed in what was: no verdict, and it says so.
+    expect(await javascriptOf(served({ textTruncated: true }))).toEqual({ status: 'ready', verdict: null, verdictLabel: 'Not known: the page was read in part', changedFields: 0, partial: true });
   });
 
   test('page-data-still-within-budget', async () => {

@@ -1,5 +1,5 @@
 import { ROBOTS_OUTCOME_LABELS, ROBOTS_UNKNOWN_OUTCOMES, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
-import { analyseIndexability, xRobotsAgents, xRobotsWith, type NoindexScope } from '../indexability';
+import { analyseIndexability, headerReading, xRobotsAgents, xRobotsWith, type NoindexScope } from '../indexability';
 import type { RobotsAgentVerdict } from '../indexability/model';
 import type { FindingDetails, PageSnapshot } from '../types';
 import { details, fact, formatCount } from '../util';
@@ -46,10 +46,10 @@ function xRobotsCheck(directives: readonly string[], scope: NoindexScope = 'all'
   };
 }
 
-/** No annotation was left out: neither past the list's limit nor past a cut in the Link header. */
+/** Every annotation was read: the page's list and the Link header, which may carry others, to their ends. */
 function annotationsWhole(s: PageSnapshot): boolean {
   const { hreflang, http } = analyseIndexability(s);
-  return hreflang.entries.length >= hreflang.total && !http?.headers.some((header) => header.name === 'link' && header.truncated);
+  return hreflang.entries.length >= hreflang.total && headerReading(http, 'link') === 'full';
 }
 
 export const INDEXABILITY_CHECKS = {
@@ -100,7 +100,8 @@ export const INDEXABILITY_CHECKS = {
   },
   'hreflang-missing-self': (s) => {
     const hreflang = analyseIndexability(s).hreflang;
-    return hreflang.entries.length > 0 && !hreflang.hasSelf && annotationsWhole(s) ? details([fact('Annotations', formatCount(hreflang.entries.length)), fact('Page', s.url)]) : null;
+    // The page's canonical counts as itself: one that was not read may be among them.
+    return hreflang.entries.length > 0 && !hreflang.hasSelf && annotationsWhole(s) && (s.canonicals.length > 0 || s.canonicalTotal === 0) ? details([fact('Annotations', formatCount(hreflang.entries.length)), fact('Page', s.url)]) : null;
   },
   'hreflang-no-x-default': (s) => {
     const hreflang = analyseIndexability(s).hreflang;

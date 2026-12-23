@@ -48,8 +48,8 @@ export function analyseCrawlPage(raw: unknown): CrawlPageResult {
   if (!served.ok) return { ok: false, reason: 'parse-failed' };
   try {
     const robots = RobotsFetchSchema.safeParse(job.robots);
-    const snapshot = servedToPageSnapshot(served.snapshot, { extractedAt: job.extractedAt, durationMs: job.durationMs });
-    const context = crawlContext({ url: job.url, status: job.status, headers: job.headers, xRobotsTag: job.xRobotsTag, chain: job.chain }, robots.success ? robots.data : null);
+    const snapshot = servedToPageSnapshot(job.truncated ? { ...served.snapshot, partial: true } : served.snapshot, { extractedAt: job.extractedAt, durationMs: job.durationMs });
+    const context = crawlContext({ url: job.url, status: job.status, headers: job.headers, xRobotsTag: job.xRobotsTag, xRobotsTagCut: job.xRobotsTagCut, chain: job.chain }, robots.success ? robots.data : null);
     const audit = crawlAudit(snapshot, context);
     const seen = new Set<string>();
     const page: CrawlPageAnalysis = {

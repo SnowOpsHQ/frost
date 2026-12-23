@@ -40,8 +40,14 @@ function cappedText(maxChars: number) {
 const urlText = z.string().max(L.maxUrlChars);
 const attribute = z.string().max(L.maxAttributeChars);
 
-/** A robots meta tag: its (lowercased) `name`, one of `ROBOTS_META_NAMES`, and its `content` (lowercased, normalised). */
-export const RobotsMetaSchema = z.strictObject({ name: z.enum(ROBOTS_META_NAMES), content: attribute });
+/**
+ * What was left out of a value says so where the value is (acceptance `seo-rules.feature.md`, What was
+ * read): `truncated` on it, absent when all of it was read. Lists say it with their totals.
+ */
+const truncated = z.literal(true).optional();
+
+/** A robots meta tag: its (lowercased) `name`, one of `ROBOTS_META_NAMES`, and its `content` (lowercased, normalised; `truncated` when cut). */
+export const RobotsMetaSchema = z.strictObject({ name: z.enum(ROBOTS_META_NAMES), content: attribute, truncated });
 
 /*
  * Hidden elements (headings and the word count both skip them): an element with the `hidden`
@@ -61,13 +67,15 @@ export const CanonicalSchema = z.strictObject({ href: urlText, resolved: urlText
 /**
  * `h1`…`h6` that are not hidden (see Hidden elements above), in document order: the level and text
  * (its text nodes read in order, normalised, capped; `''` if empty). `headingTotal` counts every
- * heading element, hidden ones too.
+ * heading element, hidden ones too. `truncated`: not all of its text was read (its characters, its
+ * nodes or the deadline).
  */
 export const HeadingSchema = z.strictObject({
   level: z.int().min(1).max(6),
   text: z.string().max(L.maxHeadingChars),
   /** No text nodes, with an image providing the heading (possibly missing its alt). */
   imageOnly: z.literal(true).optional(),
+  truncated,
 });
 
 /**
@@ -85,6 +93,8 @@ export type LinkKind = (typeof LINK_KINDS)[number];
  * whitespace-normalised tokens), the anchor text: its text content, else `aria-label`, else the
  * `alt` of an image inside it, else `title` (normalised, capped; `''` when there is none), and its
  * `target` attribute as written (trimmed, capped at `maxTargetChars`; `null` when absent).
+ * `truncated`: its `rel` was cut, or its text is `''` and its content was not read to its end (a longer
+ * text that was only cut is no loss: no check reads more of it).
  */
 export const LinkSchema = z.strictObject({
   href: urlText,
@@ -93,6 +103,7 @@ export const LinkSchema = z.strictObject({
   text: z.string().max(L.maxAnchorChars),
   kind: z.enum(LINK_KINDS),
   target: z.string().max(L.maxTargetChars).nullable(),
+  truncated,
 });
 
 const pixels = z.int().nonnegative().max(L.maxImagePixels);
@@ -355,6 +366,8 @@ export const RedirectHopSchema = z.strictObject({ url: urlText, status, location
  * - `url`: the URL the response is for (the document's URL; for `in-page`, the tab's URL now);
  * - `status`: the final HTTP status, `null` when unknown (`in-page`, or no code);
  * - `headers`: the allowlisted headers in arrival order (empty when not `headersAvailable`);
+ * - `headersDropped`: the names of those a value was left out of (`maxValuesPerHeader`, `maxHeaders`),
+ *   absent when none was: what such a header lacks is not known;
  * - `redirects`: the first `maxRedirects` hops before it, `redirectTotal` all of them.
  */
 export const ResponseMetaSchema = z
@@ -364,6 +377,7 @@ export const ResponseMetaSchema = z
     status: status.nullable(),
     headersAvailable: z.boolean(),
     headers: z.array(ResponseHeaderSchema).max(RESPONSE_LIMITS.maxHeaders),
+    headersDropped: z.array(z.enum(RESPONSE_HEADER_ALLOWLIST)).max(RESPONSE_HEADER_ALLOWLIST.length).optional(),
     redirects: z.array(RedirectHopSchema).max(RESPONSE_LIMITS.maxRedirects),
     redirectTotal: count,
   })

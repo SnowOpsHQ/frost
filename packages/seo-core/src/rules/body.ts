@@ -46,7 +46,7 @@ export const BODY_CHECKS = {
     return h1s.length > 1 ? details([fact('H1 headings', formatCount(h1s.length))], h1s.map((h) => h.text || '(empty)'), h1s.length) : null;
   },
   'h1-empty': (s) => {
-    const empty = s.headings.filter((h) => h.level === 1 && h.text === '');
+    const empty = s.headings.filter((h) => h.level === 1 && h.text === '' && !h.truncated);
     return empty.length > 0 ? details([fact('Empty H1 headings', formatCount(empty.length))], [], empty.length) : null;
   },
   'heading-level-skipped': (s) => {
@@ -90,7 +90,7 @@ export const BODY_CHECKS = {
   },
 
   'links-empty-anchor': (s) => {
-    const empty = s.links.filter((link) => link.text === '');
+    const empty = s.links.filter((link) => link.text === '' && !link.truncated);
     return empty.length > 0 ? details([fact('Links without text', ofAnalysed(empty.length, s.links.length, s.linkTotal))], empty.map((link) => orNone(link.href)), empty.length) : null;
   },
   'links-javascript-href': (s) => {

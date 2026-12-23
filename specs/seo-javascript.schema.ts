@@ -39,7 +39,8 @@ export const ServedNoscriptSchema = z.strictObject({ count, wordCount: count, li
 /**
  * The served snapshot: `url` is the URL the HTML came from (the fetch's final URL, what links resolve
  * against with any `<base href>`); the other fields as `PageSnapshotSchema` (headings with no
- * visibility check); `nodes`: the nodes parsed; `partial`: parsing stopped at `SERVED_PARSE_LIMITS`.
+ * visibility check); `nodes`: the nodes parsed; `partial`: something was left out at `SERVED_PARSE_LIMITS`
+ * (parsing stopped, or a tag had more attributes than are kept).
  */
 export const ServedSnapshotSchema = z
   .strictObject({
@@ -50,6 +51,8 @@ export const ServedSnapshotSchema = z
     metaDescriptions: z.array(cappedText(L.maxTextChars)).max(L.maxRepeated),
     metaDescriptionTotal: count,
     metaRobots: z.array(RobotsMetaSchema).max(L.maxRepeated),
+    /** Every robots meta of the page (absent in an earlier snapshot). */
+    metaRobotsTotal: count.optional(),
     canonicals: z.array(CanonicalSchema).max(L.maxRepeated),
     canonicalTotal: count,
     ogUrl: urlText.nullable(),
@@ -80,6 +83,7 @@ export const ServedSnapshotSchema = z
     (s) =>
       s.titleTotal >= s.titles.length &&
       s.metaDescriptionTotal >= s.metaDescriptions.length &&
+      (s.metaRobotsTotal === undefined || s.metaRobotsTotal >= s.metaRobots.length) &&
       s.canonicalTotal >= s.canonicals.length &&
       s.headingTotal >= s.headings.length &&
       s.linkTotal >= s.links.length &&

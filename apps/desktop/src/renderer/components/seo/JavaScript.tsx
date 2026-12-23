@@ -37,7 +37,7 @@ const RETRYABLE: ReadonlySet<ServedUnavailableReason> = new Set(SERVED_RETRYABLE
 /** List entries shown before "Show more", and how many more each press shows. */
 const FIRST_ROWS = 20;
 
-const STATUS_TONE: Readonly<Record<JsFieldStatus, 'ok' | 'warn' | 'muted'>> = { same: 'ok', changed: 'warn', 'only-served': 'warn', 'only-rendered': 'warn' };
+const STATUS_TONE: Readonly<Record<JsFieldStatus, 'ok' | 'warn' | 'muted'>> = { same: 'ok', changed: 'warn', 'only-served': 'warn', 'only-rendered': 'warn', unknown: 'muted' };
 
 function Pill({ tone, children, testId }: { readonly tone: 'ok' | 'warn' | 'error' | 'muted'; readonly children: ReactNode; readonly testId?: string }) {
   return (
@@ -99,8 +99,11 @@ function StateCard({ audit, tab, flash }: { readonly audit: SeoAudit; readonly t
   }
   const { metrics } = report;
   const matches = report.fields.filter((f) => f.status === 'same').length;
+  const words = report.fields.find((f) => f.id === 'word-count')!;
+  /** What was counted: of a side not read to its end, at least that. */
+  const counted = (n: number, whole: boolean) => `${formatCount(n)}${whole ? '' : '+'}`;
   return (
-    <section className="seo-verdict seo-js-state" data-verdict={`js-${report.verdict}`} data-testid="seo-js-state" data-state={report.status} data-js-verdict={report.verdict}>
+    <section className="seo-verdict seo-js-state" data-verdict={`js-${report.verdict ?? 'unknown'}`} data-testid="seo-js-state" data-state={report.status} data-js-verdict={report.verdict ?? 'unknown'}>
       <div className="seo-verdict-head">
         <span className="seo-verdict-icon" aria-hidden="true">
           <JavascriptIcon />
@@ -130,15 +133,15 @@ function StateCard({ audit, tab, flash }: { readonly audit: SeoAudit; readonly t
         </thead>
         <tbody>
           {[
-            ['Words', metrics.servedWords, metrics.renderedWords],
-            ['Links', report.links.served, report.links.rendered],
-            ['Headings', report.headings.served, report.headings.rendered],
-            ['Schema', report.structuredData.served, report.structuredData.rendered],
-          ].map(([name, before, after]) => (
+            { name: 'Words', served: metrics.servedWords, rendered: metrics.renderedWords, of: words },
+            { name: 'Links', served: report.links.served, rendered: report.links.rendered, of: report.links },
+            { name: 'Headings', served: report.headings.served, rendered: report.headings.rendered, of: report.headings },
+            { name: 'Schema', served: report.structuredData.served, rendered: report.structuredData.rendered, of: report.structuredData },
+          ].map(({ name, served, rendered, of }) => (
             <tr key={name}>
               <th scope="row">{name}</th>
-              <td>{formatCount(Number(before))}</td>
-              <td>{formatCount(Number(after))}</td>
+              <td>{counted(served, of.servedWhole)}</td>
+              <td>{counted(rendered, of.renderedWhole)}</td>
             </tr>
           ))}
         </tbody>
@@ -167,6 +170,7 @@ function FetchCard({ report, tab, flash }: { readonly report: JavascriptComparis
 }
 
 function FieldRow({ field }: { readonly field: JsFieldDiff }) {
+  const none = (whole: boolean) => <span className="seo-missing">{whole ? 'Not set' : 'Not read'}</span>;
   return (
     <li className="seo-js-field" data-testid="seo-js-field" data-field={field.id} data-status={field.status}>
       <div className="seo-js-field-head">
@@ -182,9 +186,9 @@ function FieldRow({ field }: { readonly field: JsFieldDiff }) {
       ) : (
         <dl className="seo-js-sides">
           <dt>Served</dt>
-          <dd data-testid="seo-js-served-value">{field.served === null ? <span className="seo-missing">Not set</span> : <PageText value={field.served} lines={2} />}</dd>
+          <dd data-testid="seo-js-served-value">{field.served === null ? none(field.servedWhole) : <PageText value={field.served} lines={2} />}</dd>
           <dt>Rendered</dt>
-          <dd data-testid="seo-js-rendered-value">{field.rendered === null ? <span className="seo-missing">Not set</span> : <PageText value={field.rendered} lines={2} />}</dd>
+          <dd data-testid="seo-js-rendered-value">{field.rendered === null ? none(field.renderedWhole) : <PageText value={field.rendered} lines={2} />}</dd>
         </dl>
       )}
     </li>

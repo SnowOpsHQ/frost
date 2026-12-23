@@ -1,4 +1,4 @@
-import type { HreflangSource, IndexabilityVerdict, ResponseSource, RobotsAgent, RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
+import type { HreflangSource, IndexabilityVerdict, ResponseHeaderName, ResponseSource, RobotsAgent, RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 import type { RedirectHop, ResponseHeader, RobotsMeta } from '@app/specs/seo-snapshot.spec';
 import type { XRobotsTag } from './headers';
 
@@ -12,6 +12,8 @@ export interface HttpReport {
   readonly status: number | null;
   readonly headersAvailable: boolean;
   readonly headers: readonly ResponseHeader[];
+  /** The headers of which something was left out (a value cut or dropped, a list past its limit): `headerReading`. */
+  readonly headersCut: readonly ResponseHeaderName[];
   readonly redirects: readonly RedirectHop[];
   readonly redirectTotal: number;
   /** Redirects a server answered (`internal` ones aside; hops past the cap count as server ones). */
@@ -23,7 +25,7 @@ export interface CanonicalReport {
   readonly html: string | null;
   /** The first HTTP `Link` header value with `rel="canonical"`, resolved against the page; `null` without one. */
   readonly header: string | null;
-  /** The canonical search engines read: the HTML one, else the header's. */
+  /** The canonical search engines read: the HTML one, else the header's; `null` too while the page has an HTML one that was not read. */
   readonly effective: string | null;
   /** `effective` names another URL than the page's (fragment aside). */
   readonly elsewhere: boolean;

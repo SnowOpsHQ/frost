@@ -38,7 +38,7 @@ import { SEO_RULE_SPECS } from '@app/specs/seo-rules.spec';
 import { LLMS_TXT_LIMITS, PROBE_AGENT_IDS, PROBE_AGENTS, PROBE_LIMITS, type ProbeAgentId } from '@app/specs/visibility-probes.spec';
 import type { ProbeDiff, ProbeRow, ProbesState } from '@app/specs/visibility-probes.schema';
 import { aiBotVerdicts, aiReadinessChecks, aiReadinessOf, parseLlmsTxt, runAudit, type AiBotVerdict, type AiReadinessCheck, type JavascriptReport, type PageSnapshot } from '../index';
-import { CLEAN_ROBOTS_TXT, okRobots, page, PAGE_URL } from './fixtures';
+import { CLEAN_ROBOTS_TXT, okRobots, page, PAGE_URL, servedOf } from './fixtures';
 
 /** The verdict for `bot` in `verdicts`. */
 const of = (verdicts: readonly AiBotVerdict[], bot: AiBotId) => verdicts.find((verdict) => verdict.bot === bot)!;
@@ -305,10 +305,12 @@ const llmsState = (changes: Partial<LlmsTxtState> = {}): LlmsTxtState => ({
 
 /** The audit of a clean page whose served HTML holds what people see (`verdict`), or another JavaScript report. */
 function auditWith(javascript: JavascriptReport | JsVerdict = 'independent', changes: Partial<PageSnapshot> = {}) {
-  const audit = runAudit(page(changes));
-  if (typeof javascript !== 'string') return { ...audit, javascript };
-  const base = { status: 'ready', verdict: javascript } as unknown as JavascriptReport;
-  return { ...audit, javascript: base };
+  const snapshot = page(changes);
+  const served = { status: 'ready' as const, fetch: { url: PAGE_URL, finalUrl: PAGE_URL, status: 200, redirects: 0, bytes: 12_000, truncated: false, contentType: 'text/html', userAgent: null, durationMs: 40 }, snapshot: servedOf(snapshot) };
+  const audit = runAudit({ ...snapshot, served });
+  // The comparison of a page served as it is, with another verdict.
+  const compared = typeof javascript === 'string' ? { verdict: javascript } : javascript;
+  return { ...audit, javascript: { ...audit.javascript, ...compared } as JavascriptReport };
 }
 
 const statusOf = (checks: readonly AiReadinessCheck[], id: AiReadinessCheckId): AiCheckStatus => checks.find((check) => check.id === id)!.status;

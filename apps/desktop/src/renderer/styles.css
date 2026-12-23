@@ -7328,7 +7328,8 @@ input {
   gap: var(--space-4);
 }
 
-.seo-js-state[data-verdict='unavailable'] {
+.seo-js-state[data-verdict='unavailable'],
+.seo-js-state[data-verdict='js-unknown'] {
   --verdict: var(--text-faint);
   --verdict-soft: var(--bg-subtle);
 }

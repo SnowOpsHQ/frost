@@ -418,6 +418,8 @@ export function createCrawler(deps: CrawlerDeps): Crawler {
                   status: statusOf(fetched.status) ?? 200,
                   headers: Object.fromEntries(CRAWL_KEEP_HEADERS.flatMap((name) => (typeof fetched.headers[name] === 'string' ? [[name, fetched.headers[name]!]] : []))),
                   xRobotsTag: [...fetched.xRobotsTag],
+                  ...(fetched.xRobotsTagCut ? { xRobotsTagCut: true as const } : {}),
+                  ...(fetched.truncated || body !== fetched.body ? { truncated: true as const } : {}),
                   chain: fetched.chain.map((hop) => ({ url: hop.url, status: hop.status, location: hop.location })),
                   extractedAt: fetched.startedAt ?? now(),
                   durationMs: fetched.durationMs,

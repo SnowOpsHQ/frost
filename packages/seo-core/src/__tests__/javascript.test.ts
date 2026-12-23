@@ -65,6 +65,7 @@ describe('javascript report', () => {
         ogUrl: 'https://example.com/old',
         lang: null,
         headings: page.headings.filter((h) => h.level !== 1),
+        headingTotal: page.headings.length - 1,
         hreflang: [],
         wordCount: page.wordCount - WORD_COUNT_TOLERANCE.words,
         viewport: page.viewport,
@@ -110,8 +111,8 @@ describe('javascript report', () => {
       { key: '3\u0000Headings', label: 'Headings', detail: 'H3', count: 1, url: null },
       { key: '2\u0000Only served', label: 'Only served', detail: 'H2', count: 1, url: null },
     ]);
-    // A cut JSON-LD block is compared by its text (not parsed), so it differs.
-    expect(report.structuredData.addedTotal).toBe(1);
+    // A cut JSON-LD block may be the rendered one, only written longer: neither added nor removed.
+    expect(report.structuredData).toMatchObject({ addedTotal: 0, removedTotal: 0, servedWhole: false, renderedWhole: true });
     // Formatting alone does not count.
     const pretty = comparison(withServed(cleanSnapshot(), { jsonLd: [{ text: JSON.stringify(JSON.parse(cleanSnapshot().jsonLd[0]!.text), null, 2), length: JSON.stringify(JSON.parse(cleanSnapshot().jsonLd[0]!.text), null, 2).length }] }));
     expect(pretty.structuredData.addedTotal + pretty.structuredData.removedTotal).toBe(0);
@@ -224,8 +225,8 @@ describe('javascript review fixes', () => {
     expect(fieldOf(report, 'h1').status).toBe('same');
     expect(report.headings.removedTotal + report.headings.addedTotal).toBe(0);
     expect(report).toMatchObject({ status: 'identical', verdict: 'independent' });
-    // Without the hidden list (an older snapshot) the same page reads as changed by JavaScript.
-    expect(fieldOf(comparison(withServed({ ...rendered, hiddenHeadings: undefined }, { headings: page.headings })), 'h1').status).toBe('only-served');
+    // Without the hidden list (an older snapshot) the total says there is a heading that was not kept.
+    expect(fieldOf(comparison(withServed({ ...rendered, hiddenHeadings: undefined }, { headings: page.headings })), 'h1').status).toBe('unknown');
   });
 
   test('js-canonicals-compare-as-a-set', () => {
@@ -234,5 +235,71 @@ describe('javascript review fixes', () => {
     const report = comparison(withServed({ ...page, canonicals: [twice, twice], canonicalTotal: 2 }, { canonicals: [twice], canonicalTotal: 1 }));
     expect(fieldOf(report, 'canonical').status).toBe('same');
     expect(rule('js-canonical-changed').check(withServed({ ...page, canonicals: [twice, twice], canonicalTotal: 2 }, { canonicals: [twice], canonicalTotal: 1 }))).toBeNull();
+  });
+});
+
+// Acceptance: specs/seo-javascript.feature.md (Comparison and rules), specs/seo-rules.feature.md (What was read):
+// a difference that was seen is a fact however much was not, and a match needs both sides read to their end.
+describe('javascript comparison of what was read', () => {
+  const links = Array.from({ length: 1_001 }, (_, i) => link(`https://example.com/l${i}`));
+
+  test.each([
+    ['the served text went past the word limit', { textTruncated: true, wordCount: 850 }, {}],
+    ['the served parse stopped', { partial: true }, {}],
+    ['the served body was cut', {}, { truncated: true }],
+  ] as const)('js-proven-change-is-reported-when-%s', (_name, cut, fetch) => {
+    const page = cleanSnapshot();
+    const snapshot = withServed(page, { titles: [text('Loading…')], canonicals: [{ href: '/old', resolved: 'https://example.com/old' }], metaRobots: [{ name: 'robots', content: 'noindex' }], ...cut }, fetch);
+    for (const id of ['js-title-changed', 'js-canonical-changed', 'js-robots-changed'] as const) expect(rule(id).check(snapshot), id).not.toBeNull();
+    const report = comparison(snapshot);
+    expect(['title', 'canonical', 'robots'].map((id) => fieldOf(report, id as 'title').status)).toEqual(['changed', 'changed', 'changed']);
+    expect(report).toMatchObject({ status: 'ready', verdict: 'partly', partial: true });
+  });
+
+  test('js-known-additions-stand-past-the-link-limit', () => {
+    // No served link, and more rendered ones than are kept: each one kept was added.
+    const page = { ...cleanSnapshot(), links: links.slice(0, 1_000), linkTotal: 1_001 };
+    const snapshot = withServed(page, { links: [], linkTotal: 0 });
+    expect(rule('js-links-added').check(snapshot)).toMatchObject({ count: 1_000, facts: [{ label: 'Links only after JavaScript', value: 'at least 1,000' }, { label: 'Links after JavaScript', value: 'at least 1,000' }] });
+    expect(comparison(snapshot)).toMatchObject({ verdict: 'heavily', partial: true });
+    // A served list that was cut may hold them all.
+    const cut = withServed(page, { links: links.slice(0, 10), linkTotal: 1_001 });
+    expect(rule('js-links-added').check(cut)).toBeNull();
+    expect(comparison(cut)).toMatchObject({ verdict: null, partial: true });
+  });
+
+  test('js-a-match-needs-every-heading', () => {
+    const headings = Array.from({ length: 300 }, (_, i) => ({ level: i === 0 ? 1 : 2, text: `Heading ${i + 1}` }));
+    const page = { ...cleanSnapshot(), headings, headingTotal: 301 };
+    const report = comparison(withServed(page));
+    expect(report).toMatchObject({ status: 'ready', verdict: null, changed: 0, partial: true });
+    expect(fieldOf(report, 'h1')).toMatchObject({ status: 'unknown', servedWhole: false, renderedWhole: false });
+    // The count is the whole page's: it does match.
+    expect(fieldOf(report, 'headings').status).toBe('same');
+  });
+
+  test.each(['metaDescriptionTotal', 'hreflangTotal', 'jsonLdTotal', 'canonicalTotal', 'titleTotal'] as const)('js-no-independent-verdict-when-%s-says-more', (total) => {
+    // Everything the verdict reads: one of a list more than was kept, on both sides.
+    const page = { ...cleanSnapshot(), [total]: 40 };
+    expect(comparison(withServed(page))).toMatchObject({ status: 'ready', verdict: null, changed: 0 });
+  });
+
+  test('js-values-cut-at-their-limit-may-differ', () => {
+    // The same first part of a longer value is not the same value; another first part is another value.
+    const long = { ...cleanSnapshot(), titles: [text('A'.repeat(1_024), 3_000)] };
+    expect(fieldOf(comparison(withServed(long)), 'title').status).toBe('unknown');
+    expect(fieldOf(comparison(withServed(long, { titles: [text('B'.repeat(1_024), 3_000)] })), 'title').status).toBe('changed');
+    const robots = { ...cleanSnapshot(), metaRobots: [{ name: 'robots' as const, content: 'index', truncated: true as const }] };
+    expect(fieldOf(comparison(withServed(robots)), 'robots').status).toBe('unknown');
+    expect(rule('js-robots-changed').check(withServed(robots, { metaRobots: [{ name: 'robots', content: 'index, noindex' }] }))).toBeNull();
+    expect(rule('js-robots-changed').check(withServed(robots, { metaRobots: [{ name: 'robots', content: 'noindex' }] }))).not.toBeNull();
+  });
+
+  test('js-block-counts-prove-a-block-was-added', () => {
+    // Which blocks match is not known (each is cut), how many there are is.
+    const cut = { text: '{"@type":"Thing"', length: 900_000 };
+    const page = { ...cleanSnapshot(), jsonLd: [cut, cut], jsonLdTotal: 2 };
+    expect(comparison(withServed(page, { jsonLd: [cut], jsonLdTotal: 1 })).verdict).toBe('partly');
+    expect(comparison(withServed(page)).verdict).toBeNull();
   });
 });

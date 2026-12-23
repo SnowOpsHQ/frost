@@ -37,7 +37,9 @@ export const InsecureResourceSchema = z.strictObject({
  *   ask for (only on an https page: empty otherwise); `resourcesTruncated` when the scan stopped at
  *   `maxResourceElements` or `budgetMs`;
  * - `metaCsp`: each `<meta http-equiv="Content-Security-Policy">`'s `content`, at most `maxMetaCsp`;
- * - `metaReferrer`: the last `<meta name="referrer">`'s `content` (`null` when there is none).
+ * - `metaReferrer`: the last `<meta name="referrer">`'s `content` (`null` when there is none);
+ * - `metaCspCut`, `metaReferrerCut`: not all of them were read (more tags than are kept or looked at, or
+ *   a value cut), absent when they were.
  */
 export const PageSecuritySchema = z
   .strictObject({
@@ -46,6 +48,8 @@ export const PageSecuritySchema = z
     resourcesTruncated: z.boolean(),
     metaCsp: z.array(z.string().max(S.maxMetaChars)).max(S.maxMetaCsp),
     metaReferrer: z.string().max(S.maxMetaChars).nullable(),
+    metaCspCut: z.literal(true).optional(),
+    metaReferrerCut: z.literal(true).optional(),
   })
   .refine((s) => s.insecureResourceTotal >= s.insecureResources.length, { message: 'a total is below its list' });
 export type PageSecurity = z.infer<typeof PageSecuritySchema>;

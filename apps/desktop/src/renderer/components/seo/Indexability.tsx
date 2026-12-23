@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { auditCoverage, type CanonicalReport, type HreflangReport, type HttpReport, type IndexabilityReport, type RobotsReport, type SeoAudit } from '@app/seo-core';
+import { auditCoverage, headerReading, type CanonicalReport, type HreflangReport, type HttpReport, type IndexabilityReport, type RobotsReport, type SeoAudit } from '@app/seo-core';
 import { HREFLANG_RECIPROCITY_CHECKED, INDEXABILITY_VERDICT_LABELS, ROBOTS_ALLOW_ALL_OUTCOMES, type IndexabilityVerdict, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 import { BlockedIcon, CanonicalIcon, CheckCircleIcon, CodeIcon, ExchangeIcon, GlobeIcon, HopIcon, OpenTabIcon, RobotIcon } from '../../icons';
 import { actions } from '../../ipc';
@@ -166,13 +166,13 @@ function HttpCard({ http }: { readonly http: HttpReport | null }) {
             <p className="seo-empty-line">None of the headers frost reads were sent.</p>
           )
         ) : null}
+        {http.headersCut.length > 0 ? <p className="seo-note" data-testid="seo-index-headers-cut">Read in part: {http.headersCut.join(', ')}.</p> : null}
       </div>
     </Card>
   );
 }
 
-function DirectivesCard({ report, meta, unread }: { readonly meta: boolean; readonly report: IndexabilityReport; /** The page has robots metas and frost read none. */ readonly unread: boolean }) {
-  const headers = report.http?.headersAvailable === true;
+function DirectivesCard({ report, meta, read }: { readonly meta: boolean; readonly report: IndexabilityReport; /** How much of these tags, or of the header, was read. */ readonly read: 'full' | 'part' | 'none' }) {
   return (
     <Card title="Robots directives" icon={<RobotIcon />} testId="seo-index-directives">
       {meta ? (
@@ -180,7 +180,7 @@ function DirectivesCard({ report, meta, unread }: { readonly meta: boolean; read
           <p className="seo-row-label seo-index-sub">Meta robots</p>
           {report.robotsMeta.length === 0 ? (
             <p className="seo-empty-line seo-index-empty" data-testid="seo-index-meta-none">
-              {unread ? 'Robots meta tags not read.' : 'No robots meta tag (crawlers index and follow by default).'}
+              {read !== 'full' ? 'Robots meta tags not read.' : 'No robots meta tag (crawlers index and follow by default).'}
             </p>
           ) : (
             <ul className="seo-directives" data-testid="seo-index-meta">
@@ -196,11 +196,11 @@ function DirectivesCard({ report, meta, unread }: { readonly meta: boolean; read
       ) : (
         <>
           <p className="seo-row-label seo-index-sub">X-Robots-Tag header</p>
-          {!headers ? (
+          {read === 'none' ? (
             <p className="seo-empty-line seo-index-empty">Unknown: the response’s headers are not available.</p>
           ) : report.xRobotsTag.length === 0 ? (
             <p className="seo-empty-line seo-index-empty" data-testid="seo-index-xrobots-none">
-              Not sent.
+              {read === 'full' ? 'Not sent.' : 'Sent, but not read.'}
             </p>
           ) : (
             <ul className="seo-directives" data-testid="seo-index-xrobots">
@@ -214,24 +214,25 @@ function DirectivesCard({ report, meta, unread }: { readonly meta: boolean; read
           )}
         </>
       )}
+      {read === 'part' ? <p className="seo-note">Read in part: there may be others.</p> : null}
     </Card>
   );
 }
 
-function canonicalState(canonical: CanonicalReport, unread: boolean): { label: string; tone: Tone } {
-  if (canonical.effective === null) return { label: unread ? 'Not read' : 'None', tone: 'muted' };
+function canonicalState(canonical: CanonicalReport, unread: boolean, headerUnread: boolean): { label: string; tone: Tone } {
+  if (canonical.effective === null) return { label: unread ? 'Not read' : headerUnread ? 'None in HTML' : 'None', tone: 'muted' };
   if (canonical.conflict) return { label: 'HTML and header disagree', tone: 'warn' };
   if (canonical.elsewhere) return { label: 'Points to another URL', tone: 'warn' };
   return { label: 'Points to this page', tone: 'ok' };
 }
 
-function CanonicalCard({ canonical, unread }: { readonly canonical: CanonicalReport; /** The page has a canonical tag and frost did not read it. */ readonly unread: boolean }) {
-  const state = canonicalState(canonical, unread);
+function CanonicalCard({ canonical, unread, headerUnread }: { readonly canonical: CanonicalReport; /** The page has a canonical tag and frost did not read it. */ readonly unread: boolean; /** Not all of the Link header was read. */ readonly headerUnread: boolean }) {
+  const state = canonicalState(canonical, unread, headerUnread);
   return (
     <Card title="Canonical" icon={<CanonicalIcon />} testId="seo-index-canonical" aside={<Pill tone={state.tone} testId="seo-index-canonical-state">{state.label}</Pill>}>
       <dl className="seo-rows">
         <FactRow label="<link> tag" value={canonical.html} mono testId="seo-index-canonical-html" unread={unread} />
-        <FactRow label="Link header" value={canonical.header} mono testId="seo-index-canonical-header" />
+        <FactRow label="Link header" value={canonical.header} mono testId="seo-index-canonical-header" unread={headerUnread} />
       </dl>
     </Card>
   );
@@ -375,6 +376,7 @@ export function Indexability({
   const robots = report.robots;
   const { inputs, areas } = auditCoverage(audit);
   const checks = checksFor(useChecks(tab?.id), tab?.id ?? 0);
+  const alternatives = areas.hreflang.read === 'full';
   return (
     <div className="seo-index" data-testid="seo-indexability">
       <VerdictCard report={report} />
@@ -417,17 +419,17 @@ export function Indexability({
             ) : signal.id === 'robots' ? (
               <RobotsCard robots={report.robots} flash={flash} />
             ) : signal.id === 'canonical' ? (
-              <CanonicalCard canonical={report.canonical} unread={inputs.canonical.read === 'none'} />
+              <CanonicalCard canonical={report.canonical} unread={inputs.canonical.read === 'none'} headerUnread={inputs.linkHeader.read !== 'full'} />
             ) : (
-              <DirectivesCard report={report} meta={signal.id === 'meta'} unread={inputs.robotsMeta.read === 'none'} />
+              <DirectivesCard report={report} meta={signal.id === 'meta'} read={signal.id === 'meta' ? inputs.robotsMeta.read : headerReading(report.http, 'x-robots-tag')} />
             )}
           </KeptDetails>
         ))}
         <KeptDetails id="hreflang" className="sheet-details">
           <summary>
-            Language alternatives <strong>{report.hreflang.total}</strong>
+            Language alternatives <strong>{alternatives ? report.hreflang.total : report.hreflang.total === 0 ? 'Partial' : `${formatCount(report.hreflang.total)} · partial`}</strong>
           </summary>
-          <HreflangCard hreflang={report.hreflang} whole={areas.hreflang.read === 'full'}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? IDLE_HREFLANG_RUN} /> : null}</HreflangCard>
+          <HreflangCard hreflang={report.hreflang} whole={alternatives}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? IDLE_HREFLANG_RUN} /> : null}</HreflangCard>
         </KeptDetails>
       </section>
       <Flash message={message} testId="seo-index-flash" />

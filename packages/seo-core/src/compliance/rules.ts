@@ -52,6 +52,8 @@ export const COMPLIANCE_CHECKS = {
     const f = analyseSecurity(s);
     if (!f.https || !f.headersKnown || hstsActive(f)) return null;
     const value = headerValues(s, 'strict-transport-security')[0];
+    // The first value counts: one that was cut, or left out, may be valid.
+    if (f.headersCut.includes('strict-transport-security') && (value === undefined || f.hsts === null)) return null;
     return details([fact('Strict-Transport-Security', value === undefined ? 'Not sent' : f.hsts === null ? `${value} (not valid)` : value)]);
   },
   'hsts-short-max-age': (s) => {
@@ -61,7 +63,7 @@ export const COMPLIANCE_CHECKS = {
   },
   'csp-missing': (s) => {
     const f = analyseSecurity(s);
-    if (f.cspPolicies.length > 0 || !f.headersKnown) return null;
+    if (f.cspPolicies.length > 0 || !f.headersKnown || f.cspCut) return null;
     return details([fact('Content-Security-Policy', 'Not sent'), fact('Meta policy', 'None')]);
   },
   'csp-unsafe-inline': (s) => {
@@ -74,11 +76,14 @@ export const COMPLIANCE_CHECKS = {
     const f = analyseSecurity(s);
     if (!f.headersKnown || f.nosniff) return null;
     const value = headerValues(s, 'x-content-type-options')[0];
+    if (value === undefined && f.headersCut.includes('x-content-type-options')) return null;
     return details([fact('X-Content-Type-Options', value ?? 'Not sent')]);
   },
   'clickjacking-unprotected': (s) => {
     const f = analyseSecurity(s);
     if (!f.headersKnown || f.frameOptionsProtect || f.frameAncestors || f.cspCut) return null;
+    // Another value may block framing, unless a frame-ancestors overrides them all.
+    if (!f.frameAncestorsSet && f.headersCut.includes('x-frame-options')) return null;
     const value = headerValues(s, 'x-frame-options')[0];
     const ancestors = frameAncestors(f.cspPolicies)[0];
     const xfo = value === undefined ? 'Not sent' : f.frameAncestorsSet ? `${value} (overridden by frame-ancestors)` : value;
@@ -86,7 +91,7 @@ export const COMPLIANCE_CHECKS = {
   },
   'referrer-policy-missing': (s) => {
     const f = analyseSecurity(s);
-    if (f.referrerPolicy !== null || (!f.headersKnown && s.security.metaReferrer === null)) return null;
+    if (f.referrerPolicy !== null || !f.headersKnown || f.headersCut.includes('referrer-policy') || f.referrerCut) return null;
     const value = headerValues(s, 'referrer-policy')[0];
     return details([fact('Referrer-Policy', value === undefined ? 'Not sent' : `${value} (no known value)`), fact('Meta referrer', s.security.metaReferrer ?? 'None')]);
   },

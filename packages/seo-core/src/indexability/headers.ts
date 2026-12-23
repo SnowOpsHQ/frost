@@ -16,9 +16,10 @@ export interface XRobotsTag {
 
 /**
  * One `X-Robots-Tag` value: optionally `<crawler>:` first (unless that name is a directive that
- * takes a value), then comma-separated directives.
+ * takes a value), then comma-separated directives. `cut`: the value went on, so its last directive may
+ * be the start of another (`noindex` of `noindexifembedded`) and is left out.
  */
-export function parseXRobotsTag(value: string): XRobotsTag {
+export function parseXRobotsTag(value: string, cut = false): XRobotsTag {
   let agent: string | null = null;
   let rest = value;
   const prefixed = /^\s*([A-Za-z0-9_.-]+)\s*:(.*)$/s.exec(value);
@@ -28,6 +29,7 @@ export function parseXRobotsTag(value: string): XRobotsTag {
   }
   const directives = rest
     .split(',')
+    .slice(0, cut ? -1 : undefined)
     .map((part) => part.trim().toLowerCase())
     .map((part) => {
       const colon = part.indexOf(':');
@@ -49,9 +51,9 @@ export interface LinkValue {
 /**
  * The link values of one `Link` header value (RFC 8288: `<target>; rel="…"; hreflang=…`, comma
  * separated; quoted strings may hold commas and semicolons), at most `max`. Each parameter's first
- * occurrence counts. One pass.
+ * occurrence counts. One pass. `cut`: the value went on, so a parameter that reaches its end is left out.
  */
-export function parseLinkHeader(value: string, max: number): LinkValue[] {
+export function parseLinkHeader(value: string, max: number, cut = false): LinkValue[] {
   const out: LinkValue[] = [];
   const n = value.length;
   let i = 0;
@@ -107,7 +109,7 @@ export function parseLinkHeader(value: string, max: number): LinkValue[] {
         }
       }
       const key = name.toLowerCase();
-      if (key !== '' && !params.has(key)) params.set(key, param);
+      if (key !== '' && !params.has(key) && !(cut && i >= n)) params.set(key, param);
     }
     const rel = (params.get('rel') ?? '')
       .toLowerCase()

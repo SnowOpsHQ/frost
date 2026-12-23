@@ -82,10 +82,10 @@ function robotsCheck(audit: AiReadinessAudit, { inputs }: AuditCoverage, id: 'ai
   return { id, status, weight: AI_READINESS_WEIGHTS[id], allowed, disallowed };
 }
 
-/** A comparison of a part of the page settles nothing: more words or links may follow on either side. */
-function servedContent(audit: AiReadinessAudit, { areas }: AuditCoverage): AiReadinessCheck {
+/** What JavaScript is known to add or change stands however much was read; that it adds nothing needs all of it (the report's own verdict). */
+function servedContent(audit: AiReadinessAudit): AiReadinessCheck {
   const report = audit.javascript;
-  const verdict = areas.javascript.read === 'full' && (report.status === 'ready' || report.status === 'identical') ? report.verdict : null;
+  const verdict = report.status === 'ready' || report.status === 'identical' ? report.verdict : null;
   const status: AiCheckStatus = verdict === 'independent' ? 'pass' : verdict === 'partly' ? 'warn' : verdict === 'heavily' ? 'fail' : 'not-checked';
   return { id: 'served-content', status, weight: AI_READINESS_WEIGHTS['served-content'], verdict };
 }
@@ -136,7 +136,7 @@ export function aiReadinessChecks(audit: AiReadinessAudit, probes: ProbesState |
   const checks: Record<AiReadinessCheckId, AiReadinessCheck> = {
     'search-indexable': searchIndexable(audit, coverage),
     'ai-search-crawlers': robotsCheck(audit, coverage, 'ai-search-crawlers', 'ai-search'),
-    'served-content': servedContent(audit, coverage),
+    'served-content': servedContent(audit),
     'agent-reachability': agentReachability(audit, probes),
     'live-fetch-agents': robotsCheck(audit, coverage, 'live-fetch-agents', 'live-fetch'),
     'training-opt-outs': robotsCheck(audit, coverage, 'training-opt-outs', 'training'),

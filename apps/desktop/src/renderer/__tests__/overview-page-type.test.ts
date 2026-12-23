@@ -261,7 +261,7 @@ describe('Overview says what was not checked', () => {
     expect(await clear(audit(), DONE)).toBe('Every on-page check passed.');
     // The accessibility test waits for the user: nothing wrong so far, which is not every check.
     expect(await clear(audit())).toBe('No errors or warnings.');
-    expect(await clear(audit({ javascript: { status: 'ready', partial: true } }), DONE)).toBe('No errors or warnings.');
+    expect(await clear(audit({ javascript: { status: 'ready', verdict: null, verdictWhole: false, partial: true } }), DONE)).toBe('No errors or warnings.');
   });
 
   test('preview-does-not-call-an-unread-tag-missing', async () => {

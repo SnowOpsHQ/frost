@@ -127,8 +127,8 @@ export const XFO_BLOCKING_VALUES = ['deny', 'sameorigin'] as const;
 export const CSP_UPGRADE_DIRECTIVE = 'upgrade-insecure-requests' as const;
 
 /**
- * A Content-Security-Policy value main had to cut (`ResponseHeader.truncated`, past
- * `RESPONSE_LIMITS.maxLongHeaderValueChars`) cannot be read whole: what depends on it (inline
+ * A Content-Security-Policy frost did not read to its end (a header or `<meta>` value cut at its limit,
+ * or more policies than are kept) cannot be read whole: what depends on it (inline
  * scripts, frame-ancestors, upgrade-insecure-requests) is unknown, and no rule fails because of it.
  */
 export const CSP_CUT_IS_UNKNOWN = true;

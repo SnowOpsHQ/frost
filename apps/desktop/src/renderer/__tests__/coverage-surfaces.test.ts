@@ -8,6 +8,7 @@ import type { TabState } from '@app/specs/browser.spec';
 import { IDLE_A11Y_RUN } from '@app/specs/seo-compliance.spec';
 import { SEO_CATEGORIES } from '@app/specs/seo-rules.spec';
 import { SEO_PANELS } from '@app/specs/seo-sidebar.spec';
+import { okResponse } from '../../../../../packages/seo-core/src/__tests__/fixtures';
 import { collectedSnapshot, COVERAGE_CASES } from '../../../../../packages/seo-core/src/__tests__/coverage-cases';
 import { a11yView } from '../compliance-view';
 import { aiTileView } from '../ai-readiness-view';
@@ -30,6 +31,7 @@ const { Schema } = await import('../components/seo/Schema');
 const { Speed } = await import('../components/seo/Speed');
 const { Compliance } = await import('../components/seo/Compliance');
 const { Indexability } = await import('../components/seo/Indexability');
+const { JavaScript } = await import('../components/seo/JavaScript');
 const { SnippetEditor } = await import('../components/seo/SnippetEditor');
 const { IssuesPanel } = await import('../components/devtools/IssuesPanel');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -105,7 +107,7 @@ describe('what was read, on every surface', () => {
     const tile = aiTileView(audit, null);
     const run = tile.marks.filter((mark) => mark.status !== 'unchecked').length;
     expect(tile.basis).toMatch(run < 3 ? /./ : new RegExp(`\\b${run} of ${tile.marks.length} run`));
-    if (unread.includes('javascript')) expect(tile.marks.find((mark) => mark.id === 'served-content')!.status).toBe('unchecked');
+    if (unread.includes('javascript')) expect(['unchecked', 'warning']).toContain(tile.marks.find((mark) => mark.id === 'served-content')!.status);
 
     // On-Page: nothing the page has is said to be missing, nor what was not read counted as none.
     expect(onPage(audit)).not.toMatch(ABSENT);
@@ -143,7 +145,7 @@ describe('what was read, on every surface', () => {
       { element: (audit: SeoAudit) => createElement(Schema, { audit, tab: TAB } as never), claims: [['schema', /looks valid|No structured data issues found\./]] },
       { element: (audit: SeoAudit) => createElement(Speed, { audit, tab: TAB } as never), claims: [['performance', /No speed issues on this visit/]] },
       { element: (audit: SeoAudit) => createElement(Compliance, { audit, tab: TAB, run: IDLE_A11Y_RUN }), claims: [['security', /No security errors or warnings(?! in)|no mixed content or risky settings\./]] },
-      { element: (audit: SeoAudit) => createElement(Indexability, { audit, tab: TAB, shortcut: none } as never), claims: [['indexing', /No robots meta tag|Meta robots None/], ['canonical', /Canonical None/], ['hreflang', /Does not list itself|No x-default|No hreflang annotations/]] },
+      { element: (audit: SeoAudit) => createElement(Indexability, { audit, tab: TAB, shortcut: none } as never), claims: [['indexing', /No robots meta tag|Meta robots None/], ['canonical', /Canonical None(?! in HTML)/], ['hreflang', /Does not list itself|No x-default|No hreflang annotations/]] },
       { element: (audit: SeoAudit) => createElement(SnippetEditor, { audit, tab: TAB, notes: { drafts: [] }, flash: none, hidden: false } as never), claims: [['title', /No title/], ['meta-description', /No description/]] },
     ] as const;
     const said = new Set<RegExp>();
@@ -160,6 +162,47 @@ describe('what was read, on every surface', () => {
     }
     // The clean words are still said where all was read.
     expect(said.size).toBe(4);
+  });
+
+  // Review round 3: one German alternate, no canonical in the HTML, and headers frost never saw, or saw a part of.
+  test('indexability-panel-of-headers-not-read', () => {
+    const german = { hreflang: [{ hreflang: 'de', href: 'https://example.com/de', resolved: 'https://example.com/de' }], hreflangTotal: 1, canonicals: [], canonicalTotal: 0 };
+    const text = (response: PageSnapshot['response']) => {
+      act(() => root.render(createElement(Indexability, { audit: runAudit(collectedSnapshot({ ...german, response })), tab: TAB } as never)));
+      return host.textContent!;
+    };
+    const claims = [/Canonical None(?! in HTML)/, /Link headerNot set/, /X-Robots-Tag None/, /Not sent\./, /Language alternatives 1(?! · partial)/, /Does not list itself/, /No x-default/];
+    for (const claim of claims) expect(text(okResponse())).toMatch(claim);
+    for (const response of [null, okResponse({ source: 'navigation', headersAvailable: false, headers: [] }), okResponse({ headersDropped: ['link', 'x-robots-tag'] })]) {
+      for (const claim of claims) expect(text(response)).not.toMatch(claim);
+      expect(host.textContent).toContain('Language alternatives 1 · partial');
+    }
+    expect(host.querySelector('[data-testid="seo-index-headers-cut"]')!.textContent).toBe('Read in part: link, x-robots-tag.');
+    // Nine values, noindex among those read: said as before.
+    const noindex = okResponse({ headers: [...okResponse().headers, { name: 'x-robots-tag', value: 'noindex' }], headersDropped: ['x-robots-tag'] });
+    expect(text(noindex)).toContain('X-Robots-Tag noindex');
+  });
+
+  // Served HTML with another title and canonical, then more text than frost counts.
+  test('javascript-panel-of-a-page-read-in-part', () => {
+    const page = collectedSnapshot();
+    const { served } = page;
+    if (served?.status !== 'ready') throw new Error('the fixture has its served HTML');
+    const text = (snapshot: Partial<typeof served.snapshot>) => {
+      act(() => root.render(createElement(JavaScript, { audit: runAudit({ ...page, served: { ...served, snapshot: { ...served.snapshot, ...snapshot } } }), tab: TAB })));
+      return host.textContent!;
+    };
+    const field = (id: string) => host.querySelector(`[data-testid="seo-js-field"][data-field="${id}"]`) as HTMLElement;
+    text({ titles: [{ text: 'Loading', length: 7 }], textTruncated: true });
+    expect(field('title').dataset.status).toBe('changed');
+    expect(field('word-count').dataset.status).toBe('unknown');
+    expect(field('word-count').textContent).toContain('Not read in full');
+    expect(host.querySelector('[data-testid="seo-js-state"]')!.getAttribute('data-js-verdict')).toBe('partly');
+    expect(host.querySelector('.compare-totals')!.textContent).toMatch(/Words[\d,]+\+/);
+    // Nothing differs in what was read, and not all was: no verdict, and an unread value is not "Not set".
+    text({ titles: [], titleTotal: 1, partial: true });
+    expect(host.querySelector('[data-testid="seo-js-state"]')!.getAttribute('data-js-verdict')).toBe('unknown');
+    expect(field('title').querySelector('[data-testid="seo-js-served-value"]')!.textContent).toBe('Not read');
   });
 
   test('every-area-has-a-case', () => {

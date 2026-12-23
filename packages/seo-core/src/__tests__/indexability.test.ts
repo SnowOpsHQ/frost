@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import { ISO_3166_1_ALPHA_2, ISO_639_1, ROBOTS_PARSE_LIMITS } from '@app/specs/seo-indexability.spec';
 import { FINDING_SAMPLE_LIMIT, NOINDEX_SCORE_CAP, NOT_INDEXABLE_RULES, type SeoRuleId } from '@app/specs/seo-rules.spec';
-import { analyseIndexability, isValidHreflang, parseHreflangCode, parseLinkHeader, parseXRobotsTag, RULES, runAudit, type FindingDetails, type PageSnapshot } from '../index';
+import { aiReadinessOf, analyseIndexability, isValidHreflang, parseHreflangCode, parseLinkHeader, parseXRobotsTag, RULES, runAudit, type FindingDetails, type PageSnapshot } from '../index';
 import { cleanSnapshot, header, okResponse, okRobots, page, PAGE_URL, robots } from './fixtures';
 
 function fails(id: SeoRuleId, snapshot: PageSnapshot): FindingDetails {
@@ -343,5 +343,35 @@ describe('verdict', () => {
     // Headers that main marked unavailable are never read.
     const restored = page({ response: okResponse({ source: 'navigation', headersAvailable: false, headers: [] }) });
     expect(analyseIndexability(restored).xRobotsTag).toEqual([]);
+  });
+
+  // Review round 3: what a header lacks is known only once every value of it was read to its end.
+  test('indexability-headers-not-read-in-full', () => {
+    const ids = (snapshot: PageSnapshot) => runAudit(snapshot).findings.map((finding) => finding.ruleId);
+    const german = { hreflang: [{ hreflang: 'de', href: 'https://example.com/de', resolved: 'https://example.com/de' }], hreflangTotal: 1 };
+    const unread = okResponse({ source: 'navigation', headersAvailable: false, headers: [] });
+    expect(ids(page(german))).toEqual(expect.arrayContaining(['hreflang-missing-self', 'hreflang-no-x-default']));
+    for (const response of [unread, null, okResponse({ headersDropped: ['link'] })]) {
+      expect(ids(page({ ...german, response }))).not.toEqual(expect.arrayContaining(['hreflang-missing-self']));
+      expect(ids(page({ ...german, response }))).not.toEqual(expect.arrayContaining(['hreflang-no-x-default']));
+    }
+    // An invalid code and a duplicate were seen: they are reported all the same.
+    const wrong = { hreflang: ['xx-ZZ', 'de', 'de'].map((code, i) => ({ hreflang: code, href: `https://example.com/${i}`, resolved: `https://example.com/${i}` })), hreflangTotal: 3 };
+    expect(ids(page({ ...wrong, response: unread }))).toEqual(expect.arrayContaining(['hreflang-invalid-code', 'hreflang-duplicate']));
+
+    // Nine X-Robots-Tag values, the ninth (noindex) left out by the capture.
+    const eight = Array.from({ length: 8 }, () => ({ name: 'x-robots-tag' as const, value: 'noarchive' }));
+    const all = runAudit(page({ response: okResponse({ headers: [...okResponse().headers, ...eight] }) }));
+    const cut = runAudit(page({ response: okResponse({ headers: [...okResponse().headers, ...eight], headersDropped: ['x-robots-tag'] }) }));
+    expect(all.passed - cut.passed).toBe(3);
+    const indexable = (audit: typeof all) => aiReadinessOf(audit, null).checks.find((check) => check.id === 'search-indexable')!.status;
+    expect([indexable(all), indexable(cut)]).toEqual(['pass', 'not-checked']);
+    // A noindex among the values that were read stands.
+    const seen = runAudit(page({ response: okResponse({ headers: [...okResponse().headers, ...eight.slice(1), { name: 'x-robots-tag', value: 'noindex' }], headersDropped: ['x-robots-tag'] }) }));
+    expect(seen.findings.map((finding) => finding.ruleId)).toContain('x-robots-noindex');
+    expect(indexable(seen)).toBe('fail');
+    // The last directive of a cut value may be the start of another one.
+    const half = page({ response: okResponse({ headers: [...okResponse().headers, { name: 'x-robots-tag', value: 'nofollow, noindex', truncated: true }] }) });
+    expect(ids(half).filter((id) => id.startsWith('x-robots'))).toEqual(['x-robots-nofollow']);
   });
 });
