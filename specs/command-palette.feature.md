@@ -286,8 +286,8 @@ named test.
   the CSV exports and the JSON-LD blocks preview the text main's own builder gives.
 - **Scenario: palette-json-ld-preview-says-what-the-block-is** (`command-palette-view.test.ts`) — above the text of a
   JSON-LD block the pane names its types and whether it is JSON, invalid JSON or cut short. A long block says that only its
-  start is shown and all of it is copied; one frost read only part of (also inside "Copy the JSON-LD blocks") says
-  `PALETTE_PREVIEW_PARTIAL_NOTE` instead.
+  start is shown and more is copied; one frost read only part of (also inside "Copy the JSON-LD blocks", and there when
+  the page has more blocks than frost keeps) says `PALETTE_PREVIEW_PARTIAL_NOTE` instead. No note says all of it is copied.
 - **Scenario: open-in-asks-once-per-tool-and-site** — an "Open in" action not yet granted for the page's site has a
   confirmation step (`OPEN_IN_CONSENT_MESSAGE` with its host, `OPEN_IN_REMEMBER_NOTE` with the site); a run after a yes
   grants that tool on that site and only it; a granted one has none.

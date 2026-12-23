@@ -98,8 +98,9 @@ one named test.
   show it before the skill runs, worded as what this skill adds: its chat may hold more.
 - **Scenario: skill-note-tells-of-the-chat-it-runs-in** (`skill-page-note.test.ts`, `session-skills.test.ts`,
   `agent-palette.test.ts`, `agent-components.test.ts`) — a second turn sends the chat so far, an earlier audit and address
-  included, and the origins of its attached tabs in the system prompt: `skillChatNote` says each when there is any, in
+  included, and the origins of its attached tabs in the system prompt: `skillChatNote` says so, in
   the composer and in the palette's preview (for the chat it would run in). A new chat has neither, and it says nothing.
+  A stored chat says it before its messages are read too (`session-data.test.ts`): a turn waits for them and sends them.
 - **Scenario: built-in-skills-say-what-they-send** (`skill-page-note.test.ts`) — every built-in names the address with
   its query string and the title when its template or one of its tools gives them away: "Analyse the search results"
   has no slot for either, but `page_data` answers with both.

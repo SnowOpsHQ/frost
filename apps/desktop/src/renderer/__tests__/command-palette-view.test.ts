@@ -180,10 +180,10 @@ test('palette-preview-scrolls-by-keyboard-and-starts-at-the-top', () => {
 test('palette-json-ld-preview-says-what-the-block-is', () => {
   const long = JSON.stringify({ '@type': 'Article', keywords: Array.from({ length: 80 }, (_, i) => `tea ${i}`) });
   const block = (index: number, status: string, text: string) => ({ index, text, length: text.length, status, error: null, entities: [], droppedKeys: 0, overLimit: false });
-  const shows = (blocks: ReturnType<typeof block>[], types: string[]) => {
+  const shows = (blocks: ReturnType<typeof block>[], types: string[], blockTotal = blocks.length) => {
     const base = audit('T', 'D');
     const entities = types.map((type, key) => ({ key, block: 0, types: [type], topLevel: true }));
-    render({ audit: { status: 'ready', url: ARTICLE, audit: { ...base, schema: { blocks, entities } } } as unknown as SeoAuditResponse });
+    render({ audit: { status: 'ready', url: ARTICLE, audit: { ...base, schema: { blocks, blockTotal, entities } } } as unknown as SeoAuditResponse });
   };
   const detail = () => byId('command-palette-preview-detail')?.textContent;
   const pane = () => byId('command-palette-preview')!.textContent;
@@ -215,7 +215,13 @@ test('palette-json-ld-preview-says-what-the-block-is', () => {
   type('copy the json-ld blocks');
   expect(active()).toBe('copy.all-schema-json');
   expect(pane()).toContain(PALETTE_PREVIEW_PARTIAL_NOTE);
-  expect(pane()).not.toContain('All of it');
+  // All of them whole, but the page has more blocks than frost keeps.
+  shows([block(0, 'valid', '{"@type":"Article"}')], ['Article'], 33);
+  expect(pane()).toContain(PALETTE_PREVIEW_PARTIAL_NOTE);
+  shows([block(0, 'valid', '{"@type":"Article"}')], ['Article']);
+  expect(pane()).not.toContain(PALETTE_PREVIEW_PARTIAL_NOTE);
+  // A copy ends at `COPY_VALUE_MAX_CHARS`, so no note says that all of anything is copied.
+  for (const note of [PALETTE_PREVIEW_CUT_NOTE, PALETTE_PREVIEW_PARTIAL_NOTE]) expect(note).not.toMatch(/\ball\b/i);
 });
 
 test('palette-preview-scrolls-by-keyboard-and-starts-at-the-top: no hint for a pane that fits', () => {

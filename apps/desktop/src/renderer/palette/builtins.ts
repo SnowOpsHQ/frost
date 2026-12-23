@@ -206,7 +206,7 @@ function copyActions(api: PaletteApi): PaletteSource[] {
       description: 'Puts this text on the clipboard, as the audit shown read it.',
       preview: (ctx) => {
         const audit = readyAudit(ctx);
-        return audit ? textPreview(copyValueOf(audit, key), key === 'all-schema-json' && audit.schema.blocks.some(blockIsPartial)) : null;
+        return audit ? textPreview(copyValueOf(audit, key), key === 'all-schema-json' && (audit.schema.blockTotal > audit.schema.blocks.length || audit.schema.blocks.some(blockIsPartial))) : null;
       },
       keywords: ['clipboard', ...key.split('-')],
       icon: 'copy',

@@ -26,12 +26,10 @@ test('skill-says-what-it-sends', () => {
 });
 
 test('skill-note-tells-of-the-chat-it-runs-in', () => {
-  const sent = [{}];
   expect(skillChatNote(null)).toBe('');
-  expect(skillChatNote({ messages: [], attachments: [] })).toBe('');
-  expect(skillChatNote({ messages: sent, attachments: [] })).toBe('The chat so far is sent too, with what was read for it.');
-  expect(skillChatNote({ messages: sent, attachments: [{}] })).toBe('The chat so far is sent too, with what was read for it and the sites of its attached tabs.');
-  expect(skillChatNote({ messages: [], attachments: [{}] })).toBe('The sites of its attached tabs are sent too.');
+  // A chat with nothing to show has its messages still to be read; a turn waits for them, and sends them.
+  expect(skillChatNote({ attachments: [] })).toBe('The chat so far is sent too, with what was read for it.');
+  expect(skillChatNote({ attachments: [{}] })).toBe('The chat so far is sent too, with what was read for it and the sites of its attached tabs.');
 });
 
 test('built-in-skills-say-what-they-send', () => {

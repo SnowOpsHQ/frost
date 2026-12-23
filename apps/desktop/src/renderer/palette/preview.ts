@@ -14,7 +14,7 @@ export function textPreview(value: string | null, partial = false): PalettePrevi
   return { kind: 'text', text: whole ? text : `${text.trimEnd()}…`, cut: !whole, ...(partial ? { partial: true as const } : {}) };
 }
 
-/** What the pane says under the text: that it shows only the start, and whether all of it is copied. */
+/** What the pane says under the text: that it shows only the start, and whether the copy is short of the page too. */
 export function previewNote({ cut, partial }: { readonly cut: boolean; readonly partial?: true }): string | null {
   if (partial) return cut ? `${PALETTE_PREVIEW_START_NOTE} ${PALETTE_PREVIEW_PARTIAL_NOTE}` : PALETTE_PREVIEW_PARTIAL_NOTE;
   return cut ? PALETTE_PREVIEW_CUT_NOTE : null;

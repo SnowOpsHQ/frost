@@ -270,13 +270,13 @@ export function skillPageNote(skill: { readonly instructions: string; readonly a
 }
 
 /**
- * What goes to the AI provider with a skill from the chat it runs in (`null`: a new one): that chat's messages, with
- * what the tools answered in it, and the origins of its attached tabs (`attachedTabsPrompt`). Empty when that is nothing.
+ * What goes to the AI provider with a skill from the chat it runs in (`null`: a new one, with nothing yet): that chat's
+ * messages, with what the tools answered in it, and the origins of its attached tabs (`attachedTabsPrompt`). A stored
+ * chat shows no messages until they are read, but a turn waits for them and sends them, so how many show doesn't count.
  */
-export function skillChatNote(chat: { readonly messages: readonly unknown[]; readonly attachments: readonly unknown[] } | null): string {
-  const tabs = (chat?.attachments.length ?? 0) > 0;
-  if ((chat?.messages.length ?? 0) === 0) return tabs ? 'The sites of its attached tabs are sent too.' : '';
-  return `The chat so far is sent too, with what was read for it${tabs ? ' and the sites of its attached tabs' : ''}.`;
+export function skillChatNote(chat: { readonly attachments: readonly unknown[] } | null): string {
+  if (chat === null) return '';
+  return `The chat so far is sent too, with what was read for it${chat.attachments.length > 0 ? ' and the sites of its attached tabs' : ''}.`;
 }
 
 /** How the picker and the palette mark the user's own skills. */

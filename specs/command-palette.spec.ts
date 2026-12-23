@@ -90,13 +90,14 @@ export const PALETTE_TOO_SHORT_MESSAGE = 'The window is too short for the comman
  * (zoom, on `ZOOM_FACTORS`), and a copy the text it would put on the clipboard: its first
  * `PALETTE_PREVIEW_MAX_LINES` lines and `PALETTE_PREVIEW_MAX_CHARS` characters, `PALETTE_PREVIEW_CUT_NOTE`
  * under a longer one. That is about the pane; when frost itself read only part of the source (a JSON-LD block cut
- * short), `PALETTE_PREVIEW_PARTIAL_NOTE` says that the copy is short too, and "all of it" is never said. In a palette too narrow for two columns the pane is under the list, with its words only.
+ * short, or more blocks than it keeps), `PALETTE_PREVIEW_PARTIAL_NOTE` says that the copy is short too. No note says that
+ * all of anything is copied: a copy ends at `COPY_VALUE_MAX_CHARS`. In a palette too narrow for two columns the pane is under the list, with its words only.
  */
 export const PALETTE_DESCRIPTION_MAX_CHARS = 200;
 export const PALETTE_PREVIEW_MAX_CHARS = 400;
 export const PALETTE_PREVIEW_MAX_LINES = 7;
 export const PALETTE_PREVIEW_START_NOTE = 'Only the start is shown here.' as const;
-export const PALETTE_PREVIEW_CUT_NOTE = `${PALETTE_PREVIEW_START_NOTE} All of it is copied.` as const;
+export const PALETTE_PREVIEW_CUT_NOTE = `${PALETTE_PREVIEW_START_NOTE} More than this is copied.` as const;
 export const PALETTE_PREVIEW_PARTIAL_NOTE = 'frost read only part of this, so only that part is copied.' as const;
 
 /** The headings over a query's matches and over the related commands that fill the list under them. */
