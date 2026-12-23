@@ -3,7 +3,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { HISTORY_MENU_ID } from '@app/specs/browser-polish.spec';
+import { HISTORY_MENU_ID, POLISH_MENU_IDS } from '@app/specs/browser-polish.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { FLOATING_GEOMETRY } from '@app/specs/floating-view.spec';
 import { IPC_CHANNEL } from '@app/specs/ipc-transport.spec';
@@ -365,29 +365,97 @@ test('find-has-the-focus-again-after-the-palette', async () => {
   await expect.poll(() => isFocused(id)).toBe(true);
 });
 
-test('find-shortcut-closes-what-covers-the-page', async () => {
-  const id = await open('/words');
-  const covers = [null, 'Settings', 'Open projects', 'Show history', 'Keyboard shortcuts', 'What\u2019s new in frost', 'About frost', 'Send feedback', 'Export diagnostics\u2026', 'Explore frost', 'Show site crawl', 'Show AI answers'];
-  for (const cover of covers) {
-    const name = cover ?? 'the palette';
-    await focus(id);
-    await menu(COMMAND_PALETTE_MENU_ID);
-    const field = page.getByTestId('command-palette-input');
-    await expect(field).toBeFocused();
-    if (cover !== null) {
-      await field.fill(cover);
-      await page.getByRole('option').filter({ hasText: cover }).first().click();
-      await expect(field, name).toHaveCount(0);
-      await expect.poll(() => page.locator('.page-column > .page-area').evaluate((el) => el.getBoundingClientRect().height), name).toBe(0);
-    }
-    await press('chrome', 'F', ['mod']);
-    const view = await findBar();
-    await expect(view.getByTestId('find-input'), name).toBeFocused();
-    await expect.poll(() => app.evaluate(({ webContents }, url) => webContents.getAllWebContents().find((one) => one.getURL() === url)!.isFocused(), view.url()), name).toBe(true);
-    await view.getByTestId('find-input').press('Escape');
-    await expect.poll(floatingPlace, name).toBeNull();
-    await expect.poll(() => isFocused(id), name).toBe(true);
+/** Opens `name` from the palette. */
+const fromPalette = async (name: string) => {
+  await menu(COMMAND_PALETTE_MENU_ID);
+  const field = page.getByTestId('command-palette-input');
+  await expect(field).toBeFocused();
+  await field.fill(name);
+  await page.getByRole('option').filter({ hasText: name }).first().click();
+  await expect(field, name).toHaveCount(0);
+};
+const sheet = () => page.locator('.page-column > section');
+/** Find is asked for over `sheet()`, with the palette over that, or in `every` way: it stays as it is, focus and what was typed too, and Find stays shut. */
+const findStaysShut = async (name: string, every = false) => {
+  const was = await sheet().evaluate((el) => {
+    document.activeElement!.setAttribute('data-was-focused', '');
+    // (A section still loading can add a field of its own later.)
+    const fields = [...el.querySelectorAll<HTMLInputElement>('input, textarea, select')];
+    for (const field of fields) field.setAttribute('data-was', field.value);
+    return fields.length;
+  });
+  const status = page.getByTestId('command-palette-status');
+  const ways: [string, () => Promise<void>][] = [
+    [
+      'the palette over it, and the shortcut',
+      async () => {
+        await menu(COMMAND_PALETTE_MENU_ID);
+        await expect(page.getByTestId('command-palette-input')).toBeFocused();
+        await press('chrome', 'F', ['mod']);
+      },
+    ],
+    ['the shortcut', () => press('chrome', 'F', ['mod'])],
+    ['the menu', () => menu(POLISH_MENU_IDS.find)],
+    ['the palette\u2019s own action', () => fromPalette('Find in page')],
+  ];
+  for (const [way, ask] of every ? ways : ways.slice(0, 1)) {
+    const what = `${name}: ${way}`;
+    // (What was said last time has gone.)
+    await expect(status, what).toHaveText('');
+    await ask();
+    await expect(status, what).toHaveText(/^Find works on the page\. Close .+ first\.$/);
+    await expect(page.getByTestId('command-palette'), what).toHaveCount(0);
+    await expect(sheet(), what).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-was-focused')), what).toBe(true);
+    // The very same fields, with the same in them.
+    const kept = await sheet().evaluate((el) => [...el.querySelectorAll<HTMLInputElement>('[data-was]')].filter((field) => field.value === field.getAttribute('data-was')).length);
+    expect(kept, what).toBe(was);
+    expect(await floatingPlace(), what).toBeNull();
   }
+  await page.evaluate(() => document.querySelector('[data-was-focused]')?.removeAttribute('data-was-focused'));
+};
+
+test('find-takes-the-place-of-the-palette-only', async () => {
+  const id = await open('/words');
+  await focus(id);
+  const overPage = async () => {
+    await menu(COMMAND_PALETTE_MENU_ID);
+    await expect(page.getByTestId('command-palette-input')).toBeFocused();
+  };
+  const ways = [async () => (await overPage(), await press('chrome', 'F', ['mod'])), async () => (await overPage(), await menu(POLISH_MENU_IDS.find)), () => fromPalette('Find in page')];
+  for (const ask of ways) {
+    await ask();
+    const view = await findBar();
+    await expect(page.getByTestId('command-palette')).toHaveCount(0);
+    await expect.poll(() => app.evaluate(({ webContents }, url) => webContents.getAllWebContents().find((one) => one.getURL() === url)!.isFocused(), view.url())).toBe(true);
+    await view.getByTestId('find-input').press('Escape');
+    await expect.poll(floatingPlace).toBeNull();
+    await expect.poll(() => isFocused(id)).toBe(true);
+  }
+});
+
+test('find-leaves-a-sheet-as-it-is', async () => {
+  test.setTimeout(90_000);
+  await open('/words');
+  for (const name of ['Settings', 'Show history', 'Keyboard shortcuts', 'Send feedback', 'About frost', 'Show site crawl', 'Show AI answers']) {
+    await fromPalette(name);
+    await expect(sheet()).toBeVisible();
+    const field = sheet().locator('input:is([type="text"], [type="search"], [type="url"], :not([type])), textarea').locator('visible=true').first();
+    if ((await field.count()) > 0) await field.fill(`https://typed.example/${name.length}`);
+    await findStaysShut(name);
+    await page.keyboard.press('Escape');
+    await expect(sheet(), name).toHaveCount(0);
+  }
+  // A long form, not saved yet.
+  await fromPalette('Open projects');
+  await page.getByTestId('projects-create-name').fill('Teas');
+  await page.getByTestId('projects-create').click();
+  await page.getByTestId('projects-bulk-open').click();
+  await page.getByTestId('projects-bulk-text').fill('sencha\nmatcha\noolong');
+  await findStaysShut('Projects', true);
+  await expect(page.getByTestId('projects-bulk-text')).toHaveValue('sencha\nmatcha\noolong');
+  await page.getByTestId('projects-close').click();
+  await expect(sheet()).toHaveCount(0);
 });
 
 test('find-makes-way-for-the-match', async () => {

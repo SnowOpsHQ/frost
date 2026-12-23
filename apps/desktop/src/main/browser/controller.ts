@@ -172,8 +172,10 @@ export interface BrowserController extends BrowserService {
   /** "Open in" a tool for the active tab (`BrowserService.openTool`; always present in main). */
   openTool(tool: OpenInTemplateId, page: PageRef, agreed: OpenInAgreement): OpenToolResult;
   // Browser polish (Phase 2.5 Task 6, `browser-polish.feature.md`).
-  /** Find in page on the active tab (`find.open`; Mod+F). */
+  /** Find in page as the palette's action opens it (`find.open`): closing it goes back to where the palette was opened from. */
   readonly find: FindService;
+  /** Find in page on the active tab (Mod+F, Edit › Find): closing it goes back to where the focus is now. Never under something. */
+  openFind(): void;
   /** The floating view's own procedures (`floating.*`, `floating-view.feature.md`). */
   readonly floating: FloatingService;
   /** The active tab's next / previous match (Mod+G, Edit › Find Next / Previous); `false` without an open bar. */
@@ -355,7 +357,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     contentNotesGeneration: options.contentNotesGeneration?.() ?? 0,
     floating: floating.onScreen(),
     floatingAt: floating.at(),
-    clearPageSeq,
+    findAskedSeq,
     historyViewSeq,
     closedTabCount: closedTabs.size(),
     searchEngine: searchEngine(),
@@ -946,9 +948,10 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
 
   // ---- The floating view (`floating-view.feature.md`) ----
 
-  /** The chrome asks what covers the page to go, for Find in this tab (`clearPageSeq`, `openFind`); not after `by`. */
-  let findWanted: { readonly tabId: number; readonly from: 'page' | 'chrome'; readonly by: number } | null = null;
-  let clearPageSeq = 0;
+  /** Find was asked for while something covers the page: the chrome, which knows what, is told (`openFind`). */
+  let findAskedSeq = 0;
+  /** The palette closed for its Find, and the page is about to be uncovered: it opens then, in this tab, not after `by`. */
+  let findWanted: { readonly tabId: number; readonly by: number } | null = null;
   const now = options.now ?? (() => performance.now());
 
   /** Whether the active tab's page is in the window, and only something of the chrome's lies over its area. */
@@ -1222,29 +1225,36 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
 
   // ---- Browser polish (Phase 2.5 Task 6, `browser-polish.feature.md`) ----
 
-  /**
-   * Mod+F: opens the active tab's find bar (or focuses it again) and moves focus to it. Never under something: the chrome
-   * is asked to put away what covers the page first (`clearPageSeq`), and Find opens once it has.
-   */
-  function openFind(from?: 'page' | 'chrome'): void {
+  /** The active tab, if Find can be opened in it. */
+  const findTab = (): Tab | null => {
     const tab = activeTab();
-    if (!tab || !hasWindow() || tab.fullscreen) return;
-    if (pageCovered()) {
-      if (!finds.canOpen(tab)) return;
-      findWanted = { tabId: tab.id, from: from ?? 'page', by: now() + FLOATING_UNCOVER_MS };
-      clearPageSeq += 1;
-      changed();
-      return;
-    }
-    if (finds.open(tab)) floating.focusFind(from ?? (shownView()?.webContents.isFocused() === true ? 'page' : 'chrome'));
+    return tab && hasWindow() && !tab.fullscreen && finds.canOpen(tab) ? tab : null;
+  };
+
+  /** Opens the tab's find bar (or focuses it again) and moves focus to it; closed, it goes back to `from`. */
+  const showFind = (tab: Tab, from: 'page' | 'chrome'): void => {
+    if (finds.open(tab)) floating.focusFind(from);
+  };
+
+  /**
+   * Mod+F and the menu. Find never opens under something: what covers the page is the chrome's to know, so it is told
+   * (`findAskedSeq`). It closes the palette and asks for Find (`find.open`), or says what has to be closed first.
+   */
+  function openFind(): void {
+    const tab = findTab();
+    if (!tab) return;
+    if (!pageCovered()) return showFind(tab, shownView()?.webContents.isFocused() === true ? 'page' : 'chrome');
+    findAskedSeq += 1;
+    changed();
   }
 
-  /** The page's area was laid out: Find opens if it waited for the page to be uncovered. */
+  /** The page's area was laid out: the palette's Find opens if it waited for the palette to be gone. */
   const openWantedFind = (): void => {
     if (!findWanted || strip.pageBounds?.covered === true) return;
-    const { tabId, from, by } = findWanted;
+    const { tabId, by } = findWanted;
     findWanted = null;
-    if (tabId === strip.activeTabId && now() <= by) openFind(from);
+    const tab = findTab();
+    if (tab?.id === tabId && now() <= by) showFind(tab, paletteReturnFocus);
   };
 
   function stepFind(forward: boolean): boolean {
@@ -1252,8 +1262,15 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     return tab !== undefined && hasWindow() && finds.step(tab, forward);
   }
 
-  // From the chrome this is the palette's action: closing goes back to where the palette was opened from.
-  const find: FindService = { open: () => openFind(paletteReturnFocus) };
+  // The palette's action. (The palette has closed by now, but its place in the page column may still be to be laid out.)
+  const find: FindService = {
+    open: () => {
+      const tab = findTab();
+      if (!tab) return;
+      if (pageCovered()) findWanted = { tabId: tab.id, by: now() + FLOATING_UNCOVER_MS };
+      else showFind(tab, paletteReturnFocus);
+    },
+  };
 
   /**
    * Mod+Shift+T: the most recently closed tab comes back at its strip position, active, with its
@@ -1446,6 +1463,8 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
 
     // Browser polish (Phase 2.5 Task 6, `browser-polish.feature.md`).
     find,
+
+    openFind,
     floating: floatingService,
     enterFloating: (at) => floating.enter(at),
     stepFind,

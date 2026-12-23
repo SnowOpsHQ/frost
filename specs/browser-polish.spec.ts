@@ -128,6 +128,8 @@ export const FIND_IN_FIELD = 'In a form field' as const;
 export const FIND_QUOTES_UNAVAILABLE = 'The sentences can\u2019t be shown for these matches.' as const;
 /** The page changed its address in place (an SPA route) after the search. */
 export const FIND_PAGE_MOVED = 'The page has changed. Press Enter to search it again.' as const;
+/** Find was asked for while a sheet of the chrome's covers the page: it stays, and Find doesn't open. `sheet`: the name it shows. */
+export const findCoveredMessage = (sheet: string): string => `Find works on the page. Close ${sheet === '' ? 'what covers it' : sheet} first.`;
 
 const PLACE_NAMES = [
   ['title', 'title'],

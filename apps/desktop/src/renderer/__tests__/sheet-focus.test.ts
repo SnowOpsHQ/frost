@@ -21,8 +21,6 @@ const { requestHelpSheet } = await import('../help-palette');
 const { SettingsSlot } = await import('../settings-view');
 const { ShortcutsSheet } = await import('../components/ShortcutsView');
 const { WhatsNewSheet } = await import('../components/WhatsNewView');
-const { askUncover } = await import('../uncover');
-const { ImagePreview } = await import('../components/seo/ImagePreview');
 
 describe('a sheet that replaces another', () => {
   let host: HTMLDivElement;
@@ -57,41 +55,6 @@ describe('a sheet that replaces another', () => {
     expect(shown('shortcuts-view')).toBe(false);
     expect(focusedId()).toBe('settings-section-telemetry');
     expect(focusPage).not.toHaveBeenCalled();
-  });
-
-  // Acceptance: specs/floating-view.feature.md (Focus): Find was asked for, and the page is needed.
-  test('sheets-close-for-find', async () => {
-    for (const [open, id] of [
-      [() => requestSettings('account'), 'settings-view'],
-      [() => requestHelpSheet('shortcuts'), 'shortcuts-view'],
-      [() => requestHelpSheet('whats-new'), 'whats-new-view'],
-    ] as const) {
-      await act(async () => void open());
-      expect(shown(id), id).toBe(true);
-      await act(async () => askUncover());
-      expect(shown(id), id).toBe(false);
-    }
-  });
-
-  test('image-preview-closes-for-find', async () => {
-    // jsdom has no modal dialogs.
-    const proto = HTMLDialogElement.prototype;
-    const before = { showModal: proto.showModal, close: proto.close };
-    Object.assign(proto, { showModal: () => undefined, close: () => undefined });
-    const dismiss = vi.fn();
-    const image = { src: 'https://example.com/hero.png', natural: null, alt: null } as unknown as Parameters<typeof ImagePreview>[0]['image'];
-    try {
-      await act(async () => root.render(createElement(ImagePreview, { image, source: 'data:image/png;base64,', dismiss })));
-      expect(dismiss).not.toHaveBeenCalled();
-      await act(async () => askUncover());
-      expect(dismiss).toHaveBeenCalledTimes(1);
-      // Closed: a later request asks nothing of it.
-      await act(async () => root.render(null));
-      askUncover();
-      expect(dismiss).toHaveBeenCalledTimes(1);
-    } finally {
-      Object.assign(proto, before);
-    }
   });
 
   test('a closed sheet still gives focus back to the page', async () => {

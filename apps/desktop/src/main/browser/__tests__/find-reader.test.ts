@@ -80,6 +80,11 @@ describe('the reader', () => {
       expect(read(html, 'tea', { maxChars: 9 })!.total, name).toBe(1);
       expect(read(html, 'tea', { maxChars: 7 }), name).toBeNull();
     }
+    // All of a field counts, its line breaks too, and once: two fields of them are more than either.
+    const breaks = `<textarea>tea${'\n'.repeat(60)}</textarea>`;
+    expect(read(breaks, 'tea', { maxChars: 70 })!.total).toBe(1);
+    expect(read(breaks + breaks, 'tea', { maxChars: 130 })!.total).toBe(2);
+    expect(read(breaks + breaks, 'tea', { maxChars: 100 })).toBeNull();
   });
 
   test('reader-stops-in-the-middle', () => {
@@ -104,6 +109,44 @@ describe('the reader', () => {
     }
   });
 
+  test('reader-stops-in-a-long-text', () => {
+    // No match to stop at: the work is in folding it, in its white space, in the marks after a match, or in the number of its nodes.
+    const accents = (count: number) => '\u00e9'.repeat(count);
+    const TEXT = 200_000;
+    const long: Record<string, () => void> = {
+      'a paragraph': () => void (document.body.innerHTML = `<p>${accents(TEXT)}</p>`),
+      'a field': () => void (document.body.innerHTML = `<textarea>${accents(TEXT)}</textarea>`),
+      'white space': () => void (document.body.innerHTML = `<p>${'a  '.repeat(TEXT)}</p>`),
+      'marks after a match': () => void (document.body.innerHTML = `<p>x${'\u0301'.repeat(TEXT)}</p>`),
+    };
+    for (const [name, build] of Object.entries(long)) {
+      build();
+      let looks = 0;
+      // A millisecond goes by with each look: the budget is over after a few.
+      const clock = vi.spyOn(performance, 'now').mockImplementation(() => (looks += 1));
+      const folds = vi.spyOn(String.prototype, 'normalize');
+      const answer = readMatches({ text: 'x', matchCase: false, around: 1 }, { ...LIMITS, budgetMs: 5 });
+      const folded = folds.mock.calls.length;
+      folds.mockRestore();
+      clock.mockRestore();
+      expect(answer, name).toBeNull();
+      expect(looks, `${name}: looked at the clock`).toBeGreaterThan(5);
+      expect(folded, name).toBeLessThan(TEXT / 2);
+    }
+    // An element's children are walked one at a time, never listed first.
+    document.body.innerHTML = `<div>${'<i></i>'.repeat(2_000)}</div>`;
+    const nodes = document.body.firstElementChild!;
+    const listed = vi.spyOn(nodes, 'childNodes', 'get');
+    const walked = vi.spyOn(globalThis, 'getComputedStyle');
+    let looks = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => (looks += 1));
+    const answer = readMatches({ text: 'x', matchCase: false, around: 1 }, { ...LIMITS, budgetMs: 5 });
+    clock.mockRestore();
+    expect(answer).toBeNull();
+    expect(listed).not.toHaveBeenCalled();
+    expect(walked.mock.calls.length).toBeLessThan(1_500);
+  });
+
   test('reader-says-where-else-the-words-are', () => {
     const places = (head: string, body: string, text = 'green tea') => {
       document.head.innerHTML = head;
@@ -121,6 +164,17 @@ describe('the reader', () => {
     expect(inShadow('<x-a><b>green</b> tea</x-a>', '<div role="heading"><slot></slot></div>')).toBe(true);
     expect(inShadow('<h2><x-a></x-a></h2>', '<span>green tea</span>')).toBe(true);
     expect(inShadow('<x-a>green tea</x-a>', '<h2>Title</h2><slot></slot>')).toBe(false);
+    // All of the match, in one heading: not one that starts, ends or passes through one.
+    const headings = (body: string) => places('', body).headings;
+    expect(headings('<p><span role="heading" aria-level="2">Green</span> tea</p>')).toBe(false);
+    expect(headings('<p>Green <span role="heading" aria-level="2">tea</span></p>')).toBe(false);
+    expect(headings('<p><span role="heading">green</span> <span role="heading">tea</span></p>')).toBe(false);
+    expect(headings('<p>g<span role="heading">reen t</span>ea</p>')).toBe(false);
+    expect(headings('<p><span role="heading">gre</span>en t<span role="heading">ea</span></p>')).toBe(false);
+    expect(headings('<p><span role="heading">All the <b>green</b> <i>tea</i></span> we have</p>')).toBe(true);
+    expect(headings('<h2>Green <span role="heading">tea</span></h2>')).toBe(true);
+    // The first match isn't in one, a later one is.
+    expect(headings('<p><span role="heading">Green</span> tea</p><h3>green tea</h3>')).toBe(true);
     // Only the start of an endless one is looked at: found there is found, and not found is not known.
     const far = `${'word '.repeat(3_000)}green tea`;
     expect(places(`<title>${far}</title><meta name="description" content="${far}">`, '<p>green tea</p>')).toEqual({ title: null, description: null, headings: false });

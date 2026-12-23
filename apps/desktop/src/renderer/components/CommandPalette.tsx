@@ -14,7 +14,9 @@ import {
   PALETTE_STATUS_MS,
   PALETTE_TOO_SHORT_MESSAGE,
 } from '@app/specs/command-palette.spec';
+import { findCoveredMessage } from '@app/specs/browser-polish.spec';
 import type { SeoPanelId } from '@app/specs/seo-sidebar.spec';
+import { coveringSheet } from '../covering-sheet';
 import { useSeqChange } from '../hooks/useSeqChange';
 import { actions } from '../ipc';
 import { builtinPaletteSources } from '../palette/builtins';
@@ -25,7 +27,6 @@ import { closesForFullscreen, columnContentHeight, paletteFits } from '../palett
 import { paletteSections, rankActions, relatedActions, type RankedAction } from '../palette/match';
 import { pushRecent, readRecents, writeRecents } from '../palette/recents';
 import { focusFell, pageFocus } from '../page-focus';
-import { onUncoverAsked } from '../uncover';
 import { paletteRegistry, registerPaletteActions, type PaletteAction, type PaletteConfirm, type PaletteContext, type PalettePreview, type PanelJump } from '../palette/registry';
 import { isolatedTooltip } from '../seo-view';
 import { exportPaletteSources } from '../export-palette';
@@ -405,12 +406,16 @@ export function CommandPalette({
 
   // A click in Overview always came from chrome, even if the last shortcut came from a page.
   useSeqChange(quickOpen, () => openPalette(false));
-  const latestClose = useRef(close);
-  latestClose.current = close;
-  // Find in page opens in the page's place, and has the focus.
-  useEffect(() => onUncoverAsked(() => latestClose.current(false)), []);
   // Main's request (Mod+K, the menu): open, or close if open.
   useSeqChange(state?.commandPalette.seq, () => (openRef.current ? close(true) : openPalette()));
+  // Mod+F or the menu's Find while something covers the page (`floating-view.feature.md`, Focus). The palette makes way,
+  // as for its own action; a sheet stays as it is, and so does the focus: what is in it isn't Find's to throw away.
+  useSeqChange(state?.findAskedSeq, () => {
+    const sheet = coveringSheet();
+    close(sheet !== null);
+    if (sheet === null) void actions.openFind();
+    else flash(findCoveredMessage(sheet));
+  });
 
   useLayoutEffect(() => {
     if (open && pending === null) input.current?.focus();

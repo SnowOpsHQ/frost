@@ -47,7 +47,7 @@ export const FLOATING_GEOMETRY = { width: 348, minWidth: 280, inset: 8, cardTop:
 
 /**
  * How long the view waits to be uncovered: for the focus it is to get back when what covered it closes, and to open
- * Find once the chrome has cleared the page. After that neither happens, so focus is never taken from what came since.
+ * Find once the palette has closed for it. After that neither happens, so focus is never taken from what came since.
  */
 export const FLOATING_UNCOVER_MS = 1_000;
 

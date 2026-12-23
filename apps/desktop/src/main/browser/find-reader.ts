@@ -63,6 +63,13 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
     return out === '\u00DF' ? 'ss' : out.replace(/[\u30A1-\u30F6]/gu, (kana) => String.fromCharCode(kana.charCodeAt(0) - 0x60));
   };
   /** Folded text, with the raw index each folded unit came from (`null`: the same index). */
+  /** Over the budget or the size, inside any loop: there is no answer then, rather than a part of one. */
+  let gaveUp = false;
+  /** Looks at the clock every 4096th time round a loop over a text; `true`: stop. */
+  const late = (round: number): boolean => {
+    if (round % 4096 === 4095 && over()) gaveUp = true;
+    return gaveUp;
+  };
   const fold = (raw: string): { text: string; map: number[] | null } => {
     // ASCII, the usual case, folds one to one.
     // eslint-disable-next-line no-control-regex
@@ -70,7 +77,9 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
     let text = '';
     const map: number[] = [];
     let index = 0;
+    let round = 0;
     for (const point of raw) {
+      if (late((round += 1))) break;
       const folded = foldPoint(point);
       for (let i = 0; i < folded.length; i += 1) map.push(index);
       text += folded;
@@ -83,8 +92,8 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
 
   interface Block {
     raw: string;
-    /** Where each run of `raw` came from: its start in `raw`, the text node and the offsets there; `heading`: drawn in one. */
-    runs: { at: number; node: Text; offsets: number[] | null; heading: boolean }[];
+    /** Where each run of `raw` came from: its start in `raw`, the text node and the offsets there; `heading`: the one it is drawn in. */
+    runs: { at: number; node: Text; offsets: number[] | null; heading: Element | null }[];
     field: Element | null;
   }
   interface Found {
@@ -95,39 +104,46 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
   const found: Found[] = [];
   let chars = 0;
   let nodes = 0;
-  let gaveUp = false;
   let inHeadings = false;
 
   const search = (block: Block): void => {
     if (block.raw.length === 0 || gaveUp) return;
     const { text, map } = fold(block.raw);
+    if (gaveUp) return;
     for (let at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length)) {
       const last = at + needle.length - 1;
       const start = map ? map[at]! : at;
       let end = map ? map[last]! : last;
       // The whole of the last character, with the marks folded away after it.
       end += (block.raw.codePointAt(end) ?? 0) > 0xffff ? 2 : 1;
-      if (!args.matchCase) while (end < block.raw.length && MARK.test(block.raw[end]!)) end += 1;
+      if (!args.matchCase) while (end < block.raw.length && !late(end) && MARK.test(block.raw[end]!)) end += 1;
       found.push({ block, start, end });
       if (found.length % 256 === 0 && over()) {
         gaveUp = true;
         return;
       }
-      if (!inHeadings && !block.field) inHeadings = runAt(block, start)?.heading === true;
+      if (gaveUp) return;
+      if (!inHeadings && !block.field) inHeadings = inOneHeading(block, start, end);
     }
   };
-  /** A field's or a list box's lines: matched like text, never quoted, and held to the same bounds. */
+  /** Counts `length` more characters; `false`: that is too many. */
+  const take = (length: number): boolean => {
+    chars += length;
+    if (chars > limits.maxChars) gaveUp = true;
+    return !gaveUp;
+  };
+  /** The lines of a field or a list box (counted by who yields them): matched like text, never quoted. */
   const searchField = (field: Element, lines: Iterable<string>): void => {
     let count = 0;
     for (const raw of lines) {
-      chars += raw.length;
       count += 1;
-      if (chars > limits.maxChars || (count % 128 === 0 && over())) gaveUp = true;
+      if (count % 128 === 0 && over()) gaveUp = true;
       if (gaveUp) return;
       search({ raw, runs: [], field });
     }
   };
-  const runAt = (block: Block, index: number): Block['runs'][number] | undefined => {
+  /** The place in `block.runs` of the run that `index` is in. */
+  const runIndex = (block: Block, index: number): number => {
     let low = 0;
     let high = block.runs.length - 1;
     while (low < high) {
@@ -135,7 +151,16 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
       if (block.runs[middle]!.at <= index) low = middle;
       else high = middle - 1;
     }
-    return block.runs[low];
+    return low;
+  };
+  const runAt = (block: Block, index: number): Block['runs'][number] | undefined => block.runs[runIndex(block, index)];
+  /** Whether all of the match, through every run it has a part in, is drawn in one and the same heading. */
+  const inOneHeading = (block: Block, start: number, end: number): boolean => {
+    let at = runIndex(block, start);
+    const heading = block.runs[at]?.heading ?? null;
+    if (heading === null) return false;
+    for (at += 1; at < block.runs.length && block.runs[at]!.at < end; at += 1) if (block.runs[at]!.heading !== heading) return false;
+    return true;
   };
 
   let open: Block = { raw: '', runs: [], field: null };
@@ -143,13 +168,9 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
     if (open.raw !== '') search(open);
     open = { raw: '', runs: [], field: null };
   };
-  const addText = (node: Text, style: CSSStyleDeclaration, heading: boolean): void => {
+  const addText = (node: Text, style: CSSStyleDeclaration, heading: Element | null): void => {
     const data = node.data;
-    chars += data.length;
-    if (chars > limits.maxChars) {
-      gaveUp = true;
-      return;
-    }
+    if (!take(data.length)) return;
     const keeps = /^(preserve|break-spaces)/.test(style.getPropertyValue('white-space-collapse')) || /^(pre|break-spaces)/.test(style.whiteSpace);
     let raw = data;
     let offsets: number[] | null = null;
@@ -158,6 +179,7 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
       offsets = [];
       let space = open.raw === '' || open.raw.endsWith(' ');
       for (let i = 0; i < data.length; i += 1) {
+        if (late(i)) return;
         const char = data[i]!;
         const blank = char === ' ' || char === '\t' || char === '\n' || char === '\f' || char === '\r';
         if (blank && space) continue;
@@ -179,22 +201,27 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
   const FIELD_TYPES = new Set(['text', 'search', 'url', 'tel', 'email', 'number', 'submit', 'button', 'reset']);
   const inline = (display: string): boolean => display === 'inline' || display === 'contents' || display.startsWith('ruby');
 
-  const childrenOf = (element: Element): readonly Node[] => {
-    if (element.shadowRoot) return [...element.shadowRoot.childNodes];
-    if (element instanceof HTMLSlotElement) {
-      const assigned = element.assignedNodes();
-      if (assigned.length > 0) return assigned;
-    }
-    return [...element.childNodes];
-  };
   function* labelsOf(select: HTMLSelectElement): Generator<string> {
-    for (const option of select.options) yield option.label;
+    for (const { label } of select.options) {
+      if (!take(label.length)) return;
+      yield label;
+    }
   }
-  // The flat tree in order, on a stack of its own (a page can nest deeper than the call stack). `heading`: inside a
-  // heading as drawn, which the tree a text was written in doesn't say (a slot's text, a shadow root in a heading).
-  type Step = { node: Node; style: CSSStyleDeclaration | null; heading: boolean } | null;
+  /** One at a time: a line for each line break is a lot of a long value. */
+  function* linesOf(value: string): Generator<string> {
+    let from = 0;
+    for (let to = value.indexOf('\n'); to >= 0; to = value.indexOf('\n', from)) {
+      yield value.slice(from, to);
+      from = to + 1;
+    }
+    yield value.slice(from);
+  }
+  // The flat tree in order, on a stack of its own (a page can nest deeper than the call stack), one child at a time
+  // (an element can have a million). `heading`: the outermost heading it is drawn in, which the tree a text was
+  // written in doesn't say (a slot's text, a shadow root in a heading). `slotted`: what a slot shows, and which this is.
+  type Step = { node: Node; style: CSSStyleDeclaration | null; heading: Element | null; slotted: { readonly nodes: readonly Node[]; readonly at: number } | null } | null;
   const root = document.body ?? document.documentElement;
-  const steps: Step[] = root ? [{ node: root, style: null, heading: false }] : [];
+  const steps: Step[] = root ? [{ node: root, style: null, heading: null, slotted: null }] : [];
   while (steps.length > 0 && !gaveUp) {
     const step = steps.pop()!;
     if (step === null) {
@@ -203,7 +230,10 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
     }
     nodes += 1;
     if (nodes % 128 === 0 && over()) gaveUp = true;
-    const { node } = step;
+    const { node, slotted } = step;
+    // What comes after it, once it is done.
+    const next = slotted ? slotted.nodes[slotted.at + 1] : node === root ? null : node.nextSibling;
+    if (next) steps.push({ ...step, node: next, slotted: slotted && { nodes: slotted.nodes, at: slotted.at + 1 } });
     if (node instanceof Text) {
       if (step.style && step.style.visibility === 'visible') addText(node, step.style, step.heading);
       continue;
@@ -231,9 +261,8 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
       flush();
       if (style.visibility === 'visible' && (node instanceof HTMLTextAreaElement || FIELD_TYPES.has(node.type))) {
         const shown = node.value === '' ? node.placeholder : node.value;
-        // (Looked at before it is split: one line for each line break is a lot of an endless one.)
-        if (chars + shown.length > limits.maxChars) gaveUp = true;
-        else searchField(node, shown.split('\n'));
+        // (All of it, its line breaks too, and once, before a line of it is looked at.)
+        if (take(shown.length)) searchField(node, linesOf(shown));
       }
       continue;
     }
@@ -244,9 +273,10 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
     }
     // (`hidden="until-found"` hides its content the same way, and is found.)
     if (style.getPropertyValue('content-visibility') === 'hidden' && node.getAttribute('hidden') !== 'until-found' && node.tagName !== 'DETAILS') continue;
-    const children = childrenOf(node);
-    const heading = step.heading || node.matches('h1, h2, h3, h4, h5, h6, [role="heading"]');
-    for (let i = children.length - 1; i >= 0; i -= 1) steps.push({ node: children[i]!, style, heading });
+    const heading = step.heading ?? (node.matches('h1, h2, h3, h4, h5, h6, [role="heading"]') ? node : null);
+    const assigned = !node.shadowRoot && node instanceof HTMLSlotElement ? node.assignedNodes() : [];
+    const first = assigned[0] ?? (node.shadowRoot ?? node).firstChild;
+    if (first) steps.push({ node: first, style, heading, slotted: assigned.length > 0 ? { nodes: assigned, at: 0 } : null });
   }
   flush();
   if (gaveUp || over()) return null;
@@ -323,7 +353,10 @@ export function readMatches(args: FindReaderArgs, limits: PageLimits): unknown {
   };
   const description = document.querySelector('meta[name="description" i]');
   const active = found[around - 1];
-  return { total, from, matches, seen: active && onScreen(active) ? around : 0, places: { title: has(document.title), description: has(description?.getAttribute('content')), headings: inHeadings } };
+  const places = { title: has(document.title), description: has(description?.getAttribute('content')), headings: inHeadings };
+  // (A title cut short by the clock isn't one without the words.)
+  if (gaveUp) return null;
+  return { total, from, matches, seen: active && onScreen(active) ? around : 0, places };
 }
 
 /** The script: the function and its arguments, which reach it as data (JSON), never as code. */

@@ -734,46 +734,103 @@ describe('focus', () => {
     }
   });
 
-  test('find-shortcut-clears-the-page-first', () => {
+  test('find-never-opens-under-something', () => {
     const page = open('https://a.test/');
-    const asks = () => controller.getState().clearPageSeq ?? 0;
-    for (const open of [false, true]) {
-      if (open) {
-        press('f');
-        draw();
+    const asked = () => controller.getState().findAskedSeq ?? 0;
+    const asks: [string, () => void][] = [
+      ['the shortcut', () => press('f')],
+      ['the menu', () => controller.openFind()],
+    ];
+    for (const [name, ask] of asks)
+      for (const isOpen of [false, true]) {
+        page.contents.takeFocus();
+        if (isOpen) {
+          press('f');
+          draw();
+        }
+        chrome.takeFocus();
+        controller.setPageBounds(COVERED);
+        const before = asked();
+        const seq = state().find?.focusSeq;
+        ask();
+        // The chrome knows what lies over the page: it is told, and nothing else happens, now or later.
+        expect(asked(), name).toBe(before + 1);
+        expect(state().find?.focusSeq, name).toBe(seq);
+        expect(chrome.focused, name).toBe(true);
+        controller.setPageBounds(PAGE);
+        expect(state().find?.focusSeq, name).toBe(seq);
+        expect(chrome.focused, name).toBe(true);
+        if (isOpen) controller.floating.closeFind(activeId());
       }
-      press('k');
+    // With the page in view the chrome isn't asked.
+    const before = asked();
+    press('f');
+    expect(state().find).not.toBeNull();
+    expect(asked()).toBe(before);
+    controller.floating.closeFind(activeId());
+    // A tab without a page has nothing to search.
+    controller.newTab();
+    controller.setPageBounds(COVERED);
+    chrome.takeFocus();
+    press('f');
+    expect(asked()).toBe(before);
+  });
+
+  test('palette-find-waits-for-the-page', () => {
+    // The palette has closed for its own Find, and the chrome has yet to lay the page out again.
+    const page = open('https://a.test/');
+    press('k');
+    controller.setPageBounds(COVERED);
+    controller.find.open();
+    expect(state().find).toBeNull();
+    controller.setPageBounds(PAGE);
+    expect(state().find).not.toBeNull();
+    expect(inWindow()).toBe(true);
+    expect(floats[0]!.contents.focused).toBe(true);
+    controller.floating.closeFind(activeId());
+    expect(page.contents.focused).toBe(true);
+    // It stays covered, the user went to another tab, or opened the palette again: no Find later.
+    for (const meanwhile of [() => wait(FLOATING_UNCOVER_MS + 1), () => controller.openCommandPalette(), () => void open('https://b.test/')]) {
       controller.setPageBounds(COVERED);
-      const before = asks();
-      press('f');
-      // The chrome is asked to put away what covers the page; nothing opens under it.
-      expect(asks()).toBe(before + 1);
-      expect(state().find !== null).toBe(open);
-      expect(chrome.focused).toBe(true);
-      controller.setPageBounds(PAGE);
-      expect(state().find).not.toBeNull();
-      expect(inWindow()).toBe(true);
-      expect(floats[0]!.contents.focused).toBe(true);
-      controller.floating.closeFind(activeId());
-      expect(page.contents.focused).toBe(true);
-    }
-    // What covers it stays (a sign-in waits there), or the user went to another tab: no Find later.
-    for (const meanwhile of [() => wait(FLOATING_UNCOVER_MS + 1), () => void open('https://b.test/')]) {
-      controller.showHistory();
-      controller.setPageBounds(COVERED);
-      chrome.takeFocus();
-      press('f');
+      controller.find.open();
       meanwhile();
       controller.setPageBounds(PAGE);
       expect(state().find).toBeNull();
     }
-    // A tab without a page has nothing to search: what covers it is left alone.
-    controller.newTab();
-    controller.setPageBounds(COVERED);
+  });
+
+  test('menu-find-goes-back-to-where-the-focus-is', () => {
+    const page = open('https://a.test/');
+    // The palette was opened from the chrome, some time ago.
     chrome.takeFocus();
-    const before = asks();
+    controller.openCommandPalette();
+    expect(controller.getState().commandPalette.returnFocus).toBe('chrome');
+    page.contents.takeFocus();
+    controller.openFind();
+    expect(floats[0]!.contents.focused).toBe(true);
+    controller.floating.closeFind(activeId());
+    expect(page.contents.focused).toBe(true);
+    // And the other way round.
+    controller.openCommandPalette();
+    expect(controller.getState().commandPalette.returnFocus).toBe('page');
+    chrome.takeFocus();
+    controller.openFind();
+    controller.floating.closeFind(activeId());
+    expect(chrome.focused).toBe(true);
+  });
+
+  test('a-focus-return-too-late-is-asked-again', () => {
+    open('https://a.test/');
     press('f');
-    expect(asks()).toBe(before);
+    draw();
+    press('k');
+    controller.setPageBounds(COVERED);
+    expect(controller.focusPage()).toBe(true);
+    // Not uncovered in time; then what covers it does close, and asks.
+    wait(FLOATING_UNCOVER_MS + 1);
+    expect(controller.focusPage()).toBe(true);
+    controller.setPageBounds(PAGE);
+    expect(floats[0]!.contents.focused).toBe(true);
   });
 
   test('palette-find-goes-back-to-the-page', () => {

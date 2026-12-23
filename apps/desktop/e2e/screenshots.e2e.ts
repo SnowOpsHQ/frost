@@ -8,6 +8,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { HISTORY_MENU_ID } from '@app/specs/browser-polish.spec';
+import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { CAPTURES_DIR_NAME, SHA256_HEX_PATTERN } from '@app/specs/capture-db.spec';
 import { AREA_SELECT_HINT, FULL_PAGE_SCROLL_NOTE, SCREENSHOT_EDIT_RESULT_MESSAGES, SCREENSHOT_REFUSAL_MESSAGES, SCREENSHOTS_DIR_NAME } from '@app/specs/screenshot.spec';
 import { closeApp, launchApp, pageAt } from './harness';
@@ -43,7 +44,7 @@ let tabPage: Page;
 let site: Awaited<ReturnType<typeof startSite>>;
 let url: string;
 let shotsDir: string;
-const { go, menu } = chromeHelpers(
+const { go, menu, press } = chromeHelpers(
   () => app,
   () => page,
 );
@@ -337,6 +338,21 @@ test('annotate-crop-and-save-a-copy', async () => {
   await page.getByTestId('screenshot-editor-undo').click();
   await expect(page.getByTestId('screenshot-editor-redo')).toBeEnabled();
   await page.getByTestId('screenshot-editor-redo').click();
+  // Find asked for over it, by the shortcut and from the palette (specs/floating-view.feature.md, Focus): the arrow
+  // stays, and so does the focus.
+  const undoButton = page.getByTestId('screenshot-editor-undo');
+  for (const palette of [false, true]) {
+    await undoButton.focus();
+    if (palette) {
+      await menu(COMMAND_PALETTE_MENU_ID);
+      await expect(page.getByTestId('command-palette-input')).toBeFocused();
+    }
+    await press('chrome', 'F', ['mod']);
+    await expect(page.getByTestId('command-palette-status')).toHaveText('Find works on the page. Close Edit screenshot first.');
+    await expect(page.getByTestId('command-palette')).toHaveCount(0);
+    await expect(undoButton).toBeEnabled();
+    await expect(undoButton).toBeFocused();
+  }
   await page.getByTestId('screenshot-editor-undo').click();
   // A filled blue box, then a crop around it.
   await page.getByTestId('screenshot-editor-tool-box').click();

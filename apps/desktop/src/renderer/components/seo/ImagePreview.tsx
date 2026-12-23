@@ -1,8 +1,7 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import type { PageImage } from '@app/seo-core';
 import { CloseIcon } from '../../icons';
 import { formatSize } from '../../seo-view';
-import { onUncoverAsked } from '../../uncover';
 import { sourceName } from './actions';
 
 /** The top layer handles focus trapping and return. The Page Card yields its native view while open. */
@@ -17,7 +16,6 @@ export function ImagePreview({ image, source, dismiss }: {
     dialog.showModal();
     return () => dialog.close();
   }, []);
-  useEffect(() => onUncoverAsked(dismiss), [dismiss]);
   return (
     <dialog
       ref={ref}

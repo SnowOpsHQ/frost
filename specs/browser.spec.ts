@@ -348,11 +348,11 @@ export const BrowserStateSchema = z.strictObject({
   /** Where the floating view is on screen, in window content px (as main placed it); `null` while it is away. */
   floatingAt: z.strictObject({ x: z.int(), y: z.int(), width: z.int().positive(), height: z.int().positive() }).nullable().optional(),
   /**
-   * Goes up each time main needs the page uncovered (Find's shortcut while something of the chrome's covers it): the
-   * chrome puts away the palette, sheet or preview that does, without giving focus back
+   * Goes up each time Find's shortcut or menu item is used while something of the chrome's covers the page: main opens
+   * nothing under it, and the chrome closes the palette for Find, or says what has to be closed first
    * (`floating-view.feature.md`, Focus). Main always sends it; optional so that older state fixtures stay valid.
    */
-  clearPageSeq: z.int().nonnegative().optional(),
+  findAskedSeq: z.int().nonnegative().optional(),
   notice: NoticeSchema.nullable(),
   /**
    * The content notes' generation (`seo-content.feature.md`): main raises it by one each time every

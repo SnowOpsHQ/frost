@@ -316,7 +316,7 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
 
     giveBack() {
       if (!held || !content || !holds(content)) return false;
-      if (focusUntil !== null) return true;
+      if (focusUntil !== null && ctx.now() <= focusUntil) return true;
       if (!shown && !ctx.covered()) return false;
       // (What covered it had the focus since; closing the view still goes back to where it was before.)
       outside = held.from;

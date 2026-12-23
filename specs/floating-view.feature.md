@@ -87,12 +87,22 @@ while it is open.
   gets it if the focus was in it and has not been in the page since, and the Find or the request it was in is still
   there: at once, or as soon as it is uncovered (within `FLOATING_UNCOVER_MS`; not after the user has asked for the Address Bar).
   Where focus goes when the view closes stays what it was before.
-- **Find's shortcut clears the page first.** Asked for while something covers the page (Mod+F, the menu, the palette's own
-  action), Find never opens under it: main raises `BrowserState.clearPageSeq`, the chrome closes the palette, History, Projects, Settings,
-  the Help sheets, the crawl and AI answers sheets and the image preview, without giving focus back, and Find opens
-  once the page is uncovered, within `FLOATING_UNCOVER_MS`. Two things stay, and Find then stays shut: the screenshot editor
-  (its marks would be lost) and Settings while a sign-in waits there for its confirmation.
-- **Focus is never lost in it** (`useFocusKept`): a sentence that goes away with the focus gives it to Find's field.
+- **Find never opens under something, and closes nothing but the palette.** An explicit Find is Mod+F, Edit › Find or the
+  palette's "Find in page". With the page in view it opens. With only the command palette over it, the palette closes, as for
+  any of its actions, and Find opens once the page is uncovered (within `FLOATING_UNCOVER_MS`). With anything else over it
+  (a Page-Column Sheet or the image preview), also under the palette, that stays exactly as it is, with what was typed or
+  drawn in it; Find doesn't open, now or later; the palette goes if it was over it; and the focus stays, or goes back to where
+  the palette was opened from. The palette's status line says why: `findCoveredMessage`, with the name the sheet shows. (Over the image
+  preview, a modal dialog, that line is behind its backdrop and isn't read out.) Main knows only that the page is covered: it
+  raises `BrowserState.findAskedSeq`, and the chrome, which knows by what (`covering-sheet.ts`), does the rest.
+  A deliberate difference from the Find Bar that was a row of the chrome's: that one opened above a covered page, where there
+  was nothing to see it search.
+- **Closed, Find goes back to where the focus was as it opened.** For the shortcut and the menu that is where it is then
+  (`BrowserController.openFind`); only for the palette's own action is it where the palette was opened from (`find.open`).
+- **Focus is never lost in it** (`useFocusKept`): a sentence that goes away with the focus gives it to Find's field, a request
+  to the next one's card. If that happens while the focus is elsewhere (the palette is over the page), nothing is taken then:
+  the field or the card gets it when the view gets the focus back. A control that is still there keeps it, but an answer
+  doesn't: back in the view (or in the window), the focus goes from Allow, Block or "Not now" to the card itself, so the next key gives none.
 - **The chrome's shortcuts work in it.** The view's `before-input-event` runs the same matcher as the chrome's.
 
 ## Scenarios: place (`apps/desktop/src/main/browser/__tests__/floating-view.test.ts`, "place")
@@ -148,8 +158,14 @@ while it is open.
   asked for; closed then, Find gives focus back to where it was at first. A request the user went into too.
 - **Scenario: focus-comes-back-to-the-page-when-it-was-there** — not if the page had the focus since, Find went with its document,
   the user asked for the Address Bar, or the view stayed covered.
-- **Scenario: find-shortcut-clears-the-page-first** — the chrome is asked, nothing opens underneath, and Find opens with the focus
-  once uncovered; not later than that, in another tab, or in a tab with no page.
+- **Scenario: a-focus-return-too-late-is-asked-again** — the view stayed covered past `FLOATING_UNCOVER_MS`: the next time focus is
+  asked for counts from then.
+- **Scenario: find-never-opens-under-something** — by the shortcut and the menu: the chrome is told, and Find is neither opened nor
+  focused again, not even once uncovered; not told with the page in view, or in a tab with no page.
+- **Scenario: palette-find-waits-for-the-page** — `find.open` before the palette's room is given back: Find opens once it is; not
+  later than that, in another tab, or with the palette open again.
+- **Scenario: menu-find-goes-back-to-where-the-focus-is** — whatever the palette was last opened from;
+  **find-menu-item-uses-the-focus-as-it-is** (`main/__tests__/menu.test.ts`).
 - **Scenario: leave-goes-before-or-after** — `before` asks the chrome for its Address Bar, `after` focuses the page.
 - **Scenario: shortcuts-work-from-the-view** — a reserved shortcut in the view's `before-input-event` is taken.
 
@@ -169,8 +185,8 @@ while it is open.
   start, from after it at the end; it keeps no focus; if the view has gone, focus goes to the Address Bar.
 - **Scenario: request-is-announced-once** — politely, once on screen, with how to reach it.
 - **Scenario: tab-says-a-request-is-waiting** — the dot, on every tab whose request isn't on screen.
-- **Scenario: sheets-close-for-find**, **image-preview-closes-for-find** (`sheet-focus.test.ts`),
-  **palette-closes-for-find-without-giving-focus-back** (`command-palette-view.test.ts`).
+- **Scenario: palette-makes-way-for-find**, **find-leaves-a-sheet-as-it-is**, **palette-find-is-refused-over-a-sheet**,
+  **find-names-what-covers-the-page** (`command-palette-view.test.ts`).
 - **Scenario: page-area-says-when-it-is-covered** — `covered` once a sheet or the palette takes room in the page
   column, not for what is out of its flow; and where the Address Bar starts.
 
@@ -179,6 +195,8 @@ while it is open.
   `app://app` document; `floating.html` is `index.html` with another script, and has nothing inline.
 - **Scenario: view-says-how-high-it-is** — once per content drawn, never while empty.
 - **Scenario: entry-focuses-the-card-not-an-answer** — or Find's field; past either end focus leaves the view.
+- **Scenario: focus-comes-back-to-what-is-there**, **focus-never-comes-back-to-an-answer** — a control that went meanwhile gives
+  way to the field or the card, one that is there keeps the focus, an answer never does; and Block still works at the first press.
 - **Scenario: card-shows-the-request**, **find-panel-lists-sentences**: see `permissions.feature.md` and
   `browser-polish.feature.md`.
 
@@ -202,7 +220,10 @@ while it is open.
   its focus back.
 - **Scenario: find-has-the-focus-again-after-the-palette** — typed in, Mod+K, Esc: the next key goes to Find. After History and a
   Help sheet too.
-- **Scenario: find-shortcut-closes-what-covers-the-page** — Mod+F in the palette and in every sheet: it closes, and what is typed next is searched.
+- **Scenario: find-takes-the-place-of-the-palette-only** — Mod+F and the menu with the palette open, and the palette's own action.
+- **Scenario: find-leaves-a-sheet-as-it-is** — seven sheets, and a filled bulk-add form in Projects: the same fields, the same focus,
+  the line that says why, no Find. The screenshot editor (`screenshots.e2e.ts`, `annotate-crop-and-save-a-copy`) and the image
+  preview (`seo-panels.e2e.ts`, `preview-images restores the Page Card and focus without opening a tab`) too.
 - **Scenario: find-makes-way-for-the-match** — a short page whose only match is in its top right corner: Find isn't over it. In a
   long page, stepping through matches it doesn't cover never moves it.
 - **Scenario: keyboard-reaches-the-request** — Tab from the Address Bar, Allow with the keyboard, focus back.

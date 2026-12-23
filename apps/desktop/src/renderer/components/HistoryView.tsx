@@ -14,6 +14,7 @@ import {
 } from '@app/specs/browser-polish.spec';
 import type { ProjectSummary } from '@app/specs/projects.spec';
 import { browserPolishPaletteSources } from '../browser-polish-palette';
+import { coveringSheet } from '../covering-sheet';
 import { groupByDay, monogram, visitHost, visitLabel, visitTime } from '../history-view';
 import { useHistoryListing } from '../hooks/useHistoryView';
 import { CloseIcon, OpenTabIcon, SearchIcon } from '../icons';
@@ -30,7 +31,7 @@ import { isolatedTooltip } from '../seo-view';
 // (only that project's pages), each row's change count, and "Clear history from" a range (main asks).
 
 // Browser polish's palette actions (find, reopen tab, history, search engine), once per module instance.
-const unregisterPolishActions = registerPaletteActions(...browserPolishPaletteSources(actions));
+const unregisterPolishActions = registerPaletteActions(...browserPolishPaletteSources({ ...actions, coveringSheet }));
 import.meta.hot?.dispose(unregisterPolishActions);
 
 /** How long typing settles before the search runs. */

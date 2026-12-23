@@ -3,21 +3,24 @@
 // Acceptance: specs/command-palette.feature.md (Palette component)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { SeoAudit, SeoAuditResponse } from '@app/seo-core';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import { OPEN_IN_QUERY_NOTE, OPEN_IN_REMEMBER_NOTE, PALETTE_CONFIRM_STALE_MESSAGE, PALETTE_FAILED_MESSAGE, PALETTE_SHEET_MIN_HEIGHT } from '@app/specs/command-palette.spec';
 import type { PaletteConfirm, PaletteContext } from '../palette/registry';
 
 const focusPage = vi.fn(async () => true);
+const openFind = vi.fn(async () => null);
 const openTool = vi.fn(async (_tool: string, _page: unknown, _agreed: unknown) => ({ status: 'opened', tabId: 9 }));
 vi.mock('../ipc', () => {
   const callable: unknown = new Proxy(() => new Promise<never>(() => undefined), { get: (_target, key) => (key === 'then' ? undefined : callable) });
-  return { actions: { focusPage: () => focusPage(), openTool: (tool: string, page: unknown, agreed: unknown) => openTool(tool, page, agreed) }, ipc: callable };
+  return { actions: { focusPage: () => focusPage(), openFind: () => openFind(), openTool: (tool: string, page: unknown, agreed: unknown) => openTool(tool, page, agreed) }, ipc: callable };
 });
 const { CommandPalette } = await import('../components/CommandPalette');
 const { registerPaletteActions } = await import('../palette/registry');
-const { askUncover } = await import('../uncover');
+const { browserPolishPaletteSources } = await import('../browser-polish-palette');
+const { coveringSheet } = await import('../covering-sheet');
+
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -30,11 +33,12 @@ const audit = (title: string, description: string) =>
 let column: HTMLDivElement;
 let root: Root;
 let seq: number;
+let asked: number;
 let shown: { tab: TabState; audit: SeoAuditResponse | null };
 const byId = (id: string) => column.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const render = (next: Partial<typeof shown> = {}) => {
   shown = { ...shown, ...next };
-  const state = { commandPalette: { seq, returnFocus: 'chrome' }, tabs: [shown.tab], activeTabId: shown.tab.id } as unknown as BrowserState;
+  const state = { commandPalette: { seq, returnFocus: 'chrome' }, findAskedSeq: asked, tabs: [shown.tab], activeTabId: shown.tab.id } as unknown as BrowserState;
   act(() => root.render(createElement(CommandPalette, { state, tab: shown.tab, audit: shown.audit, sidebarOpen: false, onSidebarOpenChange: () => undefined, onPanelJump: () => undefined })));
 };
 const input = () => byId('command-palette-input') as HTMLInputElement;
@@ -53,14 +57,17 @@ const active = () => column.querySelector('[data-testid="command-palette-option"
 beforeEach(() => {
   localStorage.clear();
   openTool.mockClear();
+  openFind.mockClear();
   focusPage.mockReset().mockResolvedValue(true);
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ height: PALETTE_SHEET_MIN_HEIGHT + 200, width: 1000, top: 0, left: 0, right: 1000, bottom: 0, x: 0, y: 0, toJSON: () => ({}) }));
   Element.prototype.scrollIntoView = () => undefined;
   column = document.createElement('div');
+  column.className = 'page-column';
   document.body.append(column);
   root = createRoot(column);
   seq = 0;
+  asked = 0;
   shown = { tab: tab(), audit: null };
   render();
   seq = 1;
@@ -73,18 +80,107 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('palette-closes-for-find-without-giving-focus-back', async () => {
-  const from = document.createElement('button');
-  document.body.append(from);
-  try {
-    expect(byId('command-palette')).not.toBeNull();
-    await act(async () => askUncover());
+// Acceptance: specs/floating-view.feature.md (Focus): Find was asked for while something covers the page.
+describe('Find while something covers the page', () => {
+  /** A sheet in the page column with a form in it, as the chrome's have. */
+  const openSheet = (title = 'Projects') => {
+    const sheet = document.createElement('section');
+    sheet.setAttribute('aria-labelledby', 'sheet-title');
+    sheet.innerHTML = `<h1 id="sheet-title">${title}</h1><textarea></textarea>`;
+    column.append(sheet);
+    const field = sheet.querySelector('textarea')!;
+    field.focus();
+    field.value = 'sencha\nmatcha';
+    return field;
+  };
+  const said = () => byId('command-palette-status')!.textContent;
+  const closePalette = () => {
+    press('Escape');
     expect(byId('command-palette')).toBeNull();
-    expect(document.activeElement).not.toBe(from);
+    focusPage.mockClear();
+  };
+  const askFind = async () => {
+    asked += 1;
+    await act(async () => render());
+  };
+
+  test('palette-makes-way-for-find', async () => {
+    expect(byId('command-palette')).not.toBeNull();
+    await askFind();
+    expect(byId('command-palette')).toBeNull();
+    expect(openFind).toHaveBeenCalledTimes(1);
+    // The focus is Find's to take.
     expect(focusPage).not.toHaveBeenCalled();
-  } finally {
-    from.remove();
-  }
+    expect(said()).toBe('');
+    // It had just closed when main asked.
+    await askFind();
+    expect(openFind).toHaveBeenCalledTimes(2);
+  });
+
+  test('find-leaves-a-sheet-as-it-is', async () => {
+    closePalette();
+    const field = openSheet();
+    await askFind();
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe('sencha\nmatcha');
+    expect(openFind).not.toHaveBeenCalled();
+    expect(said()).toBe('Find works on the page. Close Projects first.');
+    // With the palette over it: that goes, and the focus is back in the form.
+    seq += 1;
+    render();
+    expect(document.activeElement).toBe(input());
+    await askFind();
+    expect(byId('command-palette')).toBeNull();
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe('sencha\nmatcha');
+    expect(openFind).not.toHaveBeenCalled();
+    expect(focusPage).not.toHaveBeenCalled();
+  });
+
+  test('palette-find-is-refused-over-a-sheet', async () => {
+    closePalette();
+    const field = openSheet('Settings');
+    const unregister = registerPaletteActions(...browserPolishPaletteSources({ openFind, coveringSheet, reopenClosedTab: vi.fn(), showHistory: vi.fn(), setSearchEngine: vi.fn() }));
+    try {
+      seq += 1;
+      render();
+      type('Find in page');
+      expect(active()).toBe('page.find');
+      await act(async () => void press('Enter'));
+      expect(byId('command-palette')).toBeNull();
+      expect(openFind).not.toHaveBeenCalled();
+      expect(said()).toBe('Find works on the page. Close Settings first.');
+      expect(document.activeElement).toBe(field);
+    } finally {
+      unregister();
+    }
+  });
+
+  test('find-names-what-covers-the-page', () => {
+    closePalette();
+    expect(coveringSheet()).toBeNull();
+    // What the column always holds isn't one.
+    const area = document.createElement('main');
+    area.className = 'page-area';
+    column.append(area);
+    expect(coveringSheet()).toBeNull();
+    const editor = document.createElement('section');
+    editor.setAttribute('aria-label', 'Edit screenshot');
+    column.append(editor);
+    expect(coveringSheet()).toBe('Edit screenshot');
+    editor.remove();
+    const preview = document.createElement('dialog');
+    preview.className = 'image-preview';
+    preview.setAttribute('aria-label', 'Image preview');
+    document.body.append(preview);
+    try {
+      expect(coveringSheet()).toBeNull();
+      preview.setAttribute('open', '');
+      expect(coveringSheet()).toBe('Image preview');
+    } finally {
+      preview.remove();
+    }
+  });
 });
 
 test('palette-confirmation-ends-with-the-page-it-was-about', async () => {

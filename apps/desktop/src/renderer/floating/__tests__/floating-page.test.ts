@@ -494,6 +494,73 @@ describe('the view', () => {
     expect(sent.calls).toContainEqual(['leave', 'before']);
   });
 
+  // The view gets its focus back (something of the chrome's had covered it): `floating-view.feature.md`, Focus.
+  describe('the focus is back', () => {
+    const rows = { from: 1, rows: [{ before: 'loose ', match: 'tea', after: '' }, { before: 'strain the ', match: 'tea', after: '' }] };
+    const active = () => (document.activeElement as HTMLElement).dataset.testid;
+    let focused: { mockReturnValue(value: boolean): unknown };
+    const away = () => {
+      focused.mockReturnValue(false);
+      window.dispatchEvent(new Event('blur'));
+    };
+    const back = () => {
+      focused.mockReturnValue(true);
+      act(() => void window.dispatchEvent(new Event('focus')));
+    };
+    beforeEach(() => {
+      focused = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    });
+
+    test('focus-comes-back-to-what-is-there', async () => {
+      const searching = find({ list: rows, matches: 2 });
+      // A sentence had it, and went meanwhile: for a request asked under the field, or as the page changed its route.
+      for (const next of [{ find: searching, prompt: prompt() }, { find: find({ quotes: 'moved', counted: false, matches: 0, active: 0 }) }]) {
+        await show({ find: searching });
+        host.querySelectorAll<HTMLElement>('[data-testid="find-match"]')[1]!.focus();
+        expect(active()).toBe('find-match');
+        away();
+        await show(next);
+        // The view takes nothing while the focus is elsewhere.
+        expect(document.activeElement).toBe(document.body);
+        back();
+        expect(active()).toBe('find-input');
+      }
+      // The request it was in has gone, and another one is asked.
+      await show({ prompt: prompt() });
+      get('permission-prompt').focus();
+      away();
+      await show({ prompt: prompt({ id: ID.replace('0', '1') }) });
+      back();
+      expect(active()).toBe('permission-prompt');
+      // Still there: it keeps it. And where there was none, none is taken.
+      await show({ find: searching });
+      get('find-next').focus();
+      away();
+      back();
+      expect(active()).toBe('find-next');
+      get('find-next').blur();
+      away();
+      back();
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    test('focus-never-comes-back-to-an-answer', async () => {
+      await show({ find: find(), prompt: prompt() });
+      for (const id of ['permission-allow', 'permission-block', 'permission-dismiss']) {
+        get(id).focus();
+        away();
+        back();
+        expect(active(), id).toBe('permission-prompt');
+      }
+      // A press that brings the focus here still answers with Block.
+      get('permission-block').focus();
+      away();
+      back();
+      press(get('permission-block'));
+      expect(answers()).toMatchObject([{ decision: 'block' }]);
+    });
+  });
+
   test('floating-page-has-the-strict-csp', () => {
     const read = (file: string) => readFileSync(path.resolve(import.meta.dirname, '../..', file), 'utf8');
     const page = read('floating.html');

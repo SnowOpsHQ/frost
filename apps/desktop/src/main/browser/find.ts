@@ -87,6 +87,8 @@ interface Entry {
   /** The search and count `list` and `places` were read for (`searchOf`). */
   readFor: string;
   settling: ReturnType<typeof setTimeout> | undefined;
+  /** A look for the active match's place is out (`locate`); `again`: another one is wanted after it. */
+  locating: { again: boolean } | null;
   /** The find that waits for its reading: `go` sends it now. */
   waiting: { go(): void; readonly timer: ReturnType<typeof setTimeout> } | null;
 }
@@ -142,7 +144,7 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
   const entryOf = (tab: Tab): Entry => {
     let entry = entries.get(tab);
     if (!entry) {
-      entry = { open: false, text: '', matchCase: false, matches: 0, active: 0, counted: false, at: null, focusSeq: 0, request: -1, reading: 0, read: null, again: false, answer: null, route: '', quotes: 'none', list: null, listed: 0, places: null, readFor: '', settling: undefined, waiting: null };
+      entry = { open: false, text: '', matchCase: false, matches: 0, active: 0, counted: false, at: null, focusSeq: 0, request: -1, reading: 0, read: null, again: false, answer: null, route: '', quotes: 'none', list: null, listed: 0, places: null, readFor: '', settling: undefined, locating: null, waiting: null };
       entries.set(tab, entry);
     }
     return entry;
@@ -196,10 +198,24 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
     });
   };
 
-  /** Reads the page again for the place of the active match alone, now that it has scrolled to it. */
-  const locate = (tab: Tab, entry: Entry, contents: TabContents): void => {
+  /**
+   * Reads the page again for the place of the active match alone, now that it has scrolled to it. One at a time: how
+   * often Chromium's answers change is the page's process's to say.
+   */
+  const locate = (tab: Tab, entry: Entry): void => {
+    if (entry.locating) {
+      entry.locating.again = true;
+      return;
+    }
+    const contents = ctx.pageContents(tab);
+    if (!contents) return;
     const { reading, active, matches } = entry;
+    const out = { again: false };
+    entry.locating = out;
     void runFindReader(contents, { text: entry.text, matchCase: entry.matchCase, around: active }).then((read) => {
+      entry.locating = null;
+      // Another match, or another search, since: that one's place, if it is to be known at all.
+      if (out.again && entry.quotes === 'shown' && (entry.active !== active || entry.matches !== matches || entry.reading !== reading)) return locate(tab, entry);
       if (entry.reading !== reading || entry.active !== active || entry.matches !== matches || ctx.pageContents(tab) !== contents) return;
       const match = read?.total === matches ? read.matches[active - read.from] : undefined;
       const zoom = contents.getZoomFactor();
@@ -228,7 +244,7 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
       const seen = quotes !== 'shown' || entry.again || read?.seen === entry.active;
       if (seen) entry.at = entry.matches === 0 ? null : rectOf(answer.selectionArea);
       ctx.changed();
-      if (!seen && contents) locate(tab, entry, contents);
+      if (!seen) locate(tab, entry);
     };
     if (agrees && read.total === 0) return finish('none', null, read.places);
     if (agrees && match && contents && samePlace(answer.selectionArea, match, contents.getZoomFactor())) {

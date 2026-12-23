@@ -17,10 +17,8 @@ import { useHistoryView } from './hooks/useHistoryView';
 import { useNotice } from './hooks/useNotice';
 import { usePing } from './hooks/usePing';
 import { useSeoAudit } from './hooks/useSeoAudit';
-import { useSeqChange } from './hooks/useSeqChange';
 import { useSidebarOpen } from './hooks/useSidebarOpen';
 import { SettingsSlot } from './settings-view';
-import { askUncover } from './uncover';
 import type { TabState } from '@app/specs/browser.spec';
 import type { PanelJump } from './palette/registry';
 import { Projects } from './components/changes/Projects';
@@ -83,11 +81,6 @@ export function App() {
   const explore = useExplore({ tab, historySeq: state?.historyViewSeq, onOpen: closeHistory });
   // Projects (`projects.feature.md`): the Projects sheet over the page column, like History.
   const [projectsOpen, closeProjects] = useProjectsSheet(historyOpen, closeHistory);
-  // Find was asked for while one of these covers the page (`floating-view.feature.md`, Focus).
-  useSeqChange(state?.clearPageSeq, () => {
-    closeHistory();
-    askUncover();
-  });
   return (
     <div className="chrome">
       <ChromeRow

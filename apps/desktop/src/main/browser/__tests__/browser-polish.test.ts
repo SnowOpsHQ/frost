@@ -1147,6 +1147,25 @@ describe('matches in their sentences', () => {
     expect(place()).toEqual(normal);
   });
 
+  test('one-look-for-the-place-at-a-time', async () => {
+    controller.find.open();
+    search();
+    await settle();
+    // Each answer has another active match, and the page never says where it is.
+    let say: (reading: unknown) => void = () => undefined;
+    answers = [new Promise((resolve) => (say = resolve)), new Promise(() => {})];
+    const before = read.mock.calls.length;
+    for (const active of [1, 2, 3, 1, 2, 3]) found(3, active);
+    expect(read.mock.calls.length).toBe(before + 1);
+    // It is looked for once more after that, for the match that is the active one now; and then no more.
+    say(reading(3));
+    await settle();
+    expect(read.mock.calls.length).toBe(before + 2);
+    found(3, 1);
+    found(3, 3);
+    expect(read.mock.calls.length).toBe(before + 2);
+  });
+
   test('no-count-for-a-page-that-moved', async () => {
     controller.find.open();
     search();

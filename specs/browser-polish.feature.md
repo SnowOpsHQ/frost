@@ -9,7 +9,7 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
 - `Mod+F` is reserved (`find-in-page`): taken from every tab's and the chrome's `before-input-event`
   and consumed, so a page that swallows keys can neither see nor block it. It opens the active tab's
   find bar, or focuses it again (`focusSeq`), and moves keyboard focus to it. A tab with no
-  page (empty, error or crash panel) gets no bar. (`find-shortcut-opens-bar`, e2e
+  page (empty, error or crash panel) gets no bar, nor does one a sheet covers (`floating-view.feature.md`, Focus). (`find-shortcut-opens-bar`, e2e
   `find-shortcuts-beat-a-greedy-page`)
 - The bar is drawn in the floating view (`floating-view.feature.md`), over the page's top right corner: the page
   isn't laid out again. Its top row is the field, the count, Match case, previous, next and close; under it the
@@ -47,9 +47,11 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   field is `null`: counted, its words never read out (`FIND_IN_FIELD`; a password field isn't searched).
   (`reader-quotes-in-order`, `reader-folds-like-chromium`, `reader-skips-hidden-text`, `reader-never-quotes-fields`)
 - **Bounded:** `FIND_READ_BUDGET_MS` in the page, `FIND_READ_MAX_CHARS`, `FIND_READ_MAX` matches with words,
-  `FIND_READ_TIMEOUT_MS` in main, and a strict schema on what comes back (another process's words). A field's lines and a
-  list box's options count like any text, and the time is looked at within them. Over a bound, no
-  list. (`reader-is-bounded`, `reader-stops-in-the-middle`, `reading-is-validated`)
+  `FIND_READ_TIMEOUT_MS` in main, and a strict schema on what comes back (another process's words). All of a field's value (its
+  line breaks too, once, before it is split) and a list box's options count like any text. The time is looked at inside every loop
+  whose length is the page's: folding, white space, marks, lines, options, matches, and an element's children, which are
+  walked one at a time. Over a bound, no
+  list. (`reader-is-bounded`, `reader-stops-in-the-middle`, `reader-stops-in-a-long-text`, `reading-is-validated`)
 - **It agrees with Chromium or says less.** The list is shown only when the reader counted the same number of matches as
   `found-in-page` and the active match is at the same place (`selectionArea` against its rectangle, scaled by the
   zoom, `FIND_RECT_TOLERANCE_PX`). Chromium may say where the match is before or after the page scrolled to it, so on
@@ -68,11 +70,12 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   changed since, or the active match is not one of the list's, nothing happens: a click is never more than `FIND_LIST_MAX`
   steps, whatever the page's process answers. (`go-to-steps-to-the-match`, `go-to-refuses-a-stale-reading`, `go-to-is-a-few-steps-at-most`)
 - **Find makes way for the active match** (`floating-view.feature.md`): its place is `selectionArea`, or, where the page had to
-  scroll to it (the reader says whether it was on screen, `seen`), one more reading's; not known, Find stays
-  where it is. (`match-under-the-bar-is-uncovered`, `reader-says-if-the-match-is-on-screen`)
+  scroll to it (the reader says whether it was on screen, `seen`), one more reading's (one at a time
+  for a tab, however often the answers change); not known, Find stays
+  where it is. (`match-under-the-bar-is-uncovered`, `one-look-for-the-place-at-a-time`, `reader-says-if-the-match-is-on-screen`)
 - **The note** under the list says whether the words are in this document's title, meta description and headings
   (`findPlacesNote`), from the same reading, never from an audit or another page. A heading is what is drawn as one: text
-  slotted into a component's `h2` is in it. Only the first `FIND_PLACE_MAX_CHARS` of a title or description are looked at; if the words
+  slotted into a component's `h2` is in it. All of a match must lie in one heading: one that only starts or ends there isn't in it. Only the first `FIND_PLACE_MAX_CHARS` of a title or description are looked at; if the words
   aren't there and there is more, that is not known, and the note says nothing of it. (`reader-says-where-else-the-words-are`,
   `find-says-nothing-of-what-it-does-not-know`)
 - **After an in-page (SPA) navigation** to another address (a plain `#fragment` is a place in the same page; `#/` and
@@ -261,7 +264,7 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
 
 ## Palette
 - Registered with `registerPaletteActions` (`browser-polish-palette.ts`): "Find in page" (a tab
-  showing a page), "Reopen closed tab" (when the stack is not empty), "Show history" and one
+  showing a page; refused, with why, while a sheet covers it), "Reopen closed tab" (when the stack is not empty), "Show history" and one
   "Search with <engine>" per engine not in use. (`polish-palette-availability`)
 
 ## Router

@@ -93,8 +93,28 @@ export function FloatingView() {
   }, [entry?.seq]);
 
   // What had the focus is gone. In Find (a sentence), its field takes it; an answered request's goes to the next
-  // one's card, else to Find's field.
-  useFocusKept(content, (near) => (!document.hasFocus() ? null : near.closest('.find-panel') ? input.current : (card.current ?? input.current)));
+  // one's card, else to Find's field. While the focus is elsewhere (the palette is over the page) nothing is taken: it
+  // is owed, for when the view gets the focus back.
+  const owed = useRef<'find' | 'card' | null>(null);
+  const heir = (to: 'find' | 'card') => (to === 'find' ? input.current : (card.current ?? input.current));
+  useFocusKept(content, (near) => {
+    const to = near.closest('.find-panel') ? 'find' : 'card';
+    if (document.hasFocus()) return heir(to);
+    owed.current = to;
+    return null;
+  });
+  useEffect(() => {
+    const onFocus = () => {
+      const to = owed.current;
+      owed.current = null;
+      const active = document.activeElement;
+      // Never on an answer: the next key could give it.
+      if (card.current && active !== card.current && card.current.contains(active)) card.current.focus();
+      else if (to !== null && (active === null || active === document.body)) heir(to)?.focus();
+    };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []);
 
   return (
     <div className="floating" ref={scroller}>
