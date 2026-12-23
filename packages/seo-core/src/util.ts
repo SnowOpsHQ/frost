@@ -56,10 +56,14 @@ export function details(facts: readonly FindingFact[], sampleValues: readonly st
   return count === undefined ? { facts, samples: samples(sampleValues) } : { facts, samples: samples(sampleValues), count };
 }
 
-/** The whitespace-separated, lowercased tokens of an attribute value (`rel`, robots `content` split on commas too). */
-export function tokens(value: string): string[] {
+/**
+ * The whitespace-separated, lowercased tokens of an attribute value (`rel`, robots `content` split on
+ * commas too). `cut`: the value went on, so its last token may be the start of another and is left out.
+ */
+export function tokens(value: string, cut = false): string[] {
   return value
     .toLowerCase()
     .split(/[\s,]+/)
+    .slice(0, cut ? -1 : undefined)
     .filter((token) => token !== '');
 }

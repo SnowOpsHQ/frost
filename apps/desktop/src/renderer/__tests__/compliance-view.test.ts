@@ -41,6 +41,8 @@ function security(changes: Partial<SecurityReport> = {}): SecurityReport {
     frameAncestors: false,
     upgradeInsecure: false,
     cspCut: false,
+    headersCut: [],
+    referrerCut: false,
     frameOptionsProtect: true,
     nosniff: true,
     referrerPolicy: 'same-origin',
@@ -66,6 +68,7 @@ describe('compliance view helpers', () => {
 
   const FULL = { read: 'full', why: null } as const;
   const PART = { read: 'part', why: 'Partial' } as const;
+  const NONE = { read: 'none', why: 'Headers not read' } as const;
   const READ = { mixedActive: FULL, mixedPassive: FULL, hsts: FULL };
   const steps = (report: SecurityReport, read: Parameters<typeof securitySteps>[1] = READ) => Object.fromEntries(securitySteps(report, read).map((step) => [step.id, [step.title, step.note, step.tone]]));
   test('security-steps', () => {
@@ -87,13 +90,16 @@ describe('compliance view helpers', () => {
   });
 
   test('security-hsts-says-what-browsers-do', () => {
-    const sent = (hsts: SecurityReport['hsts'], state: 'good' | 'weak' | 'missing', read = READ) => steps(security({ hsts, headers: [{ ...security().headers[0]!, state }] }), read)['hsts'];
+    const sent = (hsts: SecurityReport['hsts'], state: 'good' | 'weak' | 'missing' | 'unknown', read = READ) => steps(security({ hsts, headers: [{ ...security().headers[0]!, state }] }), read)['hsts'];
     const parsed = (maxAge: number) => ({ maxAge, includeSubDomains: false, preload: false });
     expect(sent(parsed(0), 'weak')).toEqual(['HSTS', 'Sent with max-age 0, which turns it off.', 'warn']);
     expect(sent(null, 'weak')).toEqual(['HSTS', 'Sent, but not valid: browsers ignore it.', 'warn']);
     expect(sent(parsed(86_400), 'weak')).toEqual(['HSTS', 'On, but only for 1 day.', 'warn']);
     expect(sent(null, 'missing')).toEqual(['HSTS', 'Not sent.', 'warn']);
-    expect(sent(parsed(31_536_000), 'good', { ...READ, hsts: PART } as never)).toEqual(['HSTS', 'Sent, and read in part.', 'muted']);
+    expect(sent(parsed(31_536_000), 'good', { ...READ, hsts: PART } as never)).toEqual(['HSTS', 'On: browsers go straight to https. The header was read in part.', 'muted']);
+    // Sent, and its first value was cut or left out: not "not seen".
+    expect(sent(null, 'unknown', { ...READ, hsts: PART } as never)).toEqual(['HSTS', 'Not known: the header was read in part.', 'muted']);
+    expect(sent(null, 'unknown', { ...READ, hsts: NONE } as never)).toEqual(['HSTS', 'Not known: the response’s headers were not seen.', 'muted']);
   });
 
   test('security-verdict-says-what-was-read', () => {

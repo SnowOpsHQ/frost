@@ -34,7 +34,8 @@ describe('what was read', () => {
     // No rule that read a part counts as passed, and each that is not counted has a reason.
     const failed = new Set(audit.findings.map((finding) => finding.ruleId));
     const unread = RULES.filter((rule) => RULE_READS[rule.id].some((input) => coverage.inputs[input].read !== 'full')).map((rule) => rule.id);
-    expect(unread.length).toBeGreaterThan(0);
+    // (Part of the served page is read by the comparison's verdict alone.)
+    if (coverage.inputs.compared.read === 'full' || areas.length > 1) expect(unread.length).toBeGreaterThan(0);
     expect(audit.passed).toBe(RULES.filter((rule) => !failed.has(rule.id) && !unread.includes(rule.id)).length);
     // Nothing is said to be missing that was not looked for everywhere. (An empty JSON-LD array and a rejected fetch are findings of their own.)
     const absent = audit.findings.filter((finding) => /-(missing|no-x-default|missing-self|no-sitemap|none|thin)$/.test(finding.ruleId));
@@ -45,7 +46,10 @@ describe('what was read', () => {
     const status = (id: string) => checks.find((check) => check.id === id)!.status;
     if (areas.some((area) => area === 'indexability' || area === 'indexing' || area === 'canonical')) expect(status('search-indexable')).toBe('not-checked');
     else expect(status('search-indexable')).toBe('pass');
-    expect(status('served-content')).toBe(areas.includes('javascript') ? 'not-checked' : 'pass');
+    // (400 served JSON-LD blocks and one rendered is a difference, read in full or not.)
+    const report = audit.javascript;
+    const differs = 'verdict' in report && report.verdict === 'partly';
+    expect(status('served-content')).toBe(!areas.includes('javascript') ? 'pass' : differs ? 'warn' : 'not-checked');
     if (coverage.inputs.robotsTxt.read !== 'full') expect(status('ai-search-crawlers')).toBe('not-checked');
     expect(score.checked).toBe(checks.filter((check) => check.weight > 0 && check.status !== 'not-checked').length);
     expect(score.score === null).toBe(score.checked < 3);
@@ -91,6 +95,16 @@ describe('what was read', () => {
     expect(found({ hreflang: [other], hreflangTotal: 1 })).toEqual(expect.arrayContaining(['hreflang-missing-self', 'hreflang-no-x-default']));
     expect(found({ hreflang: [other], hreflangTotal: 301 })).toEqual([]);
     expect(found({ hreflang: [other], hreflangTotal: 1, response: okResponse({ headers: [...okResponse().headers, { name: 'link', value: '</a>; rel=alternate', truncated: true }] }) })).toEqual([]);
+    // Text of which nothing was read before the limit is not empty text.
+    const heading = { level: 1, text: '', truncated: true } as const;
+    const link = { href: 'https://example.com/', scheme: 'https:', rel: '', text: '', kind: 'internal', target: null, truncated: true } as const;
+    const empty = found({ headings: [heading], headingTotal: 1, links: [link], linkTotal: 1 });
+    for (const id of ['h1-missing', 'h1-empty', 'links-empty-anchor']) expect(empty).not.toContain(id);
+    expect(found({ headings: [{ level: 1, text: '' }], headingTotal: 1, links: [{ ...link, truncated: undefined }], linkTotal: 1 })).toEqual(expect.arrayContaining(['h1-empty', 'links-empty-anchor']));
+    const { inputs } = auditCoverage(runAudit(collectedSnapshot({ headings: [heading], headingTotal: 1, links: [link], linkTotal: 1 })));
+    expect([inputs.headings.read, inputs.links.read]).toEqual(['part', 'part']);
+    // A robots meta cut in the middle of a word: what stands before that is known.
+    expect(found({ metaRobots: [{ name: 'robots', content: 'nofollow, noindex', truncated: true }], metaRobotsTotal: 1 }).filter((id) => id.startsWith('robots-'))).toEqual(['robots-nofollow']);
     // Every meta description read, and every one empty.
     expect(found({ metaDescriptions: [{ text: '', length: 0 }], metaDescriptionTotal: 1, partial: true })).toEqual(['meta-description-missing']);
     // Markup read in part may have what it seems to lack; JSON-LD is read whole or not at all.

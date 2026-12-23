@@ -677,6 +677,11 @@ div:not([hidden]) + div > .social-kind {
   overflow-wrap: anywhere;
 }
 
+.social-warning .social-why,
+.social-warning .social-why > summary {
+  color: inherit;
+}
+
 .social-warning .seo-row-actions {
   padding: var(--space-3) 0 0;
 }
@@ -1724,7 +1729,7 @@ summary.step-head:focus-visible {
 }
 
 /* How a field differs, whole: on two lines in a narrow panel. */
-.js-field:not([data-status='same']) .js-field-value {
+.js-field[data-sides='both'] .js-field-value {
   grid-column: 2 / -1;
 }
 
@@ -1761,7 +1766,7 @@ summary.step-head:focus-visible {
   height: 14px;
 }
 
-.js-field:not([data-status='same']) {
+.js-field[data-sides='both'] {
   padding-block: var(--space-2);
 }
 

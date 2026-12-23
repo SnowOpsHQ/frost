@@ -664,6 +664,11 @@ describe('crawl fetching', () => {
     expect(new TextDecoder().decode(page.body)).toBe('<p>hello</p>');
     expect(page).toMatchObject({ bytes: 12, truncated: false });
     expect(lanes.calls[0]).toMatchObject({ keepHeaders: [...CRAWL_KEEP_HEADERS], separateHeaders: [...CRAWL_SEPARATE_HEADERS], maxBytes: CRAWL_LIMITS.maxBodyBytes });
+    // More X-Robots-Tag values than are kept: the first ones, and that there were more.
+    const many = Array.from({ length: 9 }, (_, i) => ['X-Robots-Tag', i === 8 ? 'noindex' : 'noarchive']).flat();
+    const nine = await settle(crawler({ 'https://example.com/a': html('<p>hello</p>', 200, headers, many) }, fakeRobots({}).source).crawl.forRun(settings('https://example.com/')).fetchPage('https://example.com/a'));
+    expect(nine).toMatchObject({ xRobotsTag: Array.from({ length: 8 }, () => 'noarchive'), xRobotsTagCut: true });
+    expect(page.xRobotsTagCut).toBeUndefined();
     // Every status's body is read (a 404 page is audited too).
     expect(lanes.calls[0]!.readBody?.(404) ?? true).toBe(true);
   });

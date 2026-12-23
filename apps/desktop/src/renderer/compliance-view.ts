@@ -95,12 +95,12 @@ export function securitySteps(security: SecurityReport, read: Pick<AuditCoverage
       : state === 'good'
         ? read.hsts.read === 'full'
           ? hstsStep('On: browsers go straight to https.', 'ok')
-          : hstsStep('Sent, and read in part.', 'muted')
+          : hstsStep('On: browsers go straight to https. The header was read in part.', 'muted')
         : state === 'weak'
           ? hstsStep(security.hsts === null ? 'Sent, but not valid: browsers ignore it.' : security.hsts.maxAge === 0 ? 'Sent with max-age 0, which turns it off.' : `On, but only for ${formatDuration(security.hsts.maxAge)}.`, 'warn')
           : state === 'missing'
             ? hstsStep('Not sent.', 'warn')
-            : hstsStep('Not known: the response’s headers were not seen.', 'muted'),
+            : hstsStep(read.hsts.read === 'part' ? 'Not known: the header was read in part.' : 'Not known: the response’s headers were not seen.', 'muted'),
   ];
 }
 
@@ -137,7 +137,7 @@ export function headersToAdd(security: Pick<SecurityReport, 'headers' | 'headers
 /** What the mixed content card adds under its list: upgraded by the CSP, or maybe (a cut CSP); `null` otherwise. */
 export function mixedNote(mixed: SecurityReport['mixed']): string | null {
   if (mixed.upgraded.length > 0) return 'The page’s Content Security Policy has upgrade-insecure-requests: browsers fetch these over https, so they are not mixed content.';
-  if (mixed.upgradeUnknown) return 'The page’s Content Security Policy was cut (it is longer than frost reads), so whether it upgrades these to https is unknown: not counted as issues.';
+  if (mixed.upgradeUnknown) return 'Part of the page’s Content Security Policy was cut or left out, so whether it upgrades these to https is unknown: not counted as issues.';
   return null;
 }
 

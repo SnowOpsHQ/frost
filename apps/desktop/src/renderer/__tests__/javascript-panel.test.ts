@@ -13,15 +13,14 @@ import { JavaScript } from '../components/seo/JavaScript';
 vi.mock('../ipc', () => ({ actions: {}, ipc: { javascript: { refetchServed: { mutate: async () => true } } } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const none = { added: [], addedTotal: 0, removed: [], removedTotal: 0, served: 0, rendered: 0 };
+const none = { added: [], addedTotal: 0, removed: [], removedTotal: 0, served: 0, rendered: 0, servedWhole: true, renderedWhole: true };
 const links = Array.from({ length: 30 }, (_, i) => ({ key: `k${i}`, label: `Link ${i}`, detail: '', url: `https://example.com/${i}`, count: 1 }));
 const ready = {
   status: 'ready', verdict: 'different', fields: [], partial: false, headings: none, structuredData: none,
   links: { ...none, added: links, addedTotal: 30 },
   noscript: { count: 0, wordCount: 0, linkCount: 0 },
   metrics: { servedWords: 10, renderedWords: 10, wordShare: 0, servedLinks: 0, renderedLinks: 30, linksAdded: 30, linkShare: 1 },
-  linksCut: false,
-  compared: { fields: [], links: true, headings: true, structuredData: true },
+  verdictWhole: true, changed: 0,
   fetch: { status: 200, bytes: 10, truncated: false, durationMs: 5, userAgent: null, finalUrl: 'https://example.com/', redirects: 0 },
 };
 const audit = (javascript: unknown) => ({ ...runAudit(cleanSnapshot()), javascript }) as SeoAudit;
@@ -99,39 +98,81 @@ test('js-totals-of-both-sides', async () => {
   expect(field('headings').querySelector('[data-testid="seo-js-totals"]')!.textContent).toBe(`${PAGE.headings.length} compared`);
 });
 
+const marks = () => host.querySelectorAll('.js-field .seo-pass-check').length;
+const served = (id: string) => field(id).querySelector('[data-testid="seo-js-served-value"]')!.textContent;
+
 test('js-part-claims-no-match', async () => {
   const words = /fields match$|Same on both sides|No field differs\.|Added by JavaScript|Only after JavaScript/;
-  const marks = () => host.querySelectorAll('.js-field .seo-pass-check').length;
-  const total = host.querySelectorAll('.js-field').length;
   await compare({});
   expect(verdict()).toMatch(/^(\d+) of \1 fields match$/);
   expect(marks()).toBe(host.querySelectorAll('.js-field').length);
-  expect(marks()).toBeGreaterThan(total);
+  expect(marks()).toBeGreaterThan(0);
   // The served body was cut before the links and the canonical.
-  for (const [served, fetch] of [[{}, { truncated: true }], [{ partial: true }, {}], [{ textTruncated: true }, {}]] as const) {
-    await compare({}, { ...served, links: [], linkTotal: 0, canonicals: [], canonicalTotal: 0 }, fetch);
-    expect(marks()).toBe(0);
-    expect(verdict()).toMatch(/fields match in what was read$/);
+  for (const [changes, fetch] of [[{}, { truncated: true }], [{ partial: true }, {}]] as const) {
+    await compare({}, { ...changes, links: [], linkTotal: 0, canonicals: [], canonicalTotal: 0 }, fetch);
+    expect(verdict()).toMatch(/^\d+ of \d+ fields match, \d+ not read in full$/);
     expect(host.textContent).not.toMatch(words);
-    expect(field('canonical').textContent).toContain('Not in the served HTML as far as it was read');
-    expect(host.querySelector('[data-testid="seo-js-links-added"]')!.textContent).toContain('Only in the rendered page');
-    expect(host.querySelector('[data-testid="seo-js-links-part"]')!.textContent).toContain('may be there too');
+    // Not seen is not "Not set", and no pill says who has it.
+    expect(field('canonical').textContent).toContain('Not read in full');
+    expect(served('canonical')).toBe('Not read');
+    expect(served('links')).toBe('Not read');
+    expect(field('links').querySelector('[data-testid="seo-js-totals"]')!.textContent).toMatch(/^0\+ served, \d+ rendered different web addresses$/);
+    expect(host.querySelector('[data-testid="seo-js-links-added"]')).toBeNull();
+    expect(host.querySelector('[data-testid="seo-js-links-part"]')!.textContent).toBe('No difference is known. Not every link was read in full on both sides, so there may be some.');
+    expect(host.querySelector('[data-testid="seo-js-partial"]')).not.toBeNull();
+    expect(host.querySelector('.js-bar-note')!.textContent).toBe('No difference in what was read');
     await act(async () => host.querySelector<HTMLButtonElement>('[data-filter="different"]')!.click());
     expect(host.textContent).not.toMatch(words);
+    expect(host.textContent).toContain('No field differs in what was read.');
     await act(async () => host.querySelector<HTMLButtonElement>('[data-filter="all"]')!.click());
   }
-  await compare({}, { partial: true });
-  expect(host.querySelector('.js-bar-note')!.textContent).toBe('Same in what was read');
-  // Only the lists of links were cut.
-  await compare({}, { links: [], linkTotal: PAGE.linkTotal });
-  expect(marks()).toBe(host.querySelectorAll('.js-field').length);
-  expect(host.querySelector('[data-testid="seo-js-links-added"]')!.textContent).toContain('Only in the rendered page');
-  // One field.
+  // One field: its mark is empty, the others keep theirs.
   await compare({ headingTotal: 900 }, { headingTotal: 900 });
-  expect(field('h1').dataset.whole).toBe('false');
+  expect(field('h1').dataset.status).toBe('unknown');
   expect(field('h1').querySelector('.seo-pass-check')).toBeNull();
+  expect(field('h1').querySelector('.js-field-note')!.textContent).toBe('Read in part');
   expect(field('title').querySelector('.seo-pass-check')).not.toBeNull();
-  expect(host.querySelector('[data-testid="seo-js-part"]')).not.toBeNull();
+  expect(marks()).toBe(host.querySelectorAll('.js-field').length - 1);
+});
+
+// Review round 2: values and addresses past a limit, with nothing seen to differ.
+test('js-cut-value-is-no-match', async () => {
+  const long = 'T'.repeat(SNAPSHOT_LIMITS.maxTextChars);
+  const cut = { titles: [{ text: long, length: long.length + 500 }], titleTotal: 1 };
+  await compare(cut, cut);
+  expect(verdict()).toMatch(/fields match, 1 not read in full$/);
+  expect(field('title').dataset.status).toBe('unknown');
+  expect(field('title').querySelector('.seo-pass-check')).toBeNull();
+  expect(field('title').textContent).toContain('Read in part');
+  // One the page has and frost did not read is not one it lacks.
+  await compare({ titles: [], titleTotal: 1 }, { titles: [], titleTotal: 1 });
+  expect(field('title').textContent).toContain('Not read');
+  expect(field('title').textContent).not.toContain('Not set');
+  await compare({ titles: [], titleTotal: 0 }, { titles: [], titleTotal: 0 });
+  expect(field('title').textContent).toContain('Not set');
+});
+
+test('js-distinct-addresses-past-the-list', async () => {
+  const links = Array.from({ length: SNAPSHOT_LIMITS.maxLinks }, (_, i) => ({ ...PAGE.links[0]!, href: `https://example.com/${i}` }));
+  const past = { links, linkTotal: SNAPSHOT_LIMITS.maxLinks + 1 };
+  await compare(past, past);
+  expect(host.querySelector('[data-testid="seo-js-state"]')!.getAttribute('data-js-verdict')).toBe('unknown');
+  // The links were all counted, their addresses were not.
+  expect(field('links').dataset.status).toBe('same');
+  expect(field('links').querySelector('[data-testid="seo-js-totals"]')!.textContent).toBe('1,000+ different web addresses');
+  expect(host.querySelector('[data-testid="seo-js-links-part"]')!.textContent).toMatch(/there may be some\.$/);
+});
+
+test('js-seen-difference-stands', async () => {
+  // The served title was read, and so were its links; the rendered page has more links than are listed.
+  await compare({ linkTotal: 4_000 }, { titles: [{ text: 'Loading', length: 7 }], links: [], linkTotal: 0, textTruncated: true });
+  expect(field('title').textContent).toContain('Changed by JavaScript');
+  expect(host.querySelector('[data-testid="seo-js-links-added"]')!.textContent).toContain('Added by JavaScript');
+  expect(host.querySelector('[data-testid="seo-js-links-part"]')!.textContent).toBe('These are the known differences. Not every link was read in full on both sides, so there may be more.');
+  // Different first, then what is not known, then the matches.
+  const order = [...host.querySelectorAll<HTMLElement>('.js-field')].map((row) => (row.dataset.status === 'unknown' ? 1 : row.dataset.status === 'same' ? 2 : 0));
+  expect(order).toEqual([...order].sort());
+  expect(order).toContain(1);
 });
 
 test('js-cut-address-does-not-open', async () => {

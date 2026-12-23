@@ -118,7 +118,7 @@ test('secure-page-is-clean-e2e', async () => {
   }
   await expect(headerRow('strict-transport-security')).toContainText('max-age=31536000; includeSubDomains');
   await expect(headerRow('strict-transport-security').getByTestId('seo-security-header-note')).toHaveText('max-age 1 year · includeSubDomains');
-  await expect(page.getByTestId('seo-security-signal-mixed')).toContainText('None: every subresource is https.');
+  await expect(page.getByTestId('seo-security-signal-mixed')).toContainText('None found on the page.');
   await expect(page.getByTestId('seo-mixed')).toHaveCount(0);
   await expect(page.getByTestId('seo-security-signal-https')).toHaveAttribute('data-tone', 'ok');
   // Nothing ran the accessibility check on its own, so the panel's mark is no pass.

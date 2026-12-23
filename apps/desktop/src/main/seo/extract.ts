@@ -161,6 +161,11 @@ export function extractPage(
     const value = el ? el.getAttribute(name) : null;
     return value === null ? null : cut(squash(cut(value, max * 4)), max);
   };
+  /** Whether `attribute` leaves out some of the value. */
+  const attributeCut = (el: PageElement, name: string, max: number): boolean => {
+    const value = el.getAttribute(name);
+    return value !== null && (value.length > max * 4 || squash(value).length > max);
+  };
   const view = document.defaultView;
   /** `el`'s computed value of `name` (`''` where the DOM has no `getComputedStyle`). */
   const computed = (el: PageElement, name: string): string => (view && typeof view.getComputedStyle === 'function' ? view.getComputedStyle(el).getPropertyValue(name) : '');
@@ -205,13 +210,15 @@ export function extractPage(
   const isHidden = (el: PageElement): boolean => el.closest('[hidden]') !== null || unshown(el);
   /**
    * Up to `limit` code units of `root`'s text, read node by node, visiting at most `visits` nodes
-   * (elements too) and stopping at the deadline; the code units seen, and the first `img[alt]`.
+   * (elements too) and stopping at the deadline; the code units seen, the first `img[alt]`, and
+   * whether all of the text was read.
    */
   const textOf = (root: PageNode, limit: number, visits: number, heading = false) => {
     let text = '';
     let units = 0;
     let seen = 0;
     let imageAlt: string | null = null;
+    let whole = true;
     const walker = document.createTreeWalker(root, SHOW_ELEMENT | SHOW_TEXT, {
       acceptNode(node) {
         seen += 1;
@@ -233,8 +240,9 @@ export function extractPage(
       }
     } catch (error) {
       if (error !== STOP) throw error;
+      whole = false;
     }
-    return { text, units, imageAlt: imageAlt as string | null };
+    return { text, units, imageAlt: imageAlt as string | null, whole: whole && units <= limit };
   };
   const shortText = (root: PageNode, max: number): string => cut(squash(textOf(root, max * 4, L.maxElementTextVisits).text), max);
   /** A site's host: lowercased, one leading `www.` dropped. */
@@ -288,6 +296,7 @@ export function extractPage(
   const [metaRobots, metaRobotsTotal] = firstOf(document.querySelectorAll(robotsSelector), L.maxRepeated, (el) => ({
     name: (el.getAttribute('name') ?? '').trim().toLowerCase(),
     content: (attribute(el, 'content', L.maxAttributeChars) ?? '').toLowerCase(),
+    ...(attributeCut(el, 'content', L.maxAttributeChars) ? { truncated: true } : {}),
   }));
   const [canonicals, canonicalTotal] = firstOf(document.querySelectorAll('link[rel~="canonical" i]'), L.maxRepeated, (el) => {
     const href = cut((el.getAttribute('href') ?? '').trim(), L.maxUrlChars);
@@ -332,8 +341,11 @@ export function extractPage(
   const headingOf = (el: PageElement) => {
     const level = Number(el.localName.slice(1));
     const read = textOf(el, L.maxHeadingChars * 4, L.maxElementTextVisits, true);
-    const text = cut(squash(read.text), L.maxHeadingChars);
-    return !text && read.imageAlt !== null ? { level, text: cut(read.imageAlt, L.maxHeadingChars), imageOnly: true } : { level, text };
+    const all = squash(read.text);
+    const text = cut(all, L.maxHeadingChars);
+    const imageOnly = !text && read.imageAlt !== null;
+    const truncated = !read.whole || all.length > L.maxHeadingChars || (imageOnly && read.imageAlt!.length > L.maxHeadingChars);
+    return { level, text: imageOnly ? cut(read.imageAlt!, L.maxHeadingChars) : text, ...(imageOnly ? { imageOnly: true } : {}), ...(truncated ? { truncated: true } : {}) };
   };
   const hiddenHeadings: { level: number; text: string }[] = [];
   const [headings, headingTotal] = firstOf(document.querySelectorAll('h1, h2, h3, h4, h5, h6'), L.maxHeadings, headingOf, (el) => {
@@ -358,6 +370,7 @@ export function extractPage(
       text,
       kind: web ? (site(target.host) === pageSite ? 'internal' : 'external') : 'other',
       target: attribute(el, 'target', L.maxTargetChars),
+      ...((text === '' && !read.whole) || attributeCut(el, 'rel', L.maxAttributeChars) ? { truncated: true } : {}),
     };
   });
 

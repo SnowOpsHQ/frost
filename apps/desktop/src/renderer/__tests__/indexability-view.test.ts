@@ -5,7 +5,7 @@ import { IDLE_SITEMAP_RUN, type SitemapRunState } from '@app/specs/seo-checks.sp
 import type { HreflangEntry, HttpReport, IndexabilityReport, Reading, RobotsAgentVerdict, RobotsReport, SeoAudit } from '@app/seo-core';
 import { formatBytes, hreflangFlags, indexPath, languagesAnswer, passedSteps, robotsFetchText, robotsGroupText, robotsRuleText, robotsVerdictLabel, sourceNote, statusText, statusTone, verdictSummary, type PathReadings } from '../indexability-view';
 
-const http = (changes: Partial<HttpReport> = {}): HttpReport => ({ url: 'https://a.example/', source: 'network', status: 200, headersAvailable: true, headers: [], redirects: [], redirectTotal: 0, serverRedirects: 0, ...changes });
+const http = (changes: Partial<HttpReport> = {}): HttpReport => ({ url: 'https://a.example/', source: 'network', status: 200, headersAvailable: true, headers: [], headersCut: [], redirects: [], redirectTotal: 0, serverRedirects: 0, ...changes });
 const agent = (changes: Partial<RobotsAgentVerdict> = {}): RobotsAgentVerdict => ({ agent: 'Googlebot', allowed: true, groupAgents: ['*'], groupLine: 1, fallback: true, rule: null, ...changes });
 const robots = (changes: Partial<RobotsReport> = {}): RobotsReport => ({
   url: 'https://a.example/robots.txt',
@@ -161,6 +161,14 @@ describe('indexability view helpers', () => {
     expect(step(bing, 'indexing', unseen)).toMatchObject({ title: 'Indexing not fully known', note: 'noindex for bingbot, but the X-Robots-Tag header was not seen', tone: 'warn' });
     expect(step(bing, 'indexing', { ...READ, robotsMeta: PART }).title).toBe('Indexing not fully known');
     expect(step(report(), 'indexing', { ...READ, robotsMeta: NONE })).toMatchObject({ title: 'Indexing not fully known', note: 'The robots meta tag was not read, but no X-Robots-Tag header', tone: 'muted' });
+    // More values were sent than were kept, or one was cut: what they lack is not known, what they say is.
+    const headerCut = { ...READ, xRobots: PART };
+    expect(step(report(), 'indexing', headerCut)).toMatchObject({ title: 'Indexing not fully known', note: 'No robots meta tag, but the X-Robots-Tag header was read in part', tone: 'muted' });
+    expect(step(report({ xRobotsTag: [{ agent: null, directives: ['noindex'], value: 'noindex' }] }), 'indexing', headerCut)).toMatchObject({ title: 'Indexing blocked', tone: 'error' });
+    const metaCut = (content: string) => step(report({ robotsMeta: [{ name: 'robots', content, truncated: true }] }), 'indexing', { ...READ, robotsMeta: PART });
+    expect(metaCut('noindex, foll')).toMatchObject({ title: 'Indexing blocked', tone: 'error' });
+    // The last word may go on: not known to be noindex.
+    expect(metaCut('index, noindex')).toMatchObject({ title: 'Indexing not fully known', tone: 'muted' });
     expect(step(report(), 'indexing', { ...unseen, robotsMeta: NONE }).note).toBe('The robots meta tag was not read and the X-Robots-Tag header was not seen');
   });
 
@@ -185,7 +193,7 @@ describe('indexability view helpers', () => {
     const answer = (total: number, reading: Reading, ...titles: string[]) =>
       languagesAnswer({ indexability: report({ hreflang: { entries: [], total, hasXDefault: false, hasSelf: false } }), findings: titles.map((title) => ({ ruleId: 'x', category: 'hreflang', severity: 'warning', title })) } as unknown as SeoAudit, reading);
     expect(answer(0, FULL)).toEqual({ text: 'None', status: null });
-    expect(answer(0, PART)).toEqual({ text: 'None in the page, Link header not read', status: null });
+    expect(answer(0, PART)).toEqual({ text: 'None in the page, Link header not read whole', status: null });
     expect(answer(12, FULL)).toEqual({ text: '12', status: null });
     expect(answer(900, PART)).toEqual({ text: '900, read in part', status: null });
     expect(answer(12, FULL, 'Invalid hreflang code')).toEqual({ text: '12 · Invalid hreflang code', status: 'warning' });

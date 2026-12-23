@@ -170,7 +170,7 @@ function contentSummary(content: SeoAudit['content'], keepDifficult: number): Re
 function javascriptSummary(report: SeoAudit['javascript']): Record<string, unknown> {
   if (report.status === 'pending') return { status: 'pending', note: 'frost is still comparing the served HTML with the rendered page; ask again in a few seconds.' };
   if (report.status === 'unavailable') return { status: 'unavailable', reason: report.reason, note: SERVED_UNAVAILABLE_MESSAGES[report.reason].replace('{status}', String(report.httpStatus ?? 'an error')) };
-  return { status: report.status, verdict: report.verdict, verdictLabel: JS_VERDICT_LABELS[report.verdict], changedFields: report.changed, partial: report.partial };
+  return { status: report.status, verdict: report.verdict, verdictLabel: report.verdict === null ? 'Not known: the page was read in part' : JS_VERDICT_LABELS[report.verdict], changedFields: report.changed, partial: report.partial };
 }
 
 /**

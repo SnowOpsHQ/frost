@@ -50,11 +50,14 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
   and how. "All" and "Different" count and filter them. Then what JavaScript added or removed, and one
   row for the request: status, size and time at rest; opened, who it was fetched as, who answered, the
   redirects, that the site can see it, and "Fetch again without cookies".
-- **A match, an addition and a removal need both sides whole** (`compared`). A field one side of which was cut
-  has an empty mark and "in what was read", and so has the count of fields that match; a list one side of which was cut
-  says "Only in the rendered page", not "Added by JavaScript", and that the other side may have it too.
+- **What was seen to differ stands; a match needs both sides whole** (`JS_FIELD_STATUSES`). A difference is shown as one
+  whatever else was not read. A field that is `unknown` never has a match mark: "Not read in full" with both sides, or one
+  line with an empty mark when they read the same, and the count says how many ("12 of 14 fields match, 2 not read in
+  full"). A side that was not read is "Not read", not "Not set"; a value that was cut says "Read in part"; a count of
+  a side not read to its end is the least it has ("1,000+"). A list one side of which was not read to its end says so
+  under its differences, and also when none is known.
 - **Both totals.** A count shows zero as 0. Words that match within the tolerance show both numbers; Links also
-  how many different web addresses each side has; a list compared on less than its total says on how many.
+  how many different web addresses each side has ("1,000+" when not every address was read, also when the links were counted); a list compared on less than its total says on how many.
 - **Sites can see it.** The panel says so (`FETCH_DISCLOSURE`): frost requests each audited page a
   second time, with no cookies, and with the user agent named above.
 
@@ -182,8 +185,8 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
 - **Scenario: js-diff-lists** — links added and removed (by URL, as a set, http(s) only), headings
   and JSON-LD blocks (by JSON, so formatting does not count) with counts, capped at `maxListItems`
   with totals.
-- **Scenario: js-compared-says-what-had-both-sides** — each field and list is `compared` only when neither side's list of
-  it was cut; a served page read in part leaves none.
+- **Scenario: js-says-which-sides-were-read-whole** — `servedWhole` and `renderedWhole` of each field and list: one past its
+  limit on either side, text cut, and a served page read in part.
 - **Scenario: js-verdict-thresholds** — `heavily`, `partly` and `independent` at the documented
   thresholds.
 - **Scenario: js-hidden-h1-is-not-js** — an H1 the rendered page hides is compared as present: the
@@ -215,8 +218,13 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
 
 ## Panel words (`javascript-panel.test.ts`)
 - **Scenario: js-totals-of-both-sides** — 100 and 103 words match and both show; no images on either side is 0.
-- **Scenario: js-part-claims-no-match** — with the served HTML cut: no match mark, no "Same on both sides", no
-  "Added by JavaScript"; with only the links cut, the fields keep their marks and only the links' list says so.
+- **Scenario: js-part-claims-no-match** — with the served HTML cut: "Not read" and not "Not set", no "Same on both sides", no
+  "Added by JavaScript"; with only the headings cut, the other fields keep their marks.
+- **Scenario: js-cut-value-is-no-match** — two titles the same up to the limit have an empty mark and are not counted as a match.
+- **Scenario: js-distinct-addresses-past-the-list** — 1,001 links on both sides: "1,000+ different web addresses" and that
+  there may be differences, though none was found.
+- **Scenario: js-seen-difference-stands** — a changed title and added links are said as such with other parts not read; they
+  come first, then what is not known, then the matches.
 - **Scenario: js-cut-address-does-not-open** — an added link whose address the audit cut has no "Open" and says why.
 
 ## End to end (`e2e/seo-javascript.e2e.ts`, loopback)

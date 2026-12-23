@@ -10,14 +10,16 @@ import {
   type JsVerdict,
   type ServedUnavailableReason,
 } from '@app/specs/seo-javascript.spec';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 // Types only: the served snapshot's Zod schema stays in main (it is the page's server's data).
 import type { ServedFetch, ServedSnapshot } from '@app/specs/seo-javascript.schema';
-import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import type { PageSnapshot } from '../types';
 
 // Served HTML vs the rendered DOM (spec `seo-javascript.spec.ts`; acceptance
 // `seo-javascript.feature.md`, Comparison): built by `runAudit`, so in the analysis worker, from the
-// validated rendered and served snapshots only. Both are read the same way, field by field.
+// validated rendered and served snapshots only. Both are read the same way, field by field, each
+// within limits: a value one side has and the other, read to its end, lacks is a difference whatever
+// else was not read; a match needs both sides read to their end.
 
 export interface JsFieldDiff {
   readonly id: JsFieldId;
@@ -26,6 +28,9 @@ export interface JsFieldDiff {
   /** The value shown for each side (`null`: absent), cut to `maxValueChars`. */
   readonly served: string | null;
   readonly rendered: string | null;
+  /** Whether all the side has of it was read (else a `null` side is not known to be absent). */
+  readonly servedWhole: boolean;
+  readonly renderedWhole: boolean;
 }
 
 /** One entry of an added / removed list. */
@@ -42,7 +47,11 @@ export interface JsListItem {
   readonly url: string | null;
 }
 
-/** A list's difference: what JavaScript added (only after rendering) and removed (only in served), each capped (`maxListItems`) with its total. */
+/**
+ * A list's difference: what JavaScript added (only after rendering) and removed (only in served), each
+ * capped (`maxListItems`) with its total. An entry is listed only when the other side was read to its
+ * end, so an empty list says "none" only when both were (`servedWhole`, `renderedWhole`).
+ */
 export interface JsListDiff {
   readonly added: readonly JsListItem[];
   readonly addedTotal: number;
@@ -51,14 +60,17 @@ export interface JsListDiff {
   /** Entries compared on each side. */
   readonly served: number;
   readonly rendered: number;
+  /** Whether those are all the side has, none of them cut. */
+  readonly servedWhole: boolean;
+  readonly renderedWhole: boolean;
 }
 
 export interface JsMetrics {
   readonly servedWords: number;
   readonly renderedWords: number;
-  /** `max(0, rendered − served) / rendered` (`JS_VERDICT_THRESHOLDS`). */
+  /** `max(0, rendered − served) / rendered` (`JS_VERDICT_THRESHOLDS`), as far as it is proven: 0 when the served words were not all counted. */
   readonly wordShare: number;
-  /** Distinct http(s) links on each side, and how many are only in the rendered page. */
+  /** Distinct http(s) links read on each side, how many are known to be only in the rendered page, and the least share of its links they can be. */
   readonly servedLinks: number;
   readonly renderedLinks: number;
   readonly linksAdded: number;
@@ -71,103 +83,120 @@ export type JavascriptReport =
   | {
       readonly status: 'ready' | 'identical';
       readonly fetch: ServedFetch;
-      readonly verdict: JsVerdict;
+      /** `null`: no difference that makes it `partly` or `heavily`, and not all the verdict needs was read. */
+      readonly verdict: JsVerdict | null;
       readonly metrics: JsMetrics;
       readonly fields: readonly JsFieldDiff[];
-      /** How many fields are not `same`. */
+      /** Everything the verdict reads was read to its end on both sides. */
+      readonly verdictWhole: boolean;
+      /** How many fields are known to differ. */
       readonly changed: number;
       readonly links: JsListDiff;
       readonly headings: JsListDiff;
       readonly structuredData: JsListDiff;
       readonly noscript: ServedSnapshot['noscript'];
-      /** The served snapshot is partial (a parse cap, or the body cut at `maxBytes`): rules are not checked. */
+      /** A field or a list was not read to its end on a side (a limit, the deadline): there may be more differences than those listed. */
       readonly partial: boolean;
-      /** A side has more links than its list holds: which ones JavaScript added is not known (`js-links-added`). */
-      readonly linksCut: boolean;
-      /** The fields and lists both sides of which were read whole: only there is a match, an addition or a removal known. */
-      readonly compared: { readonly fields: readonly JsFieldId[]; readonly links: boolean; readonly headings: boolean; readonly structuredData: boolean };
     };
 export type JavascriptComparison = Extract<JavascriptReport, { status: 'ready' | 'identical' }>;
 
 /** The parts both snapshots share. */
-type Side = Pick<ServedSnapshot, 'titles' | 'metaDescriptions' | 'metaRobots' | 'canonicals' | 'ogUrl' | 'lang' | 'viewport' | 'headings' | 'headingTotal' | 'hreflang' | 'wordCount' | 'links' | 'linkTotal' | 'imageTotal' | 'jsonLd' | 'jsonLdTotal'>;
+type Lists = Pick<ServedSnapshot, 'titles' | 'titleTotal' | 'metaDescriptions' | 'metaDescriptionTotal' | 'metaRobots' | 'metaRobotsTotal' | 'canonicals' | 'canonicalTotal' | 'ogUrl' | 'lang' | 'viewport' | 'headings' | 'headingTotal' | 'hreflang' | 'hreflangTotal' | 'wordCount' | 'links' | 'linkTotal' | 'imageTotal' | 'jsonLd' | 'jsonLdTotal'>;
 
-/** What says that a side is not whole. A served snapshot has no `metaRobotsTotal`: fewer than are kept is all of them. */
-type Totals = Pick<ServedSnapshot, 'titleTotal' | 'metaDescriptionTotal' | 'canonicalTotal' | 'hreflangTotal' | 'textTruncated' | 'partial'> & Pick<PageSnapshot, 'metaRobotsTotal'>;
-
-/** Whether `side` has all the page has of each field (`links`, `headings`, `images` and `structured-data` are counts of the whole page). */
-function wholeFields(side: Side & Totals): Readonly<Record<JsFieldId, boolean>> {
-  return {
-    title: side.titles.length >= side.titleTotal,
-    'meta-description': side.metaDescriptions.length >= side.metaDescriptionTotal,
-    robots: side.metaRobotsTotal === undefined ? side.metaRobots.length < SNAPSHOT_LIMITS.maxRepeated : side.metaRobots.length >= side.metaRobotsTotal,
-    canonical: side.canonicals.length >= side.canonicalTotal,
-    'og-url': true,
-    lang: true,
-    viewport: true,
-    h1: wholeHeadings(side),
-    hreflang: wholeList(side, side.hreflang.length, side.hreflangTotal),
-    'word-count': !side.textTruncated && !side.partial,
-    links: true,
-    headings: true,
-    images: true,
-    'structured-data': true,
-  };
+/** One side, and how far it was read. */
+interface Side extends Lists {
+  /** The document ended early (a parse cap, the body cut): what a list lacks, and more than was counted, may follow. */
+  readonly stopped: boolean;
+  /** Every word was counted. */
+  readonly wordsWhole: boolean;
 }
-/** A list as `auditCoverage` reads one: of a page whose time ran out, only an empty one is known whole. */
-const wholeList = ({ partial }: Totals, read: number, total: number): boolean => read >= total && (total === 0 || !partial);
-const wholeHeadings = (side: Side & Totals): boolean => wholeList(side, side.headings.length, side.headingTotal);
-const wholeBlocks = (side: Side & Totals): boolean => wholeList(side, side.jsonLd.length, side.jsonLdTotal) && side.jsonLd.every((block) => block.length <= block.text.length);
 
 const cutValue = (value: string): string => (value.length > JS_DIFF_LIMITS.maxValueChars ? `${value.slice(0, JS_DIFF_LIMITS.maxValueChars - 1)}…` : value);
 
-/** A field's values on one side: a list (empty: absent), or a count (zero: absent). */
-type Values = { readonly kind: 'list'; readonly values: readonly string[]; readonly set: boolean } | { readonly kind: 'count'; readonly value: number };
+/** What an entry is compared by. `starts`: it was cut, so all that is known is how it starts. */
+interface Part {
+  readonly key: string;
+  readonly starts?: string;
+}
+
+const part = (key: string, cut: boolean): Part => (cut ? { key, starts: key } : { key });
+/** Whether `value` may go on past its limit (a cut never splits a surrogate pair, so it can end one before it). */
+const atLimit = (value: string, max: number): boolean => value.length >= max - 1;
+const urlPart = (url: string): Part => part(url, atLimit(url, SNAPSHOT_LIMITS.maxUrlChars));
+
+/** Whether two entries can be the same: two whole ones when they are, a cut one with any it can be the start of. */
+function mayMatch(a: Part, b: Part): boolean {
+  if (a.starts === undefined && b.starts === undefined) return a.key === b.key;
+  if (a.starts !== undefined && (b.starts ?? b.key).startsWith(a.starts)) return true;
+  return b.starts !== undefined && (a.starts ?? a.key).startsWith(b.starts);
+}
+
+const allWhole = (parts: readonly Part[]): boolean => parts.every((entry) => entry.starts === undefined);
+
+/** A field's values on one side: a list (empty: absent), or a count (zero: absent). `whole`: every value is here, or everything was counted. */
+type Values = { readonly kind: 'list'; readonly parts: readonly Part[]; readonly set: boolean; readonly whole: boolean } | { readonly kind: 'count'; readonly value: number; readonly whole: boolean };
+
+/** Whether a list the side has `total` of holds them all. */
+const listed = (side: Side, read: number, total: number): boolean => !side.stopped && read >= total;
+
+/** The side's headings of every level: their list holds them all. */
+const headingsListed = (side: Side): boolean => listed(side, side.headings.length, side.headingTotal);
+const headingPart = (heading: Side['headings'][number]): Part => part(`${heading.level}\u0000${heading.text}`, heading.truncated === true);
+
+/** Measured texts (titles, descriptions): one longer than what was kept of it was cut. */
+const textParts = (texts: Side['titles']): Part[] => texts.map((value) => part(value.text, value.text.length < value.length && [...value.text].length < value.length));
 
 function valuesOf(side: Side, id: JsFieldId): Values {
-  const list = (values: readonly string[], set = false): Values => ({ kind: 'list', values, set });
-  const one = (value: string | null): Values => list(value === null || value === '' ? [] : [value]);
+  const list = (parts: readonly Part[], whole: boolean, set = false): Values => ({ kind: 'list', parts, set, whole });
+  const one = (value: string | null, max: number): Values => list(value === null || value === '' ? [] : [part(value, atLimit(value, max))], value !== null || !side.stopped);
+  const count = (value: number, whole = !side.stopped): Values => ({ kind: 'count', value, whole });
+  const L = SNAPSHOT_LIMITS;
   switch (id) {
     case 'title':
-      return list(side.titles.map((t) => t.text));
+      return list(textParts(side.titles), listed(side, side.titles.length, side.titleTotal));
     case 'meta-description':
-      return list(side.metaDescriptions.map((d) => d.text));
+      return list(textParts(side.metaDescriptions), listed(side, side.metaDescriptions.length, side.metaDescriptionTotal));
     case 'robots':
+      // Without a total (an earlier snapshot) a list below its limit is all of them.
       return list(
-        side.metaRobots.map((m) => `${m.name}: ${m.content}`),
+        side.metaRobots.map((m) => part(`${m.name}: ${m.content}`, m.truncated === true)),
+        listed(side, side.metaRobots.length, side.metaRobotsTotal ?? (side.metaRobots.length < L.maxRepeated ? 0 : Infinity)),
         true,
       );
     case 'canonical':
       return list(
-        side.canonicals.map((c) => c.resolved ?? c.href),
+        side.canonicals.map((c) => urlPart(c.resolved ?? c.href)),
+        listed(side, side.canonicals.length, side.canonicalTotal),
         true,
       );
     case 'og-url':
-      return one(side.ogUrl);
+      return one(side.ogUrl, L.maxUrlChars);
     case 'lang':
-      return one(side.lang);
+      return one(side.lang, L.maxLangChars);
     case 'viewport':
-      return one(side.viewport);
+      return one(side.viewport, L.maxAttributeChars);
     case 'h1':
       return list(
-        side.headings.filter((h) => h.level === 1).map((h) => h.text),
+        side.headings.filter((h) => h.level === 1).map((h) => part(h.text, h.truncated === true)),
+        headingsListed(side),
         true,
       );
     case 'hreflang':
       return list(
-        side.hreflang.map((h) => `${h.hreflang} → ${h.resolved ?? h.href}`),
+        side.hreflang.map((h) => (atLimit(h.hreflang, L.maxHreflangChars) ? part(h.hreflang, true) : part(`${h.hreflang} → ${h.resolved ?? h.href}`, atLimit(h.resolved ?? h.href, L.maxUrlChars)))),
+        listed(side, side.hreflang.length, side.hreflangTotal),
         true,
       );
     case 'word-count':
-      return { kind: 'count', value: side.wordCount };
+      return count(side.wordCount, side.wordsWhole);
     case 'links':
-      return { kind: 'count', value: side.linkTotal };
+      return count(side.linkTotal);
     case 'headings':
-      return { kind: 'count', value: side.headingTotal };
+      return count(side.headingTotal);
     case 'images':
-      return { kind: 'count', value: side.imageTotal };
+      return count(side.imageTotal);
     case 'structured-data':
-      return { kind: 'count', value: side.jsonLdTotal };
+      return count(side.jsonLdTotal);
   }
 }
 
@@ -176,33 +205,57 @@ export function sameWordCount(served: number, rendered: number): boolean {
   return Math.abs(served - rendered) <= Math.max(WORD_COUNT_TOLERANCE.words, WORD_COUNT_TOLERANCE.share * Math.max(served, rendered));
 }
 
-function sameValues(id: JsFieldId, a: Values, b: Values): boolean {
-  if (a.kind === 'count' && b.kind === 'count') return id === 'word-count' ? sameWordCount(a.value, b.value) : a.value === b.value;
+/** Whether a value of `from` is none of `other`'s: known only when `other` holds them all. */
+function hasAnother(from: Extract<Values, { kind: 'list' }>, other: Extract<Values, { kind: 'list' }>): boolean {
+  if (!other.whole) return false;
+  const keys = new Set(other.parts.map((entry) => entry.key));
+  return from.parts.some((entry) => !keys.has(entry.key) && !other.parts.some((candidate) => mayMatch(entry, candidate)));
+}
+
+/** Whether what was read of the two sides proves that they differ. */
+function differ(id: JsFieldId, a: Values, b: Values): boolean {
+  if (a.kind === 'count' && b.kind === 'count') {
+    // A count that is not whole can only grow: it proves nothing below the other side's.
+    if ((!a.whole && (!b.whole || a.value <= b.value)) || (!b.whole && b.value <= a.value)) return false;
+    return id === 'word-count' ? !sameWordCount(a.value, b.value) : a.value !== b.value;
+  }
   if (a.kind !== 'list' || b.kind !== 'list') return false;
-  const left = a.set ? [...new Set(a.values)].sort() : a.values;
-  const right = b.set ? [...new Set(b.values)].sort() : b.values;
-  return left.length === right.length && left.every((value, i) => value === right[i]);
+  if (a.set) return hasAnother(a, b) || hasAnother(b, a);
+  const both = Math.min(a.parts.length, b.parts.length);
+  for (let i = 0; i < both; i++) if (!mayMatch(a.parts[i]!, b.parts[i]!)) return true;
+  return (a.whole && b.parts.length > both) || (b.whole && a.parts.length > both);
 }
 
 const shown = (values: Values): string | null => {
   if (values.kind === 'count') return values.value === 0 ? null : values.value.toLocaleString('en-US');
-  return values.values.length === 0 ? null : cutValue(values.values.join(' · '));
+  return values.parts.length === 0 ? null : cutValue(values.parts.map((entry) => entry.key).join(' · '));
 };
-const present = (values: Values): boolean => (values.kind === 'count' ? values.value > 0 : values.values.length > 0);
+const present = (values: Values): boolean => (values.kind === 'count' ? values.value > 0 : values.parts.length > 0);
+const known = (values: Values): boolean => values.whole && (values.kind === 'count' || allWhole(values.parts));
 
 /** The per-field comparison (`JS_FIELDS`, in order). */
-export function compareFields(served: Side, rendered: Side): JsFieldDiff[] {
+function compareFields(served: Side, rendered: Side): JsFieldDiff[] {
   return JS_FIELDS.map((id) => {
     const s = valuesOf(served, id);
     const r = valuesOf(rendered, id);
-    const status: JsFieldStatus = sameValues(id, s, r) ? 'same' : !present(s) ? 'only-rendered' : !present(r) ? 'only-served' : 'changed';
-    return { id, label: JS_FIELD_LABELS[id], status, served: shown(s), rendered: shown(r) };
+    const servedWhole = known(s);
+    const renderedWhole = known(r);
+    // Only a side read to its end proves that a value is missing from it, so a side without one here is absent.
+    const status: JsFieldStatus = differ(id, s, r) ? (!present(s) ? 'only-rendered' : !present(r) ? 'only-served' : 'changed') : servedWhole && renderedWhole ? 'same' : 'unknown';
+    return { id, label: JS_FIELD_LABELS[id], status, served: shown(s), rendered: shown(r), servedWhole, renderedWhole };
   });
 }
 
+/** The first title of each side, when they are known to differ (`js-title-changed`): `''` for a side without one. */
+export function firstTitles(served: ServedSnapshot, fetch: Pick<ServedFetch, 'truncated'>, page: Pick<PageSnapshot, 'titles' | 'titleTotal'>): { readonly served: string; readonly rendered: string } | null {
+  const first = (titles: Side['titles'], whole: boolean): Part | null => textParts(titles)[0] ?? (whole ? { key: '' } : null);
+  const s = first(served.titles, served.titleTotal === 0 && !served.partial && !fetch.truncated);
+  const r = first(page.titles, page.titleTotal === 0);
+  return s === null || r === null || mayMatch(s, r) ? null : { served: s.key, rendered: r.key };
+}
+
 /** An entry to compare: its key and how it is shown. */
-interface Entry {
-  readonly key: string;
+interface Entry extends Part {
   readonly label: string;
   readonly detail: string;
   readonly url: string | null;
@@ -210,9 +263,10 @@ interface Entry {
 
 /**
  * The multiset difference of `served` and `rendered` (by key; `set`: each key once): entries the
- * rendered side has more of (added), and the served side has more of (removed), in their order.
+ * rendered side has more of (added), and the served side has more of (removed), in their order. Each
+ * only when the other side's list holds all it has (`whole`), and never one a cut entry of it may be.
  */
-export function diffEntries(served: readonly Entry[], rendered: readonly Entry[], set = false): JsListDiff {
+function diffEntries(served: readonly Entry[], rendered: readonly Entry[], whole: { readonly served: boolean; readonly rendered: boolean }, set = false): JsListDiff {
   const tally = (entries: readonly Entry[]) => {
     const counts = new Map<string, { entry: Entry; n: number }>();
     for (const entry of entries) {
@@ -224,16 +278,22 @@ export function diffEntries(served: readonly Entry[], rendered: readonly Entry[]
   };
   const s = tally(served);
   const r = tally(rendered);
-  const extra = (from: typeof s, other: typeof s): JsListItem[] => {
+  const extra = (from: typeof s, other: typeof s, otherWhole: boolean): JsListItem[] => {
     const out: JsListItem[] = [];
+    if (!otherWhole) return out;
+    const cut = [...other.values()].filter(({ entry }) => entry.starts !== undefined);
     for (const { entry, n } of from.values()) {
-      const more = n - (other.get(entry.key)?.n ?? 0);
-      if (more > 0) out.push({ ...entry, label: cutValue(entry.label), detail: cutValue(entry.detail), count: more });
+      let more = n - (other.get(entry.key)?.n ?? 0);
+      if (more <= 0) continue;
+      for (const candidate of entry.starts === undefined ? cut : other.values()) if (candidate.entry.key !== entry.key && mayMatch(entry, candidate.entry)) more -= candidate.n;
+      if (more <= 0) continue;
+      const { key, label, detail, url } = entry;
+      out.push({ key, label: cutValue(label), detail: cutValue(detail), url, count: more });
     }
     return out;
   };
-  const added = extra(r, s);
-  const removed = extra(s, r);
+  const added = extra(r, s, whole.served);
+  const removed = extra(s, r, whole.rendered);
   return {
     added: added.slice(0, JS_DIFF_LIMITS.maxListItems),
     addedTotal: added.length,
@@ -241,6 +301,8 @@ export function diffEntries(served: readonly Entry[], rendered: readonly Entry[]
     removedTotal: removed.length,
     served: set ? s.size : served.length,
     rendered: set ? r.size : rendered.length,
+    servedWhole: whole.served && allWhole(served),
+    renderedWhole: whole.rendered && allWhole(rendered),
   };
 }
 
@@ -248,11 +310,11 @@ const isWebLink = (link: Side['links'][number]): boolean => link.kind !== 'other
 
 /** The http(s) links, by resolved URL. */
 function linkEntries(side: Side): Entry[] {
-  return side.links.filter(isWebLink).map((link) => ({ key: link.href, label: link.href, detail: [link.text, link.rel].filter((part) => part !== '').join(' · '), url: link.href }));
+  return side.links.filter(isWebLink).map((link) => ({ ...urlPart(link.href), label: link.href, detail: [link.text, link.rel].filter((part) => part !== '').join(' · '), url: link.href }));
 }
 
 function headingEntries(side: Side): Entry[] {
-  return side.headings.map((h) => ({ key: `${h.level}\u0000${h.text}`, label: h.text === '' ? '(empty heading)' : h.text, detail: `H${h.level}`, url: null }));
+  return side.headings.map((h) => ({ ...headingPart(h), label: h.text === '' ? '(empty heading)' : h.text, detail: `H${h.level}`, url: null }));
 }
 
 /** The `@type` values of a parsed JSON-LD value (top level and its `@graph`), at most 8. */
@@ -272,13 +334,14 @@ function typesOf(value: unknown): string[] {
   return out;
 }
 
-/** JSON-LD blocks, by their JSON when it parses (so formatting does not count), else their trimmed text. */
+/** JSON-LD blocks, by their JSON when it parses (so formatting does not count), else their trimmed text. A cut one may be any. */
 function structuredEntries(side: Side): Entry[] {
   return side.jsonLd.map((block) => {
     const text = block.text.trim();
     let key = `text:${text}`;
-    let label = 'JSON-LD block (not valid JSON)';
-    if (block.length <= block.text.length) {
+    const cut = block.length > block.text.length;
+    let label = cut ? 'JSON-LD block (cut)' : 'JSON-LD block (not valid JSON)';
+    if (!cut) {
       try {
         const value: unknown = JSON.parse(text);
         key = `json:${JSON.stringify(value)}`;
@@ -288,64 +351,71 @@ function structuredEntries(side: Side): Entry[] {
         // Not JSON: compared by its text.
       }
     }
-    return { key, label, detail: text.slice(0, 120), url: null };
+    return { key, ...(cut ? { starts: '' } : {}), label, detail: text.slice(0, 120), url: null };
   });
 }
 
-/** The verdict for `metrics` and the differences (`JS_VERDICT_THRESHOLDS`). */
-export function jsVerdict(metrics: JsMetrics, fields: readonly JsFieldDiff[], structuredData: JsListDiff): JsVerdict {
+/** The fields the verdict reads, beside the links and the JSON-LD blocks (words by their share, the others by whether they differ). */
+const VERDICT_FIELDS: ReadonlySet<JsFieldId> = new Set([...JS_KEY_FIELDS, 'word-count', 'structured-data']);
+
+/** Whether the field is known to differ. */
+const differs = (field: JsFieldDiff): boolean => field.status !== 'same' && field.status !== 'unknown';
+
+/**
+ * The verdict for `metrics` and the differences (`JS_VERDICT_THRESHOLDS`). What was seen is enough for
+ * `heavily` and `partly`; `independent` needs all of it read on both sides (`whole`), else there is none.
+ */
+function jsVerdict(metrics: JsMetrics, fields: readonly JsFieldDiff[], structuredData: JsListDiff, whole: boolean): JsVerdict | null {
   const t = JS_VERDICT_THRESHOLDS;
   const enoughWords = metrics.renderedWords >= t.minWords;
   if ((enoughWords && metrics.wordShare >= t.heavyShare) || (metrics.renderedLinks >= t.minLinks && metrics.linkShare >= t.heavyShare)) return 'heavily';
-  const keyChanged = fields.some((field) => (JS_KEY_FIELDS as readonly string[]).includes(field.id) && field.status !== 'same');
-  if ((enoughWords && metrics.wordShare >= t.partlyShare) || (metrics.linksAdded > 0 && metrics.linkShare >= t.partlyShare) || keyChanged || structuredData.addedTotal > 0 || structuredData.removedTotal > 0) return 'partly';
-  return 'independent';
+  if ((enoughWords && metrics.wordShare >= t.partlyShare) || (metrics.linksAdded > 0 && metrics.linkShare >= t.partlyShare) || fields.some((field) => VERDICT_FIELDS.has(field.id) && field.id !== 'word-count' && differs(field)) || structuredData.addedTotal > 0 || structuredData.removedTotal > 0) return 'partly';
+  return whole ? 'independent' : null;
 }
 
-/** The comparison of a served snapshot with the rendered one. */
-export function compareServed(served: ServedSnapshot, fetch: ServedFetch, renderedPage: Side & Totals & { readonly hiddenHeadings?: Side['headings'] }): JavascriptComparison {
+/** The comparison of a served snapshot with the rendered page. */
+function compareServed(snapshot: ServedSnapshot, fetch: ServedFetch, page: PageSnapshot): JavascriptComparison {
+  const stopped = snapshot.partial || fetch.truncated;
+  const served: Side = { ...snapshot, stopped, wordsWhole: !stopped && !snapshot.textTruncated };
   // The served HTML has no layout: its headings are compared with the rendered page's shown and
-  // hidden ones together (`hiddenHeadings`, the extractor's first few).
-  const rendered: Side & Totals = { ...renderedPage, headings: [...renderedPage.headings, ...(renderedPage.hiddenHeadings ?? [])] };
+  // hidden ones together (`hiddenHeadings`, the extractor's first few). The rendered page's totals
+  // count all of it, however little time there was to read its lists.
+  const rendered: Side = { ...page, headings: [...page.headings, ...(page.hiddenHeadings ?? [])], stopped: false, wordsWhole: !page.partial && !page.textTruncated };
   const fields = compareFields(served, rendered);
-  const links = diffEntries(linkEntries(served), linkEntries(rendered), true);
-  const headings = diffEntries(headingEntries(served), headingEntries(rendered));
-  const structuredData = diffEntries(structuredEntries(served), structuredEntries(rendered));
+  const links = diffEntries(linkEntries(served), linkEntries(rendered), { served: listed(served, served.links.length, served.linkTotal), rendered: listed(rendered, rendered.links.length, rendered.linkTotal) }, true);
+  const headings = diffEntries(headingEntries(served), headingEntries(rendered), { served: headingsListed(served), rendered: headingsListed(rendered) });
+  const structuredData = diffEntries(structuredEntries(served), structuredEntries(rendered), { served: listed(served, served.jsonLd.length, served.jsonLdTotal), rendered: listed(rendered, rendered.jsonLd.length, rendered.jsonLdTotal) });
   const renderedWords = rendered.wordCount;
+  // Links past the list may each be another one that was there.
+  const linksAtMost = links.rendered + Math.max(0, rendered.linkTotal - rendered.links.length);
   const metrics: JsMetrics = {
     servedWords: served.wordCount,
     renderedWords,
-    wordShare: renderedWords > 0 ? Math.max(0, renderedWords - served.wordCount) / renderedWords : 0,
+    wordShare: renderedWords > 0 && served.wordsWhole ? Math.max(0, renderedWords - served.wordCount) / renderedWords : 0,
     servedLinks: links.served,
     renderedLinks: links.rendered,
     linksAdded: links.addedTotal,
-    linkShare: links.rendered > 0 ? links.addedTotal / links.rendered : 0,
+    linkShare: linksAtMost > 0 ? links.addedTotal / linksAtMost : 0,
   };
-  const changed = fields.filter((field) => field.status !== 'same').length;
+  const changed = fields.filter(differs).length;
   const lists = [links, headings, structuredData];
-  const identical = changed === 0 && lists.every((list) => list.addedTotal === 0 && list.removedTotal === 0);
-  const partial = served.partial || served.textTruncated || fetch.truncated;
-  const linksCut = served.links.length < served.linkTotal || rendered.links.length < rendered.linkTotal;
-  const [s, r] = [wholeFields(served), wholeFields(rendered)];
+  const whole = (entry: { readonly servedWhole: boolean; readonly renderedWhole: boolean }): boolean => entry.servedWhole && entry.renderedWhole;
+  const partial = ![...fields, ...lists].every(whole);
+  const verdictWhole = [...fields.filter((field) => VERDICT_FIELDS.has(field.id)), links, structuredData].every(whole);
+  const identical = !partial && changed === 0 && lists.every((list) => list.addedTotal === 0 && list.removedTotal === 0);
   return {
     status: identical ? 'identical' : 'ready',
     fetch,
-    verdict: jsVerdict(metrics, fields, structuredData),
+    verdict: jsVerdict(metrics, fields, structuredData, verdictWhole),
+    verdictWhole,
     metrics,
     fields,
     changed,
     links,
     headings,
     structuredData,
-    noscript: served.noscript,
+    noscript: snapshot.noscript,
     partial,
-    linksCut,
-    compared: {
-      fields: partial ? [] : JS_FIELDS.filter((id) => s[id] && r[id]),
-      links: !partial && !linksCut && wholeList(rendered, rendered.links.length, rendered.linkTotal),
-      headings: !partial && wholeHeadings(served) && wholeHeadings(rendered),
-      structuredData: !partial && wholeBlocks(served) && wholeBlocks(rendered),
-    },
   };
 }
 
@@ -365,8 +435,8 @@ export function javascriptReport(snapshot: PageSnapshot): JavascriptReport {
   return report;
 }
 
-/** The comparison when rules may be checked on it (complete, `ready` or `identical`), else `null`. */
+/** The comparison, when there is one (`ready` or `identical`), else `null`. */
 export function comparableReport(snapshot: PageSnapshot): JavascriptComparison | null {
   const report = javascriptReport(snapshot);
-  return (report.status === 'ready' || report.status === 'identical') && !report.partial ? report : null;
+  return report.status === 'ready' || report.status === 'identical' ? report : null;
 }

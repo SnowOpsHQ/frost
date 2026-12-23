@@ -91,14 +91,14 @@ Each line maps to one named test.
   says follows what was read (`auditCoverage`): "no mixed content or risky settings", and the shield with
   a check, only when the headers and the page's resources were read whole; else "Nothing risky found" over
   what was not. HSTS says what browsers do with the header sent: on, on for how long when that is short,
-  turned off by `max-age=0`, ignored when it is not valid, not sent, or not known. Mixed content counts
+  turned off by `max-age=0`, ignored when it is not valid, not sent, or not known (not seen, or read in part). Mixed content counts
   the http addresses the page names, not requests (a script's own are not seen), and says what browsers do
   with them only when the policy was read whole. It is passed only when the whole page was read, upgraded or not,
   and then says none was found, not that every address is https (one of this computer is not mixed content). A finding keeps its facts beside its fix (the policies
   that allow inline scripts, the `max-age`). Under mixed
   content, its list. Then the headers: "4 security headers to add" with their names, "Advisory" when no
   finding there is an error or warning; with none to fix it says so of the headers under this list only
-  ("No other security header to fix" while HSTS, on its own check, is to fix), and never of unread ones; "All 6" opens every header frost reads (present / weak / missing /
+  ("No other security header to fix" while HSTS, on its own check, is to fix), and never of unread ones (HSTS among them); "All 6" opens every header frost reads (present / weak / missing /
   unknown / not applicable, the values as text and frost's reading of them), with the fix for each one a
   finding is about. Then the accessibility card, one row at rest: its state in words ("Not run" until
   the check ran; never a claim of compliance), the run button ("Run check for accessibility", its visible

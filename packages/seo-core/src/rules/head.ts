@@ -37,7 +37,7 @@ function tooNarrow(label: string, value: CappedText, kind: 'title' | 'descriptio
 
 /** The robots metas (generic or crawler-specific, in `scope`) carrying any of `directives`. */
 export function robotsWith(s: PageSnapshot, directives: readonly string[], scope: NoindexScope = 'all'): PageSnapshot['metaRobots'] {
-  return s.metaRobots.filter((meta) => inScope(meta.name, scope) && tokens(meta.content).some((token) => directives.includes(token)));
+  return s.metaRobots.filter((meta) => inScope(meta.name, scope) && tokens(meta.content, meta.truncated).some((token) => directives.includes(token)));
 }
 
 /** A fact per robots meta, named after its crawler (`Meta robots (googlebot)`); the generic tag is plain `Meta robots`. */

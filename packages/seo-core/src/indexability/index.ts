@@ -1,4 +1,4 @@
-import { ROBOTS_AGENTS, ROBOTS_PARSE_LIMITS, ROBOTS_UNKNOWN_OUTCOMES, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
+import { ROBOTS_AGENTS, ROBOTS_PARSE_LIMITS, ROBOTS_UNKNOWN_OUTCOMES, type ResponseHeaderName, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 import { NOT_INDEXABLE_RULES, type SeoRuleId } from '@app/specs/seo-rules.spec';
 import { ROBOTS_META_NAMES, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import type { PageSnapshot, RobotsFetch } from '@app/specs/seo-snapshot.spec';
@@ -30,7 +30,7 @@ function key(url: string | null, base?: string): string | null {
   return parsed ? withoutFragment(parsed) : null;
 }
 
-function httpReport(s: PageSnapshot): HttpReport | null {
+function httpReport(s: PageSnapshot, linksWhole: boolean): HttpReport | null {
   const response = s.response;
   if (!response) return null;
   const beyond = response.redirectTotal - response.redirects.length;
@@ -40,15 +40,27 @@ function httpReport(s: PageSnapshot): HttpReport | null {
     status: response.status,
     headersAvailable: response.headersAvailable,
     headers: response.headers,
+    headersCut: [...new Set([...(response.headersDropped ?? []), ...response.headers.filter((header) => header.truncated).map((header) => header.name), ...(linksWhole ? [] : (['link'] as const))])],
     redirects: response.redirects,
     redirectTotal: response.redirectTotal,
     serverRedirects: response.redirects.filter((hop) => !hop.internal).length + Math.max(0, beyond),
   };
 }
 
+const headersOf = (s: PageSnapshot, name: ResponseHeaderName) => (s.response?.headersAvailable ? s.response.headers.filter((header) => header.name === name) : []);
+
 /** The values of response header `name` (lowercase), in order; none without headers. */
-export function headerValues(s: PageSnapshot, name: string): string[] {
-  return s.response?.headersAvailable ? s.response.headers.filter((header) => header.name === name).map((header) => header.value) : [];
+export function headerValues(s: PageSnapshot, name: ResponseHeaderName): string[] {
+  return headersOf(s, name).map((header) => header.value);
+}
+
+/**
+ * How much of response header `name` was read: every value of it to its end (`full`, also when it was
+ * not sent), some (`part`) or nothing (`none`: the headers are not known). Only a header read in full
+ * lacks what is not in it.
+ */
+export function headerReading(http: Pick<HttpReport, 'headersAvailable' | 'headersCut'> | null, name: ResponseHeaderName): 'full' | 'part' | 'none' {
+  return http?.headersAvailable !== true ? 'none' : http.headersCut.includes(name) ? 'part' : 'full';
 }
 
 /**
@@ -59,14 +71,12 @@ export function xRobotsWith(tags: readonly XRobotsTag[], directives: readonly st
   return tags.filter((tag) => (tag.agent === null || X_ROBOTS_AGENTS.has(tag.agent)) && inScope(tag.agent ?? 'robots', scope) && tag.directives.some((d) => directives.includes(d)));
 }
 
-/** The page's `Link` header values (parsed), at most `maxHreflang` of them. */
-function linkValues(s: PageSnapshot): LinkValue[] {
+/** The page's `Link` header values (parsed), at most `maxHreflang` of them, and whether those are all. */
+function linkValues(s: PageSnapshot): { readonly links: readonly LinkValue[]; readonly whole: boolean } {
+  const max = SNAPSHOT_LIMITS.maxHreflang;
   const values: LinkValue[] = [];
-  for (const header of headerValues(s, 'link')) {
-    values.push(...parseLinkHeader(header, SNAPSHOT_LIMITS.maxHreflang - values.length));
-    if (values.length >= SNAPSHOT_LIMITS.maxHreflang) break;
-  }
-  return values;
+  for (const { value, truncated } of headersOf(s, 'link')) values.push(...parseLinkHeader(value, max + 1 - values.length, truncated));
+  return { links: values.slice(0, max), whole: values.length <= max };
 }
 
 function canonicalReport(s: PageSnapshot, links: readonly LinkValue[]): CanonicalReport {
@@ -74,7 +84,8 @@ function canonicalReport(s: PageSnapshot, links: readonly LinkValue[]): Canonica
   const html = first ? (first.resolved ?? (first.href || null)) : null;
   const headerLink = links.find((link) => link.rel.includes('canonical'));
   const header = headerLink ? (parseUrl(headerLink.target, s.url)?.href ?? headerLink.target) : null;
-  const effective = html ?? header;
+  // One the page has and frost did not read may be any: the header's is not the one in effect then.
+  const effective = html ?? (first || s.canonicalTotal === 0 ? header : null);
   const page = key(s.url);
   const effectiveKey = key(effective, s.url);
   const htmlKey = key(html, s.url);
@@ -196,12 +207,12 @@ function hreflangReport(s: PageSnapshot, links: readonly LinkValue[], canonical:
 export function analyseIndexability(s: PageSnapshot): IndexabilityFacts {
   const cached = facts.get(s);
   if (cached) return cached;
-  const links = linkValues(s);
+  const { links, whole } = linkValues(s);
   const canonical = canonicalReport(s, links);
   const result: IndexabilityFacts = {
-    http: httpReport(s),
+    http: httpReport(s, whole),
     robotsMeta: s.metaRobots,
-    xRobotsTag: headerValues(s, 'x-robots-tag').map(parseXRobotsTag),
+    xRobotsTag: headersOf(s, 'x-robots-tag').map(({ value, truncated }) => parseXRobotsTag(value, truncated)),
     canonical,
     robots: robotsReport(s),
     hreflang: hreflangReport(s, links, canonical),

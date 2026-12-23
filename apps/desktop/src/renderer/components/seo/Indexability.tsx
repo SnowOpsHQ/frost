@@ -204,9 +204,10 @@ function HttpCard({ http }: { readonly http: HttpReport | null }) {
               ))}
             </dl>
           ) : (
-            <p className="seo-empty-line">None of the headers frost reads were sent.</p>
+            <p className="seo-empty-line">{http.headersCut.length > 0 ? 'None of the headers frost reads were read.' : 'None of the headers frost reads were sent.'}</p>
           )
         ) : null}
+        {http.headersCut.length > 0 ? <p className="seo-note" data-testid="seo-index-headers-cut">Read in part: {http.headersCut.join(', ')}.</p> : null}
       </div>
     </Evidence>
   );
@@ -215,7 +216,6 @@ function HttpCard({ http }: { readonly http: HttpReport | null }) {
 type Readings = AuditCoverage['inputs'];
 
 function Directives({ report, read }: { readonly report: IndexabilityReport; readonly read: Readings }) {
-  const headers = report.http?.headersAvailable === true;
   return (
     <Evidence testId="seo-index-directives">
       <p className="seo-row-label seo-index-sub">Meta robots</p>
@@ -235,11 +235,11 @@ function Directives({ report, read }: { readonly report: IndexabilityReport; rea
       )}
       {report.robotsMeta.length > 0 && read.robotsMeta.read !== 'full' ? <p className="seo-note">Not every robots meta tag was read.</p> : null}
       <p className="seo-row-label seo-index-sub">X-Robots-Tag header</p>
-      {!headers ? (
+      {read.xRobots.read === 'none' ? (
         <p className="seo-empty-line seo-index-empty">Unknown: the response’s headers are not available.</p>
       ) : report.xRobotsTag.length === 0 ? (
         <p className="seo-empty-line seo-index-empty" data-testid="seo-index-xrobots-none">
-          Not sent.
+          {read.xRobots.read === 'full' ? 'Not sent.' : 'Sent, but not read.'}
         </p>
       ) : (
         <ul className="seo-directives" data-testid="seo-index-xrobots">
@@ -251,7 +251,7 @@ function Directives({ report, read }: { readonly report: IndexabilityReport; rea
           ))}
         </ul>
       )}
-      {headers && read.xRobots.read !== 'full' ? <p className="seo-note">The header is longer than frost keeps: read in part.</p> : null}
+      {read.xRobots.read === 'part' && report.xRobotsTag.length > 0 ? <p className="seo-note">The header is longer than frost keeps: read in part.</p> : null}
     </Evidence>
   );
 }

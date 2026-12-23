@@ -90,7 +90,7 @@ function ImageWarning({ raw, why, image, tab, audit, flash }: { readonly raw: st
           {raw}
         </bdi>
         <p>{fix}</p>
-        <KeptDetails id="social-why" className="social-why">
+        <KeptDetails id="social-why" className="security-why social-why">
           <summary>Why it matters</summary>
           <p>{why}</p>
         </KeptDetails>

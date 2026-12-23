@@ -136,7 +136,7 @@ function SecurityCard({ security, findings, coverage: { inputs, areas } }: { rea
 function HeadersCard({ security, findings, coverage: { inputs } }: { readonly security: SecurityReport; readonly findings: readonly Finding[]; readonly coverage: AuditCoverage }) {
   const note = headersUnknownNote(security);
   const mine = findings.filter((finding) => STEP_FINDINGS[finding.ruleId] === undefined);
-  const { title, named } = headersToAdd(security, findings, [inputs.cspSet, inputs.csp, inputs.nosniff, inputs.framing, inputs.referrer].every((input) => input.read === 'full'));
+  const { title, named } = headersToAdd(security, findings, [inputs.hsts, inputs.cspSet, inputs.csp, inputs.nosniff, inputs.framing, inputs.referrer].every((input) => input.read === 'full'));
   return (
     <section className="seo-section" data-testid="seo-security-headers">
       <KeptDetails id="security-headers" className="security-headers">

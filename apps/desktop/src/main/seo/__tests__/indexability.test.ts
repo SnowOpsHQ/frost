@@ -103,15 +103,19 @@ describe('response recorder', () => {
 
   test('response-headers-are-capped', () => {
     const huge = 'v'.repeat(RESPONSE_LIMITS.maxHeaderValueChars * 3);
-    const headers = captureHeaders({ link: Array.from({ length: 50 }, () => huge), 'x-robots-tag': 'single' as unknown as string[], 'content-type': [huge] });
+    const { headers, dropped } = captureHeaders({ link: Array.from({ length: 50 }, () => huge), 'x-robots-tag': 'single' as unknown as string[], 'content-type': [huge] });
     expect(headers.filter((h) => h.name === 'link')).toHaveLength(RESPONSE_LIMITS.maxValuesPerHeader);
     expect(headers.every((h) => h.value.length <= RESPONSE_LIMITS.maxHeaderValueChars)).toBe(true);
     expect(headers.find((h) => h.name === 'x-robots-tag')?.value).toBe('single');
+    // The ones with a value left out are named: what they lack is not known.
+    expect(dropped).toEqual(['link']);
+    expect(captureHeaders({ 'X-Robots-Tag': [...Array.from({ length: 8 }, () => 'noarchive'), 'noindex'], link: ['</a>; rel=next'] }).dropped).toEqual(['x-robots-tag']);
     const many = Object.fromEntries(['link', 'x-robots-tag', 'vary', 'etag', 'server', 'content-language', 'cache-control'].map((name) => [name, Array.from({ length: 20 }, () => 'x')]));
-    expect(captureHeaders(many).length).toBeLessThanOrEqual(RESPONSE_LIMITS.maxHeaders);
-    expect(captureHeaders(undefined)).toEqual([]);
+    expect(captureHeaders(many).headers.length).toBeLessThanOrEqual(RESPONSE_LIMITS.maxHeaders);
+    expect(captureHeaders(many).dropped).toEqual(expect.arrayContaining(['server', 'content-language', 'cache-control']));
+    expect(captureHeaders(undefined)).toEqual({ headers: [], dropped: [] });
     // A surrogate pair is never split.
-    expect(captureHeaders({ server: [`${'a'.repeat(RESPONSE_LIMITS.maxHeaderValueChars - 1)}😀`] })[0]!.value).toHaveLength(RESPONSE_LIMITS.maxHeaderValueChars - 1);
+    expect(captureHeaders({ server: [`${'a'.repeat(RESPONSE_LIMITS.maxHeaderValueChars - 1)}😀`] }).headers[0]!.value).toHaveLength(RESPONSE_LIMITS.maxHeaderValueChars - 1);
     // Redirect hops are capped too.
     const recorder = createResponseRecorder();
     for (let i = 0; i < 25; i++) recorder.redirected(redirected(`https://example.com/${i}`, `https://example.com/${i + 1}`));

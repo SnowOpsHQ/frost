@@ -62,14 +62,18 @@ export interface SecurityFacts {
   readonly frameAncestors: boolean;
   /** An enforced policy has `upgrade-insecure-requests`. */
   readonly upgradeInsecure: boolean;
-  /** A Content-Security-Policy header was cut by main (`truncated`): what depends on it is unknown. */
+  /** Not every policy was read to its end (a value cut, one left out): what depends on it is unknown. */
   readonly cspCut: boolean;
+  /** Security headers with a value cut or left out: what they lack is unknown. */
+  readonly headersCut: readonly SecurityHeaderName[];
   /** X-Frame-Options blocks framing and is in effect: `false` whenever `frameAncestorsSet` overrides it. */
   readonly frameOptionsProtect: boolean;
   readonly nosniff: boolean;
-  /** The document's referrer policy, and what set it (`null`: none known). */
+  /** The document's referrer policy, and what set it (`null`: none known). The last one counts, so one of a header or of tags not all read is not known. */
   readonly referrerPolicy: ReferrerPolicyValue | null;
   readonly referrerFrom: 'header' | 'meta' | null;
+  /** Not every referrer meta tag was looked at: the last one counts, so what is in effect is unknown. */
+  readonly referrerCut: boolean;
   readonly mixed: MixedContent;
 }
 

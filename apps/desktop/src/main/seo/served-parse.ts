@@ -42,6 +42,8 @@ export interface ParseLimits {
 interface Budget {
   nodes: number;
   hit: boolean;
+  /** An attribute was left out (`maxAttributes`): what it said is not known. */
+  dropped: boolean;
   readonly limits: ParseLimits;
   /** Parse as a browser with scripting on (`<noscript>` is text) or off. */
   readonly scripting: boolean;
@@ -82,6 +84,7 @@ function boundedAdapter(budget: Budget): TreeAdapter<DefaultTreeAdapterMap> {
     ...defaultTreeAdapter,
     createElement(tagName, namespaceURI, attrs) {
       count();
+      if (attrs.length > budget.limits.maxAttributes) budget.dropped = true;
       return defaultTreeAdapter.createElement(tagName, namespaceURI, attrs.length > budget.limits.maxAttributes ? attrs.slice(0, budget.limits.maxAttributes) : attrs);
     },
     setTemplateContent(template, content) {
@@ -123,20 +126,20 @@ interface AttributeHook {
  * attributes would otherwise cost a million squared). Without the hook (another parse5) only the
  * adapter's cap applies, and the worker's deadline bounds the rest.
  */
-function capAttributes(parser: Parser<DefaultTreeAdapterMap>, max: number): void {
+function capAttributes(parser: Parser<DefaultTreeAdapterMap>, max: number, onDrop: () => void = () => undefined): void {
   const tokenizer = parser.tokenizer as unknown as AttributeHook;
   const leave = tokenizer._leaveAttrName;
   if (typeof leave !== 'function') return;
   tokenizer._leaveAttrName = function (this: AttributeHook) {
-    if ((this.currentToken?.attrs?.length ?? 0) >= max) return;
+    if ((this.currentToken?.attrs?.length ?? 0) >= max) return onDrop();
     leave.call(this);
   };
 }
 
 /** Parses `html` as a document (`parse5`'s `parse`, with the attribute cap). */
-function parseDocument(html: string, options: ParserOptions<DefaultTreeAdapterMap>, maxAttributes: number): void {
+function parseDocument(html: string, options: ParserOptions<DefaultTreeAdapterMap>, maxAttributes: number, onDrop: () => void): void {
   const parser = new Parser(options);
-  capAttributes(parser, maxAttributes);
+  capAttributes(parser, maxAttributes, onDrop);
   parser.tokenizer.write(html, true);
 }
 
@@ -256,7 +259,12 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
     const value = el ? attr(el, name) : null;
     return value === null ? null : cut(squash(cut(value, max * 4)), max);
   };
-  /** Up to `limit` code units of `root`'s text, visiting at most `visits` nodes; the units seen and the first `img[alt]`. */
+  /** Whether `attribute` leaves out some of the value. */
+  const attributeCut = (el: Element, name: string, max: number): boolean => {
+    const value = attr(el, name);
+    return value !== null && (value.length > max * 4 || squash(value).length > max);
+  };
+  /** Up to `limit` code units of `root`'s text, visiting at most `visits` nodes; the units seen, the first `img[alt]`, and whether all of the text was read. */
   const textOf = (root: Node, limit: number, visits: number, heading = false) => {
     let text = '';
     let units = 0;
@@ -264,7 +272,7 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
     let imageAlt: string | null = null;
     for (const node of walk(root)) {
       seen += 1;
-      if (seen > visits) break;
+      if (seen > visits) return { text, units, imageAlt, whole: false };
       if (isText(node)) {
         units += node.value.length;
         if (text.length < limit) text += node.value.slice(0, limit - text.length);
@@ -273,7 +281,7 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
         else if (imageAlt === null) imageAlt = attr(node, 'alt');
       }
     }
-    return { text, units, imageAlt };
+    return { text, units, imageAlt, whole: units <= limit };
   };
   const site = (host: string): string => {
     const lower = host.toLowerCase();
@@ -311,6 +319,7 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
   const metaDescriptions: ServedSnapshot['metaDescriptions'] = [];
   let metaDescriptionTotal = 0;
   const metaRobots: ServedSnapshot['metaRobots'] = [];
+  let metaRobotsTotal = 0;
   const canonicals: ServedSnapshot['canonicals'] = [];
   let canonicalTotal = 0;
   let ogUrl: string | null | undefined;
@@ -343,8 +352,11 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
           metaDescriptionTotal += 1;
           if (metaDescriptions.length < L.maxRepeated) metaDescriptions.push(measureAttribute(attr(el, 'content') ?? '', L.maxTextChars));
         }
-        if (attr(el, 'name') !== null && robotsNames.includes(name) && metaRobots.length < L.maxRepeated) {
-          metaRobots.push({ name: name.trim() as ServedSnapshot['metaRobots'][number]['name'], content: (attribute(el, 'content', L.maxAttributeChars) ?? '').toLowerCase() });
+        if (attr(el, 'name') !== null && robotsNames.includes(name)) {
+          metaRobotsTotal += 1;
+          if (metaRobots.length < L.maxRepeated) {
+            metaRobots.push({ name: name.trim() as ServedSnapshot['metaRobots'][number]['name'], content: (attribute(el, 'content', L.maxAttributeChars) ?? '').toLowerCase(), ...(attributeCut(el, 'content', L.maxAttributeChars) ? { truncated: true as const } : {}) });
+          }
         }
         if (ogUrl === undefined && isNamed(el, 'property', 'og:url')) {
           const content = attr(el, 'content');
@@ -372,8 +384,11 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
         if (headings.length < L.maxHeadings) {
           const level = Number(el.tagName.slice(1));
           const read = textOf(el, L.maxHeadingChars * 4, L.maxElementTextVisits, true);
-          const text = cut(squash(read.text), L.maxHeadingChars);
-          headings.push(!text && read.imageAlt !== null ? { level, text: cut(read.imageAlt, L.maxHeadingChars), imageOnly: true } : { level, text });
+          const all = squash(read.text);
+          const text = cut(all, L.maxHeadingChars);
+          const imageOnly = !text && read.imageAlt !== null;
+          const truncated = !read.whole || all.length > L.maxHeadingChars || (imageOnly && read.imageAlt!.length > L.maxHeadingChars);
+          headings.push({ level, text: imageOnly ? cut(read.imageAlt!, L.maxHeadingChars) : text, ...(imageOnly ? { imageOnly: true as const } : {}), ...(truncated ? { truncated: true as const } : {}) });
         }
         break;
       case 'img':
@@ -417,6 +432,7 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
           text,
           kind: web ? (site(target.host) === pageSite ? 'internal' : 'external') : 'other',
           target: attribute(el, 'target', L.maxTargetChars),
+          ...((text === '' && !read.whole) || attributeCut(el, 'rel', L.maxAttributeChars) ? { truncated: true as const } : {}),
         });
       }
     }
@@ -454,6 +470,8 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
       if (!isText(node)) continue;
       textNodes += 1;
       const take = Math.min(node.value.length, L.maxTextScanChars - scanned);
+      // A node cut by the budget is truncation even when no node follows it.
+      if (take < node.value.length) textTruncated = true;
       scanned += take;
       const value = node.value.slice(0, take);
       wordCount += countWords(value);
@@ -498,6 +516,7 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
     metaDescriptions,
     metaDescriptionTotal: total(metaDescriptionTotal),
     metaRobots,
+    metaRobotsTotal: total(metaRobotsTotal),
     canonicals,
     canonicalTotal: total(canonicalTotal),
     ogUrl: ogUrl ?? null,
@@ -517,7 +536,7 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
     ...(skipExtraText ? {} : { leadText: cut(leadText, SERVED_LEAD_TEXT_MAX_CHARS).trimEnd() }),
     noscript: { count: total(noscripts.length), wordCount: total(noscriptWords), linkCount: total(noscriptLinks) },
     nodes: total(budget.nodes),
-    partial: budget.hit,
+    partial: budget.hit || budget.dropped,
   };
 }
 
@@ -541,7 +560,7 @@ export function parseServedHtml(input: ServedParseInput, limits: ParseLimits = S
     if (!url || !(input.body instanceof Uint8Array)) return { ok: false, reason: 'parse-failed' };
     const text = decodeServed(input.body, typeof input.contentType === 'string' ? input.contentType : null, limits.prescanBytes);
     const scripting = input.scriptingEnabled !== false;
-    const budget: Budget = { nodes: 0, hit: false, limits, scripting };
+    const budget: Budget = { nodes: 0, hit: false, dropped: false, limits, scripting };
     const adapter = boundedAdapter(budget);
     // The document is kept as soon as the parser creates it, so a parse stopped at a cap still has it.
     let document: Node | null = null;
@@ -554,7 +573,9 @@ export function parseServedHtml(input: ServedParseInput, limits: ParseLimits = S
       },
     };
     try {
-      parseDocument(text, { treeAdapter: keeping, scriptingEnabled: scripting }, limits.maxAttributes);
+      parseDocument(text, { treeAdapter: keeping, scriptingEnabled: scripting }, limits.maxAttributes, () => {
+        budget.dropped = true;
+      });
     } catch (error) {
       if (error !== STOP) throw error;
     }

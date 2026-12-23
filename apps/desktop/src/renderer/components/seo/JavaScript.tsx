@@ -4,7 +4,6 @@ import type { TabState } from '@app/specs/browser.spec';
 import { FETCH_DISCLOSURE } from '@app/specs/fetcher.spec';
 import {
   JS_CRAWLER_NOTE,
-  JS_FIELD_PART_LABELS,
   JS_FIELD_STATUS_LABELS,
   JS_PARTIAL_NOTE,
   SERVED_RETRYABLE_REASONS,
@@ -43,7 +42,11 @@ const RETRYABLE: ReadonlySet<ServedUnavailableReason> = new Set(SERVED_RETRYABLE
 /** List entries shown before "Show more", and how many more each press shows. */
 const FIRST_ROWS = 20;
 
-const STATUS_TONE: Readonly<Record<JsFieldStatus, 'ok' | 'warn' | 'muted'>> = { same: 'ok', changed: 'warn', 'only-served': 'warn', 'only-rendered': 'warn' };
+const STATUS_TONE: Readonly<Record<JsFieldStatus, 'ok' | 'warn' | 'muted'>> = { same: 'ok', changed: 'warn', 'only-served': 'warn', 'only-rendered': 'warn', unknown: 'muted' };
+/** Whether the field is known to differ: `unknown` is neither that nor a match. */
+const differs = ({ status }: JsFieldDiff): boolean => status !== 'same' && status !== 'unknown';
+/** What was counted: of a side not read to its end, at least that. */
+const counted = (n: number, whole: boolean): string => `${formatCount(n)}${whole ? '' : '+'}`;
 
 function Pill({ tone, children, testId }: { readonly tone: 'ok' | 'warn' | 'error' | 'muted'; readonly children: ReactNode; readonly testId?: string }) {
   return (
@@ -105,8 +108,9 @@ function StateCard({ audit, tab, flash, onAsked }: { readonly audit: SeoAudit; r
     );
   }
   const matches = report.fields.filter((f) => f.status === 'same').length;
+  const unknown = report.fields.filter((f) => f.status === 'unknown').length;
   return (
-    <section tabIndex={-1} className="seo-section seo-js-state" data-verdict={`js-${report.verdict}`} data-testid="seo-js-state" data-state={report.status} data-js-verdict={report.verdict}>
+    <section tabIndex={-1} className="seo-section seo-js-state" data-verdict={`js-${report.verdict ?? 'unknown'}`} data-testid="seo-js-state" data-state={report.status} data-js-verdict={report.verdict ?? 'unknown'}>
       <div className="seo-verdict-head">
         <span className="seo-verdict-icon" aria-hidden="true">
           <JavascriptIcon />
@@ -114,7 +118,7 @@ function StateCard({ audit, tab, flash, onAsked }: { readonly audit: SeoAudit; r
         <div className="seo-verdict-text">
           <span className="seo-eyebrow">Served HTML vs. rendered page</span>
           <h3 className="seo-verdict-label" data-testid="seo-js-verdict">
-            {matches} of {report.fields.length} fields match{allCompared(report) ? '' : ' in what was read'}
+            {matches} of {report.fields.length} fields match{unknown === 0 ? '' : `, ${unknown} not read in full`}
           </h3>
         </div>
       </div>
@@ -124,16 +128,9 @@ function StateCard({ audit, tab, flash, onAsked }: { readonly audit: SeoAudit; r
           {JS_PARTIAL_NOTE}
         </p>
       )}
-      {!report.partial && !allCompared(report) && (
-        <p className="seo-js-note" data-tone="warn" data-testid="seo-js-part">
-          Fields with an empty mark were not read whole on both sides.
-        </p>
-      )}
     </section>
   );
 }
-
-const allCompared = (report: JavascriptComparison): boolean => report.compared.fields.length === report.fields.length;
 
 /** What the comparison means for crawlers. */
 function CrawlerNote() {
@@ -171,31 +168,43 @@ function ServedHtml({ report, tab, flash, onAsked }: { readonly report: Javascri
 /** Fields whose value is an address or code. */
 const MONO_FIELDS: ReadonlySet<JsFieldDiff['id']> = new Set(['canonical', 'og-url']);
 
-/** Fields that count: none is 0, not "Not set". */
+/** Fields that count: none is 0, not "Not set", and of a side not read to its end what was counted is the least it has. */
 const COUNT_FIELDS: ReadonlySet<JsFieldDiff['id']> = new Set(['word-count', 'links', 'headings', 'images', 'structured-data']);
 
 function FieldValue({ field, side }: { readonly field: JsFieldDiff; readonly side: 'served' | 'rendered' }) {
-  const value = field[side] ?? (COUNT_FIELDS.has(field.id) ? '0' : null);
-  return value === null ? <span className="seo-missing">Not set</span> : <PageText value={value} lines={field.status === 'same' ? 1 : 2} className={MONO_FIELDS.has(field.id) ? 'seo-mono' : undefined} />;
+  const value = field[side];
+  const whole = side === 'served' ? field.servedWhole : field.renderedWhole;
+  const counts = COUNT_FIELDS.has(field.id);
+  if (value === null && !(counts && whole)) return <span className="seo-missing">{whole ? 'Not set' : 'Not read'}</span>;
+  if (counts) return <span>{`${value ?? '0'}${whole ? '' : '+'}`}</span>;
+  return (
+    <>
+      <PageText value={value!} lines={field.status === 'same' ? 1 : 2} className={MONO_FIELDS.has(field.id) ? 'seo-mono' : undefined} />
+      {whole ? null : <span className="js-field-note">Read in part</span>}
+    </>
+  );
 }
 
 /** The two totals a field's one value leaves out; `null` when it says it all. */
 function totalsNote(field: JsFieldDiff, { links, headings, structuredData }: JavascriptComparison): string | null {
-  const both = (served: number, rendered: number) => (served === rendered ? formatCount(served) : `${formatCount(served)} served, ${formatCount(rendered)} rendered`);
-  // Every link and its address: a page links to one address more than once.
-  if (field.id === 'links') return `${both(links.served, links.rendered)} different web ${links.served === 1 && links.rendered === 1 ? 'address' : 'addresses'}`;
+  const both = (served: string, rendered: string) => (served === rendered ? served : `${served} served, ${rendered} rendered`);
+  // Every link and its address: a page links to one address more than once. The count of links can be whole and their list not.
+  if (field.id === 'links') {
+    const addresses = both(counted(links.served, links.servedWhole), counted(links.rendered, links.renderedWhole));
+    return `${addresses} different web ${addresses === '1' ? 'address' : 'addresses'}`;
+  }
   const list = field.id === 'headings' ? headings : field.id === 'structured-data' ? structuredData : null;
   if (list === null || (formatCount(list.served) === (field.served ?? '0') && formatCount(list.rendered) === (field.rendered ?? '0'))) return null;
-  return `${both(list.served, list.rendered)} compared`;
+  return `${both(formatCount(list.served), formatCount(list.rendered))} compared`;
 }
 
-/** A field on one line: its value and a match mark; one that differs, both sides and how. */
+/** A field on one line: its value and a match mark, or an empty one when both sides read the same and not to their end. Else both sides and how they differ. */
 function FieldRow({ field, report }: { readonly field: JsFieldDiff; readonly report: JavascriptComparison }) {
-  const whole = report.compared.fields.includes(field.id);
-  const label = (whole ? JS_FIELD_STATUS_LABELS : JS_FIELD_PART_LABELS)[field.status];
+  const label = JS_FIELD_STATUS_LABELS[field.status];
+  const oneLine = field.status === 'same' || (field.status === 'unknown' && field.served === field.rendered && field.servedWhole === field.renderedWhole);
   const { servedWords, renderedWords } = report.metrics;
   // Close enough to match, and not the same number.
-  const close = field.id === 'word-count' && servedWords !== renderedWords;
+  const close = field.status === 'same' && field.id === 'word-count' && servedWords !== renderedWords;
   const totals = totalsNote(field, report);
   const note = totals === null ? null : (
     <span className="js-field-note" data-testid="seo-js-totals">
@@ -203,21 +212,21 @@ function FieldRow({ field, report }: { readonly field: JsFieldDiff; readonly rep
     </span>
   );
   return (
-    <li className="js-field" data-testid="seo-js-field" data-field={field.id} data-status={field.status} data-whole={whole}>
+    <li className="js-field" data-testid="seo-js-field" data-field={field.id} data-status={field.status} data-sides={oneLine ? 'one' : 'both'}>
       <span className="js-field-label">{field.label}</span>
-      {field.status === 'same' ? (
+      {oneLine ? (
         <>
           <span className="js-field-value">
             {close ? <span>{`${formatCount(servedWords)} served, ${formatCount(renderedWords)} rendered`}</span> : <FieldValue field={field} side="served" />}
             {note}
           </span>
-          {whole ? <PassCheck /> : <StatusMark status="unchecked" />}
+          {field.status === 'same' ? <PassCheck /> : <StatusMark status="unchecked" />}
           <span className="visually-hidden">{label}</span>
         </>
       ) : (
         <>
           <span className="js-field-value">
-            <Pill tone={whole ? STATUS_TONE[field.status] : 'muted'}>{label}</Pill>
+            <Pill tone={STATUS_TONE[field.status]}>{label}</Pill>
           </span>
           <dl className="js-field-sides">
             <dt>Served</dt>
@@ -236,11 +245,12 @@ function FieldRow({ field, report }: { readonly field: JsFieldDiff; readonly rep
   );
 }
 
-/** Every compared field, the ones that differ first; "Different" leaves only those. */
+/** Every compared field: the ones that differ, the ones not known, the ones that match. "Different" leaves only the first. */
 function Fields({ report }: { readonly report: JavascriptComparison }) {
   const [only, setOnly] = useKept('js-different', false);
-  const different = report.fields.filter((field) => field.status !== 'same');
-  const shown = only ? different : [...different, ...report.fields.filter((field) => field.status === 'same')];
+  const different = report.fields.filter(differs);
+  const unknown = report.fields.filter((field) => field.status === 'unknown');
+  const shown = only ? different : [...different, ...unknown, ...report.fields.filter((field) => field.status === 'same')];
   return (
     <section className="seo-section" aria-label="Compared fields" data-testid="seo-js-fields">
       <div className="js-bar">
@@ -252,10 +262,10 @@ function Fields({ report }: { readonly report: JavascriptComparison }) {
             Different
           </Chip>
         </ChipGroup>
-        {different.length === 0 ? <span className="js-bar-note">{allCompared(report) ? 'Same on both sides' : 'Same in what was read'}</span> : null}
+        {different.length === 0 ? <span className="js-bar-note">{unknown.length === 0 ? 'Same on both sides' : 'No difference in what was read'}</span> : null}
       </div>
       {shown.length === 0 ? (
-        <p className="seo-empty-line">{allCompared(report) ? 'No field differs.' : 'No field differs in what was read.'}</p>
+        <p className="seo-empty-line">{unknown.length === 0 ? 'No field differs.' : 'No field differs in what was read.'}</p>
       ) : (
         <ul className="js-fields">
           {shown.map((field) => (
@@ -311,16 +321,18 @@ function ItemList({ title, items, total, testId, flash }: { readonly title: stri
   );
 }
 
-/** `whole`: both sides' lists were read whole, so what one lacks it does lack. */
-function ListCard({ title, diff, whole, testId, flash }: { readonly title: string; readonly diff: JsListDiff; readonly whole: boolean; readonly testId: string; readonly flash: (message: string) => void }) {
-  if (diff.addedTotal === 0 && diff.removedTotal === 0) return null;
+/** What JavaScript added and removed; where a side was not read to its end, that there may be more. `noun`: one of the list's. */
+function ListCard({ title, noun, diff, testId, flash }: { readonly title: string; readonly noun: string; readonly diff: JsListDiff; readonly testId: string; readonly flash: (message: string) => void }) {
+  const whole = diff.servedWhole && diff.renderedWhole;
+  const none = diff.addedTotal === 0 && diff.removedTotal === 0;
+  if (none && whole) return null;
   return (
     <Section title={title} testId={testId}>
-      <ItemList title={whole ? 'Added by JavaScript' : 'Only in the rendered page'} items={diff.added} total={diff.addedTotal} testId={`${testId}-added`} flash={flash} />
+      <ItemList title="Added by JavaScript" items={diff.added} total={diff.addedTotal} testId={`${testId}-added`} flash={flash} />
       <ItemList title="Only in served HTML" items={diff.removed} total={diff.removedTotal} testId={`${testId}-removed`} flash={flash} />
       {whole ? null : (
         <p className="seo-js-note" data-testid={`${testId}-part`}>
-          These are the ones frost did not see on the other side, which was not read whole: they may be there too.
+          {none ? 'No difference is known.' : 'These are the known differences.'} Not every {noun} was read in full on both sides, so there may be {none ? 'some' : 'more'}.
         </p>
       )}
     </Section>
@@ -351,13 +363,13 @@ export function JavaScript({ audit, tab }: { readonly audit: SeoAudit; readonly 
       {comparison ? (
         <>
           <Fields report={comparison} />
-          <ListCard title="Links" diff={comparison.links} whole={comparison.compared.links} testId="seo-js-links" flash={flash} />
-          <ListCard title="Headings" diff={comparison.headings} whole={comparison.compared.headings} testId="seo-js-headings" flash={flash} />
-          <ListCard title="Structured data" diff={comparison.structuredData} whole={comparison.compared.structuredData} testId="seo-js-structured" flash={flash} />
+          <ListCard title="Links" noun="link" diff={comparison.links} testId="seo-js-links" flash={flash} />
+          <ListCard title="Headings" noun="heading" diff={comparison.headings} testId="seo-js-headings" flash={flash} />
+          <ListCard title="Structured data" noun="block" diff={comparison.structuredData} testId="seo-js-structured" flash={flash} />
           {comparison.noscript.count > 0 ? (
             <Section title="noscript" testId="seo-js-noscript">
               <p className="seo-js-note">
-                {`The served HTML has ${formatCount(comparison.noscript.count)} <noscript> element${comparison.noscript.count === 1 ? '' : 's'} with ${formatCount(comparison.noscript.wordCount)} words and ${formatCount(comparison.noscript.linkCount)} links. Crawlers that do not run JavaScript may read them; the rendered page does not show them.`}
+                {`The served HTML has ${comparison.fields.find((f) => f.id === 'images')!.servedWhole ? '' : 'at least '}${formatCount(comparison.noscript.count)} <noscript> element${comparison.noscript.count === 1 ? '' : 's'} with ${formatCount(comparison.noscript.wordCount)} words and ${formatCount(comparison.noscript.linkCount)} links. Crawlers that do not run JavaScript may read them; the rendered page does not show them.`}
               </p>
             </Section>
           ) : null}

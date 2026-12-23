@@ -125,7 +125,9 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   step's words follow the audit's own reading (`NOINDEX_VERDICT_NAMES`: another crawler's noindex does
   not block Googlebot) and never claim what was not seen (`auditCoverage`: each step names the inputs it
   reads): without the response's headers, or with a robots meta tag not read, indexing is "not fully
-  known", also when another crawler's noindex was found; a page from the back/forward cache has
+  known", also when another crawler's noindex was found; a noindex that was seen blocks indexing however much was not,
+  but the last word of a tag that was cut may go on, so it is none. A header sent and not kept is "Sent, but not read",
+  not "Not sent", and the response's evidence names the headers read in part; a page from the back/forward cache has
   "Redirects not seen"; with no canonical link and the Link header not read whole, a canonical is "Not
   known", not "None"; robots.txt that could not be read is not one without a Sitemap line. "Canonical is
   this page" needs an address that parses and equals the page's (`CanonicalReport.self`; neither may have

@@ -15,5 +15,7 @@ export const CRAWL_RULES: readonly SeoRule[] = RULES.filter((rule) => CRAWL.has(
 
 /** The served-HTML audit of a crawled page: its snapshot with its context, no speed measurement, no served comparison, `CRAWL_RULES` only. */
 export function crawlAudit(snapshot: ExtractedSnapshot, context: PageContext) {
-  return auditSummary({ ...snapshot, ...context, performance: null, served: null }, CRAWL_RULES);
+  // `lang` and the viewport have no count: in HTML not read to its end, one that was not found is not known to be missing.
+  const rules = snapshot.partial ? CRAWL_RULES.filter((rule) => !(rule.id === 'lang-missing' && snapshot.lang === null) && !(rule.id === 'viewport-missing' && snapshot.viewport === null)) : CRAWL_RULES;
+  return auditSummary({ ...snapshot, ...context, performance: null, served: null }, rules);
 }

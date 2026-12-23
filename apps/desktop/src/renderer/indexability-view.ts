@@ -122,7 +122,7 @@ export function hreflangFlags(entry: HreflangEntry): { flag: string; label: stri
 export function languagesAnswer(audit: Pick<SeoAudit, 'findings' | 'indexability'>, reading: Reading): SectionAnswer {
   const { total } = audit.indexability.hreflang;
   const whole = reading.read === 'full';
-  const count = total > 0 ? `${formatCount(total)}${whole ? '' : ', read in part'}` : whole ? 'None' : 'None in the page, Link header not read';
+  const count = total > 0 ? `${formatCount(total)}${whole ? '' : ', read in part'}` : whole ? 'None' : 'None in the page, Link header not read whole';
   const answer = sectionAnswer(audit, ['hreflang'], count);
   return answer.status === null ? answer : { ...answer, text: `${count} · ${answer.text}` };
 }
@@ -143,6 +143,8 @@ export type PathReadings = Pick<AuditCoverage['inputs'], 'robotsMeta' | 'xRobots
 
 const NOINDEX = ['noindex', 'none'];
 const VERDICT_NAMES: ReadonlySet<string> = new Set(NOINDEX_VERDICT_NAMES);
+/** A robots meta's directives: of one that was cut, without the last, which may be the start of another word. */
+const wholeDirectives = ({ content, truncated }: IndexabilityReport['robotsMeta'][number]): string[] => content.toLowerCase().split(/[\s,]+/).slice(0, truncated ? -1 : undefined);
 const list = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`);
 
 function crawlStep(robots: RobotsReport | null, read: PathReadings): Omit<PathStep, 'id'> {
@@ -173,7 +175,7 @@ function fetchStep(http: HttpReport | null): Omit<PathStep, 'id'> {
 
 function indexingStep(report: IndexabilityReport, { robotsMeta, xRobots }: PathReadings): Omit<PathStep, 'id'> {
   const tags = [
-    ...report.robotsMeta.map((meta) => ({ from: 'robots meta tag', name: meta.name.toLowerCase() === 'robots' ? null : meta.name.toLowerCase(), directives: meta.content.toLowerCase().split(/[\s,]+/) })),
+    ...report.robotsMeta.map((meta) => ({ from: 'robots meta tag', name: meta.name.toLowerCase() === 'robots' ? null : meta.name.toLowerCase(), directives: wholeDirectives(meta) })),
     ...report.xRobotsTag.map((tag) => ({ from: 'X-Robots-Tag header', name: tag.agent, directives: tag.directives })),
   ];
   const noindex = tags.filter((tag) => tag.directives.some((directive) => NOINDEX.includes(directive)));
