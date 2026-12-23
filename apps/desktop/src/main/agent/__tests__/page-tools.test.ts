@@ -10,6 +10,7 @@ import { AGENT_JS_WORLD_ID, AGENT_PAGE_WORLD_ID, NON_AGENT_WORLD_IDS, PAGE_AUDIT
 import type { JsonValue } from '@app/specs/agent-protocol.schema';
 import { EXECUTE_JS_TIMEOUT_MS, TOOL_RESULT_MAX_CHARS } from '@app/specs/agent-tools.spec';
 import { JS_VERDICT_LABELS } from '@app/specs/seo-javascript.spec';
+import { SKILL_TOOL_SENDS } from '@app/specs/skills.spec';
 import type { ServedFetch, ServedSnapshot } from '@app/specs/seo-javascript.schema';
 import { DEFAULT_RENDER_PROFILE } from '@app/specs/render-profile.spec';
 import { NO_PAGE_CONTEXT, PageSnapshotSchema, SOCIAL_TAGS } from '@app/specs/seo-snapshot.spec';
@@ -94,6 +95,17 @@ const dataOf = (outcome: ToolRunOutcome) => {
 };
 
 describe('page reads', () => {
+  test('skill-tool-sends-match-the-answers', async () => {
+    const audit = readyAudit();
+    const { contents } = domContents('<main><a href="/next">Next</a></main>');
+    const { tools } = runner({ contentsOf: () => contents, audit: () => ({ status: 'ready', url: PAGE, audit, renderProfile: null }), navigate: async () => ({ status: 'done', url: PAGE, title: 'Guide', httpStatus: 200, settled: true, blockedRedirectTo: null }) });
+    const title = audit.page.title!.text;
+    for (const [toolName, input, via] of [['page_audit', {}, 'read'], ['page_data', {}, 'read'], ['page_text', {}, 'read'], ['click', { selector: 'a' }, 'approval'], ['navigate', { url: PAGE }, 'approval']] as const) {
+      const answer = JSON.stringify(dataOf(await run(tools, toolName, input, via)));
+      expect({ toolName, address: answer.includes('https://example.com/guides/page?x=1'), title: answer.includes(toolName === 'page_text' || toolName === 'navigate' ? 'Guide' : title) }).toEqual({ toolName, address: SKILL_TOOL_SENDS[toolName].address, title: SKILL_TOOL_SENDS[toolName].title });
+    }
+  });
+
   test('page-audit-summarises-ready-audit', async () => {
     const audit = readyAudit('https://example.com/guides/page?x=1', { titles: [], titleTotal: 0, metaDescriptions: [], metaDescriptionTotal: 0 });
     expect(audit.findings.length).toBeGreaterThan(1);

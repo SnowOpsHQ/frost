@@ -93,8 +93,14 @@ one named test.
   a closed tab is `null`; a page's live address counts, not the tab strip's copy.
 - **Scenario: service-skill-runs-from-an-empty-tab** (`service.test.ts`) — from a fresh Start View a skill runs, its page slots empty.
 - **Scenario: skill-says-what-it-sends** (`skill-page-note.test.ts`) — `skillPageNote` names the page data a run sends the
-  AI provider (the address with any query string, the title, what its tools can read); the palette's preview and the
-  composer show it before the skill runs.
+  AI provider: what its template uses is sent, what its tools can answer with may be (`SKILL_TOOL_SENDS`, one row for
+  every tool: the address with any query string, the title, what else it reads). The palette's preview and the composer
+  show it before the skill runs.
+- **Scenario: built-in-skills-say-what-they-send** (`skill-page-note.test.ts`) — every built-in names the address with
+  its query string and the title when its template or one of its tools gives them away: "Analyse the search results"
+  has no slot for either, but `page_data` answers with both.
+- **Scenario: skill-tool-sends-match-the-answers** (`page-tools.test.ts`) — the page tools' answers hold the address and
+  the title exactly where `SKILL_TOOL_SENDS` says so.
 - **Scenario: skill-refused-before-main-asked-says-so** — a run the router refuses (the page had already changed) shows
   the same `page-changed` notice as one refused after a wait.
 - **Scenario: skill-run-cleans-invisible-characters** — an emoji sequence and a soft hyphen in a
