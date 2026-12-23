@@ -188,6 +188,9 @@ const SHOWS: Readonly<Record<Panel, readonly string[]>> = {
 };
 const changed = (panel: Panel, a: PageSnapshot, b: PageSnapshot, same: (x: unknown, y: unknown) => boolean) => SHOWS[panel].filter((key) => !same(a[key as keyof PageSnapshot], b[key as keyof PageSnapshot]));
 
+/** The panels of a response, a measurement or two whole pages. */
+const MANY: ReadonlySet<Panel> = new Set(['indexability', 'speed', 'compliance', 'javascript']);
+
 /** A sentence that rules something out or in, or a count. */
 const CLAIM = /\b(no|none|not|never|lacks?|missing|every|all|same|only|ok|passed|allowed|nothing|valid|match|matches)\b|^\d/i;
 /** It says itself that it is of what was read or seen, or that the rest is not known; "+" is at least that. */
@@ -249,9 +252,10 @@ test.each(Object.keys(VIEW) as Panel[])('panel-claims-of-a-page-read-in-part: %s
   let cuts = 0;
   for (const { name, page, problem } of CASES) {
     if (problem && !mine.has(problem.rule)) continue;
-    // What it has as the plain page does, that one's cuts are of.
-    const own = page === plain ? SHOWS[panel] : changed(panel, page, plain, same);
-    if (own.length === 0) continue;
+    const other = page === plain ? SHOWS[panel] : changed(panel, page, plain, same);
+    if (other.length === 0) continue;
+    // Where there are hundreds of cuts, those of what it has as the plain page does are left to that one.
+    const own = MANY.has(panel) ? other : SHOWS[panel];
     const whole = claims(panel, page);
     for (const cut of cutsOf(page)) {
       // Its reader has not used it: nothing was left out.
@@ -264,4 +268,4 @@ test.each(Object.keys(VIEW) as Panel[])('panel-claims-of-a-page-read-in-part: %s
   }
   expect(cuts).toBeGreaterThan(0);
   expect([...wrong].map(([claim, where]) => `${claim}  <- ${where}`)).toEqual([]);
-}, 60_000);
+}, 120_000);
