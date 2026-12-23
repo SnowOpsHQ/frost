@@ -156,6 +156,11 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   **hreflang-invalid-code**, **hreflang-missing-self** (the canonical counts), **hreflang-no-x-default**,
   **hreflang-duplicate**, **hreflang-relative-url**. Past the list's limit, or with a Link header or a robots.txt
   cut, an hreflang or Sitemap line may follow: the three rules about a missing one then report nothing.
+  An address that was cut and is the same as this page's as far as it was read may be either: the canonical is then
+  `unsure` (the panel says "Partial" and "Read in part", not "Self") and hreflang `selfUnsure`. One that differs before the cut is another.
+  In a Link header cut at its limit the links before the cut are whole, and so is a quoted parameter with its closing quote.
+- **Scenario: indexability-panel-of-a-cut-address** (`coverage-surfaces.test.ts`) — the page's address and its
+  canonical both cut at the limit: neither "Points to this page" nor "Does not list itself".
 - **Scenario: verdict-indexable**, **verdict-not-indexable-caps-the-score** (each of
   `NOT_INDEXABLE_RULES`, with its reason), **verdict-other-crawlers-do-not-cap**,
   **verdict-pending-while-robots-is-fetched**, **verdict-reads-non-utf8-robots**,

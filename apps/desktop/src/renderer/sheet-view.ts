@@ -57,7 +57,7 @@ export function onPageAnswers(audit: SeoAudit): Readonly<Record<OnPageSection, S
   // either here, as worth fixing. A cut title is a warning of its own.
   const cut = descriptionDesktop?.truncated ? 'Description is cut off on desktop and mobile' : descriptionMobile?.truncated ? 'Description is cut off on mobile' : undefined;
   const levels = [1, 2, 3, 4, 5, 6].map((level) => [level, page.headings.filter((heading) => heading.level === level).length] as const).filter(([, count]) => count > 0);
-  const self = page.canonical === page.url && page.url.length < SNAPSHOT_LIMITS.maxUrlChars;
+  const self = page.canonical === page.url && inputs.url.read === 'full' && inputs.canonicalUrl.read === 'full';
   const canonical = inputs.canonical.read === 'none' ? 'Canonical not read' : page.canonical === null ? 'No canonical' : self ? 'Canonical points to this page' : page.canonical === page.url ? 'Canonical set' : 'Canonical points to another address';
   const robots = { full: page.robots === null ? 'robots not set' : 'robots set', part: 'robots set in part', none: 'robots not read' }[inputs.robotsMeta.read];
   const { links, images } = page;

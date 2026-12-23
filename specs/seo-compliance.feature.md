@@ -29,6 +29,11 @@ Each line maps to one named test.
 - **Unknown is not a failure.** Without the document's headers (a back/forward cache page, an
   in-page URL, nothing recorded) every header rule passes and the header table says "Unknown"; a
   meta CSP or referrer tag still counts.
+- **Undecided** (`SecurityFacts.undecided`). A header whose answer is not known, because the headers were not read
+  or the value that decides was cut or left out, fails no rule, and its row says "unknown" with why, never
+  "good". The value that decides: the first Strict-Transport-Security and X-Content-Type-Options, the last
+  Referrer-Policy that names one, every Content-Security-Policy. A page's own meta policy that forbids inline
+  scripts is an answer without the headers; one that allows them is not, as a header may be stricter.
 - **Loopback pages are local, not insecure.** `https-missing` skips `localhost`, `*.localhost`,
   `127.0.0.0/8` and `[::1]` (secure contexts to browsers); the verdict is "Local page".
 - **axe-core runs on request, in its own isolated world** (`A11Y_WORLD_ID`, review focus
@@ -125,7 +130,7 @@ Each line maps to one named test.
 - Not run: not scored; moderate/minor never scored; critical and serious one warning each; another URL's answer is not run; an invalid one is shown as such and not scored → `a11y-only-scored-once-run`
 - Groups by impact, worst first, rules by elements affected → `a11y-report-groups-by-impact`
 - Verdicts: secure / attention / insecure / local from the security rules' severities; local only when nothing above info fails → `security-verdicts`
-- Header rows: good / weak / missing / unknown / not applicable, meta tags, notes; X-Frame-Options is not weak when frame-ancestors protects; a cut CSP says so → `security-header-rows`
+- Header rows: good / weak / missing / unknown / not applicable, meta tags, notes; X-Frame-Options is not weak when frame-ancestors protects; a cut CSP says so; an undecided one is unknown, also with a meta policy that allows inline scripts → `security-header-rows`
 
 ## Extraction (`apps/desktop/src/main/seo/__tests__/security-extract.test.ts`)
 - http subresources of an https page by kind, deduplicated, links and canonicals ignored, loopback hosts skipped → `security-read-finds-http-subresources`

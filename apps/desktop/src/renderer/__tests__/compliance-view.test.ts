@@ -41,7 +41,7 @@ function security(changes: Partial<SecurityReport> = {}): SecurityReport {
     frameAncestors: false,
     upgradeInsecure: false,
     cspCut: false,
-    headersCut: [],
+    headersCut: [], undecided: [],
     referrerCut: false,
     frameOptionsProtect: true,
     nosniff: true,

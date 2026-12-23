@@ -16,6 +16,8 @@ export interface Kept {
   readonly chosen: Map<string, unknown>;
   readonly led: Map<string, unknown>;
 }
+/** The most openings and choices kept for a document, the latest: what a panel comes back with is never more than so many clicks made. */
+export const KEPT_LIMIT = 400;
 export const SheetKept = createContext<Kept | null>(null);
 
 /**
@@ -42,7 +44,13 @@ export function useKept<T>(id: string, start: T, lead?: T): [T, (value: T) => vo
   at.current = { kept, id };
   const keep = useCallback((next: T) => {
     at.current.kept?.led.delete(at.current.id);
-    at.current.kept?.chosen.set(at.current.id, next);
+    const chosen = at.current.kept?.chosen;
+    if (chosen) {
+      // The latest last: the first is the oldest.
+      chosen.delete(at.current.id);
+      chosen.set(at.current.id, next);
+      if (chosen.size > KEPT_LIMIT) chosen.delete(chosen.keys().next().value!);
+    }
     setHeld({ ...at.current, value: next });
   }, []);
   return [value, keep];

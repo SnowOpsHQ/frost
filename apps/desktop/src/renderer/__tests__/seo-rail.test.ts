@@ -3,8 +3,8 @@
 // Acceptance: specs/seo-sidebar.feature.md (The rail's names)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { RAIL_TOGGLE_LABELS, SEO_PANELS, SIDEBAR_RAIL_STORAGE_KEY } from '@app/specs/seo-sidebar.spec';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { RAIL_TOGGLE_LABELS, SEO_PANELS, SIDEBAR_PINS_STORAGE_KEY, SIDEBAR_RAIL_STORAGE_KEY } from '@app/specs/seo-sidebar.spec';
 import { SETTINGS_BUTTON } from '@app/specs/account-settings.spec';
 
 vi.mock('../ipc', () => {
@@ -14,7 +14,12 @@ vi.mock('../ipc', () => {
 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 Element.prototype.scrollIntoView = () => undefined;
-vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+const observers = new Set<() => void>();
+vi.stubGlobal('ResizeObserver', class {
+  constructor(private readonly callback: () => void) {}
+  observe() { observers.add(this.callback); }
+  disconnect() { observers.delete(this.callback); }
+});
 const { SeoSidebar } = await import('../components/SeoSidebar');
 
 let host: HTMLDivElement;
@@ -51,4 +56,48 @@ test('rail-shows-names-and-groups', () => {
   expect(items().every((item) => item.title !== '' && item.dataset.group === undefined)).toBe(true);
   act(() => toggle().click());
   expect(sidebar.getAttribute('data-rail')).toBe('names');
+});
+
+// `seo-sidebar.feature.md`, rail-scroll-hands-the-focus-on.
+describe('rail-scroll-hands-the-focus-on', () => {
+  const rail = (height: number) => {
+    const list = host.querySelector<HTMLElement>('.seo-rail-list')!;
+    list.style.rowGap = '4px';
+    Object.defineProperties(list, { scrollHeight: { configurable: true, value: 600 }, clientHeight: { configurable: true, value: height } });
+    act(() => observers.forEach((resized) => resized()));
+  };
+  const down = () => host.querySelector<HTMLButtonElement>('[data-testid="seo-rail-down"]');
+  const mount = (open: boolean, panel?: string) => act(async () => root.render(createElement(SeoSidebar, { tab: undefined, open, response: null, onOpenChange: () => undefined, jump: panel ? ({ panel, focus: false, seq: 1 } as never) : undefined })));
+
+  test('to the open panel', async () => {
+    await mount(true, 'links');
+    rail(200);
+    down()!.focus();
+    rail(700);
+    expect(down()).toBeNull();
+    expect((document.activeElement as HTMLElement).dataset.panel).toBe('links');
+  });
+
+  test('to the last panel, the nearest, when the chosen one has no item', async () => {
+    window.localStorage.setItem(SIDEBAR_PINS_STORAGE_KEY, JSON.stringify(['links']));
+    act(() => root.unmount());
+    root = createRoot(host);
+    await mount(true, 'links');
+    await mount(false, 'links');
+    expect(items().some((item) => item.dataset.panel === 'links')).toBe(false);
+    rail(200);
+    down()!.focus();
+    rail(700);
+    expect(document.activeElement).toBe(items().at(-1));
+    window.localStorage.removeItem(SIDEBAR_PINS_STORAGE_KEY);
+  });
+
+  test('only from the button', async () => {
+    await mount(true, 'links');
+    rail(200);
+    toggle().focus();
+    rail(700);
+    expect(down()).toBeNull();
+    expect(document.activeElement).toBe(toggle());
+  });
 });

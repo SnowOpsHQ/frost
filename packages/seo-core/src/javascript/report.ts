@@ -14,6 +14,7 @@ import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 // Types only: the served snapshot's Zod schema stays in main (it is the page's server's data).
 import type { ServedFetch, ServedSnapshot } from '@app/specs/seo-javascript.schema';
 import type { PageSnapshot } from '../types';
+import { isBlockCut, isCut, mayMatch, part, type Part } from '../util';
 
 // Served HTML vs the rendered DOM (spec `seo-javascript.spec.ts`; acceptance
 // `seo-javascript.feature.md`, Comparison): built by `runAudit`, so in the analysis worker, from the
@@ -101,7 +102,7 @@ export type JavascriptReport =
 export type JavascriptComparison = Extract<JavascriptReport, { status: 'ready' | 'identical' }>;
 
 /** The parts both snapshots share. */
-type Lists = Pick<ServedSnapshot, 'titles' | 'titleTotal' | 'metaDescriptions' | 'metaDescriptionTotal' | 'metaRobots' | 'metaRobotsTotal' | 'canonicals' | 'canonicalTotal' | 'ogUrl' | 'lang' | 'viewport' | 'headings' | 'headingTotal' | 'hreflang' | 'hreflangTotal' | 'wordCount' | 'links' | 'linkTotal' | 'imageTotal' | 'jsonLd' | 'jsonLdTotal'>;
+type Lists = Pick<ServedSnapshot, 'titles' | 'titleTotal' | 'metaDescriptions' | 'metaDescriptionTotal' | 'metaRobots' | 'metaRobotsTotal' | 'canonicals' | 'canonicalTotal' | 'ogUrl' | 'lang' | 'viewport' | 'truncatedFields' | 'headings' | 'headingTotal' | 'hreflang' | 'hreflangTotal' | 'wordCount' | 'links' | 'linkTotal' | 'imageTotal' | 'jsonLd' | 'jsonLdTotal'>;
 
 /** One side, and how far it was read. */
 interface Side extends Lists {
@@ -112,24 +113,6 @@ interface Side extends Lists {
 }
 
 const cutValue = (value: string): string => (value.length > JS_DIFF_LIMITS.maxValueChars ? `${value.slice(0, JS_DIFF_LIMITS.maxValueChars - 1)}…` : value);
-
-/** What an entry is compared by. `starts`: it was cut, so all that is known is how it starts. */
-interface Part {
-  readonly key: string;
-  readonly starts?: string;
-}
-
-const part = (key: string, cut: boolean): Part => (cut ? { key, starts: key } : { key });
-/** Whether `value` may go on past its limit (a cut never splits a surrogate pair, so it can end one before it). */
-const atLimit = (value: string, max: number): boolean => value.length >= max - 1;
-const urlPart = (url: string): Part => part(url, atLimit(url, SNAPSHOT_LIMITS.maxUrlChars));
-
-/** Whether two entries can be the same: two whole ones when they are, a cut one with any it can be the start of. */
-function mayMatch(a: Part, b: Part): boolean {
-  if (a.starts === undefined && b.starts === undefined) return a.key === b.key;
-  if (a.starts !== undefined && (b.starts ?? b.key).startsWith(a.starts)) return true;
-  return b.starts !== undefined && (a.starts ?? a.key).startsWith(b.starts);
-}
 
 const allWhole = (parts: readonly Part[]): boolean => parts.every((entry) => entry.starts === undefined);
 
@@ -143,38 +126,40 @@ const listed = (side: Side, read: number, total: number): boolean => !side.stopp
 const headingsListed = (side: Side): boolean => listed(side, side.headings.length, side.headingTotal);
 const headingPart = (heading: Side['headings'][number]): Part => part(`${heading.level}\u0000${heading.text}`, heading.truncated === true);
 
-/** Measured texts (titles, descriptions): one longer than what was kept of it was cut. */
-const textParts = (texts: Side['titles']): Part[] => texts.map((value) => part(value.text, value.text.length < value.length && [...value.text].length < value.length));
+/** Measured texts (titles, descriptions). */
+const textParts = (texts: Side['titles']): Part[] => texts.map((value) => part(value.text, isCut(value)));
 
 function valuesOf(side: Side, id: JsFieldId): Values {
   const list = (parts: readonly Part[], whole: boolean, set = false): Values => ({ kind: 'list', parts, set, whole });
-  const one = (value: string | null, max: number): Values => list(value === null || value === '' ? [] : [part(value, atLimit(value, max))], value !== null || !side.stopped);
+  const one = (field: 'ogUrl' | 'lang' | 'viewport'): Values => {
+    const value = side[field];
+    return list(value === null || value === '' ? [] : [part(value, side.truncatedFields?.includes(field))], value !== null || !side.stopped);
+  };
   const count = (value: number, whole = !side.stopped): Values => ({ kind: 'count', value, whole });
-  const L = SNAPSHOT_LIMITS;
   switch (id) {
     case 'title':
-      return list(textParts(side.titles), listed(side, side.titles.length, side.titleTotal));
+      return list(textParts(side.titles), listed(side, side.titles.length, side.titleTotal) && !side.truncatedFields?.includes('titles'));
     case 'meta-description':
       return list(textParts(side.metaDescriptions), listed(side, side.metaDescriptions.length, side.metaDescriptionTotal));
     case 'robots':
       // Without a total (an earlier snapshot) a list below its limit is all of them.
       return list(
         side.metaRobots.map((m) => part(`${m.name}: ${m.content}`, m.truncated === true)),
-        listed(side, side.metaRobots.length, side.metaRobotsTotal ?? (side.metaRobots.length < L.maxRepeated ? 0 : Infinity)),
+        listed(side, side.metaRobots.length, side.metaRobotsTotal ?? (side.metaRobots.length < SNAPSHOT_LIMITS.maxRepeated ? 0 : Infinity)),
         true,
       );
     case 'canonical':
       return list(
-        side.canonicals.map((c) => urlPart(c.resolved ?? c.href)),
+        side.canonicals.map((c) => part(c.resolved ?? c.href, c.truncated)),
         listed(side, side.canonicals.length, side.canonicalTotal),
         true,
       );
     case 'og-url':
-      return one(side.ogUrl, L.maxUrlChars);
+      return one('ogUrl');
     case 'lang':
-      return one(side.lang, L.maxLangChars);
+      return one('lang');
     case 'viewport':
-      return one(side.viewport, L.maxAttributeChars);
+      return one('viewport');
     case 'h1':
       return list(
         side.headings.filter((h) => h.level === 1).map((h) => part(h.text, h.truncated === true)),
@@ -183,7 +168,7 @@ function valuesOf(side: Side, id: JsFieldId): Values {
       );
     case 'hreflang':
       return list(
-        side.hreflang.map((h) => (atLimit(h.hreflang, L.maxHreflangChars) ? part(h.hreflang, true) : part(`${h.hreflang} → ${h.resolved ?? h.href}`, atLimit(h.resolved ?? h.href, L.maxUrlChars)))),
+        side.hreflang.map((h) => (h.hreflangTruncated ? part(h.hreflang, true) : part(`${h.hreflang} → ${h.resolved ?? h.href}`, h.hrefTruncated))),
         listed(side, side.hreflang.length, side.hreflangTotal),
         true,
       );
@@ -247,10 +232,10 @@ function compareFields(served: Side, rendered: Side): JsFieldDiff[] {
 }
 
 /** The first title of each side, when they are known to differ (`js-title-changed`): `''` for a side without one. */
-export function firstTitles(served: ServedSnapshot, fetch: Pick<ServedFetch, 'truncated'>, page: Pick<PageSnapshot, 'titles' | 'titleTotal'>): { readonly served: string; readonly rendered: string } | null {
+export function firstTitles(served: ServedSnapshot, fetch: Pick<ServedFetch, 'truncated'>, page: Pick<PageSnapshot, 'titles' | 'titleTotal' | 'truncatedFields'>): { readonly served: string; readonly rendered: string } | null {
   const first = (titles: Side['titles'], whole: boolean): Part | null => textParts(titles)[0] ?? (whole ? { key: '' } : null);
   const s = first(served.titles, served.titleTotal === 0 && !served.partial && !fetch.truncated);
-  const r = first(page.titles, page.titleTotal === 0);
+  const r = first(page.titles, page.titleTotal === 0 && !page.truncatedFields?.includes('titles'));
   return s === null || r === null || mayMatch(s, r) ? null : { served: s.key, rendered: r.key };
 }
 
@@ -310,7 +295,7 @@ const isWebLink = (link: Side['links'][number]): boolean => link.kind !== 'other
 
 /** The http(s) links, by resolved URL. */
 function linkEntries(side: Side): Entry[] {
-  return side.links.filter(isWebLink).map((link) => ({ ...urlPart(link.href), label: link.href, detail: [link.text, link.rel].filter((part) => part !== '').join(' · '), url: link.href }));
+  return side.links.filter(isWebLink).map((link) => ({ ...part(link.href, link.hrefTruncated), label: link.href, detail: [link.text, link.rel].filter((part) => part !== '').join(' · '), url: link.href }));
 }
 
 function headingEntries(side: Side): Entry[] {
@@ -339,7 +324,7 @@ function structuredEntries(side: Side): Entry[] {
   return side.jsonLd.map((block) => {
     const text = block.text.trim();
     let key = `text:${text}`;
-    const cut = block.length > block.text.length;
+    const cut = isBlockCut(block);
     let label = cut ? 'JSON-LD block (cut)' : 'JSON-LD block (not valid JSON)';
     if (!cut) {
       try {
@@ -380,7 +365,7 @@ function compareServed(snapshot: ServedSnapshot, fetch: ServedFetch, page: PageS
   // The served HTML has no layout: its headings are compared with the rendered page's shown and
   // hidden ones together (`hiddenHeadings`, the extractor's first few). The rendered page's totals
   // count all of it, however little time there was to read its lists.
-  const rendered: Side = { ...page, headings: [...page.headings, ...(page.hiddenHeadings ?? [])], stopped: false, wordsWhole: !page.partial && !page.textTruncated };
+  const rendered: Side = { ...page, headings: [...page.headings, ...(page.hiddenHeadings ?? [])], stopped: false, wordsWhole: !page.textTruncated };
   const fields = compareFields(served, rendered);
   const links = diffEntries(linkEntries(served), linkEntries(rendered), { served: listed(served, served.links.length, served.linkTotal), rendered: listed(rendered, rendered.links.length, rendered.linkTotal) }, true);
   const headings = diffEntries(headingEntries(served), headingEntries(rendered), { served: headingsListed(served), rendered: headingsListed(rendered) });

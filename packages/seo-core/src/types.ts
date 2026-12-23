@@ -3,7 +3,7 @@ import type { AccessibilityRunState } from '@app/specs/seo-compliance.spec';
 import type { ScoreBand, SeoCategory, SeoRuleId, SeoRuleSpec, SeoSeverity } from '@app/specs/seo-rules.spec';
 import type { SeoUnavailableReason } from '@app/specs/seo-sidebar.spec';
 // Types only: the snapshot's Zod schema stays in main (it is the untrusted page's data).
-import type { CappedText, PageHeading, PageImage, PageLink, PageSnapshot, PageSocial } from '@app/specs/seo-snapshot.spec';
+import type { CappedText, PageHeading, PageImage, PageLink, PageSnapshot, PageSocial, TruncatedField } from '@app/specs/seo-snapshot.spec';
 import type { AiReadinessReport } from './ai-readiness';
 import type { ComplianceReport } from './compliance/model';
 import type { ContentReport } from './content/report';
@@ -61,6 +61,8 @@ export interface PageFacts {
   readonly descriptionTotal: number;
   /** The first canonical, resolved (else as written); `null` when there is none. */
   readonly canonical: string | null;
+  /** That canonical is longer than what was kept of it. */
+  readonly canonicalTruncated: boolean;
   readonly canonicalTotal: number;
   /** Robots metas the page has; `null`: unknown (frost's time ran out, and nothing counted them). */
   readonly robotsTotal: number | null;
@@ -73,9 +75,15 @@ export interface PageFacts {
   readonly viewport: string | null;
   readonly headings: readonly PageHeading[];
   readonly headingTotal: number;
+  /** Not every heading was looked at. */
+  readonly headingsTruncated: boolean;
+  /** Which of the single values (`url`, `lang`, `ogUrl`, `viewport`), or the titles' count, were cut. */
+  readonly truncatedFields: readonly TruncatedField[];
   readonly wordCount: number;
   readonly textTruncated: boolean;
-  /** The extractor hit its deadline: lists may be shorter than their caps. */
+  /** The head's scripts were not all looked at (render-blocking ones). */
+  readonly blockingScriptsTruncated: boolean;
+  /** The extractor hit its deadline somewhere; what that left short says so itself. */
   readonly partial: boolean;
   /** Counted over the first `analysed` links (`SNAPSHOT_LIMITS.maxLinks`) of `total`. */
   readonly links: { readonly analysed: number; readonly total: number; readonly internal: number; readonly external: number; readonly other: number; readonly nofollow: number };

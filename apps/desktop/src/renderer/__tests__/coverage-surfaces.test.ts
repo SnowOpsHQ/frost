@@ -8,6 +8,7 @@ import type { TabState } from '@app/specs/browser.spec';
 import { IDLE_A11Y_RUN } from '@app/specs/seo-compliance.spec';
 import { SEO_CATEGORIES } from '@app/specs/seo-rules.spec';
 import { SEO_PANELS } from '@app/specs/seo-sidebar.spec';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-snapshot.spec';
 import { okResponse } from '../../../../../packages/seo-core/src/__tests__/fixtures';
 import { collectedSnapshot, COVERAGE_CASES } from '../../../../../packages/seo-core/src/__tests__/coverage-cases';
 import { a11yView } from '../compliance-view';
@@ -129,7 +130,7 @@ describe('what was read, on every surface', () => {
     // One of them only.
     expect(say({ partial: true, metaDescriptions: [], metaDescriptionTotal: 1 })).toContain('Description not read');
     // Five headings, none of them read; and an H1 may follow the first 300.
-    expect(say({ partial: true, headings: [], headingTotal: 5 })).toContain('5 headings · not read');
+    expect(say({ partial: true, headings: [], headingTotal: 5, headingsTruncated: true })).toContain('5 headings · not read');
     expect(say({ headings: Array.from({ length: 300 }, () => ({ level: 2, text: 'More' })), headingTotal: 900 })).toContain('300 H2 in the first 300');
     // Robots metas past those kept: what is shown is said to be a part.
     expect(say({ metaRobotsTotal: 9 })).toContain('robots set in part');
@@ -178,6 +179,25 @@ describe('what was read, on every surface', () => {
     // Nine values, noindex among those read: said as before.
     const noindex = okResponse({ headers: [...okResponse().headers, { name: 'x-robots-tag', value: 'noindex' }], headersDropped: ['x-robots-tag'] });
     expect(text(noindex)).toContain('X-Robots-Tag noindex');
+  });
+
+  // Review round 4: an address cut at its limit, the same as this page's as far as it was read.
+  test('indexability-panel-of-a-cut-address', () => {
+    const url = `https://example.com/${'a'.repeat(3000)}`;
+    const cut = url.slice(0, SNAPSHOT_LIMITS.maxUrlChars);
+    const text = (truncated: boolean) => {
+      const canonicals = [{ href: truncated ? cut : url.slice(0, 2000), resolved: truncated ? cut : url.slice(0, 2000), ...(truncated ? { truncated: true as const } : {}) }];
+      const hreflang = [{ hreflang: 'en', href: canonicals[0]!.href, resolved: canonicals[0]!.resolved, ...(truncated ? { hrefTruncated: true as const } : {}) }];
+      const page = truncated ? { url: cut, truncatedFields: ['url' as const] } : { url: url.slice(0, 2000) };
+      act(() => root.render(createElement(Indexability, { audit: runAudit(collectedSnapshot({ ...page, canonicals, canonicalTotal: 1, hreflang, hreflangTotal: 1 })), tab: TAB } as never)));
+      return host.textContent!;
+    };
+    for (const claim of [/Points to this page/, /Canonical Self/, /Lists itself/]) {
+      expect(text(false)).toMatch(claim);
+      expect(text(true)).not.toMatch(claim);
+    }
+    expect(host.querySelector('[data-testid="seo-index-canonical-state"]')!.textContent).toBe('Read in part');
+    expect(host.textContent).not.toContain('Does not list itself');
   });
 
   // Served HTML with another title and canonical, then more text than frost counts.

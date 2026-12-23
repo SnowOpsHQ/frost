@@ -27,7 +27,8 @@ const imageOf = (image: ServedSnapshot['images'][number]): PageImage => ({ src: 
  * metas, canonicals, `ogUrl`, `viewport`, headings (no visibility check: a crawler sees hidden ones
  * too), links, `imageTotal`, JSON-LD, hreflang, `wordCount`, `textTruncated`, `partial`. Mapped:
  * `images`; when the HTML was not read to its end, a list with nothing in it counts one not read (and the
- * hreflang and JSON-LD lists one more), so that no rule calls it missing. Defaulted: `extractedAt` / `durationMs` (the fetch's), `social` (every tag `null`),
+ * hreflang and JSON-LD lists one more), and the headings and the text say they go on, so that no rule
+ * calls it missing. Defaulted: `extractedAt` / `durationMs` (the fetch's), `social` (every tag `null`),
  * `security` (empty), `microdata` / `rdfa` (none). Omitted: `hiddenHeadings`, `blockingScripts`,
  * `visibleText`; and the served snapshot's own `leadText`, `noscript` and `nodes`.
  */
@@ -46,13 +47,15 @@ export function servedToPageSnapshot(served: ServedSnapshot, fetched: ServedFetc
     metaRobots: served.metaRobots,
     canonicals: served.canonicals,
     canonicalTotal: total(served.canonicalTotal),
+    truncatedFields: served.truncatedFields,
     ogUrl: served.ogUrl,
     social: { ...NO_SOCIAL },
     viewport: served.viewport,
     headings: served.headings,
     headingTotal: total(served.headingTotal),
+    ...(served.partial ? { headingsTruncated: true as const } : {}),
     wordCount: served.wordCount,
-    textTruncated: served.textTruncated,
+    textTruncated: served.textTruncated || served.partial,
     partial: served.partial,
     links: served.links,
     linkTotal: served.linkTotal,

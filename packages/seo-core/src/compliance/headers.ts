@@ -58,9 +58,10 @@ export function formatDuration(seconds: number): string {
  * one distinct value blocks framing if one is `deny`, `sameorigin` or `allowall` (otherwise the header
  * is ignored); a single value blocks it if it is `deny` or `sameorigin` (a same-origin ancestor still
  * may, which is what `SAMEORIGIN` asks for). `allowall`, `allow-from` and unknown values allow it.
+ * `cut`: these are the starts of values that went on, so the last token of each may be another's start.
  */
-export function frameOptionsProtect(values: readonly string[]): boolean {
-  const set = new Set(values.flatMap((value) => value.split(',')).map((token) => token.trim().toLowerCase()).filter((token) => token !== ''));
+export function frameOptionsProtect(values: readonly string[], cut: readonly string[] = []): boolean {
+  const set = new Set([...values.flatMap((value) => value.split(',')), ...cut.flatMap((value) => value.split(',').slice(0, -1))].map((token) => token.trim().toLowerCase()).filter((token) => token !== ''));
   if (set.size > 1) return set.has('deny') || set.has('sameorigin') || set.has('allowall');
   return set.has('deny') || set.has('sameorigin');
 }

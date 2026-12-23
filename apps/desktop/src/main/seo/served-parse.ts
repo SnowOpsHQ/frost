@@ -136,11 +136,34 @@ function capAttributes(parser: Parser<DefaultTreeAdapterMap>, max: number, onDro
   };
 }
 
-/** Parses `html` as a document (`parse5`'s `parse`, with the attribute cap). */
-function parseDocument(html: string, options: ParserOptions<DefaultTreeAdapterMap>, maxAttributes: number, onDrop: () => void): void {
+/** The parser's stack of open elements (parse5 internals; `items` past `stackTop` are left over). */
+interface OpenElements {
+  readonly items?: readonly Node[];
+  readonly stackTop: number;
+}
+
+/**
+ * Parses `html` as a document (`parse5`'s `parse`, with the attribute cap). Answers the elements that
+ * were unfinished where it ended early: those still open at a parse cap, or, when the page goes on
+ * after `html` (`cut`), at its end (before the parser closes them all).
+ */
+function parseDocument(html: string, options: ParserOptions<DefaultTreeAdapterMap>, maxAttributes: number, onDrop: () => void, cut: boolean): ReadonlySet<Node> {
   const parser = new Parser(options);
   capAttributes(parser, maxAttributes, onDrop);
-  parser.tokenizer.write(html, true);
+  const open = (): ReadonlySet<Node> => {
+    const { items, stackTop } = parser.openElements as unknown as OpenElements;
+    return new Set(items?.slice(0, stackTop + 1));
+  };
+  try {
+    parser.tokenizer.write(html, !cut);
+    if (!cut) return new Set();
+    const unfinished = open();
+    parser.tokenizer.write('', true);
+    return unfinished;
+  } catch (error) {
+    if (error !== STOP) throw error;
+    return open();
+  }
 }
 
 /** Parses `html` as a fragment (`parse5`'s `parseFragment`, with the attribute cap). */
@@ -172,21 +195,25 @@ export function charsetOf(contentType: string | null): string | null {
  * The served bytes as text (`SERVED_PARSE_LIMITS`, decoding): a byte order mark, else the
  * `Content-Type` charset, else a `<meta charset>` / `http-equiv` charset in the first `prescanBytes`,
  * else UTF-8. A UTF-16 label from a meta tag is read as UTF-8 (as the HTML standard says); an
- * unknown label is UTF-8.
+ * unknown label is UTF-8. `cut`: the page goes on, so a character split at the end is left out.
  */
-export function decodeServed(bytes: Uint8Array, contentType: string | null, prescanBytes: number = SERVED_PARSE_LIMITS.prescanBytes): string {
-  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return new TextDecoder('utf-8').decode(bytes.subarray(3));
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes.subarray(2));
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2));
+export function decodeServed(bytes: Uint8Array, contentType: string | null, prescanBytes: number = SERVED_PARSE_LIMITS.prescanBytes, cut = false): string {
+  const rest = { stream: cut };
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return new TextDecoder('utf-8').decode(bytes.subarray(3), rest);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes.subarray(2), rest);
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2), rest);
   const header = charsetOf(contentType);
   const fromHeader = header === null ? null : decoderFor(header);
-  if (fromHeader) return fromHeader.decode(bytes);
+  if (fromHeader) return fromHeader.decode(bytes, rest);
   const head = new TextDecoder('latin1').decode(bytes.subarray(0, prescanBytes));
   const meta = /<meta\b[^>]*?charset\s*=\s*["']?\s*([a-z0-9_:.-]+)/i.exec(head);
   const label = meta ? meta[1]!.toLowerCase() : null;
   const fromMeta = label === null || label.startsWith('utf-16') ? null : decoderFor(label);
-  return (fromMeta ?? new TextDecoder('utf-8')).decode(bytes);
+  return (fromMeta ?? new TextDecoder('utf-8')).decode(bytes, rest);
 }
+
+/** `html` without the start of a tag or of a character reference it was cut in: an end tag cut in a title is not its text. */
+const withoutHalfToken = (html: string): string => html.slice(0, html.length - (/(?:<[!/]?[a-z0-9]*|&#?[a-z0-9]*)$/i.exec(html.slice(-64))?.[0].length ?? 0));
 
 // ---- Reading the tree --------------------------------------------------------------------------------
 
@@ -236,8 +263,8 @@ export function countWords(text: string): number {
 /** Subtrees the word count leaves out (the extractor's, `PageSnapshotSchema.wordCount`). */
 const SKIP = ['script', 'style', 'noscript', 'template', 'svg', 'math', 'iframe', 'object'];
 
-/** Reads the parsed `document` (from `url`) into a served snapshot. */
-function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budget, limits: ParseLimits, skipExtraText = false): ServedSnapshot {
+/** Reads the parsed `document` (from `url`) into a served snapshot. `unfinished`: the elements the HTML stopped in (`parseDocument`). */
+function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budget, limits: ParseLimits, unfinished: ReadonlySet<Node>, skipExtraText = false): ServedSnapshot {
   const total = (n: number): number => Math.min(n, L.maxCount);
   const cut = (s: string, max: number): string => {
     if (s.length <= max) return s;
@@ -257,14 +284,19 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
   const measureAttribute = (value: string, max: number) => measure(value.length > SCAN ? value.slice(0, SCAN) : value, value.length, max);
   const attribute = (el: Element | null, name: string, max: number): string | null => {
     const value = el ? attr(el, name) : null;
-    return value === null ? null : cut(squash(cut(value, max * 4)), max);
+    return value === null ? null : cut(squash(cut(value.trimStart(), max * 4)), max);
   };
   /** Whether `attribute` leaves out some of the value. */
-  const attributeCut = (el: Element, name: string, max: number): boolean => {
-    const value = attr(el, name);
-    return value !== null && (value.length > max * 4 || squash(value).length > max);
+  const attributeCut = (el: Element | null, name: string, max: number): boolean => {
+    const value = (el ? attr(el, name) : null)?.trim() ?? '';
+    return value.length > max * 4 || squash(value).length > max;
   };
-  /** Up to `limit` code units of `root`'s text, visiting at most `visits` nodes; the units seen, the first `img[alt]`, and whether all of the text was read. */
+  const cutMark = (cutOff: boolean): { truncated?: true } => (cutOff ? { truncated: true } : {});
+  /**
+   * Up to `limit` code units of `root`'s text, visiting at most `visits` nodes; the units seen, the first
+   * `img[alt]`, whether it `stopped` before the element's end (the visits, or HTML that stops in it), and
+   * whether all of the text was read (`whole`).
+   */
   const textOf = (root: Node, limit: number, visits: number, heading = false) => {
     let text = '';
     let units = 0;
@@ -272,7 +304,7 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
     let imageAlt: string | null = null;
     for (const node of walk(root)) {
       seen += 1;
-      if (seen > visits) return { text, units, imageAlt, whole: false };
+      if (seen > visits) return { text, units, imageAlt, stopped: true, whole: false };
       if (isText(node)) {
         units += node.value.length;
         if (text.length < limit) text += node.value.slice(0, limit - text.length);
@@ -281,7 +313,8 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
         else if (imageAlt === null) imageAlt = attr(node, 'alt');
       }
     }
-    return { text, units, imageAlt, whole: units <= limit };
+    const stopped = unfinished.has(root);
+    return { text, units, imageAlt, stopped, whole: !stopped && units <= limit };
   };
   const site = (host: string): string => {
     const lower = host.toLowerCase();
@@ -301,13 +334,21 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
     }
     break;
   }
-  const resolve = (raw: string): { href: string; scheme: string; host: string } | null => {
+  const resolve = (raw: string): { href: string; scheme: string; host: string; cutOff: boolean } | null => {
+    const written = raw.trim();
     try {
-      const target = new URL(cut(raw.trim(), L.maxUrlChars * 2), base);
-      return { href: cut(target.href, L.maxUrlChars), scheme: cut(target.protocol.toLowerCase(), 32), host: target.host };
+      const target = new URL(cut(written, L.maxUrlChars * 2), base);
+      return { href: cut(target.href, L.maxUrlChars), scheme: cut(target.protocol.toLowerCase(), 32), host: target.host, cutOff: written.length > L.maxUrlChars * 2 || target.href.length > L.maxUrlChars };
     } catch {
       return null;
     }
+  };
+  /** An element's `href` as written (trimmed, cut) and resolved, and whether either was cut. */
+  const hrefOf = (el: Element): { href: string; resolved: string | null; cutOff: boolean } => {
+    const written = (attr(el, 'href') ?? '').trim();
+    const href = cut(written, L.maxUrlChars);
+    const target = resolve(href);
+    return { href, resolved: target?.href ?? null, cutOff: written.length > L.maxUrlChars || target?.cutOff === true };
   };
   const pageSite = site(url.host);
   const { html, head, body } = documentParts(document);
@@ -324,6 +365,7 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
   let canonicalTotal = 0;
   let ogUrl: string | null | undefined;
   let viewport: string | null | undefined;
+  const truncatedFields: NonNullable<ServedSnapshot['truncatedFields']> = [];
   const headings: ServedSnapshot['headings'] = [];
   let headingTotal = 0;
   const links: ServedSnapshot['links'] = [];
@@ -343,7 +385,7 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
         titleTotal += 1;
         if (titles.length < L.maxRepeated) {
           const read = textOf(el, SCAN, L.maxElementTextVisits);
-          titles.push(measure(read.text, read.units, L.maxTextChars));
+          titles.push({ ...measure(read.text, read.units, L.maxTextChars), ...cutMark(read.stopped) });
         }
         break;
       case 'meta': {
@@ -355,22 +397,26 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
         if (attr(el, 'name') !== null && robotsNames.includes(name)) {
           metaRobotsTotal += 1;
           if (metaRobots.length < L.maxRepeated) {
-            metaRobots.push({ name: name.trim() as ServedSnapshot['metaRobots'][number]['name'], content: (attribute(el, 'content', L.maxAttributeChars) ?? '').toLowerCase(), ...(attributeCut(el, 'content', L.maxAttributeChars) ? { truncated: true as const } : {}) });
+            metaRobots.push({ name: name.trim() as ServedSnapshot['metaRobots'][number]['name'], content: (attribute(el, 'content', L.maxAttributeChars) ?? '').toLowerCase(), ...cutMark(attributeCut(el, 'content', L.maxAttributeChars)) });
           }
         }
         if (ogUrl === undefined && isNamed(el, 'property', 'og:url')) {
           const content = attr(el, 'content');
           ogUrl = content === null ? null : cut(content.trim(), L.maxUrlChars);
+          if (content !== null && content.trim().length > L.maxUrlChars) truncatedFields.push('ogUrl');
         }
-        if (viewport === undefined && isNamed(el, 'name', 'viewport')) viewport = attribute(el, 'content', L.maxAttributeChars);
+        if (viewport === undefined && isNamed(el, 'name', 'viewport')) {
+          viewport = attribute(el, 'content', L.maxAttributeChars);
+          if (attributeCut(el, 'content', L.maxAttributeChars)) truncatedFields.push('viewport');
+        }
         break;
       }
       case 'link':
         if (relHas(el, 'canonical')) {
           canonicalTotal += 1;
           if (canonicals.length < L.maxRepeated) {
-            const href = cut((attr(el, 'href') ?? '').trim(), L.maxUrlChars);
-            canonicals.push({ href, resolved: resolve(href)?.href ?? null });
+            const { href, resolved, cutOff } = hrefOf(el);
+            canonicals.push({ href, resolved, ...cutMark(cutOff) });
           }
         }
         break;
@@ -386,9 +432,10 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
           const read = textOf(el, L.maxHeadingChars * 4, L.maxElementTextVisits, true);
           const all = squash(read.text);
           const text = cut(all, L.maxHeadingChars);
-          const imageOnly = !text && read.imageAlt !== null;
+          // (Text may follow the image where the heading was not read to its end.)
+          const imageOnly = !text && read.whole && read.imageAlt !== null;
           const truncated = !read.whole || all.length > L.maxHeadingChars || (imageOnly && read.imageAlt!.length > L.maxHeadingChars);
-          headings.push({ level, text: imageOnly ? cut(read.imageAlt!, L.maxHeadingChars) : text, ...(imageOnly ? { imageOnly: true as const } : {}), ...(truncated ? { truncated: true as const } : {}) });
+          headings.push({ level, text: imageOnly ? cut(read.imageAlt!, L.maxHeadingChars) : text, ...(imageOnly ? { imageOnly: true as const } : {}), ...cutMark(truncated) });
         }
         break;
       case 'img':
@@ -407,7 +454,7 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
             const read = textOf(el, room + 1, 64);
             const text = cut(read.text, room);
             jsonLdChars += text.length;
-            jsonLd.push({ text, length: total(Math.max(read.units, text.length)) });
+            jsonLd.push({ text, length: total(Math.max(read.units, text.length)), ...cutMark(read.stopped) });
           }
         }
         break;
@@ -432,7 +479,9 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
           text,
           kind: web ? (site(target.host) === pageSite ? 'internal' : 'external') : 'other',
           target: attribute(el, 'target', L.maxTargetChars),
-          ...((text === '' && !read.whole) || attributeCut(el, 'rel', L.maxAttributeChars) ? { truncated: true as const } : {}),
+          ...(target?.cutOff ? { hrefTruncated: true as const } : {}),
+          ...(attributeCut(el, 'rel', L.maxAttributeChars) ? { relTruncated: true as const } : {}),
+          ...(text === '' && !read.whole ? { textTruncated: true as const } : {}),
         });
       }
     }
@@ -446,8 +495,9 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
       if (!isHtml(el, 'link') || !relHas(el, 'alternate') || !has(el, 'hreflang')) continue;
       hreflangTotal += 1;
       if (hreflang.length >= L.maxHreflang) continue;
-      const href = cut((attr(el, 'href') ?? '').trim(), L.maxUrlChars);
-      hreflang.push({ hreflang: cut((attr(el, 'hreflang') ?? '').trim(), L.maxHreflangChars), href, resolved: resolve(href)?.href ?? null });
+      const { href, resolved, cutOff } = hrefOf(el);
+      const code = (attr(el, 'hreflang') ?? '').trim();
+      hreflang.push({ hreflang: cut(code, L.maxHreflangChars), href, resolved, ...(code.length > L.maxHreflangChars ? { hreflangTruncated: true as const } : {}), ...(cutOff ? { hrefTruncated: true as const } : {}) });
     }
   }
 
@@ -508,6 +558,7 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
   }
 
   const lang = attribute(html, 'lang', L.maxLangChars);
+  if (attributeCut(html, 'lang', L.maxLangChars)) truncatedFields.push('lang');
   return {
     url: cut(url.href, L.maxUrlChars),
     lang: lang === '' ? null : lang,
@@ -521,6 +572,7 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
     canonicalTotal: total(canonicalTotal),
     ogUrl: ogUrl ?? null,
     viewport: viewport ?? null,
+    ...(truncatedFields.length > 0 ? { truncatedFields } : {}),
     headings,
     headingTotal: total(headingTotal),
     links,
@@ -558,7 +610,8 @@ export function parseServedHtml(input: ServedParseInput, limits: ParseLimits = S
   try {
     const url = parseWebUrl(input.url);
     if (!url || !(input.body instanceof Uint8Array)) return { ok: false, reason: 'parse-failed' };
-    const text = decodeServed(input.body, typeof input.contentType === 'string' ? input.contentType : null, limits.prescanBytes);
+    const goesOn = input.truncated === true;
+    const text = decodeServed(input.body, typeof input.contentType === 'string' ? input.contentType : null, limits.prescanBytes, goesOn);
     const scripting = input.scriptingEnabled !== false;
     const budget: Budget = { nodes: 0, hit: false, dropped: false, limits, scripting };
     const adapter = boundedAdapter(budget);
@@ -572,17 +625,14 @@ export function parseServedHtml(input: ServedParseInput, limits: ParseLimits = S
         return created;
       },
     };
-    try {
-      parseDocument(text, { treeAdapter: keeping, scriptingEnabled: scripting }, limits.maxAttributes, () => {
-        budget.dropped = true;
-      });
-    } catch (error) {
-      if (error !== STOP) throw error;
-    }
+    const onDrop = (): void => {
+      budget.dropped = true;
+    };
+    const unfinished = parseDocument(goesOn ? withoutHalfToken(text) : text, { treeAdapter: keeping, scriptingEnabled: scripting }, limits.maxAttributes, onDrop, goesOn);
     if (document === null) return { ok: false, reason: 'parse-failed' };
     // The crawl's job (`skipExtraText`) keeps neither the source text nor the lead text: only the snapshot.
     const skipExtraText = input.skipExtraText === true;
-    const snapshot = readSnapshot(document, url, snapshotLimits, budget, limits, skipExtraText);
+    const snapshot = readSnapshot(document, url, snapshotLimits, budget, limits, unfinished, skipExtraText);
     if (skipExtraText) return { ok: true, snapshot };
     return { ok: true, snapshot, sourceText: cutSource(text, sourceMaxChars), sourceTruncated: text.length > sourceMaxChars };
   } catch {
