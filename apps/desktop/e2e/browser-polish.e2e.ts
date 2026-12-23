@@ -71,7 +71,7 @@ async function startSiteServer() {
 let app: ElectronApplication;
 let page: Page;
 let site: Awaited<ReturnType<typeof startSiteServer>>;
-const { go, contentsIdAt, menu, press, run, strip, activeTab, closeAllTabs, chromeCaughtUp } = chromeHelpers(
+const { go, browseContents, contentsIdAt, menu, press, run, strip, activeTab, closeAllTabs, chromeCaughtUp } = chromeHelpers(
   () => app,
   () => page,
 );
@@ -462,7 +462,8 @@ test('new-tab-page-jump-back-in', async () => {
   expect(await jump.locator('img').count()).toBe(0);
   await expect(page.locator(`[data-testid="jump-tile"][data-url="${site.origin}/h/lime"]`)).toBeVisible();
   await kiwi.click();
-  await contentsIdAt(`${site.origin}/h/kiwi`);
+  // The tab before shows it too.
+  await expect.poll(async () => (await browseContents()).filter((c) => c.url === `${site.origin}/h/kiwi`).length).toBe(2);
   await expect(activeTab()).toHaveAttribute('title', 'Kiwi page');
 });
 

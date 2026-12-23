@@ -324,6 +324,8 @@ test('settings-sheet-not-covered-by-page', async () => {
   await go(url);
   await contentsIdAt(url);
   await expect.poll(viewHeight).toBeGreaterThan(0);
+  // A new document closes Settings: the chrome has to know this one first.
+  await chromeCaughtUp();
   await menu(SETTINGS_MENU.id);
   await expect(settings()).toBeVisible();
   // The page's view is laid out zero-high: nothing is drawn over the sheet.
