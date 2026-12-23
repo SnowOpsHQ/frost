@@ -27,9 +27,7 @@ over `samePage`), compared in the same turn as the call that sends:
 
 - `browser.openTool` also refuses an address with a query string its question did not mention
   (`command-palette.spec.ts`), and `serp.openDestination` a search (engine and query) other than the one on screen.
-- `serp.openDestination` takes the page's parts by name beside its own (`tabId`, `documentSeq`, `url`). Every caller here
-  sends them all. The last two may be left out only until the SERP panel change still being merged sends them
-  too (without them only the active tab is compared); then they become required.
+- `serp.openDestination` takes the page's parts by name beside its own (`tabId`, `documentSeq`, `url`), all of them required.
 - `aiChecks.checkNow` and `agent.send` wait before they read the page, so they compare again after the wait.
 - `checks.*` read the audit, so main also refuses unless the ready audit is of the document the tab shows
   (`seo-checks.feature.md`).
@@ -53,7 +51,7 @@ Not in the table, because main cannot put another page in its place:
 - **Scenario: page-sends-refuse-another-page** (`packages/ipc-contract/src/__tests__/page-ref-router.test.ts`) — each of
   `PAGE_SEND_PROCEDURES` refuses, without touching its service, when the active tab is another one, holds another
   document or has another address (a query added), and when main has no browser state; it runs for the page shown.
-  An input without `page`, or with a malformed one, is `BAD_REQUEST` (`serp.openDestination`: a malformed part).
+  An input without `page`, or with a malformed one, is `BAD_REQUEST` (`serp.openDestination`: a part left out or malformed).
 - **Scenario: skill-from-an-empty-tab-reaches-the-session** (`page-ref-router.test.ts`) — a new tab is a page of its own
   (sequence 0, no address), not a changed one.
 - **Scenario: page-refusal-is-said-by-the-control-that-asked** (`renderer/__tests__/page-refusals.test.ts`) — for each button

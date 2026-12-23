@@ -309,9 +309,7 @@ stated beside it before any click. The palette offers the same, asking first wit
 - **The tab's own search, and the one the user saw.** A button or palette action calls `serp.openDestination`
   with the destination id, the page (`page-ref.feature.md`) and the search the button or the question was
   about, all from the reading on screen: `{ tabId, destination, documentSeq, url, engine, query }`. Main only
-  compares them with what the tab shows now, and refuses when any differs. The row, the
-  editor and the palette send them all; the last four are optional only for the SERP panel change still being
-  merged, and one left out is not compared. Main reads the tab's SERP state, takes its `params.query`, builds the URL
+  compares them with what the tab shows now, and refuses when any differs; none may be left out. Main reads the tab's SERP state, takes its `params.query`, builds the URL
   with `aiDestinationUrl` (the table's fixed `https:` origin and path, the query as one encoded value)
   and opens it with the browser controller's `openBackgroundTab(url, false)` (browse guards, tab cap,
   no render profile inherited). Nothing the renderer typed reaches the URL.
@@ -344,7 +342,7 @@ stated beside it before any click. The palette offers the same, asking first wit
 
 ### Router (`packages/ipc-contract/src/__tests__/serp-router.test.ts`)
 - **Scenario: open-destination-enforces-sender** — `serp.openDestination` refuses a foreign sender
-  before the service is touched, takes `{ tabId, destination, documentSeq?, url?, engine?, query? }` strictly (no
+  before the service is touched, takes `{ tabId, destination, documentSeq, url, engine, query }` strictly, all required (no
   host or URL to open; an empty query or an unknown destination is refused), answers `search-changed` when the
   document or the address, each on its own, is another one, passes the engine and the query on to be compared, fails
   closed without the service and answers `OpenDestinationAnswerSchema`.

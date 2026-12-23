@@ -109,8 +109,8 @@ export const OPEN_DESTINATION_REFUSAL_MESSAGES: Readonly<Record<OpenDestinationR
  * never sent anywhere. Both are the reading's (`SearchParams.engine`, `.query`).
  */
 export interface SearchSeen {
-  readonly engine?: string;
-  readonly query?: string;
+  readonly engine: string;
+  readonly query: string;
 }
 
 /** `serp.openDestination`'s answer. */
