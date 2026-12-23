@@ -76,13 +76,18 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   first two go on a line under the address. (`history-hides-nothing-when-narrow`, e2e
   `history-row-keeps-its-title`)
 - The details (`history-details`) show the full address, the last visit (day and time), the projects that
-  hold the page (`projects.forPage`, asked for the chosen visit; "Not in a project"; a failed read says so),
+  hold the page (`projects.forPage`, asked for the chosen visit; "Not in a project"; a failed read says so,
+  and so does a list that is cut: `PROJECTS_UNREAD_TEXT.cut`, for the project filter too, `history-says-when-projects-are-cut`),
   the saved versions with the changes between them (`versionCount`, `changeCount`; "None": what is stored now) and, only
   when there is one, the last audit with its time. Named buttons: **Open in a new tab** (background),
   **Open here**, **Add to a project…** (the Projects sheet asks which) and **Delete from history**.
   Rows and details render inert: React text, bidi-isolated, no links, no favicons.
   (e2e `history-lists-searches-deletes-clears`, `history-view-chooses-and-acts` in
   `renderer/__tests__/history-sheet.test.ts`)
+- The details and their buttons are of one visit: another visit's are other buttons, so a press begun on one
+  never acts on the one that took its place. Once the search or the project filter was changed, the visits
+  listed for the one before can still be chosen but not opened, added or deleted, until the new ones are
+  listed. (`history-press-keeps-its-visit`)
 - After a delete the visit that took the deleted one's place is chosen and focused (the search when none
   is left). If another visit was chosen while main deleted it, the choice and focus stay there; focus moved
   meanwhile stays where it is, after a delete and after a clear, and the ways to clear shown again since stay

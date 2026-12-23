@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { HistoryVisitAnswer } from '@app/ipc-contract';
 import { pageAuditSummary } from '@app/specs/audit-summary.spec';
 import { HISTORY_ALL_PAGES_LABEL, HISTORY_NO_MATCHES, HISTORY_PROJECT_CHIPS_MAX, HISTORY_VIEW_TEXT, historyVersionsLabel } from '@app/specs/browser-polish.spec';
+import { PROJECTS_UNREAD_TEXT } from '@app/specs/projects.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -56,8 +57,8 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
   vi.clearAllMocks();
   fakes.historyList.mockResolvedValue({ visits: [AUDITED, CLEAN, PLAIN], next: null });
-  fakes.listProjects.mockResolvedValue([project('1')]);
-  fakes.projectsForPage.mockResolvedValue([project('1'), project('2')]);
+  fakes.listProjects.mockResolvedValue({ projects: [project('1')] });
+  fakes.projectsForPage.mockResolvedValue({ projects: [project('1'), project('2')] });
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -127,18 +128,18 @@ test('history-details-say-what-is-known', async () => {
   // A count main did not give is not none.
   expect([historyVersionsLabel(undefined, undefined), historyVersionsLabel(0, 0)]).toEqual([HISTORY_VIEW_TEXT.versionsNotKnown, HISTORY_VIEW_TEXT.noVersions]);
   // No project, then a read that failed: never the one for the other.
-  fakes.projectsForPage.mockResolvedValueOnce([]).mockResolvedValueOnce(null);
+  fakes.projectsForPage.mockResolvedValueOnce({ projects: [] }).mockResolvedValueOnce(null);
   await render();
   expect($('history-details-project')!.textContent).toBe(HISTORY_VIEW_TEXT.noProject);
   await act(async () => rows()[1]!.click());
   expect($('history-details-project')!.textContent).toBe(HISTORY_VIEW_TEXT.projectFailed);
   // A slow answer for another visit never lands on the chosen one.
   let answer!: (value: unknown) => void;
-  fakes.projectsForPage.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValueOnce([]);
+  fakes.projectsForPage.mockReturnValueOnce(new Promise((resolve) => (answer = resolve))).mockResolvedValueOnce({ projects: [] });
   await act(async () => rows()[2]!.click());
   expect($('history-details-project')!.textContent).toBe('');
   await act(async () => rows()[0]!.click());
-  await act(async () => answer([project('9')]));
+  await act(async () => answer({ projects: [project('9')] }));
   expect($('history-details-project')!.textContent).toBe(HISTORY_VIEW_TEXT.noProject);
 });
 
@@ -199,7 +200,7 @@ test('history-project-filter-by-count', async () => {
   // More of them: a select.
   await act(async () => root.unmount());
   root = createRoot(host);
-  fakes.listProjects.mockResolvedValue(Array.from({ length: HISTORY_PROJECT_CHIPS_MAX + 1 }, (_, index) => project(String(index))));
+  fakes.listProjects.mockResolvedValue({ projects: Array.from({ length: HISTORY_PROJECT_CHIPS_MAX + 1 }, (_, index) => project(String(index))) });
   await render();
   expect($('history-project')!.tagName).toBe('SELECT');
 });
@@ -214,7 +215,7 @@ test('history-unread-is-not-empty', async () => {
   // A next page that fails keeps the visits shown and the way to ask again, without losing focus.
   await act(async () => root.unmount());
   root = createRoot(host);
-  fakes.listProjects.mockResolvedValue([project('1')]);
+  fakes.listProjects.mockResolvedValue({ projects: [project('1')] });
   const next = { lastVisitAt: 1, url: CLEAN.url };
   let answer!: (value: unknown) => void;
   fakes.historyList.mockResolvedValueOnce({ visits: [AUDITED, CLEAN], next }).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
@@ -330,6 +331,76 @@ test('history-late-answers-leave-focus', async () => {
     expect($('history-clear-all')).toBeNull();
     expect(document.activeElement).toBe($(to));
   }
+});
+
+test('history-press-keeps-its-visit', async () => {
+  const ACTIONS = ['history-new-tab', 'history-open', 'history-add-to-project', 'history-delete'];
+  const acted = () => [fakes.openBackgroundTab, fakes.navigate, openProjects, fakes.removeVisit].map((fake) => fake.mock.calls.length);
+  const waiting = () => ACTIONS.map((id) => $(id)!.getAttribute('aria-disabled'));
+  await render();
+  // Another visit: other buttons, so a press begun on one of these ends on none.
+  const pressed = ACTIONS.map((id) => $(id)!);
+  await act(async () => rows()[1]!.click());
+  ACTIONS.forEach((id, index) => expect($(id)).not.toBe(pressed[index]));
+  await act(async () => rows()[0]!.click());
+  expect(waiting()).toEqual([null, null, null, null]);
+
+  // Another project's visits are being read: these are not of the filter shown.
+  let answer!: (value: unknown) => void;
+  const late = () => fakes.historyList.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  late();
+  const before = $('history-delete')!;
+  await act(async () => $('history-project')!.querySelectorAll('button')[1]!.click());
+  const nothing = async () => {
+    expect(waiting()).toEqual(['true', 'true', 'true', 'true']);
+    for (const id of ACTIONS) await click(id);
+    await key(rows()[0]!, 'Enter');
+    await key(rows()[0]!, 'Enter', { ctrlKey: true });
+    await act(async () => void rows()[0]!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+    await act(async () => void rows()[1]!.dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })));
+    expect(acted()).toEqual([0, 0, 0, 0]);
+    expect(onClose).not.toHaveBeenCalled();
+  };
+  await nothing();
+  await act(async () => answer({ visits: [PLAIN], next: null }));
+  expect(chosen()).toEqual([PLAIN.url]);
+  expect(waiting()).toEqual([null, null, null, null]);
+  // The press released on what took its place.
+  expect($('history-delete')).not.toBe(before);
+  await act(async () => before.click());
+  expect(acted()).toEqual([0, 0, 0, 0]);
+
+  // Typed: from the first letter, before the search runs, until its visits are listed.
+  late();
+  fakes.historyList.mockClear();
+  await act(async () => $('history-project')!.querySelectorAll('button')[0]!.click());
+  await act(async () => answer({ visits: [AUDITED, CLEAN], next: null }));
+  late();
+  await act(async () => {
+    const search = $<HTMLInputElement>('history-search')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'b');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await nothing();
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 200)));
+  expect(fakes.historyList).toHaveBeenLastCalledWith('b', null, undefined);
+  await nothing();
+  await act(async () => answer({ visits: [CLEAN], next: null }));
+  await click('history-delete');
+  expect(fakes.removeVisit.mock.calls).toEqual([[CLEAN.url]]);
+});
+
+test('history-says-when-projects-are-cut', async () => {
+  await render();
+  expect([$('history-projects-cut'), $('history-details-projects-cut')]).toEqual([null, null]);
+  await act(async () => root.unmount());
+  root = createRoot(host);
+  fakes.listProjects.mockResolvedValue({ projects: [project('1')], truncated: true });
+  fakes.projectsForPage.mockResolvedValue({ projects: [project('1')], truncated: true });
+  await render();
+  expect($('history-projects-cut')!.textContent).toBe(PROJECTS_UNREAD_TEXT.cut);
+  expect($('history-details-projects-cut')!.textContent).toContain(PROJECTS_UNREAD_TEXT.cut);
+  expect($('history-details-project')!.textContent).toContain('Project 1');
 });
 
 test('history-hides-nothing-when-narrow', () => {

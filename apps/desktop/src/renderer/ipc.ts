@@ -104,10 +104,10 @@ export const actions = {
   historyRetention: (): Promise<HistoryRetentionAnswer | null> => ipc.history.retention.query().catch(() => null),
   /** Stores the history retention settings (main asks first when visits would go, then applies them); `failed` on an IPC failure. */
   setHistoryRetention: (settings: HistoryRetentionAnswer): Promise<HistoryRetentionResult> => ipc.history.setRetention.mutate(settings).catch(() => 'failed' as const),
-  /** The live projects, for the History view's filter; `null` when they could not be read. */
-  listProjects: () => ipc.projects.list.query().then((answer) => (answer.unread ? null : answer.projects)).catch(() => null),
-  /** The projects holding the page; `null` when they could not be read. */
-  projectsForPage: (url: string) => ipc.projects.forPage.query({ url }).then((answer) => (answer.unread ? null : answer.projects)).catch(() => null),
+  /** The live projects, for the History view's filter (`truncated`: not all of them); `null` when they could not be read. */
+  listProjects: () => ipc.projects.list.query().then((answer) => (answer.unread ? null : answer)).catch(() => null),
+  /** The projects holding the page (`truncated`: not all of them); `null` when they could not be read. */
+  projectsForPage: (url: string) => ipc.projects.forPage.query({ url }).then((answer) => (answer.unread ? null : answer)).catch(() => null),
   reopenClosedTab: () => ipc.history.reopenClosedTab.mutate().catch(() => null),
   showHistory: () => ipc.history.show.mutate().catch(ignore),
   setSearchEngine: (engine: SearchEngineId) => ipc.settings.setSearchEngine.mutate({ engine }).catch(() => false),

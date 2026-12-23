@@ -423,8 +423,14 @@
   font-weight: 500;
 }
 
-.history-delete:hover {
+.history-delete:hover:where(:not([aria-disabled='true'])) {
   text-decoration: underline;
+}
+
+/* Of a search or filter that was changed: shown by colour, still focusable. */
+.history-delete[aria-disabled='true'] {
+  color: var(--text-faint);
+  cursor: default;
 }
 
 /* After the hovers, at their weight. */

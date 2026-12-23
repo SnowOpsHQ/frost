@@ -16,7 +16,7 @@ import {
   type HistoryClearRange,
 } from '@app/specs/browser-polish.spec';
 import type { PageAuditSummary } from '@app/specs/audit-summary.spec';
-import type { ProjectSummary } from '@app/specs/projects.spec';
+import { PROJECTS_UNREAD_TEXT, type ProjectSummary } from '@app/specs/projects.spec';
 import { auditMark, auditTime, auditWords } from '../audit-summary-view';
 import { browserPolishPaletteSources } from '../browser-polish-palette';
 import { dayLabel, groupByDay, monogram, visitAddress, visitLabel, visitTime } from '../history-view';
@@ -101,25 +101,26 @@ function VisitRow({ visit, chosen, onChoose, onOpen }: { readonly visit: History
   );
 }
 
-/** The names of the projects holding `url`: `''` while they are read. */
-function useProjectNames(url: string): string {
-  const [read, setRead] = useState({ url: '', names: '' });
+/** The names of the projects holding `url` (`''` while they are read), and whether there are more. */
+function useProjectNames(url: string): { readonly names: string; readonly cut: boolean } {
+  const [read, setRead] = useState({ url: '', names: '', cut: false });
   useEffect(() => {
     let live = true;
-    void actions.projectsForPage(url).then((projects) => {
+    void actions.projectsForPage(url).then((answer) => {
       if (!live) return;
-      const names = projects === null ? HISTORY_VIEW_TEXT.projectFailed : projects.length === 0 ? HISTORY_VIEW_TEXT.noProject : projects.map((project) => project.name).join(', ');
-      setRead({ url, names });
+      const names = answer === null ? HISTORY_VIEW_TEXT.projectFailed : answer.projects.length === 0 ? HISTORY_VIEW_TEXT.noProject : answer.projects.map((project) => project.name).join(', ');
+      setRead({ url, names, cut: answer?.truncated === true });
     });
     return () => {
       live = false;
     };
   }, [url]);
-  return read.url === url ? read.names : '';
+  return read.url === url ? read : { names: '', cut: false };
 }
 
-function VisitDetails({ visit, now, onOpen, onRemove }: { readonly visit: HistoryVisitAnswer; readonly now: number; readonly onOpen: (visit: HistoryVisitAnswer, background: boolean) => void; readonly onRemove: (visit: HistoryVisitAnswer) => void }) {
-  const projects = useProjectNames(visit.url);
+/** `waiting`: the visit is of a search or filter that was changed since, so nothing acts on it. */
+function VisitDetails({ visit, now, waiting, onOpen, onRemove }: { readonly visit: HistoryVisitAnswer; readonly now: number; readonly waiting: boolean; readonly onOpen: (visit: HistoryVisitAnswer, background: boolean) => void; readonly onRemove: (visit: HistoryVisitAnswer) => void }) {
+  const { names, cut } = useProjectNames(visit.url);
   const title = useId();
   const when = (at: number) => `${dayLabel(at, now)}, ${visitTime(at)}`;
   const audit = visit.auditSummary;
@@ -147,7 +148,8 @@ function VisitDetails({ visit, now, onOpen, onRemove }: { readonly visit: Histor
         <div className="history-fact">
           <dt>{HISTORY_VIEW_TEXT.project}</dt>
           <dd data-testid="history-details-project">
-            <bdi dir="auto">{projects}</bdi>
+            <bdi dir="auto">{names}</bdi>
+            {cut ? <span data-testid="history-details-projects-cut">. {PROJECTS_UNREAD_TEXT.cut}</span> : null}
           </dd>
         </div>
         <div className="history-fact">
@@ -167,19 +169,19 @@ function VisitDetails({ visit, now, onOpen, onRemove }: { readonly visit: Histor
         ) : null}
       </dl>
       <div className="history-details-actions">
-        <button type="button" className="panel-button panel-button-primary" data-testid="history-new-tab" onClick={() => onOpen(visit, true)}>
+        <WaitButton type="button" className="panel-button panel-button-primary" data-testid="history-new-tab" waiting={waiting} onClick={() => onOpen(visit, true)}>
           {HISTORY_VIEW_TEXT.openNewTab}
-        </button>
-        <button type="button" className="panel-button" data-testid="history-open" onClick={() => onOpen(visit, false)}>
+        </WaitButton>
+        <WaitButton type="button" className="panel-button" data-testid="history-open" waiting={waiting} onClick={() => onOpen(visit, false)}>
           {HISTORY_VIEW_TEXT.openHere}
-        </button>
-        <button type="button" className="panel-button" data-testid="history-add-to-project" onClick={() => openProjects({ addUrl: visit.url })}>
+        </WaitButton>
+        <WaitButton type="button" className="panel-button" data-testid="history-add-to-project" waiting={waiting} onClick={() => openProjects({ addUrl: visit.url })}>
           {HISTORY_VIEW_TEXT.addToProject}
-        </button>
+        </WaitButton>
       </div>
-      <button type="button" className="history-delete" data-testid="history-delete" onClick={() => onRemove(visit)}>
+      <WaitButton type="button" className="history-delete" data-testid="history-delete" waiting={waiting} onClick={() => onRemove(visit)}>
         {HISTORY_VIEW_TEXT.remove}
-      </button>
+      </WaitButton>
     </section>
   );
 }
@@ -196,6 +198,7 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
   const [searched, setSearched] = useState('');
   const [projectId, setProjectId] = useState<string | null>(null);
   const [projects, setProjects] = useState<readonly ProjectSummary[] | null>([]);
+  const [projectsCut, setProjectsCut] = useState(false);
   const [range, setRange] = useState<HistoryClearRange>(HISTORY_CLEAR_RANGES[0].id);
   const [clearing, setClearing] = useState(false);
   /** The visit last chosen; the newest listed one while it is not in the list. */
@@ -208,8 +211,10 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
     search.current?.focus();
     let live = true;
     // The project filter lists every live project, Unfiled first (it can hold pages too).
-    void actions.listProjects().then((list) => {
-      if (live) setProjects(list);
+    void actions.listProjects().then((answer) => {
+      if (!live) return;
+      setProjects(answer?.projects ?? null);
+      setProjectsCut(answer?.truncated === true);
     });
     return () => {
       live = false;
@@ -221,6 +226,8 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
   }, [query]);
 
   const chosen = listing.visits.find((visit) => visit.url === chosenUrl) ?? listing.visits[0];
+  /** The visits listed are of a search (typed, though not run yet) or a filter that was changed since. */
+  const replaced = listing.query !== query || listing.projectId !== projectId;
   /** What is listed and chosen now, for an answer that arrives later. */
   const shown = useRef({ visits: listing.visits, chosen });
   shown.current = { visits: listing.visits, chosen };
@@ -236,6 +243,7 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
     void actions.focusPage();
   };
   const openVisit = (visit: HistoryVisitAnswer, background: boolean) => {
+    if (replaced) return;
     if (background) {
       void actions.openBackgroundTab(visit.url);
       return;
@@ -363,6 +371,11 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
               </select>
             </label>
           )}
+          {projectsCut ? (
+            <p className="history-tool" data-testid="history-projects-cut">
+              {PROJECTS_UNREAD_TEXT.cut}
+            </p>
+          ) : null}
           <button ref={clearButton} type="button" className="history-clear history-clear-open" data-testid="history-clear-open" aria-expanded={clearing} aria-controls="history-clear-options" onClick={() => setClearing(!clearing)}>
             {HISTORY_VIEW_TEXT.clear}
           </button>
@@ -431,7 +444,8 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
               </WaitButton>
             ) : null}
           </div>
-          {chosen ? <VisitDetails visit={chosen} now={now} onOpen={openVisit} onRemove={removeVisit} /> : null}
+          {/* Another visit's buttons are other ones: a press begun on this one's never ends on them. */}
+          {chosen ? <VisitDetails key={chosen.url} visit={chosen} now={now} waiting={replaced} onOpen={openVisit} onRemove={removeVisit} /> : null}
         </div>
       </div>
     </section>
