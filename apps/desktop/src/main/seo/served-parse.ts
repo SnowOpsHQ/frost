@@ -284,11 +284,11 @@ function readSnapshot(document: Node, url: URL, L: SnapshotLimits, budget: Budge
   const measureAttribute = (value: string, max: number) => measure(value.length > SCAN ? value.slice(0, SCAN) : value, value.length, max);
   const attribute = (el: Element | null, name: string, max: number): string | null => {
     const value = el ? attr(el, name) : null;
-    return value === null ? null : cut(squash(cut(value.trimStart(), max * 4)), max);
+    return value === null ? null : cut(squash(cut(value, max * 4)), max);
   };
-  /** Whether `attribute` leaves out some of the value. */
+  /** Whether `attribute` leaves out some of the value, or does not look at all of it. */
   const attributeCut = (el: Element | null, name: string, max: number): boolean => {
-    const value = (el ? attr(el, name) : null)?.trim() ?? '';
+    const value = (el ? attr(el, name) : null) ?? '';
     return value.length > max * 4 || squash(value).length > max;
   };
   const cutMark = (cutOff: boolean): { truncated?: true } => (cutOff ? { truncated: true } : {});

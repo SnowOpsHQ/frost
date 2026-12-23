@@ -159,11 +159,11 @@ export function extractPage(
   /** An attribute normalised and cut (`null` when absent; `''` only when there is nothing in it). */
   const attribute = (el: PageElement | null | undefined, name: string, max: number): string | null => {
     const value = el ? el.getAttribute(name) : null;
-    return value === null ? null : cut(squash(cut(value.trimStart(), max * 4)), max);
+    return value === null ? null : cut(squash(cut(value, max * 4)), max);
   };
-  /** Whether `attribute` leaves out some of the value. */
+  /** Whether `attribute` leaves out some of the value, or does not look at all of it. */
   const attributeCut = (el: PageElement | null | undefined, name: string, max: number): boolean => {
-    const value = el?.getAttribute(name)?.trim() ?? '';
+    const value = el?.getAttribute(name) ?? '';
     return value.length > max * 4 || squash(value).length > max;
   };
   const cutMark = (cutOff: boolean): { truncated?: true } => (cutOff ? { truncated: true } : {});
@@ -590,14 +590,17 @@ export function extractPage(
     jsonLdChars += text.length;
     return { text, length: total(Math.max(read.units, text.length)), ...cutMark(read.stopped) };
   });
+  const namesBudget = L.maxSchemaNameChars * L.maxItemTypes;
   const names = (value: string | null): string[] => {
     const out: string[] = [];
     if (value === null) return out;
-    for (const token of cut(value, L.maxSchemaNameChars * L.maxItemTypes).split(/\s+/)) {
+    for (const token of cut(value, namesBudget).split(/\s+/)) {
       if (token !== '' && out.length < L.maxItemTypes) out.push(cut(token, L.maxSchemaNameChars));
     }
     return out;
   };
+  /** Whether `names` leaves out some of them, or does not look at all of the value. */
+  const namesCut = (value: string | null): boolean => value !== null && (value.length > namesBudget || value.trim().split(/\s+/).length > L.maxItemTypes);
   /** The value read last was not read to its end, and nothing of it was. */
   let valueUnread = false;
   const valueText = (el: PageElement): string => {
@@ -659,8 +662,7 @@ export function extractPage(
       if (isItem) count += 1;
       const propNames = el.getAttribute(prop);
       const props = names(propNames);
-      const moreThan = (value: string | null, kept: readonly string[]): boolean => value !== null && value.trim() !== '' && value.trim().split(/\s+/, L.maxItemTypes + 1).length > kept.length;
-      const moreNames = moreThan(propNames, props);
+      const moreNames = namesCut(propNames);
       const ownerEl = el.parentElement ? el.parentElement.closest(`[${scope}]`) : null;
       const owner = ownerEl ? indexOf.get(ownerEl) : undefined;
       if (isItem) {
@@ -683,7 +685,7 @@ export function extractPage(
           vocab: vocabEl ? cut((vocabEl.getAttribute('vocab') ?? '').trim(), L.maxSchemaNameChars) || null : null,
           properties: [],
           // The properties `itemref` names are elsewhere on the page: they are not followed.
-          ...cutMark((!rdfa && el.hasAttribute('itemref')) || moreThan(typeNames, types)),
+          ...cutMark((!rdfa && el.hasAttribute('itemref')) || namesCut(typeNames)),
         });
         depthOf.push(depth);
         indexOf.set(el, index);
