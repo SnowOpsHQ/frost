@@ -8,6 +8,7 @@ import {
   type InspectorChild,
   type InspectorChildrenAnswer,
   type InspectorNode,
+  type InspectorNodeAnswer,
   type InspectorPickAnswer,
   type InspectorRefusal,
   type InspectorSearchMatch,
@@ -29,8 +30,6 @@ export interface TreeEntry {
   readonly kidSet: ReadonlySet<string> | null;
   readonly more: boolean;
   readonly expanded: boolean;
-  /** Its children are of an earlier page than its row: how many links it has is not theirs to say, and they go once it is read for itself. */
-  readonly mixed: boolean;
 }
 export type Tree = ReadonlyMap<string, TreeEntry>;
 
@@ -58,14 +57,14 @@ export function rowLabel(row: Pick<InspectorChild, 'tag' | 'id' | 'classes'>): s
   return `${row.tag}${row.id === '' ? '' : `#${row.id}`}${row.classes.map((name) => `.${name}`).join('')}`;
 }
 
-/** What a row says for search, in words, at its end (`warn`: something to fix), or `null` for nothing to say. */
-export function rowMark({ seo }: Pick<InspectorChild, 'seo'>): { readonly text: string; readonly warn: boolean } | null {
+/** What a row says for search, in words, at its end (`warn`: something to fix), or `null` for nothing to say. `counts`: whether how many links are inside may be said. */
+export function rowMark({ seo }: Pick<InspectorChild, 'seo'>, counts = true): { readonly text: string; readonly warn: boolean } | null {
   const said: string[] = [];
   const unread = (name: InspectorUnread): boolean => seo.unread?.includes(name) ?? false;
   if (seo.headingLevel !== null) said.push(`Level ${seo.headingLevel}`);
   if (seo.image && !unread('alt')) said.push(seo.image.alt === null ? 'No alt' : seo.image.alt === '' ? 'Empty alt' : 'Has alt');
   if (seo.link) said.push(!seo.link.address ? 'No address' : seo.link.rel.length > 0 ? seo.link.rel.join(', ') : 'Link');
-  if (seo.links !== null) said.push(seo.links === 0 ? 'No links' : `${seo.links.toLocaleString('en-US')} ${seo.links === 1 ? 'link' : 'links'}`);
+  if (counts && seo.links !== null) said.push(seo.links === 0 ? 'No links' : `${seo.links.toLocaleString('en-US')} ${seo.links === 1 ? 'link' : 'links'}`);
   if (seo.lang) said.push(seo.lang);
   for (const name of seo.unread ?? []) said.push(`${name} not read`);
   return said.length === 0 ? null : { text: said.join(' · '), warn: seo.image?.alt === null };
@@ -82,28 +81,19 @@ export function pathSteps(tree: Tree, path: NodePath): string[] {
   }).filter(Boolean);
 }
 
-/** Whether two rows name the same element as far as the tree can tell (its children read for one hold for the other). */
-export const sameElement = (a: InspectorChild, b: InspectorChild): boolean =>
-  a.tag === b.tag && a.id === b.id && a.childElementCount === b.childElementCount && a.shadow === b.shadow && a.classes.length === b.classes.length && a.classes.every((name, i) => name === b.classes[i]);
-
-/** Whether two readings of a row say the same of it: its element, its text and what it says for search. */
-export const sameRow = (a: InspectorChild, b: InspectorChild): boolean => sameElement(a, b) && a.textPreview === b.textPreview && JSON.stringify(a.seo) === JSON.stringify(b.seo);
-
-/** Whether two readings of an element say the same of what is in it: as many children, and the same links in the same places. */
-const sameInside = (a: InspectorChild, b: InspectorChild): boolean => a.childElementCount === b.childElementCount && a.seo.links === b.seo.links && a.seo.linksAt === b.seo.linksAt;
+/** Whether two readings of a row say the same: if not, the details read with the one are not the other's. */
+export const sameRow = (a: InspectorChild, b: InspectorChild): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** An entry with nothing listed in it. */
-const closed = (path: NodePath, row: InspectorChild): TreeEntry => ({ path, row, kids: null, kidSet: null, more: false, expanded: false, mixed: false });
+const closed = (path: NodePath, row: InspectorChild): TreeEntry => ({ path, row, kids: null, kidSet: null, more: false, expanded: false });
 
-/** The row as it may be shown: without its link count while what is listed in it is of an earlier page. */
-export const shownRow = ({ row, mixed }: Pick<TreeEntry, 'row' | 'mixed'>): InspectorChild => (mixed ? { ...row, seo: { ...row.seo, links: null } } : row);
-
-/** `tree` without the entries under the `dropped` keys (their descendants: an entry's key is under each of its ancestors'). */
+/** Takes what is under the `dropped` keys out of `tree` (an entry's key is under each of its ancestors'). */
 function dropUnder(tree: Map<string, TreeEntry>, dropped: ReadonlySet<string>): void {
   if (dropped.size === 0) return;
   for (const key of [...tree.keys()]) {
-    for (let at = key.lastIndexOf('.'); at > 0; at = key.lastIndexOf('.', at - 1)) {
-      if (dropped.has(key.slice(0, at))) {
+    for (let at = key; at !== ROOT_KEY; ) {
+      at = at.slice(0, Math.max(0, at.lastIndexOf('.')));
+      if (dropped.has(at)) {
         tree.delete(key);
         break;
       }
@@ -112,50 +102,34 @@ function dropUnder(tree: Map<string, TreeEntry>, dropped: ReadonlySet<string>): 
 }
 
 /**
- * `tree` with the rows of what is `around` an answer, as they were read with it. What is listed in one stays, but is of an earlier
- * page (`mixed`) once the row says something else of it; with another element (another tag) in its place it goes.
+ * `tree` with the `rows` it has as they were read again. What is listed under one stays only while it has the same tag, id and
+ * number of children; otherwise it closes, and what was under it goes. (No other two readings are compared.)
  */
-function readAround(tree: Tree, around: readonly InspectorSearchMatch[]): Map<string, TreeEntry> {
+export function readAgain(tree: Tree, rows: readonly InspectorSearchMatch[]): Map<string, TreeEntry> {
   const next = new Map(tree);
-  for (const { path, node } of around) {
+  const dropped = new Set<string>();
+  for (const { path, node } of rows) {
     const key = pathKey(path);
     const had = next.get(key);
     if (!had) continue;
-    if (had.row.tag === node.tag) next.set(key, { ...had, row: node, mixed: had.kids !== null && (had.mixed || !sameInside(had.row, node)) });
-    else {
-      dropUnder(next, new Set([key]));
-      next.set(key, closed(path, node));
-    }
+    const same = had.row.tag === node.tag && had.row.id === node.id && had.row.childElementCount === node.childElementCount;
+    next.set(key, same ? { ...had, row: node } : closed(had.path, node));
+    if (!same) dropped.add(key);
   }
+  dropUnder(next, dropped);
   return next;
 }
 
-/** `row` without the facts one of the two readings had no room to read: they are no difference. */
-function readInBoth(row: InspectorChild, other: InspectorChild): InspectorChild {
-  const { seo } = row;
-  const skip = new Set([...(seo.unread ?? []), ...(other.seo.unread ?? [])]);
-  const counted = seo.links !== null && other.seo.links !== null;
-  return {
-    ...row,
-    seo: {
-      headingLevel: seo.headingLevel,
-      link: seo.link && { ...seo.link, rel: skip.has('rel') ? [] : seo.link.rel },
-      image: seo.image && { ...seo.image, alt: skip.has('alt') ? '' : seo.image.alt },
-      lang: skip.has('lang') ? null : seo.lang,
-      links: counted ? seo.links : null,
-      ...(counted ? { linksAt: seo.linksAt } : {}),
-    },
-  };
-}
-
-/** Whether any of `rows`, just read, says something else than the `tree` or the `matches` of a search did: the page has changed. */
-export function saysOtherwise(tree: Tree, matches: readonly InspectorSearchMatch[], rows: readonly InspectorSearchMatch[]): boolean {
-  const known = new Map(matches.map(({ path, node }) => [pathKey(path), node]));
-  return rows.some(({ path, node }) => {
-    const key = pathKey(path);
-    const had = tree.get(key)?.row ?? known.get(key);
-    return had !== undefined && !sameRow(readInBoth(had, node), readInBoth(node, had));
+/**
+ * `tree` with a node's answer: its row, and what those around it say for search. They were not read for themselves: each keeps
+ * the listing the node is in, with the id and number of children that is of, unless another element (another tag) is there now.
+ */
+export function readNode(tree: Tree, { path, row, around }: Pick<Extract<InspectorNodeAnswer, { status: 'ok' }>, 'path' | 'row' | 'around'>): Map<string, TreeEntry> {
+  const outer = around.map((read) => {
+    const had = tree.get(pathKey(read.path))?.row;
+    return had?.tag === read.node.tag ? { path: read.path, node: { ...had, seo: read.node.seo } } : read;
   });
+  return readAgain(tree, [...outer, { path, node: row }]);
 }
 
 /** The language the rows from `path` up say: the nearest one's. */
@@ -168,81 +142,31 @@ export function languageAt(tree: Tree, path: NodePath): string | null {
 }
 
 /**
- * `tree` with a children answer merged in: the rows around it, the node's row (the root's too), its children (appended
- * after the ones already loaded when `offset` continues them, else replacing them), `more`, and the
- * node opened. A child already in the tree keeps its own loaded children and state while its row
- * is unchanged and says the same of what is in it; else it starts afresh, and so does
- * everything under it. Children no longer listed are dropped with what is under them.
+ * `tree` with a children answer merged in: the node's row and its children's (`readAgain`), and the node opened. The first page
+ * replaces what was listed (what is no longer there goes, with what is under it); a later one is joined to the listing it
+ * follows, and to no other: with that one closed, or longer by now, only the row is taken.
  */
 export function mergeChildren(tree: Tree, answer: Extract<InspectorChildrenAnswer, { status: 'ok' }>): Map<string, TreeEntry> {
-  const next = readAround(tree, answer.around);
   const key = pathKey(answer.path);
-  const known = next.get(key);
+  const children = answer.children.map((node) => ({ path: [...answer.path, node.index], node }));
+  const read = readAgain(tree, [{ path: answer.path, node: answer.node }]);
+  const known = read.get(key);
   // Another element around it by now: what it was asked for went with the one before.
-  if (!known && tree.has(key)) return next;
-  const same = known?.kids == null || (!known.mixed && sameInside(known.row, answer.node));
-  const continues = known?.kids != null && answer.offset > 0 && answer.offset === known.kids.length;
-  const kids = continues ? [...known.kids!] : [];
+  if (!known && tree.size > 0) return read;
+  if (answer.offset > 0 && answer.offset !== known?.kids?.length) return read;
+  const next = readAgain(read, children);
+  const kids = answer.offset > 0 ? [...known!.kids!] : [];
+  for (const { path, node } of children) {
+    const child = pathKey(path);
+    if (!next.has(child)) next.set(child, closed(path, node));
+    kids.push(child);
+  }
   const kidSet = new Set(kids);
-  const dropped = new Set<string>();
-  for (const child of answer.children) {
-    const path = [...answer.path, child.index];
-    const childKey = pathKey(path);
-    const had = next.get(childKey);
-    if (had && same && !had.mixed && sameElement(had.row, child) && sameInside(had.row, child)) next.set(childKey, { ...had, row: child });
-    else {
-      if (had) dropped.add(childKey);
-      next.set(childKey, closed(path, child));
-    }
-    if (!kidSet.has(childKey)) {
-      kidSet.add(childKey);
-      kids.push(childKey);
-    }
-  }
-  if (!continues && known?.kids) {
-    for (const old of known.kids) {
-      if (!kidSet.has(old)) {
-        next.delete(old);
-        dropped.add(old);
-      }
-    }
-  }
-  dropUnder(next, dropped);
-  next.set(key, { path: answer.path, row: answer.node, kids, kidSet, more: answer.more, expanded: true, mixed: continues && !same });
+  const gone = new Set((known?.kids ?? []).filter((kid) => !kidSet.has(kid)));
+  for (const kid of gone) next.delete(kid);
+  dropUnder(next, gone);
+  next.set(key, { path: answer.path, row: answer.node, kids, kidSet, more: answer.more, expanded: true });
   return next;
-}
-
-/**
- * `tree` with the row at `key` as it was read again, and those around it. What is open under it stays, unless its element is
- * another one (its tag, its id) or what is in it is not what was (`sameInside`): then its children are not these, and it closes.
- */
-export function refreshRow(tree: Tree, key: string, row: InspectorChild, around: readonly InspectorSearchMatch[] = []): Map<string, TreeEntry> {
-  const next = readAround(tree, around);
-  const had = next.get(key);
-  if (!had) return next;
-  if (had.row.tag === row.tag && had.row.id === row.id && !had.mixed && sameInside(had.row, row)) next.set(key, { ...had, row });
-  else {
-    if (key === ROOT_KEY) next.clear();
-    dropUnder(next, new Set([key]));
-    next.set(key, closed(had.path, row));
-  }
-  return next;
-}
-
-/** `tree` with the rows it has of a later search's `matches`, and of the landmarks `around` them, as the search read them. */
-export function refreshMatches(tree: Tree, matches: readonly InspectorSearchMatch[], around: readonly InspectorSearchMatch[]): Tree {
-  let next: Tree = readAround(tree, around);
-  for (const { path, node } of matches) {
-    const had = next.get(pathKey(path));
-    if (had && !sameRow(had.row, node)) next = refreshRow(next, pathKey(path), node);
-  }
-  return next;
-}
-
-/** A match's row as it was read last: the tree's, which is never older (`refreshMatches`), unless another element has its place there. */
-export function matchRow(tree: Tree, match: InspectorSearchMatch): InspectorChild {
-  const entry = tree.get(pathKey(match.path));
-  return entry?.row.tag === match.node.tag ? shownRow(entry) : match.node;
 }
 
 /** What to open again once the page has changed: the rows whose children are read (parents first), and the row chosen. */

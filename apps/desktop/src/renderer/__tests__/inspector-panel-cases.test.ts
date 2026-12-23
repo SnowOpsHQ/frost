@@ -47,7 +47,7 @@ const BODY = rowOf(1, 'body', { childElementCount: 4 });
 const kids = (path: NodePath, node: InspectorChild, list: InspectorChild[], more = false, offset = 0, docToken = 'one'): InspectorChildrenAnswer => {
   listed.set(path.join('.'), node);
   for (const child of list) listed.set([...path, child.index].join('.'), child);
-  return { status: 'ok', docToken, path, node, offset, children: list, more, around: around(path) };
+  return { status: 'ok', docToken, path, node, offset, children: list, more };
 };
 /** The rows last listed, by path: what a node is read with, unless the page changed it since. */
 const listed = new Map<string, InspectorChild>();
@@ -78,8 +78,8 @@ const pressRow = (key: string) =>
 const twist = (key: string) => act(async () => row(key)!.querySelector<HTMLElement>('.inspector-twisty')!.click());
 const details = () => one('inspector-details');
 /** The panel on a page whose `<body>` is open, with `list` in it. */
-const opened = async (list: InspectorChild[], more = false) => {
-  await show(PAGE);
+const opened = async (list: InspectorChild[], more = false, documentSeq = 1) => {
+  await show(PAGE, documentSeq);
   await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY]));
   await twist('1');
   await say(children.at(-1)!, kids([1], BODY, list, more));
@@ -94,7 +94,7 @@ const type = (value: string) =>
 const searchFor = async (query: string, path: NodePath, node: InspectorChild, more = false, tooDeep = false) => {
   await type(query);
   await press(one('inspector-search-run'));
-  await say(searches.at(-1)!, { status: 'ok', docToken: 'one', matches: path.length === 0 ? [] : [{ path, node }], more, ...(tooDeep ? { tooDeep } : {}), around: [] } as InspectorSearchAnswer);
+  await say(searches.at(-1)!, { status: 'ok', docToken: 'one', matches: path.length === 0 ? [] : [{ path, node }], more, ...(tooDeep ? { tooDeep } : {}) } as InspectorSearchAnswer);
 };
 
 beforeEach(async () => {
@@ -122,6 +122,16 @@ panelCases('inspector', {
     expect(await deep('deep', [], false)).toBe(INSPECTOR_LABELS.searchTooDeep);
     expect(await deep('deeper', [], true)).toBe(`${INSPECTOR_LABELS.searchTooDeep} · ${INSPECTOR_LABELS.searchStopped}`);
     expect(await deep('deepest', [1], false)).toBe(`1 match · ${INSPECTOR_LABELS.searchTooDeep}`);
+    // A list that is full, and a page not searched whole: narrowing the search helps only the first.
+    await searchFor('some', [1], BODY, true);
+    expect(one('inspector-search-status')!.textContent).toBe(`1 match · ${INSPECTOR_LABELS.searchMore}`);
+    await type('part');
+    await press(one('inspector-search-run'));
+    await say(searches.at(-1)!, { status: 'ok', docToken: 'one', matches: [{ path: [1], node: BODY }], more: false, inPart: true });
+    expect(one('inspector-search-status')!.textContent).toBe(`1 match · ${INSPECTOR_LABELS.searchInPart}`);
+    await pressRow('1');
+    await sayNode(nodes.at(-1)!, 'x');
+    expect(one('inspector-search-status')!.textContent).toBe(`1 match ${INSPECTOR_LABELS.searchThen} · ${INSPECTOR_LABELS.searchInPart}`);
     await press(all('[data-testid="inspector-view"]').find((button) => button.dataset.view === 'rendered'));
     await say(sources.at(-1)!, { status: 'ok', docToken: 'one', kind: 'rendered', ref: 1, text: '<p>', truncated: true } as InspectorSourceAnswer);
     const findText = (value: string) =>
@@ -383,7 +393,7 @@ test('inspector-node-answers-with-its-row', async () => {
   expect(nodes).toHaveLength(3);
 });
 
-test('inspector-match-and-row-are-one-reading', async () => {
+test('inspector-search-is-of-its-moment', async () => {
   const link = (textPreview: string, rel: NonNullable<InspectorChild['seo']['link']>['rel']) => rowOf(0, 'a', { textPreview, seo: { headingLevel: null, link: { address: true, rel }, image: null, lang: null, links: null } });
   const match = () => one('inspector-search-match')!.textContent;
   await opened([link('Read A', ['nofollow'])]);
@@ -392,40 +402,114 @@ test('inspector-match-and-row-are-one-reading', async () => {
   expect(row('1.0')!.textContent).toContain('Read B');
   expect(row('1.0')!.textContent).toContain('sponsored');
   expect(text()).not.toContain('Read A');
-  // And changed again before it is chosen: the details read it last.
+  // And changed again before it is chosen: the row is the details', the match what was found then.
   await press(one('inspector-search-match'));
   await sayNode(nodes.at(-1)!, 'now', link('Read C', []));
-  expect(match()).toContain('Read C');
   expect(row('1.0')!.textContent).toContain('Read C');
-  expect(text()).not.toContain('Read B');
+  expect(details()!.textContent).toContain('Read C');
+  expect(match()).toContain('Read B');
+  expect(one('inspector-search-status')!.textContent).toBe(`1 match ${INSPECTOR_LABELS.searchThen}`);
   // Another element where one was listed: its row is the new one's.
   await searchFor('button', [1, 0], rowOf(0, 'button', { textPreview: 'Send' }));
   expect(row('1.0')!.dataset.tag).toBe('button');
-  // A match in a row not open yet, its place another element's by the time it is.
+  // A match in a row not open yet, its place another element's by the time it is: the tree is read again from its top first.
   const MAIN = rowOf(1, 'main', { childElementCount: 1 });
-  await opened([rowOf(0, 'p'), MAIN]);
+  const other = [rowOf(0, 'p', { textPreview: 'Instead' })];
+  await opened([rowOf(0, 'p'), MAIN], false, 2);
   await searchFor('a', [1, 1, 0], link('Read D', []));
   const reads = nodes.length;
   await press(one('inspector-search-match'));
-  await say(children.at(-1)!, kids([1, 1], MAIN, [rowOf(0, 'p', { textPreview: 'Instead' })]));
+  await say(children.at(-1)!, kids([1, 1], MAIN, other));
+  expect(one('inspector-status')!.textContent).toBe('');
+  expect(children.at(-1)!.input).toMatchObject({ path: [], offset: 0 });
+  await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY]));
+  await say(children.at(-1)!, kids([1], BODY, [rowOf(0, 'p'), MAIN]));
+  await say(children.at(-1)!, kids([1, 1], MAIN, other));
   expect(match()).toContain('Read D');
   expect(one('inspector-status')!.textContent).toBe(INSPECTOR_REFUSAL_MESSAGES['not-found']);
   expect(nodes).toHaveLength(reads);
   expect(all('[aria-selected="true"]')).toHaveLength(0);
 });
 
+const picked = (path: NodePath, tag: string) => ({ status: 'picked', docToken: 'one', path, tag }) as never;
+const pick = () => (main.pick as Asked<unknown, never>[]).at(-1)!;
+const showView = (view: string) => press(all('[data-testid="inspector-view"]').find((button) => button.dataset.view === view));
+
+test('inspector-another-element-is-not-the-one-chosen', async () => {
+  const start = async (documentSeq: number) => {
+    await opened([rowOf(0, 'h1'), rowOf(1, 'p')], false, documentSeq);
+    await press(one('inspector-pick'));
+    await say(pick(), picked([1, 0], 'h1'));
+    expect(one('inspector-status')!.textContent).toBe('Element picked.');
+  };
+  // Its details shown, or still awaited: another element is read in its place, and has neither them nor "Element picked".
+  for (const awaited of [false, true]) {
+    await start(awaited ? 2 : 1);
+    if (!awaited) await sayNode(nodes.at(-1)!, 'old');
+    const asked = nodes.length;
+    await searchFor('p', [1, 0], rowOf(0, 'p'));
+    if (awaited) await sayNode(nodes.at(-1)!, 'late', rowOf(0, 'h1'));
+    expect(row('1.0')!.dataset.tag).toBe('p');
+    expect(all('[aria-selected="true"]')).toHaveLength(0);
+    expect(details()).toBeNull();
+    expect(one('inspector-status')!.textContent).toBe('');
+    expect(nodes).toHaveLength(asked);
+  }
+  // Picked, and another element's place by the time the tree is there: it is not the one picked.
+  await opened([rowOf(0, 'p')], false, 3);
+  const reads = nodes.length;
+  await press(one('inspector-pick'));
+  await say(pick(), picked([1, 0], 'h1'));
+  await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY]));
+  await say(children.at(-1)!, kids([1], BODY, [rowOf(0, 'p')]));
+  expect(one('inspector-status')!.textContent).toBe(INSPECTOR_REFUSAL_MESSAGES['not-found']);
+  expect(nodes).toHaveLength(reads);
+});
+
+test('inspector-show-more-follows-its-own-listing', async () => {
+  const GROWN = { ...BODY, childElementCount: 5 };
+  await opened([rowOf(0, 'p'), rowOf(1, 'p')], true);
+  await press(one('inspector-show-more'));
+  // An element more by now: the next page is not of this listing, which is read from its start to where it was, and on.
+  await say(children.at(-1)!, kids([1], GROWN, [rowOf(2, 'h2')], true, 2));
+  expect(children.at(-1)!.input).toMatchObject({ path: [1], offset: 0 });
+  await say(children.at(-1)!, kids([1], GROWN, [rowOf(0, 'hr'), rowOf(1, 'p')], true));
+  expect(children.at(-1)!.input).toMatchObject({ path: [1], offset: 2 });
+  await say(children.at(-1)!, kids([1], GROWN, [rowOf(2, 'p'), rowOf(3, 'h2')], true, 2));
+  expect(all('[data-testid="inspector-row"]').map((item) => item.dataset.tag)).toEqual(['html', 'head', 'body', 'hr', 'p', 'p', 'h2']);
+});
+
+test('inspector-focus-asked-for-is-taken-back', async () => {
+  await opened([rowOf(0, 'h1'), rowOf(1, 'p')]);
+  // Picked where no tree is shown: its row cannot take the focus yet, and by then it is not to.
+  const inRendered = async () => {
+    await showView('rendered');
+    await press(one('inspector-pick'));
+    await say(pick(), picked([1, 0], 'h1'));
+    await sayNode(nodes.at(-1)!, 'x');
+    await showView('tree');
+  };
+  await inRendered();
+  expect(row('1.0')!.getAttribute('aria-selected')).toBe('true');
+  expect(focused()).not.toBe(row('1.0'));
+  await inRendered();
+  await act(async () => one('inspector-search-query')!.focus());
+  await type('p');
+  await act(async () => void one<HTMLFormElement>('inspector-search')!.requestSubmit());
+  await say(searches.at(-1)!, { status: 'ok', docToken: 'one', matches: [{ path: [1, 1], node: rowOf(1, 'p', { textPreview: 'new' }) }], more: false });
+  expect(focused()).toBe(one('inspector-search-query'));
+});
+
 test('inspector-pick-leaves-a-focus-moved-while-picking', async () => {
   await opened([rowOf(0, 'h1')]);
-  const picked = (path: NodePath) => ({ status: 'picked', docToken: 'one', path }) as never;
-  const pick = () => (main.pick as Asked<unknown, never>[]).at(-1)!;
   await press(one('inspector-pick'));
   await goElsewhere();
-  await say(pick(), picked([1, 0]));
+  await say(pick(), picked([1, 0], 'h1'));
   expect(row('1.0')!.getAttribute('aria-selected')).toBe('true');
   expect(focused()).toBe(elsewhere());
   // Left where it was, it goes with the pick.
   await press(one('inspector-pick'));
-  await say(pick(), picked([1, 0]));
+  await say(pick(), picked([1, 0], 'h1'));
   expect(focused()).toBe(row('1.0'));
 });
 

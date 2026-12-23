@@ -99,13 +99,11 @@ export const InspectorChildSchema = z.strictObject({
     image: z.strictObject({ alt: text(L.maxTextPreviewChars).nullable(), file: text(L.maxNameChars) }).nullable(),
     lang: text(L.maxNameChars).nullable(),
     links: count.max(L.maxLinkScan).nullable(),
-    linksAt: z.int().min(0).max(0xffff_ffff).optional(),
     unread: z.array(z.enum(INSPECTOR_UNREAD)).max(INSPECTOR_UNREAD.length).optional(),
   }),
 }) satisfies z.ZodType<InspectorChild>;
 
 const located = z.strictObject({ path: NodePathSchema, node: InspectorChildSchema });
-const around = z.array(located).max(L.maxPathDepth);
 
 export const InspectorChildrenAnswerSchema = z.discriminatedUnion('status', [
   z.strictObject({
@@ -116,7 +114,6 @@ export const InspectorChildrenAnswerSchema = z.discriminatedUnion('status', [
     offset: index,
     children: z.array(InspectorChildSchema).max(L.maxChildren),
     more: z.boolean(),
-    around,
   }),
   InspectorRefusedSchema,
 ]) satisfies z.ZodType<InspectorChildrenAnswer>;
@@ -144,12 +141,12 @@ export const InspectorNodeSchema = z.strictObject({
 }) satisfies z.ZodType<InspectorNode>;
 
 export const InspectorNodeAnswerSchema = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('ok'), docToken: DocTokenSchema, path: NodePathSchema, node: InspectorNodeSchema, row: InspectorChildSchema, around }),
+  z.strictObject({ status: z.literal('ok'), docToken: DocTokenSchema, path: NodePathSchema, node: InspectorNodeSchema, row: InspectorChildSchema, around: z.array(located).max(L.maxPathDepth) }),
   InspectorRefusedSchema,
 ]) satisfies z.ZodType<InspectorNodeAnswer>;
 
 export const InspectorPickAnswerSchema = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('picked'), docToken: DocTokenSchema, path: NodePathSchema }),
+  z.strictObject({ status: z.literal('picked'), docToken: DocTokenSchema, path: NodePathSchema, tag: TagSchema }),
   InspectorRefusedSchema,
 ]) satisfies z.ZodType<InspectorPickAnswer>;
 
@@ -161,8 +158,8 @@ export const InspectorSearchAnswerSchema = z.discriminatedUnion('status', [
     docToken: DocTokenSchema,
     matches: z.array(located).max(INSPECTOR_SEARCH_LIMITS.maxResults),
     more: z.boolean(),
+    inPart: z.literal(true).optional(),
     tooDeep: z.literal(true).optional(),
-    around: z.array(located).max(INSPECTOR_SEARCH_LIMITS.maxAround),
   }),
   InspectorRefusedSchema,
 ]) satisfies z.ZodType<InspectorSearchAnswer>;

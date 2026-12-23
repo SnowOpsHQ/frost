@@ -73,7 +73,6 @@ function pathTo(el: Element): NodePath {
   for (let at: Element = el; at.parentElement !== null; at = at.parentElement) path.unshift([...at.parentElement.children].indexOf(at));
   return path;
 }
-type Page = ReturnType<typeof page>;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('tree and token', () => {
@@ -94,7 +93,7 @@ describe('tree and token', () => {
     const body = InspectorChildrenAnswerSchema.parse(p.children([1]));
     if (body.status !== 'ok') throw new Error('not ok');
     expect(body.children.map((c) => c.tag)).toEqual(['header', 'main', 'footer']);
-    expect(body.children[0]).toEqual({ index: 0, tag: 'header', id: 'top', classes: ['site', 'bar'], childElementCount: 1, textPreview: '', shadow: false, seo: { headingLevel: null, link: null, image: null, lang: null, links: 1, linksAt: expect.any(Number) } });
+    expect(body.children[0]).toEqual({ index: 0, tag: 'header', id: 'top', classes: ['site', 'bar'], childElementCount: 1, textPreview: '', shadow: false, seo: { headingLevel: null, link: null, image: null, lang: null, links: 1 } });
     // The open shadow root is shown, not entered.
     (p.document.getElementById('host') as HTMLElement).attachShadow({ mode: 'open' }).innerHTML = '<p>inside</p>';
     const main = InspectorChildrenAnswerSchema.parse(p.children([1, 1]));
@@ -163,7 +162,7 @@ describe('tree and token', () => {
     const root = InspectorChildrenAnswerSchema.parse(p.children([]));
     expect(root).toMatchObject({ node: { seo: { ...none, lang: 'en' } } });
     // One read of `<body>` and one of `<main>` hold every row's facts.
-    expect(facts([1])).toEqual([{ ...none, links: 1, linksAt: expect.any(Number) }, { ...none, lang: 'fr' }, { ...none, links: 0, linksAt: expect.any(Number) }, none]);
+    expect(facts([1])).toEqual([{ ...none, links: 1 }, { ...none, lang: 'fr' }, { ...none, links: 0 }, none]);
     expect(facts([1, 1])).toEqual([
       { ...none, headingLevel: 2 },
       none,
@@ -217,7 +216,7 @@ describe('tree and token', () => {
     const langs = seo(`<p lang="${space(1_200)}de">a</p><p lang="fr">b</p>`);
     expect(langs.map((facts) => [facts.lang, facts.unread ?? []])).toEqual([['', ['lang']], ['fr', []]]);
     const files = seo(`<img alt="a" src="/${'d'.repeat(1_200)}/logo.png"><img alt="b" src="/jar.png">`);
-    expect(files.map((facts) => facts.image!.file)).toEqual(['', 'jar.png']);
+    expect(files.map((facts) => [facts.image!.file, facts.unread ?? []])).toEqual([['', ['file name']], ['jar.png', []]]);
     // A `data:` address is known by its first characters: it takes nothing from the rest.
     expect(seo(`<img alt="a" src="data:image/png;base64,${'A'.repeat(5_000)}"><a href="/x" rel="${space(800)}ugc">b</a>`)[1]!.link!.rel).toEqual(['ugc']);
     // The details have a budget of their own, and mark a value they did not get to.
@@ -323,41 +322,24 @@ describe('node details', () => {
     expect(listed(1).seo.link!.rel).toEqual(['ugc']);
   });
 
-  test('inspector-answers-with-what-is-around', () => {
-    const p = page('<nav><p><a id="one" href="/1">One</a></p><a id="two">Two</a></nav>', { limits: { maxAround: 2 } as Partial<InspectorScriptLimits> });
-    type Around = { around: { path: NodePath; node: { index: number; tag: string; seo: { links: number | null; linksAt?: number } } }[] };
-    const around = (answer: Record<string, unknown>) => (answer as unknown as Around).around;
-    const listed = InspectorChildrenAnswerSchema.parse(p.children([1, 0, 0]));
-    const node = InspectorNodeAnswerSchema.parse(p.node([1, 0, 0]));
-    const rows = around(node as never);
-    expect(rows.map(({ path, node: { index, tag } }) => [path, index, tag])).toEqual([
+  test('inspector-node-answers-with-what-is-around', () => {
+    const p = page('<nav lang="en"><p><a href="/1">One</a></p></nav>');
+    const around = () => {
+      const answer = InspectorNodeAnswerSchema.parse(p.node([1, 0, 0]));
+      if (answer.status !== 'ok') throw new Error('not ok');
+      return answer.around;
+    };
+    expect(around().map(({ path, node: { index, tag } }) => [path, index, tag])).toEqual([
       [[], 0, 'html'],
       [[1], 1, 'body'],
       [[1, 0], 0, 'nav'],
     ]);
-    // The rows a listing of each one's parent has of it.
-    expect(rows[2]!.node).toEqual((p.children([1]) as { children: unknown[] }).children[0]);
-    expect(around(listed as never)).toEqual(rows);
-    expect(around(p.children([]))).toEqual([]);
-    // One link for another: as many, elsewhere.
-    const was = rows[2]!.node.seo;
-    expect(was.links).toBe(1);
-    expect(around(p.node([1, 0, 0]))[2]!.node.seo).toEqual(was);
-    p.document.querySelector('#one')!.removeAttribute('href');
-    p.document.querySelector('#two')!.setAttribute('href', '/2');
-    const now = around(p.node([1, 0, 0]))[2]!.node.seo;
-    expect(now.links).toBe(1);
-    expect(now.linksAt).not.toBe(was.linksAt);
-    // A search's: each landmark a match is in, once.
-    const search = (q: Page, query: string) => InspectorSearchAnswerSchema.parse(q.call({ op: 'search', token: q.token(), mode: 'selector', query }));
-    const links = search(p, 'a');
-    expect(around(links as never).map(({ path, node: { tag } }) => [path, tag])).toEqual([[[1, 0], 'nav']]);
-    expect(links).toMatchObject({ more: false, matches: [{ path: [1, 0, 0, 0] }, { path: [1, 0, 1] }] });
-    // More landmarks than an answer holds: it stops before the match that is in them.
-    p.document.body.insertAdjacentHTML('beforeend', '<footer><a>Three</a></footer><aside><a>Four</a></aside>');
-    const cut = search(p, 'a');
-    expect(around(cut as never)).toHaveLength(2);
-    expect(cut).toMatchObject({ more: true, matches: [{}, {}, { path: [1, 1, 0] }] });
+    // As they are now, and as a listing of each one's parent has them.
+    p.document.querySelector('nav')!.setAttribute('lang', 'fr');
+    expect(around()[2]!.node).toMatchObject({ seo: { lang: 'fr', links: 1 } });
+    expect(around()[2]!.node).toEqual((p.children([1]) as { children: unknown[] }).children[0]);
+    expect(p.children([1, 0])).not.toHaveProperty('around');
+    expect(p.call({ op: 'search', token: p.token(), mode: 'selector', query: 'a' })).not.toHaveProperty('around');
   });
 
   test('inspector-region-agrees-with-regions', () => {
@@ -445,7 +427,7 @@ describe('pick', () => {
     p.trusted(h1, p.mouse('mousedown'));
     p.trusted(h1, p.mouse('mouseup'));
     const click = p.trusted(h1, p.mouse('click'));
-    await expect(picking).resolves.toEqual({ status: 'picked', docToken: p.token(), path: pathTo(h1) });
+    await expect(picking).resolves.toEqual({ status: 'picked', docToken: p.token(), path: pathTo(h1), tag: 'h1' });
     expect(click.defaultPrevented).toBe(true);
     expect(heard).toEqual([]);
     // The selection outline stays until cleared; the page's own nodes are as they were.
@@ -485,7 +467,7 @@ describe('pick', () => {
     expect(p.state().pick).not.toBeNull();
     // The click picks the element under the cover (the frame itself: nothing inside it is reached).
     const click = p.trusted(host, new p.window.MouseEvent('click', { ...at, button: 0 }));
-    await expect(picking).resolves.toEqual({ status: 'picked', docToken: p.token(), path: pathTo(frame) });
+    await expect(picking).resolves.toEqual({ status: 'picked', docToken: p.token(), path: pathTo(frame), tag: 'iframe' });
     expect(click.defaultPrevented).toBe(true);
     expect(heard).toEqual([]);
     expect(asked).toEqual([
@@ -692,14 +674,14 @@ describe('search and source', () => {
     expect(search(exact, 'text', 'hit')).toMatchObject({ status: 'ok', more: false });
     // The visit budget stops a search before the end of a large document.
     const tight = page(`${'<div><i>x</i></div>'.repeat(40)}<p>late</p>`, { limits: { maxNodesVisited: 30 } as Partial<InspectorScriptLimits> });
-    expect(search(tight, 'text', 'late')).toMatchObject({ status: 'ok', matches: [], more: true });
+    expect(search(tight, 'text', 'late')).toMatchObject({ status: 'ok', matches: [], more: false, inPart: true });
     expect(search(tight, 'selector', 'i')).toMatchObject({ status: 'ok', more: true });
     expect((search(tight, 'selector', 'i').matches ?? []).length).toBeLessThanOrEqual(30);
     // Every node looked at counts, comments and elements without text included.
     const comments = page(`${'<!--c-->'.repeat(40)}<p>late</p>`, { limits: { maxNodesVisited: 30 } as Partial<InspectorScriptLimits> });
-    expect(search(comments, 'text', 'late')).toMatchObject({ status: 'ok', matches: [], more: true });
+    expect(search(comments, 'text', 'late')).toMatchObject({ status: 'ok', matches: [], inPart: true });
     const empties = page(`${'<b></b>'.repeat(40)}<p>late</p>`, { limits: { maxNodesVisited: 30 } as Partial<InspectorScriptLimits> });
-    expect(search(empties, 'text', 'late')).toMatchObject({ status: 'ok', matches: [], more: true });
+    expect(search(empties, 'text', 'late')).toMatchObject({ status: 'ok', matches: [], inPart: true });
     expect(search(page(`${'<!--c-->'.repeat(10)}<p>late</p>`, { limits: { maxNodesVisited: 30 } as Partial<InspectorScriptLimits> }), 'text', 'late')).toMatchObject({ status: 'ok', more: false, matches: [{ node: { tag: 'p' } }] });
     // A selector match deeper than a path may be is left out (its ancestor chain is checked first).
     const deep = page(`${'<div>'.repeat(8)}<i class="deep">x</i>${'</div>'.repeat(8)}<i class="deep">y</i>`, { limits: { maxPathDepth: 5 } as Partial<InspectorScriptLimits> });
@@ -708,7 +690,7 @@ describe('search and source', () => {
     expect(search(deep, 'selector', '.deep')).toMatchObject({ more: false, tooDeep: true });
     expect(search(deep, 'text', 'x')).toMatchObject({ matches: [], more: false, tooDeep: true });
     expect(search(deep, 'text', 'y')).not.toHaveProperty('tooDeep');
-    expect(search(deep, 'text', 'nowhere')).toEqual({ status: 'ok', docToken: expect.any(String), matches: [], more: false, around: [] });
+    expect(search(deep, 'text', 'nowhere')).toEqual({ status: 'ok', docToken: expect.any(String), matches: [], more: false });
     // Another document's token.
     expect(search(p, 'text', 'hit', 'f'.repeat(32))).toEqual({ status: 'stale' });
     expect(source(p, 'f'.repeat(32))).toEqual({ status: 'stale' });
@@ -718,7 +700,9 @@ describe('search and source', () => {
     const p = page(`<p>${'x'.repeat(9_000)} needle</p><p>pin</p>`);
     const search = (query: string) => InspectorSearchAnswerSchema.parse(p.call({ op: 'search', token: p.token(), mode: 'text', query }));
     // The end of a long text was not read: nothing found is not "nowhere on the page".
-    expect(search('needle')).toMatchObject({ status: 'ok', matches: [], more: true });
+    expect(search('needle')).toMatchObject({ status: 'ok', matches: [], more: false, inPart: true });
+    // Nor is what was found the first of a longer list: narrowing the search shows no more.
+    expect(search('pin')).toMatchObject({ matches: [{ path: [1, 1] }], more: false, inPart: true });
     const short = page('<p>pin</p>');
     expect(InspectorSearchAnswerSchema.parse(short.call({ op: 'search', token: short.token(), mode: 'text', query: 'needle' }))).toMatchObject({ matches: [], more: false });
   });

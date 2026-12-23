@@ -11,7 +11,7 @@ import { createInspectorService, inspectorTabs, type InspectorContents, type Ins
 const TOKEN = 'a'.repeat(32);
 const OTHER = 'b'.repeat(32);
 const ROW = { index: 0, tag: 'html', id: '', classes: [], childElementCount: 2, textPreview: '', shadow: false, seo: { headingLevel: null, link: null, image: null, lang: null, links: null } };
-const CHILDREN = { status: 'ok', docToken: TOKEN, path: [], node: ROW, offset: 0, children: [{ ...ROW, tag: 'head' }], more: false, around: [] };
+const CHILDREN = { status: 'ok', docToken: TOKEN, path: [], node: ROW, offset: 0, children: [{ ...ROW, tag: 'head' }], more: false };
 const NODE = {
   status: 'ok',
   docToken: TOKEN,
@@ -179,14 +179,14 @@ describe('inspector service', () => {
     const next = pending();
     contents.answer = () => next.promise;
     const second = service.pick(1, TOKEN);
-    next.answer({ status: 'picked', docToken: TOKEN, path: [1, 0] });
-    expect(await second).toEqual({ status: 'picked', docToken: TOKEN, path: [1, 0] });
+    next.answer({ status: 'picked', docToken: TOKEN, path: [1, 0], tag: 'h1' });
+    expect(await second).toEqual({ status: 'picked', docToken: TOKEN, path: [1, 0], tag: 'h1' });
     for (const [raw, reason] of [
       [null, 'cancelled'],
       [{ status: 'stale' }, 'stale'],
-      [{ status: 'picked', docToken: OTHER, path: [1] }, 'stale'],
-      [{ status: 'picked', docToken: TOKEN, path: new Array(INSPECTOR_LIMITS.maxPathDepth + 1).fill(0) }, 'failed'],
-      [{ status: 'picked', docToken: TOKEN, path: [-1] }, 'failed'],
+      [{ status: 'picked', docToken: OTHER, path: [1], tag: 'body' }, 'stale'],
+      [{ status: 'picked', docToken: TOKEN, path: new Array(INSPECTOR_LIMITS.maxPathDepth + 1).fill(0), tag: 'p' }, 'failed'],
+      [{ status: 'picked', docToken: TOKEN, path: [-1], tag: 'p' }, 'failed'],
     ] as const) {
       contents.answer = () => raw;
       expect(await service.pick(1, TOKEN)).toEqual({ status: 'refused', reason });
@@ -245,7 +245,7 @@ describe('inspector service', () => {
 
 describe('search and sources', () => {
   const MATCH = { path: [1, 0], node: { ...ROW, index: 0, tag: 'h1' } };
-  const SEARCH = { status: 'ok', docToken: TOKEN, matches: [MATCH], more: false, around: [] };
+  const SEARCH = { status: 'ok', docToken: TOKEN, matches: [MATCH], more: false };
   const SOURCE = { status: 'ok', docToken: TOKEN, text: '<!DOCTYPE html>\n<html></html>', truncated: false };
   /** The page's answers: its token, a search, a source. */
   const pageAnswers =

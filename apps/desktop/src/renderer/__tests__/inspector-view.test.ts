@@ -50,7 +50,7 @@ const URL_A = 'https://www.example.com/a';
 const NO_FACTS: InspectorRowFacts = { headingLevel: null, link: null, image: null, lang: null, links: null };
 const row = (index: number, tag: string, childElementCount = 0, extra: Partial<InspectorChild> = {}): InspectorChild => ({ index, tag, id: '', classes: [], childElementCount, textPreview: '', shadow: false, seo: NO_FACTS, ...extra });
 type Ok = Extract<InspectorChildrenAnswer, { status: 'ok' }>;
-const answer = (path: number[], node: InspectorChild, children: InspectorChild[], more = false, offset = 0): Ok => ({ status: 'ok', docToken: TOKEN, path, node, offset, children, more, around: [] });
+const answer = (path: number[], node: InspectorChild, children: InspectorChild[], more = false, offset = 0): Ok => ({ status: 'ok', docToken: TOKEN, path, node, offset, children, more });
 
 /** `<html>` with head and body; body with a header, a main (with an h1) and a footer. */
 function sampleTree(): Tree {
@@ -92,8 +92,11 @@ describe('inspector view', () => {
     // A value too long to read is not one that is missing.
     expect(mark({ link: { address: true, rel: [] }, unread: ['rel'] })).toEqual({ text: 'Link · rel not read', warn: false });
     expect(mark({ image: { alt: '', file: '' }, unread: ['alt'] })).toEqual({ text: 'alt not read', warn: false });
+    expect(mark({ image: { alt: '', file: '' }, unread: ['file name'] })).toEqual({ text: 'Empty alt · file name not read', warn: false });
     expect(mark({ lang: '', unread: ['lang'] })).toEqual({ text: 'lang not read', warn: false });
     expect(mark({ lang: 'fr', links: 2 })!.text).toBe('2 links · fr');
+    // How many links are inside is not said of a landmark that is open, or beside a search.
+    expect(rowMark(row(0, 'nav', 1, { seo: { ...NO_FACTS, links: 2, lang: 'fr' } }), false)).toEqual({ text: 'fr', warn: false });
     // An image has no text of its own: its alt stands for it, or its file.
     const image = (alt: string | null) => row(0, 'img', 0, { seo: { ...NO_FACTS, image: { alt, file: 'jar.png' } } });
     expect([image('A jar'), image(''), image(null), row(0, 'p', 0, { textPreview: 'Text' }), row(0, 'p')].map(rowPreview)).toEqual(['A jar', 'jar.png', 'jar.png', 'Text', '']);
@@ -170,6 +173,13 @@ describe('inspector view', () => {
     const changed = mergeChildren(tree, answer([1], row(1, 'body', 3), [row(0, 'header'), row(1, 'section', 1), row(2, 'footer')]));
     expect(changed.get('1.1')).toMatchObject({ kids: null, kidSet: null, expanded: false, row: { tag: 'section' } });
     expect(changed.has('1.1.0')).toBe(false);
+    // As many children is what its listing was of: with one more, what was read under it goes.
+    const grown = mergeChildren(tree, answer([1], row(1, 'body', 3), [row(0, 'header'), row(1, 'main', 2), row(2, 'footer')]));
+    expect([grown.get('1.1')!.kids, grown.has('1.1.0')]).toEqual([null, false]);
+    // A later page of a listing that is no longer the one it follows: the listing closes, and none is joined to it.
+    const paged = mergeChildren(tree, answer([1], row(1, 'body', 3), [row(0, 'header'), row(1, 'main', 1)], true));
+    expect(mergeChildren(paged, answer([1], row(1, 'body', 4), [row(2, 'aside')], true, 2)).get('1')).toMatchObject({ kids: null, expanded: false, row: { childElementCount: 4 } });
+    expect(mergeChildren(paged, answer([1], row(1, 'body', 3), [row(1, 'main')], false, 1)).get('1')!.kids).toEqual(['1.0', '1.1']);
     // A child no longer listed goes, with what is under it.
     const fewer = mergeChildren(tree, answer([1], row(1, 'body', 1), [row(0, 'header')]));
     expect([...fewer.keys()].sort()).toEqual(['', '0', '1', '1.0']);
@@ -247,7 +257,7 @@ describe('inspector view', () => {
       ['link rel=canonical', 'https://example.com/c'],
       ['Language', '(not set)'],
     ]);
-    expect(pickOutcomeText({ status: 'picked', docToken: TOKEN, path: [1] })).toBe('Element picked.');
+    expect(pickOutcomeText({ status: 'picked', docToken: TOKEN, path: [1], tag: 'body' })).toBe('Element picked.');
     expect(pickOutcomeText({ status: 'refused', reason: 'cancelled' })).toBe(INSPECTOR_REFUSAL_MESSAGES.cancelled);
     expect(pickOutcomeText(null)).toBe(INSPECTOR_REFUSAL_MESSAGES.failed);
   });
@@ -256,7 +266,7 @@ describe('inspector view', () => {
     // The rail lists the Inspector after Changes, and the feature owns its palette jump.
     expect(SEO_PANELS.map((panel) => panel.id).slice(-2)).toEqual(['changes', 'inspector']);
     expect(FEATURE_PANEL_JUMPS).toContain('inspector');
-    const picked: InspectorPickAnswer = { status: 'picked', docToken: TOKEN, path: [1, 1, 0] };
+    const picked: InspectorPickAnswer = { status: 'picked', docToken: TOKEN, path: [1, 1, 0], tag: 'h1' };
     const api = { pick: vi.fn(async (_tabId: number): Promise<InspectorPickAnswer> => picked) };
     const registry = createPaletteRegistry();
     registry.register(...builtinPaletteSources(new Proxy({}, { get: () => vi.fn(async () => true) }) as PaletteApi), ...inspectorPaletteSources(api));

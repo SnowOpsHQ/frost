@@ -27,7 +27,7 @@ import { appRouter, createSenderPolicy, type InspectorService, type IpcContext }
 const WINDOW_ID = 7;
 const TOKEN = '0123456789abcdef0123456789abcdef';
 const ROW = { index: 0, tag: 'html', id: '', classes: [], childElementCount: 2, textPreview: '', shadow: false, seo: { headingLevel: null, link: null, image: null, lang: null, links: null } };
-const CHILDREN: InspectorChildrenAnswer = { status: 'ok', docToken: TOKEN, path: [], node: ROW, offset: 0, children: [{ ...ROW, tag: 'body', index: 1 }], more: false, around: [] };
+const CHILDREN: InspectorChildrenAnswer = { status: 'ok', docToken: TOKEN, path: [], node: ROW, offset: 0, children: [{ ...ROW, tag: 'body', index: 1 }], more: false };
 const NODE: InspectorNodeAnswer = {
   status: 'ok',
   docToken: TOKEN,
@@ -46,9 +46,9 @@ const NODE: InspectorNodeAnswer = {
   row: { ...ROW, tag: 'h1', childElementCount: 0 },
   around: [],
 };
-const PICKED: InspectorPickAnswer = { status: 'picked', docToken: TOKEN, path: [1, 0] };
+const PICKED: InspectorPickAnswer = { status: 'picked', docToken: TOKEN, path: [1, 0], tag: 'h1' };
 const OK: InspectorAck = { status: 'ok' };
-const SEARCH: InspectorSearchAnswer = { status: 'ok', docToken: TOKEN, matches: [{ path: [1, 0], node: { ...ROW, tag: 'h1' } }], more: false, around: [] };
+const SEARCH: InspectorSearchAnswer = { status: 'ok', docToken: TOKEN, matches: [{ path: [1, 0], node: { ...ROW, tag: 'h1' } }], more: false };
 const SOURCE: InspectorSourceAnswer = { status: 'ok', kind: 'rendered', docToken: TOKEN, ref: 3, text: '<!DOCTYPE html>\n<html></html>', truncated: false };
 const COPIED: InspectorCopySourceAnswer = { status: 'copied', kind: 'rendered', truncated: false };
 
