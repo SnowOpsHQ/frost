@@ -172,7 +172,7 @@ export function measurePage(env: SpeedEnvironment, loadLibrary: () => WebVitalsL
     vitals: { lcp: number | null; cls: number | null; inp: number | null; fcp: number | null; ttfb: number | null };
     resources: ResourceRecord[];
     total: number;
-    overflow: { transfer: number; encoded: number; decoded: number; weight: number };
+    overflow: { transfer: number; encoded: number; decoded: number; weight: number; unavailable: number };
     bufferFull: boolean;
     /** Bumped when the URL changes inside the document: the resources start again. */
     epoch: number;
@@ -203,7 +203,7 @@ export function measurePage(env: SpeedEnvironment, loadLibrary: () => WebVitalsL
       st.boundary = boundary;
       st.resources = st.resources.filter((record) => record.start >= boundary);
       st.total = st.resources.length;
-      st.overflow = { transfer: 0, encoded: 0, decoded: 0, weight: 0 };
+      st.overflow = { transfer: 0, encoded: 0, decoded: 0, weight: 0, unavailable: 0 };
       st.soft = true;
       st.dom = null;
     }
@@ -215,7 +215,7 @@ export function measurePage(env: SpeedEnvironment, loadLibrary: () => WebVitalsL
       vitals: { lcp: null, cls: null, inp: null, fcp: null, ttfb: null },
       resources: [],
       total: 0,
-      overflow: { transfer: 0, encoded: 0, decoded: 0, weight: 0 },
+      overflow: { transfer: 0, encoded: 0, decoded: 0, weight: 0, unavailable: 0 },
       bufferFull: false,
       epoch: 0,
       url: withoutFragment(env.document.URL),
@@ -298,6 +298,7 @@ export function measurePage(env: SpeedEnvironment, loadLibrary: () => WebVitalsL
         o.encoded = Math.min(o.encoded + encoded, L.maxBytes);
         o.decoded = Math.min(o.decoded + decoded, L.maxBytes);
         o.weight = Math.min(o.weight + (transfer > 0 ? transfer : encoded), L.maxBytes);
+        if (transfer === 0 && encoded === 0 && decoded === 0) o.unavailable = Math.min(o.unavailable + 1, L.maxCount);
         return;
       }
       const name = typeof entry.name === 'string' ? entry.name : '';

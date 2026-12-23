@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Finding, NavigationReport, SeoAudit, SpeedReport, VitalReading } from '@app/seo-core';
 import { INP_HINT, LOADED_HIDDEN_HINT, NAVIGATION_PHASE_MIN_WIDTH, SPEED_SOURCE_LABELS, WAYLAND_HINT, WAYLAND_PAINT_NOTE } from '@app/specs/seo-speed.spec';
-import { agoText, barWidth, loadTimeline, meterGeometry, missingVitalText, speedNotes, openableResource, requestWords, shareText, shownSpeed, sizeText, thirdPartyShare, speedIssues, speedIssuesAnswer, speedVerdict, waterfall } from '../speed-view';
+import { agoText, largestNone, barWidth, loadTimeline, meterGeometry, missingVitalText, speedNotes, openableResource, requestWords, shareText, shownSpeed, sizeText, thirdPartyShare, speedIssues, speedIssuesAnswer, speedVerdict, waterfall } from '../speed-view';
 
 const finding = (ruleId: string, severity: Finding['severity']): Finding => ({ ruleId: ruleId as Finding['ruleId'], category: 'performance', severity, title: ruleId, why: '', fix: '', details: { facts: [], samples: [] } });
 
@@ -221,16 +221,23 @@ describe('speed view helpers', () => {
     expect(of({})).toEqual({ count: '10', weight: '1.0 kB', transfer: '900 B', decoded: '2.0 kB', largest: '3', hosts: '4' });
     expect(of({ unavailable: 2 })).toMatchObject({ count: '10', weight: '1.0 kB+', transfer: '900 B+', largest: '3 with a known size', hosts: '4' });
     expect(of({ unavailable: 10, weight: 0, transfer: 0, decoded: 0 }, true, 0)).toMatchObject({ weight: 'size unavailable', transfer: 'size unavailable', decoded: 'size unavailable', largest: 'No sizes' });
-    expect(of({ total: 900, notItemised: 890 })).toMatchObject({ count: '900', weight: '1.0 kB', largest: '3 with a known size', hosts: '4+' });
+    expect(of({ total: 900, notItemised: 890 })).toMatchObject({ count: '900', weight: '1.0 kB', largest: '3 in the first 10 requests', hosts: '4+' });
+    // A thousand itemised with no size, then one of 900 bytes: the largest are known of the itemised alone.
+    expect(of({ total: 1_001, itemised: 1_000, notItemised: 1, unavailable: 1_000, weight: 900 }, true, 0)).toMatchObject({ weight: '900 B+', largest: 'No sizes in the first 1,000 requests' });
+    expect(of({ total: 1_001, itemised: 1_000, notItemised: 1 })).toMatchObject({ largest: '3 in the first 1,000 requests' });
+    expect(largestNone({ ...requests, notItemised: 1, itemised: 1_000 })).toBe('No sizes in the first 1,000 requests.');
+    expect(largestNone(requests)).toBe('No request reported a size.');
     // The browser's log was full, or began late.
     expect(of({}, false)).toMatchObject({ count: '10+', weight: '1.0 kB+', hosts: '4+' });
 
     // 100 third-party bytes of the 100 itemised ones; 900 more whose host nobody knows.
-    const share = (changes: Partial<typeof requests>, itemised: number, third: number, counted = true) => thirdPartyShare({ requests: { ...requests, ...changes }, byType: [{ weight: itemised }] as never, thirdParty: { requests: 5, weight: third } as never }, counted);
+    const share = (changes: Partial<typeof requests>, itemised: number, third: number, counted = true, unavailable = changes.unavailable ?? 0) => thirdPartyShare({ requests: { ...requests, ...changes }, byType: [{ weight: itemised, unavailable }] as never, thirdParty: { requests: 5, weight: third } as never }, counted);
     expect(share({}, 1_000, 100)).toEqual({ requests: '50%', ofRequests: 'of requests', bytes: '10%', ofBytes: 'of bytes' });
     expect(share({ total: 900, notItemised: 890 }, 100, 100)).toEqual({ requests: '50%', ofRequests: 'of the first 10 requests', bytes: '100%', ofBytes: 'of their bytes' });
     expect(share({ unavailable: 2 }, 1_000, 100)).toMatchObject({ bytes: '10%', ofBytes: 'of the bytes known for them' });
     expect(share({ unavailable: 10 }, 0, 0).bytes).toBeNull();
+    // The one with no size is past the itemised ones: their share is of all their bytes.
+    expect(share({ total: 900, notItemised: 890, unavailable: 1 }, 100, 100, true, 0).ofBytes).toBe('of their bytes');
     expect(share({}, 1_000, 100, false)).toMatchObject({ ofRequests: 'of the requests seen', ofBytes: 'of their bytes' });
   });
 

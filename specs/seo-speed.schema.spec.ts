@@ -85,7 +85,7 @@ export const VitalValuesSchema = z.strictObject(Object.fromEntries(VITAL_METRICS
  * - `navigation` (`null` when the document has no navigation entry);
  * - `resources`: the first `maxResources` entries observed, `resourceTotal` all of them, and
  *   `overflow` the summed sizes of those not itemised (`weight`: each one's transfer size, or its
- *   encoded size when it came from the cache);
+ *   encoded size when it came from the cache; `unavailable`: how many of them reported no size);
  * - `resourceOffset` / `resourceEpoch`: the collector may answer only the records added since the
  *   ones main already holds (`resourceOffset` of them, in the same `resourceEpoch`; a route change
  *   starts a new epoch). Main puts the list back together before the worker sees it, so here the
@@ -112,7 +112,7 @@ export const PerformanceMeasurementSchema = z
     navigation: NavigationTimingSchema.nullable(),
     resources: z.array(ResourceRecordSchema).max(S.maxResources),
     resourceTotal: count,
-    overflow: z.strictObject({ transfer: bytes, encoded: bytes, decoded: bytes, weight: bytes }),
+    overflow: z.strictObject({ transfer: bytes, encoded: bytes, decoded: bytes, weight: bytes, unavailable: count }),
     resourceOffset: z.literal(0),
     resourceEpoch: count,
     softNavigation: z.boolean(),

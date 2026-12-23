@@ -142,7 +142,7 @@ describe('other rules', () => {
     // A cached response weighs its encoded size; not-itemised requests count through the overflow.
     const cached = measurement({ navigation: null, resources: [resource({ transfer: 0, encoded: PAGE_WEIGHT_WARN_BYTES + 1 })], resourceTotal: 1 });
     fails('page-weight-heavy', measured(cached));
-    const overflow = measurement({ navigation: null, resources: [], resourceTotal: 2_000, overflow: { transfer: PAGE_WEIGHT_WARN_BYTES + 1, encoded: 0, decoded: 0, weight: PAGE_WEIGHT_WARN_BYTES + 1 } });
+    const overflow = measurement({ navigation: null, resources: [], resourceTotal: 2_000, overflow: { transfer: PAGE_WEIGHT_WARN_BYTES + 1, encoded: 0, decoded: 0, weight: PAGE_WEIGHT_WARN_BYTES + 1, unavailable: 0 } });
     fails('page-weight-heavy', measured(overflow));
     // Size-unavailable requests are said, and not counted.
     const opaque = measurement({ resources: [resource({ transfer: PAGE_WEIGHT_WARN_BYTES, encoded: PAGE_WEIGHT_WARN_BYTES }), resource({ url: 'https://cdn.other.net/x.js', transfer: 0, encoded: 0, decoded: 0 })], resourceTotal: 2 });
@@ -267,7 +267,7 @@ describe('summary', () => {
 
   test('summary-lists-are-capped', () => {
     const resources = Array.from({ length: 300 }, (_, i) => resource({ url: `https://h${i % 40}.test/${i}.js`, transfer: 2_000 + i, encoded: 2_000 + i, decoded: 2_000 + i, contentEncoding: '' }));
-    const s = summariseSpeed(measurement({ navigation: null, resources, resourceTotal: 5_000, overflow: { transfer: 7, encoded: 7, decoded: 7, weight: 7 } }));
+    const s = summariseSpeed(measurement({ navigation: null, resources, resourceTotal: 5_000, overflow: { transfer: 7, encoded: 7, decoded: 7, weight: 7, unavailable: 2 } }));
     expect(s.largest).toHaveLength(SPEED_PANEL_LIMITS.largest);
     expect(s.largest[0]!.weight).toBe(2_299);
     expect(s.uncompressed).toHaveLength(SPEED_PANEL_LIMITS.uncompressed);
@@ -276,6 +276,8 @@ describe('summary', () => {
     expect(s.thirdParty.hostTotal).toBe(40);
     expect(s.requests.total).toBe(5_000);
     expect(s.requests.notItemised).toBe(5_000 - 300);
+    // Those past the itemised ones with no size count too: the totals lack theirs.
+    expect(s.requests.unavailable).toBe(2);
   });
 
   test('summary-third-party-share', () => {

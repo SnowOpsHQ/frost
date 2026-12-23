@@ -80,7 +80,7 @@ export function summariseSpeed(m: PerformanceMeasurement): SpeedSummary {
   let transfer = m.overflow.transfer;
   let decoded = m.overflow.decoded;
   let weight = m.overflow.weight;
-  let unavailable = 0;
+  let unavailable = m.overflow.unavailable;
   let cached = 0;
   let thirdRequests = 0;
   let thirdWeight = 0;

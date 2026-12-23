@@ -195,6 +195,9 @@ export function sizeText(bytes: number, of: number, unavailable: number): string
   return of > 0 && unavailable >= of ? SIZE_UNAVAILABLE_LABEL : `${formatBytes(bytes)}${unavailable > 0 ? '+' : ''}`;
 }
 
+/** The itemised ones of more requests, by name. */
+const firstRequests = (itemised: number) => (itemised === 1 ? 'the first request' : `the first ${formatCount(itemised)} requests`);
+
 export interface RequestWords {
   /** Every request seen; "+" when the browser's log missed some. */
   readonly count: string;
@@ -213,26 +216,32 @@ export function requestWords({ requests, largest, thirdParty }: Pick<SpeedSummar
     const text = sizeText(bytes, requests.total, requests.unavailable);
     return text === SIZE_UNAVAILABLE_LABEL || text.endsWith('+') ? text : `${text}${missed}`;
   };
-  const whole = counted && requests.unavailable === 0 && requests.notItemised === 0;
+  const itemised = requests.notItemised > 0 ? ` in ${firstRequests(requests.itemised)}` : '';
   return {
     count: `${formatCount(requests.total)}${missed}`,
     weight: size(requests.weight),
     transfer: size(requests.transfer),
     decoded: size(requests.decoded),
-    largest: largest.length === 0 ? 'No sizes' : whole ? formatCount(largest.length) : `${formatCount(largest.length)} with a known size`,
+    largest: largest.length === 0 ? `No sizes${itemised}` : `${formatCount(largest.length)}${itemised || (counted && requests.unavailable === 0 ? '' : ' with a known size')}`,
     hosts: `${formatCount(thirdParty.hostTotal)}${counted && requests.notItemised === 0 ? '' : '+'}`,
   };
+}
+
+/** Why no file is listed as the largest: only the itemised requests are known one by one. */
+export function largestNone(requests: SpeedSummary['requests']): string {
+  return requests.notItemised > 0 ? `No sizes in ${firstRequests(requests.itemised)}.` : 'No request reported a size.';
 }
 
 /** The third parties' share of the itemised requests and of their bytes, and what each is a share of. `bytes`: `null` with no size known. */
 export function thirdPartyShare({ requests, byType, thirdParty }: Pick<SpeedSummary, 'requests' | 'byType' | 'thirdParty'>, counted: boolean): { readonly requests: string; readonly ofRequests: string; readonly bytes: string | null; readonly ofBytes: string } {
   const itemised = byType.reduce((sum, type) => sum + type.weight, 0);
-  const some = requests.notItemised > 0 ? `of the first ${formatCount(requests.itemised)} requests` : counted ? null : 'of the requests seen';
+  const unsized = byType.reduce((sum, type) => sum + type.unavailable, 0);
+  const some = requests.notItemised > 0 ? `of ${firstRequests(requests.itemised)}` : counted ? null : 'of the requests seen';
   return {
     requests: shareText(thirdParty.requests, requests.itemised),
     ofRequests: some ?? 'of requests',
-    bytes: requests.unavailable >= requests.itemised || itemised === 0 ? null : shareText(thirdParty.weight, itemised),
-    ofBytes: requests.unavailable > 0 ? 'of the bytes known for them' : some === null ? 'of bytes' : 'of their bytes',
+    bytes: unsized >= requests.itemised || itemised === 0 ? null : shareText(thirdParty.weight, itemised),
+    ofBytes: unsized > 0 ? 'of the bytes known for them' : some === null ? 'of bytes' : 'of their bytes',
   };
 }
 

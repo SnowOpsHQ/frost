@@ -61,7 +61,7 @@ function rawMeasurement(url: string, changes: Partial<PerformanceMeasurement> = 
     },
     resources: [{ url: `${url}.js`, urlCut: false, initiator: 'script', contentType: 'text/javascript', contentEncoding: 'gzip', transfer: 300, encoded: 200, decoded: 900, start: 120, duration: 30, blocking: false }],
     resourceTotal: 1,
-    overflow: { transfer: 0, encoded: 0, decoded: 0, weight: 0 },
+    overflow: { transfer: 0, encoded: 0, decoded: 0, weight: 0, unavailable: 0 },
     resourceOffset: 0,
     resourceEpoch: 0,
     softNavigation: false,
@@ -239,16 +239,17 @@ describe('collector', () => {
       entry('https://example.com/c.css', { initiatorType: 'link', renderBlockingStatus: 'blocking' }),
       entry('https://example.com/d.js', { transferSize: 10, encodedBodySize: 20, decodedBodySize: 30 }),
       entry('https://example.com/e.js', { transferSize: 0, encodedBodySize: 500, decodedBodySize: 900 }),
+      entry('https://other.test/f.js', { transferSize: 0, encodedBodySize: 0, decodedBodySize: 0 }),
     ]);
     world.timers[0]!();
     const m = PerformanceMeasurementSchema.parse(await first);
     expect(m.resources).toHaveLength(LIMITS.maxResources);
-    expect(m.resourceTotal).toBe(5);
+    expect(m.resourceTotal).toBe(6);
     expect(m.resources[0]).toMatchObject({ url: 'https://example.com/a-very-lon', urlCut: true });
     expect(m.resources[1]).toMatchObject({ transfer: 0, encoded: 0, decoded: 0, contentType: '', blocking: null });
     expect(m.resources[2]!.blocking).toBe(true);
     // The overflow: summed; a cached one weighs its encoded size.
-    expect(m.overflow).toEqual({ transfer: 10, encoded: 520, decoded: 930, weight: 510 });
+    expect(m.overflow).toEqual({ transfer: 10, encoded: 520, decoded: 930, weight: 510, unavailable: 1 });
   });
 
   test('collector-reports-loaded-hidden-and-dom-size', async () => {
