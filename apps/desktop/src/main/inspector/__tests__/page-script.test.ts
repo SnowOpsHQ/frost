@@ -302,6 +302,26 @@ describe('node details', () => {
     expect(bareDetails(bare.document.querySelector('link')!).linkRel).toEqual({ rel: 'preload', href: '' });
   });
 
+  test('inspector-node-and-row-are-one-reading', () => {
+    const limits = { maxFactChars: 1_000 } as Partial<InspectorScriptLimits>;
+    const p = page(`<a href="/a" rel="nofollow">Read A</a><a href="/x" rel="${' '.repeat(800)}ugc">x</a>`, { limits });
+    const listed = (i: number) => (InspectorChildrenAnswerSchema.parse(p.children([1])) as { children: { textPreview: string; seo: { link: { rel: string[] } | null } }[] }).children[i]!;
+    const node = (i: number) => InspectorNodeAnswerSchema.parse(p.node([1, i])) as { node: { seo: { link: { href: string; rel: string } | null } }; row: unknown };
+    expect(listed(0)).toMatchObject({ textPreview: 'Read A', seo: { link: { rel: ['nofollow'] } } });
+    // The page changes the link in place: the details and the row are both of what it is now.
+    const link = p.document.querySelector('a')!;
+    link.textContent = 'Read B';
+    link.setAttribute('href', '/b');
+    link.setAttribute('rel', 'sponsored');
+    const answer = node(0);
+    expect(answer.node.seo.link).toMatchObject({ href: 'https://example.com/b', rel: 'sponsored' });
+    expect(answer.row).toMatchObject({ index: 0, tag: 'a', textPreview: 'Read B', seo: { link: { rel: ['sponsored'] } } });
+    expect(answer.row).toEqual(listed(0));
+    // What the details looked through is not taken from the row: it says what the listing says.
+    expect(node(1).row).toEqual(listed(1));
+    expect(listed(1).seo.link!.rel).toEqual(['ugc']);
+  });
+
   test('inspector-region-agrees-with-regions', () => {
     // The landmark fixtures of `changes/__tests__/regions.test.ts`: every heading and link the region
     // extraction tags is given the same region by the inspector.

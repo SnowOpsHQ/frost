@@ -44,18 +44,26 @@ const sources = main.source as Asked<{ kind: string }, InspectorSourceAnswer>[];
 const rowOf = (index: number, tag: string, over: Partial<InspectorChild> = {}): InspectorChild => ({ index, tag, id: '', classes: [], childElementCount: 0, textPreview: '', shadow: false, seo: { headingLevel: null, link: null, image: null, lang: null, links: null }, ...over });
 const HTML = rowOf(0, 'html', { childElementCount: 2 });
 const BODY = rowOf(1, 'body', { childElementCount: 4 });
-const kids = (path: NodePath, node: InspectorChild, list: InspectorChild[], more = false, offset = 0, docToken = 'one'): InspectorChildrenAnswer => ({ status: 'ok', docToken, path, node, offset, children: list, more });
-const nodeOf = (tag: string, attribute: string): InspectorNodeAnswer =>
-  ({
-    status: 'ok',
-    docToken: 'one',
-    path: [],
-    node: { tag, attributes: [{ name: 'data-is', value: attribute, truncated: false }], attributesMore: false, box: { x: 0, y: 0, width: 1, height: 1 }, offset: { x: 0, y: 0 }, styles: [], region: 'main', childElementCount: 0, seo: { headingLevel: null, link: null, image: null, meta: null, linkRel: null, lang: null } } as InspectorNode,
-  }) as InspectorNodeAnswer;
+const kids = (path: NodePath, node: InspectorChild, list: InspectorChild[], more = false, offset = 0, docToken = 'one'): InspectorChildrenAnswer => {
+  listed.set(path.join('.'), node);
+  for (const child of list) listed.set([...path, child.index].join('.'), child);
+  return { status: 'ok', docToken, path, node, offset, children: list, more };
+};
+/** The rows last listed, by path: what a node is read with, unless the page changed it since. */
+const listed = new Map<string, InspectorChild>();
+/** The node asked for, with `attribute`, and its row as it is `now`. */
+const nodeOf = (asked: Asked<At, InspectorNodeAnswer>, attribute: string, now: InspectorChild = listed.get(asked.input.path.join('.'))!, seo: Partial<InspectorNode['seo']> = {}): InspectorNodeAnswer => ({
+  status: 'ok',
+  docToken: 'one',
+  path: asked.input.path,
+  node: { tag: now.tag, attributes: [{ name: 'data-is', value: attribute, truncated: false }], attributesMore: false, box: { x: 0, y: 0, width: 1, height: 1 }, offset: { x: 0, y: 0 }, styles: [], region: 'main', childElementCount: now.childElementCount, seo: { headingLevel: null, link: null, image: null, meta: null, linkRel: null, lang: null, ...seo } },
+  row: now,
+});
 const refused = (reason: keyof typeof INSPECTOR_REFUSAL_MESSAGES) => ({ status: 'refused', reason }) as const;
 
 let show: (url: string, documentSeq?: number) => Promise<void>;
 const say = <A>(asked: Asked<unknown, A>, value: A) => act(async () => asked.answer(value));
+const sayNode = (asked: Asked<At, InspectorNodeAnswer>, attribute: string, now?: InspectorChild, seo?: Partial<InspectorNode['seo']>) => say(asked, nodeOf(asked, attribute, now, seo));
 const row = (key: string) => find(`[data-testid="inspector-row"][data-path="${key}"]`);
 /** Presses a row as a mouse does: its item takes the focus. */
 const pressRow = (key: string) =>
@@ -88,6 +96,7 @@ const searchFor = async (query: string, path: NodePath, node: InspectorChild, mo
 
 beforeEach(async () => {
   for (const list of Object.values(main)) list.length = 0;
+  listed.clear();
   vi.resetModules();
   const { Inspector } = await import('../components/changes/Inspector');
   show = (url, documentSeq = 1) => draw(createElement(Inspector, { tab: tabAt(url, documentSeq) }));
@@ -146,7 +155,7 @@ panelCases('inspector', {
   'answer-for-the-page-before': async () => {
     await opened([rowOf(0, 'p')]);
     await pressRow('1');
-    await say(nodes.at(-1)!, nodeOf('body', 'before'));
+    await sayNode(nodes.at(-1)!, 'before');
     await searchFor('p', [1, 0], rowOf(0, 'p'));
     // The address changes in the same document: the matches go at once, and the details are read again.
     await show(`${PAGE}/next`);
@@ -156,7 +165,7 @@ panelCases('inspector', {
     expect(row('1')!.textContent).toContain('body#new');
     expect(nodes).toHaveLength(asked + 1);
     expect(text()).not.toContain('before');
-    await say(nodes.at(-1)!, nodeOf('body', 'after'));
+    await sayNode(nodes.at(-1)!, 'after');
     expect(details()!.textContent).toContain('after');
     // A row whose element is gone takes its details with it.
     await show(`${PAGE}/last`);
@@ -172,7 +181,7 @@ panelCases('inspector', {
     const reveal = children.at(-1)!;
     expect(reveal.input.path).toEqual([1, 1]);
     await pressRow('1.0');
-    await say(nodes.at(-1)!, nodeOf('p', 'chosen'));
+    await sayNode(nodes.at(-1)!, 'chosen');
     await say(reveal, kids([1, 1], rowOf(1, 'main', { childElementCount: 1 }), [rowOf(0, 'h1')]));
     await settle();
     expect(row('1.0')!.getAttribute('aria-selected')).toBe('true');
@@ -182,8 +191,8 @@ panelCases('inspector', {
     await pressRow('1.0');
     const first = nodes.at(-1)!;
     await pressRow('1.1');
-    await say(nodes.at(-1)!, nodeOf('main', 'second'));
-    await say(first, nodeOf('p', 'first'));
+    await sayNode(nodes.at(-1)!, 'second');
+    await sayNode(first, 'first');
     expect(details()!.textContent).toContain('second');
   },
   'navigation-while-waiting': async () => {
@@ -197,7 +206,7 @@ panelCases('inspector', {
     expect(all('[data-testid="inspector-row"]')).toHaveLength(0);
     expect(children.at(-1)!.input).toMatchObject({ path: [], docToken: null });
     await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY], false, 0, 'two'));
-    await say(waiting, nodeOf('p', 'before'));
+    await sayNode(waiting, 'before');
     await say(page, kids([1], BODY, [rowOf(1, 'p')], false, 1));
     expect(details()).toBeNull();
     expect(row('1.1')).toBeNull();
@@ -207,7 +216,7 @@ panelCases('inspector', {
     await pressRow('1');
     await show('https://www.example.com/b/2', 2);
     await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY], false, 0, 'two'));
-    await say(nodes.at(-1)!, nodeOf('body', 'now'));
+    await sayNode(nodes.at(-1)!, 'now');
     expect(details()!.textContent).toContain('now');
   },
   'focused-control-goes-away': async () => {
@@ -226,7 +235,7 @@ panelCases('inspector', {
     await searchFor('h1', [1, 1], rowOf(1, 'h1'));
     await twist('1');
     await press(one('inspector-search-match'));
-    await say(nodes.at(-1)!, nodeOf('h1', 'x'));
+    await sayNode(nodes.at(-1)!, 'x');
     expect(focused()).toBe(row('1.1'));
     // The match goes with its search: the focus stays with the search.
     one('inspector-search-match')!.focus();
@@ -235,7 +244,7 @@ panelCases('inspector', {
     // The details' own control goes with them: to the row the tree stops at.
     await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY]));
     await say(children.at(-1)!, kids([1], BODY, [rowOf(0, 'p'), rowOf(1, 'h1'), rowOf(2, 'p'), rowOf(3, 'p')]));
-    await say(nodes.at(-1)!, nodeOf('h1', 'x'));
+    await sayNode(nodes.at(-1)!, 'x');
     one('inspector-attributes-toggle')!.focus();
     await show(`${PAGE}/last`);
     await say(children.at(-1)!, kids([], { ...HTML, childElementCount: 1 }, [rowOf(0, 'head')]));
@@ -255,7 +264,7 @@ test('inspector-another-page-is-read-anew', async () => {
   await twist('1.1');
   await say(children.at(-1)!, kids([1, 1], rowOf(1, 'main', { childElementCount: 1 }), [rowOf(0, 'h1', { textPreview: 'old title' })]));
   await pressRow('1.0');
-  await say(nodes.at(-1)!, nodeOf('p', 'old'));
+  await sayNode(nodes.at(-1)!, 'old');
   expect(text()).toContain('old words');
   // The same document at another address: nothing of the last page is shown while it is read.
   const [asks, reads] = [children.length, nodes.length];
@@ -274,7 +283,7 @@ test('inspector-another-page-is-read-anew', async () => {
   await say(children.at(-1)!, kids([1, 1], rowOf(1, 'main', { childElementCount: 3 }), [rowOf(0, 'h1', { textPreview: 'new title' })]));
   expect(children).toHaveLength(asks + 3);
   expect(nodes).toHaveLength(reads + 1);
-  await say(nodes.at(-1)!, nodeOf('p', 'new'));
+  await sayNode(nodes.at(-1)!, 'new');
   expect(row('1.1.0')!.textContent).toContain('new title');
   expect(details()!.textContent).toContain('new words');
   expect(text()).not.toContain('old');
@@ -305,7 +314,7 @@ test('inspector-another-element-in-its-place', async () => {
   await twist('1.0');
   await say(children.at(-1)!, kids([1, 0], MAIN, [rowOf(0, 'h1')]));
   await pressRow('1.0.0');
-  await say(nodes.at(-1)!, nodeOf('h1', 'old'));
+  await sayNode(nodes.at(-1)!, 'old');
   const reads = nodes.length;
   // `<main>` is gone: `<footer>` has its place, and is not a parent of what had the focus.
   await show(`${PAGE}/next`);
@@ -315,7 +324,7 @@ test('inspector-another-element-in-its-place', async () => {
   expect(row('1')!.tabIndex).toBe(0);
   // The chosen row's own place taken: its details are not another element's.
   await pressRow('1.0');
-  await say(nodes.at(-1)!, nodeOf('footer', 'foot'));
+  await sayNode(nodes.at(-1)!, 'foot');
   await show(`${PAGE}/last`);
   await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY]));
   await say(children.at(-1)!, kids([1], BODY, [rowOf(0, 'aside')]));
@@ -328,13 +337,43 @@ test('inspector-changed-row-shows-one-reading', async () => {
   // A row whose element changed on the same page: never the new row's text beside the last node's attributes.
   await opened([rowOf(0, 'main', { childElementCount: 9, textPreview: 'before' })]);
   await pressRow('1.0');
-  await say(nodes.at(-1)!, nodeOf('main', 'old'));
+  await sayNode(nodes.at(-1)!, 'old');
   await twist('1.0');
   await say(children.at(-1)!, kids([1, 0], rowOf(0, 'main', { childElementCount: 9, textPreview: 'after' }), [rowOf(0, 'p')]));
   expect(details()).toBeNull();
-  await say(nodes.at(-1)!, nodeOf('main', 'new'));
+  await sayNode(nodes.at(-1)!, 'new');
   expect(details()!.textContent).toContain('after');
   expect(details()!.textContent).toContain('new');
+});
+
+test('inspector-node-answers-with-its-row', async () => {
+  const link = (textPreview: string, rel: NonNullable<InspectorChild['seo']['link']>['rel']) => rowOf(0, 'a', { textPreview, seo: { headingLevel: null, link: { address: true, rel }, image: null, lang: null, links: null } });
+  const MAIN = rowOf(1, 'main', { childElementCount: 1 });
+  await opened([link('Read A', ['nofollow']), MAIN]);
+  expect(row('1.0')!.textContent).toContain('nofollow');
+  // The page changed the link in place since `<body>` was read: the row and the details are of what it is now.
+  await pressRow('1.0');
+  await sayNode(nodes.at(-1)!, 'now', link('Read B', ['sponsored']), { link: { href: 'https://www.example.com/b', rel: 'sponsored', target: '' } });
+  expect(details()!.textContent).toContain('Read B');
+  expect(details()!.textContent).toContain('https://www.example.com/b');
+  expect(row('1.0')!.textContent).toContain('Read B');
+  expect(row('1.0')!.textContent).toContain('sponsored');
+  expect(text()).not.toContain('Read A');
+  expect(text()).not.toContain('nofollow');
+  expect(nodes).toHaveLength(1);
+  // What is open under a row stays while its element is the same, and goes with another one.
+  await twist('1.1');
+  await say(children.at(-1)!, kids([1, 1], MAIN, [rowOf(0, 'h1')]));
+  await pressRow('1.1');
+  await sayNode(nodes.at(-1)!, 'same', { ...MAIN, classes: ['ready'], textPreview: 'words' });
+  expect(row('1.1.0')).not.toBeNull();
+  await pressRow('1.1');
+  await sayNode(nodes.at(-1)!, 'other', { ...MAIN, id: 'other' });
+  expect(row('1.1')!.textContent).toContain('main#other');
+  expect(row('1.1')!.getAttribute('aria-expanded')).toBe('false');
+  expect(row('1.1.0')).toBeNull();
+  expect(details()!.textContent).toContain('other');
+  expect(nodes).toHaveLength(3);
 });
 
 test('inspector-pick-leaves-a-focus-moved-while-picking', async () => {
@@ -358,7 +397,7 @@ test('inspector-reveal-leaves-a-moved-focus', async () => {
   await press(one('inspector-search-match'));
   await goElsewhere();
   await say(children.at(-1)!, kids([1, 0], rowOf(0, 'main', { childElementCount: 1 }), [rowOf(0, 'h1')]));
-  await say(nodes.at(-1)!, nodeOf('h1', 'x'));
+  await sayNode(nodes.at(-1)!, 'x');
   expect(row('1.0.0')!.getAttribute('aria-selected')).toBe('true');
   expect(focused()).toBe(elsewhere());
 });

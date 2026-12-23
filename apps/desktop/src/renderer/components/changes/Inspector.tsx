@@ -26,6 +26,7 @@ import {
   canInspect,
   findRows,
   mergeChildren,
+  refreshRow,
   moreKey,
   pathKey,
   pathSteps,
@@ -487,7 +488,10 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
       void ipc.inspector.clear.mutate({ tabId }).catch(() => null);
       return void load(false, refusalText('stale'));
     }
-    setDetails(answer === null || answer.status === 'refused' ? { key, row, status: 'refused', message: refusalText(answer === null ? 'failed' : answer.reason) } : { key, row, status: 'ready', node: answer.node });
+    if (answer === null || answer.status === 'refused') return setDetails({ key, row, status: 'refused', message: refusalText(answer === null ? 'failed' : answer.reason) });
+    // The row as it was read with the details: the tree's own may be older.
+    commit(refreshRow(treeRef.current, key, answer.row));
+    setDetails({ key, row: answer.row, status: 'ready', node: answer.node });
   };
   readChosen.current = (key) => void readDetails(key);
   const select = (key: string): Promise<void> => {
@@ -910,7 +914,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
                 ))}
               </ol>
             ) : null}
-            <NodeDetails reading={reading} details={details} text={details === null ? '' : (tree.get(details.key)?.row.textPreview ?? '')} shown={shown} onShown={setShown} />
+            <NodeDetails reading={reading} details={details} shown={shown} onShown={setShown} />
           </div>
         </SheetCard>
       ) : (
@@ -1147,7 +1151,7 @@ export const SourceLines = memo(function SourceLines({
 
 type DetailsShown = { readonly attributes: boolean; readonly styles: boolean };
 
-function NodeDetails({ reading, details, text, shown, onShown }: { readonly reading: boolean; readonly details: Details | null; /** Its own text, as its row was read. */ readonly text: string; readonly shown: DetailsShown; readonly onShown: (shown: DetailsShown) => void }) {
+function NodeDetails({ reading, details, shown, onShown }: { readonly reading: boolean; readonly details: Details | null; readonly shown: DetailsShown; readonly onShown: (shown: DetailsShown) => void }) {
   const ids = useId();
   if (details === null) return <p className="changes-note">{reading ? INSPECTOR_LABELS.loading : INSPECTOR_LABELS.empty}</p>;
   if (details.status === 'loading') return <p className="changes-note">{INSPECTOR_LABELS.loading}</p>;
@@ -1157,11 +1161,11 @@ function NodeDetails({ reading, details, text, shown, onShown }: { readonly read
         {details.message}
       </p>
     );
-  const { node } = details;
+  const { node, row } = details;
   return (
     <section className="inspector-details" aria-label={INSPECTOR_LABELS.details} data-testid="inspector-details" data-tag={node.tag}>
       <Facts label={INSPECTOR_LABELS.seo} rows={seoRows(node)} testId="inspector-seo" />
-      <Facts label={INSPECTOR_LABELS.details} rows={[...(text === '' ? [] : [['Text', text] as FactRow]), ...summaryRows(node)]} testId="inspector-summary" />
+      <Facts label={INSPECTOR_LABELS.details} rows={[...(row.textPreview === '' ? [] : [['Text', row.textPreview] as FactRow]), ...summaryRows(node)]} testId="inspector-summary" />
       <div className="inspector-more-facts">
         <button type="button" className="seo-action" aria-expanded={shown.attributes} aria-controls={`${ids}-attributes`} data-testid="inspector-attributes-toggle" onClick={() => onShown({ ...shown, attributes: !shown.attributes })}>
           {`${INSPECTOR_LABELS.attributes} · ${node.attributes.length}${node.attributesMore ? '+' : ''}`}

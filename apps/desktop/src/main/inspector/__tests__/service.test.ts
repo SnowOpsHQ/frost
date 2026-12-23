@@ -27,6 +27,7 @@ const NODE = {
     seo: { headingLevel: 1, link: null, image: null, meta: null, linkRel: null, lang: 'en' },
     childElementCount: 0,
   },
+  row: { ...ROW, tag: 'h1', childElementCount: 0 },
 };
 
 type Answer = (request: InspectorRequest) => unknown;

@@ -139,7 +139,7 @@ export const InspectorNodeSchema = z.strictObject({
 }) satisfies z.ZodType<InspectorNode>;
 
 export const InspectorNodeAnswerSchema = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('ok'), docToken: DocTokenSchema, path: NodePathSchema, node: InspectorNodeSchema }),
+  z.strictObject({ status: z.literal('ok'), docToken: DocTokenSchema, path: NodePathSchema, node: InspectorNodeSchema, row: InspectorChildSchema }),
   InspectorRefusedSchema,
 ]) satisfies z.ZodType<InspectorNodeAnswer>;
 

@@ -140,6 +140,23 @@ export function mergeChildren(tree: Tree, answer: Extract<InspectorChildrenAnswe
   return next;
 }
 
+/**
+ * `tree` with the row at `key` as it was read again. What is open under it stays, unless its element is another
+ * one (its id) or has another number of children: then its children are not these, and it closes.
+ */
+export function refreshRow(tree: Tree, key: string, row: InspectorChild): Map<string, TreeEntry> {
+  const next = new Map(tree);
+  const had = next.get(key);
+  if (!had) return next;
+  if (had.row.id === row.id && had.row.childElementCount === row.childElementCount) next.set(key, { ...had, row });
+  else {
+    if (key === ROOT_KEY) next.clear();
+    dropUnder(next, new Set([key]));
+    next.set(key, { path: had.path, row, kids: null, kidSet: null, more: false, expanded: false });
+  }
+  return next;
+}
+
 /** What to open again once the page has changed: the rows whose children are read (parents first), and the row chosen. */
 export interface TreePlan {
   readonly open: readonly { readonly key: string; readonly row: InspectorChild; readonly kids: number; readonly expanded: boolean }[];

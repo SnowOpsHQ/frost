@@ -43,6 +43,7 @@ const NODE: InspectorNodeAnswer = {
     seo: { headingLevel: 1, link: null, image: null, meta: null, linkRel: null, lang: null },
     childElementCount: 0,
   },
+  row: { ...ROW, tag: 'h1', childElementCount: 0 },
 };
 const PICKED: InspectorPickAnswer = { status: 'picked', docToken: TOKEN, path: [1, 0] };
 const OK: InspectorAck = { status: 'ok' };

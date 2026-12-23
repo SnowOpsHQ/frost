@@ -40,7 +40,8 @@ state lives on the isolated world's own global.
 - **One answer reads a bounded amount**: the attribute values its facts are looked for in share one budget
   (`maxFactChars`; a short value is always read). A value there is no room left for is not read, and the row says
   which (`unread`): "rel not read", never "no `rel`"; in the details such a value is "…". The outline's label
-  is made of the element's tag, id and first class, and reads nothing else.
+  is made of the element's tag, id and first class, and reads nothing else. A node's details and its row have a
+  budget each, so the row says what a listing says.
 - **Details** (`node(path, token)`): the tag; the first `maxAttributes` attributes in attribute
   order (names cut at `maxAttributeNameChars`, values at `maxAttributeValueChars`, each marked
   `truncated`), `attributesMore`; `getBoundingClientRect()` and the document offset (plus the
@@ -174,7 +175,9 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   absent `alt`), then box, document offset, region, child count and tag; "Attributes · N" (`N+` when
   more are not listed) and "Computed styles" open the name/value table and the styles, and stay open
   from one element to the next. All inert text.
-- The details are of the element their row names now, all of them from one reading: when the row is read again
+- The details and the row are one reading: the node answers with its row as it is now (`row`), and the tree's row
+  is replaced with it as the details are shown, so a link changed since its parent was read says the same in both
+  places (a row whose id or number of children changed closes: what was open under it is not what is there). When the row is read again later
   and says something else, they go at once and are read again (a new element at that path does not show the last
   one's); when it goes, they go; and of two elements chosen one after the other, the last one's are shown.
 - A row that goes away while it has the focus (the page changed) leaves the focus on its nearest
@@ -240,6 +243,8 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
 - `inspector-node-details`: an H1's tag, attributes, styles, region and SEO facts; a link's, an
   image's, a meta's, a `link[rel]`'s; `lang` inherited; `<head>`'s region; a missing `src` / `href`
   reported missing.
+- `inspector-node-and-row-are-one-reading`: a link changed after its parent was read: the node's answer has its
+  row as it is now, the same as its parent read again lists; a long value takes nothing from the row's own budget.
 - `inspector-region-agrees-with-regions`: on the landmark fixtures, every heading and link has the
   region `changes/regions.ts` gives it.
 - `inspector-pick-needs-trusted-click`: the page's synthetic click, pointer move and Esc do nothing
@@ -321,6 +326,8 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
 - `inspector-another-element-in-its-place`: where another element has the place of the row that was chosen and had the
   focus, or of one around it, the focus goes to the nearest parent that is the same, and nothing is chosen.
 - `inspector-changed-row-shows-one-reading`: a row read again differently takes its details away until they are read.
+- `inspector-node-answers-with-its-row`: a link listed, then changed in place, then chosen: the row and every detail
+  are of the new one, asked once; a class that changed leaves the row open; another id, or number of children, closes it, and what was under it goes.
 - `inspector-pick-leaves-a-focus-moved-while-picking`: focus moved during a pick stays; else it goes to the row, the
   second time too.
 - `inspector-copy-answers-for-its-reading`: a copy that ends after the source was read again says nothing of the new

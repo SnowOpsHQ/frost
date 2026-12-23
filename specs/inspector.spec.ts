@@ -73,7 +73,7 @@ export const INSPECTOR_LIMITS = {
   maxValueChars: 300,
   /** Most nodes one answer looks at to count the links inside its landmark rows; a row not finished has no count. */
   maxLinkScan: 5_000,
-  /** Most characters of long attribute values one answer looks through for its rows' (or its node's) facts; a value past them is not read. */
+  /** Most characters of long attribute values one answer looks through for its rows' facts (a node's details have as many of their own); a value past them is not read. */
   maxFactChars: 1_000_000,
   /** The computed styles a node's details show, in this order. */
   computedStyleProps: ['display', 'visibility', 'position', 'font-size', 'font-weight', 'color', 'background-color', 'width', 'height'],
@@ -392,7 +392,8 @@ export interface InspectorNode {
   childElementCount: number;
 }
 
-export type InspectorNodeAnswer = { status: 'ok'; docToken: string; path: NodePath; node: InspectorNode } | InspectorRefused;
+/** A node's details, with its row as it was read with them: the tree's own may be older. */
+export type InspectorNodeAnswer = { status: 'ok'; docToken: string; path: NodePath; node: InspectorNode; row: InspectorChild } | InspectorRefused;
 
 /** A pick: the path of the element clicked (the selection outline stays on it), or why not. */
 export type InspectorPickAnswer = { status: 'picked'; docToken: string; path: NodePath } | InspectorRefused;

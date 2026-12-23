@@ -13,7 +13,7 @@ import { INSPECTOR_LIMITS, INSPECTOR_LINK_RELS, INSPECTOR_SEARCH_LIMITS, INSPECT
 //   (attributes, and the links inside a landmark, counted within `maxLinkScan` nodes per answer).
 // - `node`: a node's details: tag, capped attributes, box, a few computed styles, its landmark region
 //   (the rules of `changes/regions.ts`, inlined: a function cannot be shared across serialisation;
-//   a test checks the two agree) and its SEO facts.
+//   a test checks the two agree) and its SEO facts, with its row as `children` lists it, read with them.
 // - `pick`: a transparent cover in the overlay takes the pointer (so no element or frame under it
 //   gets an event), the element under the pointer is found by hit-testing (`elementsFromPoint`,
 //   the host left out) for the hover outline, and a trusted click picks it; Esc, the timeout, the
@@ -670,7 +670,10 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
   if (request.op === 'node') {
     const el = resolveTagged(request.path, request.tag);
     if (!el) return { status: 'not-found' };
-    return { status: 'ok', docToken: S.token, path: request.path, node: details(el) };
+    const node = details(el);
+    // The row has characters of its own, as in a listing: what the details looked through does not leave it unread.
+    charsLeft = L.maxFactChars;
+    return { status: 'ok', docToken: S.token, path: request.path, node, row: row(el, request.path[request.path.length - 1] ?? 0) };
   }
   if (request.op === 'highlight') {
     if (request.node === null) {
