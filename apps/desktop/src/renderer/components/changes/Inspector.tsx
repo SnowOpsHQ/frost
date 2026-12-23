@@ -13,6 +13,7 @@ import {
   type InspectorCopySourceAnswer,
   type InspectorNode,
   type InspectorPickAnswer,
+  type InspectorRefusal,
   type InspectorSearchMatch,
   type InspectorSearchMode,
   type InspectorSourceAnswer,
@@ -88,8 +89,8 @@ const MAX_REVEAL_PAGES = 100;
 
 const picking = new Set<number>();
 const pickChanged = new Set<() => void>();
-/** `from`: what had the focus when the pick began. */
-const pickFinished = new Set<(tabId: number, answer: InspectorPickAnswer | null, from: Element | null) => void>();
+/** `held`: whether what had the focus when the pick began still has it. */
+const pickFinished = new Set<(tabId: number, answer: InspectorPickAnswer | null, held: () => boolean) => void>();
 const notifyPick = (): void => {
   for (const listener of [...pickChanged]) listener();
 };
@@ -97,7 +98,7 @@ const notifyPick = (): void => {
 /** Picks an element on `tabId`'s page, recorded as running until it answers; the answer goes to every panel listening. */
 async function startPick(tabId: number, docToken: string | null): Promise<InspectorPickAnswer | null> {
   const owner = !picking.has(tabId);
-  const from = document.activeElement;
+  const held = focusHeld();
   if (owner) {
     picking.add(tabId);
     notifyPick();
@@ -111,7 +112,7 @@ async function startPick(tabId: number, docToken: string | null): Promise<Inspec
       notifyPick();
     }
   }
-  for (const listener of [...pickFinished]) listener(tabId, answer, from);
+  for (const listener of [...pickFinished]) listener(tabId, answer, held);
   return answer;
 }
 
@@ -132,6 +133,13 @@ import.meta.hot?.dispose(unregisterPaletteActions);
 // ---- The panel -----------------------------------------------------------------------------------
 
 const PICKED = pickOutcomeText({ status: 'picked', docToken: '', path: [], tag: '' });
+/** What the person chose or did last. Whatever is still under way for it ends once there is another. */
+interface Choice {
+  /** Whether the focus is still where it was then. */
+  readonly held: () => boolean;
+  /** The pages of children that may still be read to show it. */
+  pages: number;
+}
 type OkChildren = Extract<InspectorChildrenAnswer, { status: 'ok' }>;
 type View = 'tree' | InspectorSourceKind;
 const VIEWS: readonly { readonly view: View; readonly label: string }[] = [
@@ -210,14 +218,11 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   const tokenRef = useRef<string | null>(null);
   /** Bumped by each read of the tree's top: an older read's answers are dropped. */
   const generation = useRef(0);
-  /** Bumped by each reveal, pick, read of the tree's top and choice in the tree or the search: a reveal under way stops. */
-  const revealRun = useRef(0);
-  /** Bumped by the last of these only: what was asked for before it no longer decides what is shown, or has the focus. */
-  const choiceRun = useRef(0);
-  const chooses = (): void => {
-    revealRun.current += 1;
-    choiceRun.current += 1;
+  /** The choice that decides what is shown, and has the focus. */
+  const choice = useRef<Choice | null>(null);
+  const chooses = (held = focusHeld()): Choice => {
     pendingFocus.current = null;
+    return (choice.current = { held, pages: MAX_REVEAL_PAGES });
   };
   /** What is to be opened again, until it is (`null`: nothing). */
   const plan = useRef<TreePlan | null>(null);
@@ -256,8 +261,8 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   const pendingFocus = useRef<{ readonly key: string; readonly held: () => boolean } | null>(null);
   const [focusAsks, setFocusAsks] = useState(0);
   /** Moves the focus to the row `key` once it is drawn, unless it has moved by then. */
-  const focusRow = useCallback((key: string) => {
-    pendingFocus.current = { key, held: focusHeld() };
+  const focusRow = useCallback((key: string, held = focusHeld()) => {
+    pendingFocus.current = { key, held };
     setFocusAsks((n) => n + 1);
   }, []);
   const pickRef = useRef<HTMLButtonElement | null>(null);
@@ -369,7 +374,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   const load = useCallback(
     async (again: boolean, staleNote: string | null = null): Promise<void> => {
       const run = ++generation.current;
-      const reveals = ++revealRun.current;
+      const last = choice.current;
       pendingFocus.current = null;
       outline(null);
       const token = again ? tokenRef.current : null;
@@ -403,7 +408,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
         // The same document: what was open is read anew, then the row that was chosen.
         commit(mergeChildren(new Map(), answer));
         setStatus('ready');
-        const ended = await reopen(planned, token, () => run === generation.current && reveals === revealRun.current);
+        const ended = await reopen(planned, token, () => run === generation.current && last === choice.current);
         if (run !== generation.current) return;
         if (ended === 'stale') {
           void ipc.inspector.clear.mutate({ tabId }).catch(() => null);
@@ -412,7 +417,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
         plan.current = null;
         setReading(false);
         // Something was done in the tree meanwhile: that decides what is chosen, and what has the focus.
-        if (reveals !== revealRun.current) return;
+        if (last !== choice.current) return;
         if (document.activeElement === treeList.current) {
           const key = tabStop(visibleRows(treeRef.current), sameUpTo(planned.was, treeRef.current, focusKeyRef.current));
           focusRow(key);
@@ -458,7 +463,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   useEffect(
     () => () => {
       generation.current += 1;
-      revealRun.current += 1;
+      choice.current = null;
       void ipc.inspector.clear.mutate({ tabId }).catch(() => null);
     },
     [tabId],
@@ -525,8 +530,8 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     }
   };
 
-  /** Reads the details of the row `key`; none are shown until they arrive. `moved`: another element is around it by now, whose listing is not the one it was in. */
-  const readDetails = async (key: string, moved: () => void): Promise<void> => {
+  /** Reads the details of the row `key`; none are shown until they arrive. `moved`: another element is around it by now, whose listing is not the one it was in; `gone`: it is not there (else its details say so). */
+  const readDetails = async (key: string, moved: () => void, gone?: () => void): Promise<void> => {
     const entry = treeRef.current.get(key);
     const token = tokenRef.current;
     if (!entry || token === null) return;
@@ -542,6 +547,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
       return void load(false, refusalText('stale'));
     }
     if (answer === null || answer.status === 'refused') {
+      if (answer?.reason === 'not-found' && gone) return gone();
       setAnnounce((said) => (said === PICKED ? '' : said));
       return setDetails({ key, row, lang, status: 'refused', message: refusalText(answer === null ? 'failed' : answer.reason) });
     }
@@ -552,32 +558,35 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     setDetails({ key, row: answer.row, lang: languageAt(next, path), status: 'ready', node: answer.node });
   };
   readChosen.current = (key) => void readDetails(key, dropDetails);
-  /** Chooses the row `key`. With another element around it by now, the tree is read down to it again, once. */
-  const select = (key: string, again = true): Promise<void> => {
+  /** Nothing is chosen, and `reason` says why. */
+  const lose = (reason: InspectorRefusal): void => {
+    dropDetails();
+    setAnnounce(refusalText(reason));
+  };
+  /** Selects the row `key` for the choice `by`. With another element around it by now, the tree is read down to it from its top, once (`anew`), while that is still the choice. */
+  const select = (key: string, by: Choice, anew = false, gone?: () => void): Promise<void> => {
     setFocusKey(key);
     const row = treeRef.current.get(key);
-    return readDetails(key, () => {
+    const moved = (): void => {
       dropDetails();
-      if (row && again) void reveal(row.path, document.activeElement, row.row.tag, true);
-      else setAnnounce(refusalText('stale'));
-    });
+      if (by !== choice.current) return;
+      if (anew || !row) lose('stale');
+      else void reveal(row.path, row.row.tag, by, true);
+    };
+    return readDetails(key, moved, gone);
   };
   /** The user's own choice of a row: a reveal still on its way to another one stops. */
   const choose = (key: string): void => {
-    chooses();
-    void select(key);
+    void select(key, chooses());
   };
 
   /**
-   * Opens the tree down to `path` (at most `MAX_REVEAL_PAGES` pages of children in all), then selects it; a new
-   * pick, read or choice stops it. The focus goes with it unless the user has moved it since it was on `from`,
-   * when what led here began. The element is a `tag`: a listing read before that lacks it is read again, from the top
-   * down, before it is said to be gone (`anew`: they all are at once).
+   * Opens the tree down to `path` (as many pages of children as `by` has left), then selects it, while `by` is the choice. The
+   * focus goes with it unless it has moved since that was made. The element is a `tag`: a listing read before that lacks it is read
+   * again, from the top down, before it is said to be gone (`anew`: they all are at once).
    */
-  const reveal = async (path: NodePath, from: Element | null, tag: string, anew = false): Promise<void> => {
-    const run = ++revealRun.current;
+  const reveal = async (path: NodePath, tag: string, by: Choice, anew = false): Promise<void> => {
     const key = pathKey(path);
-    let pages = 0;
     /** Whether the listings, each read `again` first or not, have the element; `null`: stopped. */
     const open = async (again: boolean): Promise<boolean | null> => {
       for (const prefix of pathsToReveal(path)) {
@@ -586,10 +595,10 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
         for (let first = again; first || !treeRef.current.get(at)?.kidSet?.has(target); first = false) {
           const entry = treeRef.current.get(at);
           if (!entry || (!first && entry.kids !== null && !entry.more)) return false;
-          if (pages >= MAX_REVEAL_PAGES) return null;
-          pages += 1;
+          if (by.pages <= 0) return null;
+          by.pages -= 1;
           const answer = await readChildren(entry, first ? 0 : (entry.kids?.length ?? 0));
-          if (answer === null || run !== revealRun.current) return null;
+          if (answer === null || by !== choice.current) return null;
           if (answer === 'not-found') return false;
           take(answer);
         }
@@ -599,17 +608,17 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     };
     let there = await open(anew);
     if (there === false && !anew) there = await open(true);
-    if (there === null || run !== revealRun.current) return;
-    if (!there) return setAnnounce(refusalText('not-found'));
-    const now = document.activeElement;
-    // What had it may have gone with the last page: the tree holds it then.
-    if (now === from || now === null || now === document.body || now === treeList.current) focusRow(key);
-    await select(key, !anew);
+    if (there === null || by !== choice.current) return;
+    if (!there) return lose('not-found');
+    focusRow(key, by.held);
+    await select(key, by, anew, () => lose('not-found'));
   };
 
   // A pick's answer (from the button or the palette): open the tree to the element and show it.
-  const onPicked = useRef<(answer: InspectorPickAnswer | null, from: Element | null) => void>(() => undefined);
-  onPicked.current = (answer, from) => {
+  const onPicked = useRef<(answer: InspectorPickAnswer | null, held: () => boolean) => void>(() => undefined);
+  onPicked.current = (answer, held) => {
+    // What was chosen before is not what was picked.
+    if (answer?.status === 'picked') dropDetails();
     setAnnounce(pickOutcomeText(answer));
     if (answer === null || answer.status === 'refused') {
       // The document it was for may be gone already, and the one shown now read: then that one stays.
@@ -618,16 +627,16 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     }
     readSince();
     void (async () => {
-      const choice = choiceRun.current;
+      const by = chooses(held);
       if (answer.docToken !== tokenRef.current) await load(true);
       if (answer.docToken !== tokenRef.current) return;
       setOutlined(true);
-      if (choice === choiceRun.current) await reveal(answer.path, from, answer.tag);
+      if (by === choice.current) await reveal(answer.path, answer.tag, by);
     })();
   };
   useEffect(() => {
-    const listener = (id: number, answer: InspectorPickAnswer | null, from: Element | null): void => {
-      if (id === tabId) onPicked.current(answer, from);
+    const listener = (id: number, answer: InspectorPickAnswer | null, held: () => boolean): void => {
+      if (id === tabId) onPicked.current(answer, held);
     };
     pickFinished.add(listener);
     return () => {
@@ -639,7 +648,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   useEffect(() => {
     if (!isPicking) return;
     setAnnounce('');
-    revealRun.current += 1;
+    chooses();
     hovered.current = null;
   }, [isPicking]);
 
@@ -977,9 +986,9 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
             </button>
           </form>
           <SearchResults search={search} onAgain={() => void runSearch()} onChoose={(match) => {
-              chooses();
+              dropDetails();
               setAnnounce('');
-              void reveal(match.path, document.activeElement, match.node.tag);
+              void reveal(match.path, match.node.tag, chooses());
             }} />
           {/* While the page is read again it holds the focus of a row that went. */}
           <ul ref={treeList} className="inspector-tree" role="tree" aria-label={INSPECTOR_LABELS.tree} aria-busy={reading || undefined} tabIndex={reading ? -1 : undefined} data-testid="inspector-tree" onKeyDown={onTreeKey}>

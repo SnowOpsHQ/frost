@@ -466,6 +466,132 @@ test('inspector-another-element-is-not-the-one-chosen', async () => {
   expect(nodes).toHaveLength(reads);
 });
 
+/** A page with a link in `<nav>`, both listed. */
+const NAV = rowOf(0, 'nav', { childElementCount: 1 });
+const ASIDE = rowOf(0, 'aside', { childElementCount: 1 });
+const withLink = async (documentSeq = 1) => {
+  await opened([NAV, rowOf(1, 'main', { childElementCount: 1 })], false, documentSeq);
+  await twist('1.0');
+  await say(children.at(-1)!, kids([1, 0], NAV, [rowOf(0, 'a')]));
+};
+/** The link's details, read when `<aside>` had the place of `<nav>`. */
+const sayMoved = (asked: Asked<At, InspectorNodeAnswer>) => {
+  const answer = nodeOf(asked, 'moved') as Extract<InspectorNodeAnswer, { status: 'ok' }>;
+  return say(asked, { ...answer, around: answer.around.map(({ path, node }) => ({ path, node: node.tag === 'nav' ? ASIDE : node })) });
+};
+/** The tree read again from its top, down to the link. */
+const sayAnew = async () => {
+  await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY]));
+  await say(children.at(-1)!, kids([1], BODY, [ASIDE, rowOf(1, 'main', { childElementCount: 1 })]));
+  await say(children.at(-1)!, kids([1, 0], ASIDE, [rowOf(0, 'a')]));
+};
+const chosen = () => all('[aria-selected="true"]').map((item) => item.dataset.path);
+
+test('inspector-retry-of-an-earlier-choice-does-nothing', async () => {
+  const MAIN = rowOf(1, 'main', { childElementCount: 1 });
+  // Nor does what the link's answer finds end the choice that came after it, a match's or a pick's.
+  for (const later of ['match', 'pick']) {
+    await withLink(later === 'match' ? 1 : 2);
+    if (later === 'match') await searchFor('h1', [1, 1, 0], rowOf(0, 'h1'));
+    await pressRow('1.0.0');
+    const link = nodes.at(-1)!;
+    if (later === 'match') await press(one('inspector-search-match'));
+    else {
+      await press(one('inspector-pick'));
+      await say(pick(), picked([1, 1, 0], 'h1'));
+    }
+    const [listing, asked] = [children.at(-1)!, children.length];
+    expect(listing.input.path).toEqual([1, 1]);
+    await sayMoved(link);
+    expect(children).toHaveLength(asked);
+    await say(listing, kids([1, 1], MAIN, [rowOf(0, 'h1')]));
+    await sayNode(nodes.at(-1)!, 'heading');
+    expect(chosen()).toEqual(['1.1.0']);
+    expect(details()!.textContent).toContain('heading');
+    expect(one('inspector-status')!.textContent).toBe(later === 'match' ? '' : 'Element picked.');
+  }
+});
+
+test('inspector-retry-keeps-to-who-had-the-focus', async () => {
+  let documentSeq = 0;
+  for (const by of ['match', 'pick'])
+    for (const types of [false, true]) {
+      const label = `${by}, ${types ? 'typed' : 'moved'}`;
+      await withLink(++documentSeq);
+      if (by === 'match') {
+        await searchFor('a', [1, 0, 0], rowOf(0, 'a'));
+        await press(one('inspector-search-match'));
+      } else {
+        await press(one('inspector-pick'));
+        await say(pick(), picked([1, 0, 0], 'a'));
+      }
+      expect(focused(), label).toBe(row('1.0.0'));
+      const asked = children.length;
+      await act(async () => one('inspector-search-query')!.focus());
+      if (types) await type(`${by} b`);
+      await sayMoved(nodes.at(-1)!);
+      // Typing is a choice of its own: nothing is read for the one before.
+      expect(children.length, label).toBe(types ? asked : asked + 1);
+      if (!types) {
+        await sayAnew();
+        await sayNode(nodes.at(-1)!, 'anew');
+      }
+      expect(chosen(), label).toEqual(types ? [] : ['1.0.0']);
+      expect(focused(), label).toBe(one('inspector-search-query'));
+    }
+});
+
+test('inspector-match-that-is-gone-leaves-nothing-chosen', async () => {
+  const gone = () => {
+    expect(one('inspector-status')!.textContent).toBe(INSPECTOR_REFUSAL_MESSAGES['not-found']);
+    expect(chosen()).toEqual([]);
+    expect(details()).toBeNull();
+    expect(one('inspector-details-refused')).toBeNull();
+  };
+  const start = async (documentSeq: number, path: NodePath) => {
+    await withLink(documentSeq);
+    await pressRow('0');
+    await sayNode(nodes.at(-1)!, 'earlier');
+    await searchFor('a', path, rowOf(0, 'a'));
+    await press(one('inspector-search-match'));
+  };
+  // Listed: its own reading says so.
+  await start(1, [1, 0, 0]);
+  await say(nodes.at(-1)!, refused('not-found'));
+  gone();
+  // Not listed: a listing read for it does.
+  await start(2, [1, 0, 1]);
+  await sayAnew();
+  gone();
+});
+
+test('inspector-retry-has-the-pages-that-are-left', async () => {
+  const LONG = { ...BODY, childElementCount: 500 };
+  await show(PAGE);
+  await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), LONG]));
+  const asked = children.length;
+  await searchFor('a', [1, 400, 0], rowOf(0, 'a'));
+  await press(one('inspector-search-match'));
+  /** Answers each page of `<body>` asked for with one element, `tag` the one the link is in. */
+  const answer = async (tag: string) => {
+    for (let waiting = children.at(-1)!, count = -1; count !== children.length; waiting = children.at(-1)!) {
+      count = children.length;
+      const { path, offset } = waiting.input;
+      const outer = rowOf(400, tag, { childElementCount: 1 });
+      // The element the link is in comes with page 60.
+      if (path.length === 0) await say(waiting, kids([], HTML, [rowOf(0, 'head'), LONG]));
+      else if (path.length === 1) await say(waiting, kids([1], LONG, offset === 59 ? [outer] : [rowOf(offset, 'p')], true, offset));
+      else await say(waiting, kids(path, outer, [rowOf(0, 'a')]));
+    }
+  };
+  await answer('nav');
+  expect(children.length - asked).toBe(61);
+  await sayMoved(nodes.at(-1)!);
+  await answer('aside');
+  // 100 in all for the one choice: the tree is not read again with 100 more.
+  expect(children.length - asked).toBe(100);
+});
+
 test('inspector-show-more-follows-its-own-listing', async () => {
   const GROWN = { ...BODY, childElementCount: 5 };
   await opened([rowOf(0, 'p'), rowOf(1, 'p')], true);

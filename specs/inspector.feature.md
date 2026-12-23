@@ -187,6 +187,9 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   - Choosing a row or a match reads that element, and its details and its row are of that one answer, as are the language
     and the tag of the rows around it. An element is said to be gone only when a reading made for that choice says so: a
     listing read before that lacks it, or has another element there or around it, is read again first, from `<html>` down.
+  - All of that is one choice: what had the focus when it was made and the 100 pages are the same for every reading of it, and
+    whatever is under way for it ends with the next one. A match or a pick chosen takes the element chosen before it
+    away; gone, nothing is chosen, and the status alone says so.
   - A row read again keeps what is listed under it only with the same tag, id and number of children; otherwise it closes. (An
     element around the one chosen is not read for itself: it keeps the listing the choice is in, unless its tag is another.)
   - Where another element (another tag) has the place of the one chosen, nothing is chosen any more: its details, an answer
@@ -351,6 +354,12 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   are of the new one, asked once; a class that changed leaves the row open; another id, or number of children, closes it, and what was under it goes.
 - `inspector-another-element-is-not-the-one-chosen`: another tag read where the chosen element was: its details go, an answer
   awaited for them says nothing, and "Element picked" goes; a pick whose element has given its place to another says it is gone.
+- `inspector-retry-of-an-earlier-choice-does-nothing`: a link's details that find another element around it, after a match or a
+  pick was chosen, read nothing again, and the later one is selected.
+- `inspector-retry-keeps-to-who-had-the-focus`: a match or a pick whose tree is read again after the focus went to the search
+  field leaves it there; once something is typed, nothing is read again.
+- `inspector-match-that-is-gone-leaves-nothing-chosen`: listed or not, its details and the element chosen before go, and the status says it.
+- `inspector-retry-has-the-pages-that-are-left`: a choice reads 100 pages in all, the tree read again for it included.
 - `inspector-show-more-follows-its-own-listing`: "Show more" on an element that has another number of children by now
   reads its listing from the start to where it was, and on: no two pages of different listings are joined.
 - `inspector-focus-asked-for-is-taken-back`: a pick made in Rendered, then Tree, then a search with Enter: the focus stays in
