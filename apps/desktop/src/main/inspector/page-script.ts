@@ -144,13 +144,14 @@ export type InspectorRequest =
  * The limits the script takes: the spec's, the search's (`INSPECTOR_SEARCH_LIMITS`), the source's cap
  * (`INSPECTOR_SOURCE_MAX_CHARS`), plus the landmark scan's cap (`REGION_EXTRACT_LIMITS.maxMainScan`).
  */
-export type InspectorScriptLimits = InspectorLimits & { readonly maxMainScan: number; readonly maxResults: number; readonly maxNodesVisited: number; readonly maxSourceChars: number; readonly linkRels: readonly string[] };
+export type InspectorScriptLimits = InspectorLimits & { readonly maxMainScan: number; readonly maxResults: number; readonly maxNodesVisited: number; readonly maxAround: number; readonly maxSourceChars: number; readonly linkRels: readonly string[] };
 
 export const INSPECTOR_SCRIPT_LIMITS: InspectorScriptLimits = {
   ...INSPECTOR_LIMITS,
   maxMainScan: REGION_EXTRACT_LIMITS.maxMainScan,
   maxResults: INSPECTOR_SEARCH_LIMITS.maxResults,
   maxNodesVisited: INSPECTOR_SEARCH_LIMITS.maxNodesVisited,
+  maxAround: INSPECTOR_SEARCH_LIMITS.maxAround,
   maxSourceChars: INSPECTOR_SOURCE_MAX_CHARS,
   linkRels: INSPECTOR_LINK_RELS,
 };
@@ -334,20 +335,27 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
   const isLink = (el: PageElement): boolean => el.localName === 'a' || el.localName === 'area';
   /** The nodes this answer may still look at to count links. */
   let linkScan = L.maxLinkScan;
-  /** The links with an address inside `top`, `null` once `linkScan` runs out: never a part of the count. */
-  const linksIn = (top: PageElement): number | null => {
+  const isLandmark = (tag: string): boolean => tag === 'header' || tag === 'nav' || tag === 'aside' || tag === 'footer';
+  /** The links with an address inside `top`, and a number made of where they are (their places among its elements); `null` once `linkScan` runs out: never a part of the count. */
+  const linksIn = (top: PageElement): { links: number; linksAt: number } | null => {
     const stack: PageElement[] = [top];
     let links = 0;
+    let linksAt = 0;
+    let place = 0;
     while (stack.length > 0) {
       for (let node = stack.pop()!.firstChild; node !== null; node = node.nextSibling) {
         if (--linkScan < 0) return null;
         if (node.nodeType !== ELEMENT_NODE) continue;
         const el = node as PageElement;
-        if (isLink(el) && hasAddress(el)) links += 1;
+        place += 1;
+        if (isLink(el) && hasAddress(el)) {
+          links += 1;
+          linksAt = Math.imul(linksAt ^ place, 0x0100_0193) >>> 0;
+        }
         stack.push(el);
       }
     }
-    return links;
+    return { links, linksAt };
   };
   /** The file name an image's address ends in (`''`: none, a `data:` URL, or an address too long to look through). */
   const fileName = (el: PageElement): string => {
@@ -392,7 +400,7 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
       link: isLink(el) ? { address: hasAddress(el), rel } : null,
       image: tag === 'img' ? { alt: read('alt', attr(el, 'alt'), L.maxTextPreviewChars), file: fileName(el) } : null,
       lang: read('lang', attr(el, 'lang'), L.maxNameChars),
-      links: tag === 'header' || tag === 'nav' || tag === 'aside' || tag === 'footer' ? linksIn(el) : null,
+      ...((isLandmark(tag) ? linksIn(el) : null) ?? { links: null }),
     };
     return unread.length === 0 ? facts : { ...facts, unread };
   };
@@ -415,6 +423,19 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
       shadow: el.shadowRoot !== null && el.shadowRoot !== undefined,
       seo: rowFacts(el),
     };
+  };
+
+  /** `els` (the innermost first) as rows, each with its path: what is around what an answer is of, with a budget of its own. */
+  const aroundRows = (els: readonly { readonly el: PageElement; readonly path: NodePath }[]) => {
+    linkScan = L.maxLinkScan;
+    charsLeft = L.maxFactChars;
+    return els.map(({ el, path }) => ({ path, node: row(el, path[path.length - 1] ?? 0) }));
+  };
+  /** The elements `el`, at `path`, is in, up to `<html>`: the innermost first. */
+  const parentsOf = (el: PageElement, path: NodePath): { el: PageElement; path: NodePath }[] => {
+    const parents: { el: PageElement; path: NodePath }[] = [];
+    for (let at = el.parentElement, depth = path.length - 1; at !== null && depth >= 0; at = at.parentElement, depth--) parents.push({ el: at, path: path.slice(0, depth) });
+    return parents;
   };
 
   // ---- Regions: the rules of `changes/regions.ts` (`changes-diff.feature.md`, Regions) ----
@@ -687,7 +708,7 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
       k += 1;
     }
     const index = request.path.length === 0 ? 0 : request.path[request.path.length - 1]!;
-    return { status: 'ok', docToken: S.token, path: request.path, node: row(el, index), offset: request.offset, children, more };
+    return { status: 'ok', docToken: S.token, path: request.path, node: row(el, index), offset: request.offset, children, more, around: aroundRows(parentsOf(el, request.path)).reverse() };
   }
   if (request.op === 'node') {
     const el = resolveTagged(request.path, request.tag);
@@ -695,7 +716,7 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     const node = details(el);
     // The row has characters of its own, as in a listing: what the details looked through does not leave it unread.
     charsLeft = L.maxFactChars;
-    return { status: 'ok', docToken: S.token, path: request.path, node, row: row(el, request.path[request.path.length - 1] ?? 0) };
+    return { status: 'ok', docToken: S.token, path: request.path, node, row: row(el, request.path[request.path.length - 1] ?? 0), around: aroundRows(parentsOf(el, request.path)).reverse() };
   }
   if (request.op === 'highlight') {
     if (request.node === null) {
@@ -712,6 +733,8 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
 
   if (request.op === 'search') {
     const matches: { path: NodePath; node: ReturnType<typeof row> }[] = [];
+    /** The landmarks the matches are in: their rows count what is in them. */
+    const landmarks = new Map<PageElement, { el: PageElement; path: NodePath }>();
     let more = false;
     let deep = false;
     /** Whether `el`'s ancestor chain is longer than a path may be (checked before its path is made). */
@@ -720,7 +743,7 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
       for (let at = el.parentElement; at !== null; at = at.parentElement) if (++depth > L.maxPathDepth) return true;
       return false;
     };
-    const done = () => ({ status: 'ok', docToken: S.token, matches, more, ...(deep ? { tooDeep: true } : {}) });
+    const done = () => ({ status: 'ok', docToken: S.token, matches, more, ...(deep ? { tooDeep: true } : {}), around: aroundRows([...landmarks.values()]) });
     /** Adds `el` if a path names it (deeper than `maxPathDepth` it is left out, and said; so is one outside `<html>`); `false` once the list is full. */
     const add = (el: PageElement): boolean => {
       if (tooDeep(el)) {
@@ -729,10 +752,12 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
       }
       const path = pathOf(el);
       if (path === null || resolve(path) !== el) return true;
-      if (matches.length >= L.maxResults) {
+      const inside = parentsOf(el, path).filter((parent) => isLandmark(tagOf(parent.el)) && !landmarks.has(parent.el));
+      if (matches.length >= L.maxResults || landmarks.size + inside.length > L.maxAround) {
         more = true;
         return false;
       }
+      for (const parent of inside) landmarks.set(parent.el, parent);
       matches.push({ path, node: row(el, path.length === 0 ? 0 : path[path.length - 1]!) });
       return true;
     };

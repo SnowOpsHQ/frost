@@ -47,10 +47,12 @@ const BODY = rowOf(1, 'body', { childElementCount: 4 });
 const kids = (path: NodePath, node: InspectorChild, list: InspectorChild[], more = false, offset = 0, docToken = 'one'): InspectorChildrenAnswer => {
   listed.set(path.join('.'), node);
   for (const child of list) listed.set([...path, child.index].join('.'), child);
-  return { status: 'ok', docToken, path, node, offset, children: list, more };
+  return { status: 'ok', docToken, path, node, offset, children: list, more, around: around(path) };
 };
 /** The rows last listed, by path: what a node is read with, unless the page changed it since. */
 const listed = new Map<string, InspectorChild>();
+/** The rows last listed around `path`. */
+const around = (path: NodePath) => path.flatMap((_, i) => (listed.has(path.slice(0, i).join('.')) ? [{ path: path.slice(0, i), node: listed.get(path.slice(0, i).join('.'))! }] : []));
 /** The node asked for, with `attribute`, and its row as it is `now`. */
 const nodeOf = (asked: Asked<At, InspectorNodeAnswer>, attribute: string, now: InspectorChild = listed.get(asked.input.path.join('.'))!, seo: Partial<InspectorNode['seo']> = {}): InspectorNodeAnswer => ({
   status: 'ok',
@@ -58,6 +60,7 @@ const nodeOf = (asked: Asked<At, InspectorNodeAnswer>, attribute: string, now: I
   path: asked.input.path,
   node: { tag: now.tag, attributes: [{ name: 'data-is', value: attribute, truncated: false }], attributesMore: false, box: { x: 0, y: 0, width: 1, height: 1 }, offset: { x: 0, y: 0 }, styles: [], region: 'main', childElementCount: now.childElementCount, seo: { headingLevel: null, link: null, image: null, meta: null, linkRel: null, lang: null, ...seo } },
   row: now,
+  around: around(asked.input.path),
 });
 const refused = (reason: keyof typeof INSPECTOR_REFUSAL_MESSAGES) => ({ status: 'refused', reason }) as const;
 
@@ -91,7 +94,7 @@ const type = (value: string) =>
 const searchFor = async (query: string, path: NodePath, node: InspectorChild, more = false, tooDeep = false) => {
   await type(query);
   await press(one('inspector-search-run'));
-  await say(searches.at(-1)!, { status: 'ok', docToken: 'one', matches: path.length === 0 ? [] : [{ path, node }], more, ...(tooDeep ? { tooDeep } : {}) } as InspectorSearchAnswer);
+  await say(searches.at(-1)!, { status: 'ok', docToken: 'one', matches: path.length === 0 ? [] : [{ path, node }], more, ...(tooDeep ? { tooDeep } : {}), around: [] } as InspectorSearchAnswer);
 };
 
 beforeEach(async () => {
@@ -130,13 +133,13 @@ panelCases('inspector', {
     await findText('needle');
     expect(one('inspector-find-count')!.textContent).toBe(INSPECTOR_LABELS.findNoneInPart);
     expect(one('inspector-source-truncated')).not.toBeNull();
-    // More matching lines than are listed: the count says there are more. Exactly as many: it does not.
-    const max = INSPECTOR_SOURCE_VIEW.maxFindMatches;
-    for (const [lines, count] of [[max + 1, '1 / 10,000+'], [max, '1 / 10000']] as const) {
     // Found in the part shown: there may be more in the rest.
     await findText('<p');
     await press(one('inspector-find-next'));
     expect(one('inspector-find-count')!.textContent).toBe('1 / 1+');
+    // More matching lines than are listed: the count says there are more. Exactly as many: it does not.
+    const max = INSPECTOR_SOURCE_VIEW.maxFindMatches;
+    for (const [lines, count] of [[max + 1, '1 / 10,000+'], [max, '1 / 10000']] as const) {
       await press(one('inspector-read-source'));
       await say(sources.at(-1)!, { status: 'ok', docToken: 'one', kind: 'rendered', ref: lines, text: 'q\n'.repeat(lines), truncated: false } as InspectorSourceAnswer);
       await findText('q');

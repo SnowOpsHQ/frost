@@ -433,3 +433,37 @@ test('inspector-fits-the-narrowest-sheet', async () => {
     await expect(page.getByTestId('inspector-pick')).toBeInViewport({ ratio: 1 });
   });
 });
+
+test('inspector-says-the-page-has-changed', async () => {
+  /** The row's own mark, not one in it. */
+  const own = (path: string) => row(path).locator(':scope > .inspector-row').getByTestId('inspector-mark');
+  await go(`${site.origin}/marks?changed`);
+  await expect(row('1')).toHaveAttribute('aria-expanded', 'false');
+  await open('1');
+  await open('1.0');
+  await open('1.0.0');
+  await expect(own('1.0')).toHaveText('2 links');
+  await page.getByTestId('inspector-search-mode').selectOption({ label: 'CSS selector' });
+  await page.getByTestId('inspector-search-query').fill('img:not([alt])');
+  await page.getByTestId('inspector-search-run').click();
+  await expect(page.getByTestId('inspector-search-status')).toHaveText('1 match');
+  // The page changes what the rows and the search said.
+  await tabPage.evaluate(() => {
+    document.querySelector('img:not([alt])')!.setAttribute('alt', 'Steps');
+    document.querySelector('nav a')!.removeAttribute('href');
+  });
+  await row('1.0.0.0').click();
+  await expect(own('1.0.0.0')).toHaveText('No address');
+  await expect(own('1.0')).toHaveCount(0);
+  await expect(own('1.0.0')).toHaveCount(0);
+  await page.getByTestId('inspector-search-match').click();
+  await expect(own('1.1.6')).toHaveText('Has alt');
+  await expect(page.getByTestId('inspector-search-status')).toHaveText(INSPECTOR_LABELS.searchOld);
+  await page.getByTestId('inspector-search-again').click();
+  await expect(page.getByTestId('inspector-search-status')).toHaveText(INSPECTOR_LABELS.searchNone);
+  await expect(page.getByTestId('inspector-search-query')).toBeFocused();
+  // Read for itself, the header counts its links again, and what was listed in it goes.
+  await row('1.0').locator('.inspector-tag').first().click();
+  await expect(own('1.0')).toHaveText('1 link');
+  await expect(row('1.0.0')).toHaveCount(0);
+});

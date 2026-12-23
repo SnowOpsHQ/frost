@@ -100,9 +100,10 @@ export type InspectorSearchMode = (typeof INSPECTOR_SEARCH_MODES)[number];
 /**
  * The bounds of one search: the longest query (characters), the most matches answered (in document
  * order; past them `more` is true), and the most nodes (elements and text nodes; for a selector, the
- * selector's matches) looked at before the search stops (`more` true too).
+ * selector's matches) looked at before the search stops (`more` true too), as it does before its matches are in
+ * more than `maxAround` landmarks.
  */
-export const INSPECTOR_SEARCH_LIMITS = { maxQueryChars: 200, maxResults: 200, maxNodesVisited: 50_000 } as const;
+export const INSPECTOR_SEARCH_LIMITS = { maxQueryChars: 200, maxResults: 200, maxNodesVisited: 50_000, maxAround: 1_000 } as const;
 
 /** Which source `inspector.source` reads: the page as it is now (`rendered`) or as the server sent it (`served`). */
 export const INSPECTOR_SOURCE_KINDS = ['rendered', 'served'] as const;
@@ -200,6 +201,9 @@ export const INSPECTOR_LABELS = {
   /** Beside it: the search stopped before it had read the whole page. */
   searchStopped: 'Only part of the page was searched.',
   searchMore: 'Only the first matches are listed. Narrow the search to see the rest.',
+  /** In the place of the count, once a later reading differs from what was known: the matches are of an earlier page. */
+  searchOld: 'The page has changed. This search may be out of date.',
+  searchAgain: 'Search again',
   copySource: 'Copy source',
   sourceCopied: 'Source copied.',
   readSource: 'Read again',
@@ -325,6 +329,8 @@ export interface InspectorRowFacts {
   lang: string | null;
   /** `header`, `nav`, `aside`, `footer`: the links with an address inside it (`null` too when `maxLinkScan` ran out first). */
   links: number | null;
+  /** With `links`: a number made of where in it they are. The same one: the same places. */
+  linksAt?: number;
   /** The attributes it has whose value was not read, `maxFactChars` having run out: what stands for them above says nothing of them. */
   unread?: InspectorUnread[];
 }
@@ -348,7 +354,7 @@ export interface InspectorChild {
   seo: InspectorRowFacts;
 }
 
-export type InspectorChildrenAnswer = { status: 'ok'; docToken: string; path: NodePath; node: InspectorChild; offset: number; children: InspectorChild[]; more: boolean } | InspectorRefused;
+export type InspectorChildrenAnswer = { status: 'ok'; docToken: string; path: NodePath; node: InspectorChild; offset: number; children: InspectorChild[]; more: boolean; around: InspectorSearchMatch[] } | InspectorRefused;
 
 /** A CSS px rectangle. */
 export interface InspectorBox {
@@ -394,12 +400,12 @@ export interface InspectorNode {
 }
 
 /** A node's details, with its row as it was read with them: the tree's own may be older. */
-export type InspectorNodeAnswer = { status: 'ok'; docToken: string; path: NodePath; node: InspectorNode; row: InspectorChild } | InspectorRefused;
+export type InspectorNodeAnswer = { status: 'ok'; docToken: string; path: NodePath; node: InspectorNode; row: InspectorChild; around: InspectorSearchMatch[] } | InspectorRefused;
 
 /** A pick: the path of the element clicked (the selection outline stays on it), or why not. */
 export type InspectorPickAnswer = { status: 'picked'; docToken: string; path: NodePath } | InspectorRefused;
 
-/** A search match: its path and its tree row (the row's `index` is the path's last step). */
+/** An element and where it is: its path and its tree row (the row's `index` is the path's last step). A search's match, or one `around` what an answer is of. */
 export interface InspectorSearchMatch {
   path: NodePath;
   node: InspectorChild;
@@ -409,7 +415,7 @@ export interface InspectorSearchMatch {
  * A search's matches, in document order (at most `maxResults`; `more`: the search stopped before the end;
  * `tooDeep`: an element matches that no path of `maxPathDepth` names, so it is not among them), or why not.
  */
-export type InspectorSearchAnswer = { status: 'ok'; docToken: string; matches: InspectorSearchMatch[]; more: boolean; tooDeep?: true } | InspectorRefused;
+export type InspectorSearchAnswer = { status: 'ok'; docToken: string; matches: InspectorSearchMatch[]; more: boolean; tooDeep?: true; around: InspectorSearchMatch[] } | InspectorRefused;
 
 /**
  * A source: its text (at most `INSPECTOR_SOURCE_MAX_CHARS`; `truncated`: the document, or the bytes

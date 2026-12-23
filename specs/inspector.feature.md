@@ -32,8 +32,11 @@ state lives on the isolated world's own global.
   attribute, cut at `maxTextPreviewChars`) and its source's file name (`''` for none or a `data:`
   URL, cut at `maxNameChars`); its own `lang`; and, for `header`, `nav`, `aside` and `footer`, how
   many links with an address are inside. That count walks the nodes under it, at most `maxLinkScan`
-  in one answer over all its rows; a row the walk doesn't finish has no count (`null`), never a part
-  of one. Nothing is fetched and no layout is asked for.
+  in one answer over all its rows (as many again over those around); a row the walk doesn't finish has no count (`null`), never a part
+  of one. With it comes a number made of where in it those links are (`linksAt`): it differs when one goes and another comes. Nothing is fetched and no layout is asked for.
+- **Around** (`around`, on children, node and search answers): the rows of the elements the answer's own are in, each with its path, read
+  in the same run: every one up to `<html>`; for a search, each landmark a match is in, once, at most
+  `INSPECTOR_SEARCH_LIMITS.maxAround`: a match that would need more ends the list (`more`).
 - **What is there is decided before anything is cut**: a word is looked for in the whole `rel` (split at the
   spaces HTML splits it at), and a text is cut from its first character that is not a space, so an `alt`, a `lang`
   or a preview is empty only when nothing is written.
@@ -176,13 +179,23 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   absent `alt`), then box, document offset, region, child count and tag; "Attributes · N" (`N+` when
   more are not listed) and "Computed styles" open the name/value table and the styles, and stay open
   from one element to the next. All inert text.
-- The details and the row are one reading: the node answers with its row as it is now (`row`), and the tree's row
-  is replaced with it as the details are shown, so a link changed since its parent was read says the same in both
-  places (a row whose tag, id or number of children changed closes: what was open under it is not what is there). A
-  search's matches are readings too: the rows the tree has are replaced with them, and a match shows its row as it was
-  read last. When the row is read again later
-  and says something else, they go at once and are read again (a new element at that path does not show the last
-  one's); when it goes, they go; and of two elements chosen one after the other, the last one's are shown.
+- **What is shown of others is of one reading.** The tree holds readings of different moments, and an element can say
+  something of others: a landmark's link count and any child count of what is in it, the details' language and
+  region of what is around it, a search's matches of the whole page. Whatever one thing says of others comes from the same
+  reading as those others, or is not shown as current:
+  - Every answer has the rows of what is around its elements, read with it (`around`): of a node or a listing each one up to `<html>`,
+    of a search the landmarks its matches are in. The tree takes them all, so a row and what is said in it change together.
+  - A row read again that says the same number of children and the same links in the same places (`linksAt`) vouches for what is
+    listed in it. One that does not leaves its listing of another reading (`mixed`): its link count is not shown,
+    and once its own children or details are read, what was listed in it goes.
+  - The node answers with its row as it is now (`row`), so a link changed since its parent was read says the same in the tree and
+    the details. When a row is read again and says something else, or the language around it does, the details of it
+    go at once and are read again; when it goes, or another element (another tag) has its place or one around it, they go;
+    and of two elements chosen one after the other, the last one's are shown.
+  - A search's matches are readings too: the rows the tree has are replaced with them, and a match shows its row as
+    it was read last. When any later answer says something else of an element known before, or an element is gone, the matches are of
+    an earlier page: their count goes, and in its place it says so (`searchOld`) with "Search again". A value or a count that
+    one of two answers had no room to read is no difference.
 - A row that goes away while it has the focus (the page changed) leaves the focus on its nearest
   parent still listed, and one row is always the tree's tab stop. Any other control that goes away with the focus
   leaves it to what is still there (`useFocusKept`): a match to the search field, the details' to the tree's row, a
@@ -202,7 +215,7 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   (`<tag#id.class>` and the text preview, inert text); choosing one opens the tree down to it and
   selects it, as a pick does (with another element at its path by then, it says the match is gone and selects
   nothing). With no match and `more`, it says so of the part searched (`searchNoneInPart`), and
-  Find in a source cut short does too (`findNoneInPart`). A source view reads its source for the panel's document when shown
+  Find in a source cut short does too (`findNoneInPart`; with matches, their number has a "+"). A source view reads its source for the panel's document when shown
   (and again on "Read again" or a new document), says what it is (`INSPECTOR_SOURCE_NOTES`), and
   lists it as numbered text rows (`INSPECTOR_SOURCE_VIEW`: long lines wrapped into rows, a page of
   rows rendered at a time, "Show more lines" / "Show earlier lines", never more than `maxRendered`),
@@ -249,6 +262,8 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   reported missing.
 - `inspector-node-and-row-are-one-reading`: a link changed after its parent was read: the node's answer has its
   row as it is now, the same as its parent read again lists; a long value takes nothing from the row's own budget.
+- `inspector-answers-with-what-is-around`: a node's, a listing's and a search's answer have the rows around them as they are now; one link
+  lost and another gained keeps `links` and changes `linksAt`; a search past `maxAround` stops, and says so.
 - `inspector-region-agrees-with-regions`: on the landmark fixtures, every heading and link has the
   region `changes/regions.ts` gives it.
 - `inspector-region-not-known`: past `maxFactChars` an element in one whose `role` was not read has no region, one
@@ -338,6 +353,21 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
 - `inspector-match-and-row-are-one-reading`: an element listed, changed, then found by a search: its row is the
   match's; chosen after another change, the match is the row's; a match whose element has given its place to another
   one is said to be gone, and nothing is chosen.
+- `inspector-says-of-others-what-it-read-with-them` (`inspector-readings.test.ts`, over the page script itself): what one thing says of others, each with the one read again first and
+  with the others first:
+
+  | Says it | Of | It first | The others first |
+  |---|---|---|---|
+  | `header`, `nav`, `aside`, `footer`: the link count | a link in it that lost its address, or got one | the new count; what was listed in it goes | the link's row is the new one; the count goes |
+  | the same | a link two levels down, listed only now | the same | the count goes if the links are not where they were, else stays |
+  | the same | one link lost its address and another got it (the same number) | the same | the count goes |
+  | the same | a link found by a search | the same, and the search is of an earlier page | the count is read with the match: the new one, or none while an older listing is in it |
+  | the child count (details), what is listed | children added or removed | the new count; the listing goes | the row around takes it; chosen later, the listing goes |
+  | the details: the language | the `lang` of an element around it | the details are read again | the row around it is the new one |
+  | the details: the region, the path | another element in the place of one around it | what was in it goes, the details too | the same, and it says the element is gone |
+  | a search: the matches, how many | a match that changed, an element that was no match, one that is gone | the new matches replace the rows | it says the page has changed, no count, "Search again" |
+
+  On a page that did not change, choosing and opening rows takes no count and no listing away.
 - `inspector-pick-leaves-a-focus-moved-while-picking`: focus moved during a pick stays; else it goes to the row, the
   second time too.
 - `inspector-copy-answers-for-its-reading`: a copy that ends after the source was read again says nothing of the new
@@ -366,6 +396,8 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   from the top with the note, and shows the new page.
 - `inspector-search-selects-node`: a CSS-selector search lists the H1; choosing it opens the tree to it
   and shows its details; a text search finds the link; an invalid selector says so.
+- `inspector-says-the-page-has-changed`: a link that lost its address takes the count of the landmarks around it away until
+  they are read; a match that is none any more says the page has changed, and "Search again" finds none.
 - `rendered-and-served-source`: the Rendered view lists the page's markup as text (the doctype, a
   script's source as text, the H1 after the page's script changed it); the Served view lists the HTML
   as served (the H1 as the server sent it); find marks a row; Copy source writes main's text.

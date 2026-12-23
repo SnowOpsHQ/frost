@@ -136,6 +136,14 @@
   border-bottom: 1px solid var(--divider);
 }
 
+.inspector-search-said > p {
+  margin: 0;
+}
+
+.inspector-search-said > .seo-action {
+  margin-top: var(--space-3);
+}
+
 .inspector-matches {
   max-height: 24vh;
   margin: 0;

@@ -26,9 +26,12 @@ import {
   canInspect,
   findRows,
   mergeChildren,
+  languageAt,
   matchRow,
   refreshMatches,
   refreshRow,
+  saysOtherwise,
+  shownRow,
   moreKey,
   pathKey,
   pathSteps,
@@ -137,7 +140,8 @@ const VIEWS: readonly { readonly view: View; readonly label: string }[] = [
   { view: 'rendered', label: INSPECTOR_LABELS.viewRendered },
   { view: 'served', label: INSPECTOR_LABELS.viewServed },
 ];
-type Search = { readonly status: 'loading' } | { readonly status: 'ok'; readonly matches: readonly InspectorSearchMatch[]; readonly more: boolean; readonly tooDeep: boolean } | { readonly status: 'refused'; readonly message: string };
+/** `old`: something read since says the page is not the one searched any more. */
+type Search = { readonly status: 'loading' } | { readonly status: 'ok'; readonly matches: readonly InspectorSearchMatch[]; readonly more: boolean; readonly tooDeep: boolean; readonly old: boolean } | { readonly status: 'refused'; readonly message: string };
 /** A source view's state, for the document `token`. */
 type Source = { readonly kind: InspectorSourceKind; readonly token: string } & ({ readonly status: 'loading' } | { readonly status: 'ok'; readonly ref: number; readonly text: string; readonly truncated: boolean } | { readonly status: 'pending' } | { readonly status: 'message'; readonly message: string });
 /** How often, and how many times, a served source still being fetched is read again. */
@@ -154,8 +158,8 @@ function sourceMessage(answer: Exclude<InspectorSourceAnswer | InspectorCopySour
   if (answer.status === 'unavailable') return SERVED_UNAVAILABLE_MESSAGES[answer.reason].replace('{status}', answer.httpStatus === null ? '' : String(answer.httpStatus));
   return refusalText(answer.reason);
 }
-/** What is known of the row `key`: its element as it was read when the tree had `row` for it. */
-type Details = { readonly key: string; readonly row: InspectorChild } & ({ readonly status: 'loading' } | { readonly status: 'ready'; readonly node: InspectorNode } | { readonly status: 'refused'; readonly message: string });
+/** What is known of the row `key`: its element as it was read when the tree had `row` for it, and `lang` for the language there. */
+type Details = { readonly key: string; readonly row: InspectorChild; readonly lang: string | null } & ({ readonly status: 'loading' } | { readonly status: 'ready'; readonly node: InspectorNode } | { readonly status: 'refused'; readonly message: string });
 
 function Hint({ title, message, testId }: { readonly title: string; readonly message: string; readonly testId: string }) {
   return (
@@ -259,12 +263,25 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   const [searchMode, setSearchMode] = useState<InspectorSearchMode>('text');
   const [searchQuery, setSearchQuery] = useState('');
   const searchId = useRef(0);
+  const [search, setSearchState] = useState<Search | null>(null);
+  const searchRef = useRef<Search | null>(null);
+  const setSearch = useCallback((next: Search | null) => {
+    searchRef.current = next;
+    setSearchState(next);
+  }, []);
   /** Forgets the search's matches, and one under way. */
   const dropSearch = useCallback(() => {
     searchId.current += 1;
     setSearch(null);
-  }, []);
-  const [search, setSearch] = useState<Search | null>(null);
+  }, [setSearch]);
+  /** The search's matches are of the page before: a later answer says something else (`rows`, as they were read), or an element is gone. */
+  const pageMoved = useCallback(
+    (rows: readonly InspectorSearchMatch[] | 'gone') => {
+      const now = searchRef.current;
+      if (now?.status === 'ok' && !now.old && (rows === 'gone' || saysOtherwise(treeRef.current, now.matches, rows))) setSearch({ ...now, old: true });
+    },
+    [setSearch],
+  );
   const [source, setSourceState] = useState<Source | null>(null);
   const sourceRef = useRef<Source | null>(null);
   const setSource = useCallback((next: Source | null) => {
@@ -280,6 +297,17 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     treeRef.current = next;
     setTree(next);
   }, []);
+
+  /** Takes in one page of a node's children, with the rows read around them. */
+  const take = useCallback(
+    (answer: OkChildren): Tree => {
+      pageMoved([...answer.around, { path: answer.path, node: answer.node }, ...answer.children.map((node) => ({ path: [...answer.path, node.index], node }))]);
+      const next = mergeChildren(treeRef.current, answer);
+      commit(next);
+      return next;
+    },
+    [commit, pageMoved],
+  );
 
   /** Outlines the row `key`'s node on the page (`null`: takes that outline off, always, whatever the panel is doing). */
   const outline = useCallback(
@@ -317,14 +345,14 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
             if (answer?.status === 'refused' && answer.reason === 'stale') return 'stale';
             break;
           }
-          commit(mergeChildren(treeRef.current, answer));
+          take(answer);
           entry = treeRef.current.get(key);
         }
         if (!expanded) commit(setExpanded(treeRef.current, key, false));
       }
       return 'done';
     },
-    [tabId, commit],
+    [tabId, commit, take],
   );
 
   /**
@@ -442,12 +470,15 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
         if (answer?.status === 'refused' && answer.reason === 'stale') {
           void ipc.inspector.clear.mutate({ tabId }).catch(() => null);
           void load(false, refusalText('stale'));
-        } else setAnnounce(refusalText(answer === null ? 'failed' : answer.reason));
+        } else {
+          if (answer?.reason === 'not-found') pageMoved('gone');
+          setAnnounce(refusalText(answer === null ? 'failed' : answer.reason));
+        }
         return null;
       }
       return answer;
     },
-    [tabId, load],
+    [tabId, load, pageMoved],
   );
 
   const expand = async (key: string): Promise<void> => {
@@ -455,7 +486,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     if (!entry || entry.row.childElementCount === 0) return;
     if (entry.kids !== null) return commit(setExpanded(treeRef.current, key, true));
     const answer = await readChildren(entry, 0);
-    if (answer) commit(mergeChildren(treeRef.current, answer));
+    if (answer) take(answer);
   };
   const collapse = (key: string): void => commit(setExpanded(treeRef.current, key, false));
   /** Reads the node's next children; focus moves to the first of them (from the keyboard, or when "Show more" goes). */
@@ -466,8 +497,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     const from = entry.kids?.length ?? 0;
     const answer = await readChildren(entry, from);
     if (!answer) return;
-    const next = mergeChildren(treeRef.current, answer);
-    commit(next);
+    const next = take(answer);
     const first = next.get(key)?.kids?.[from];
     const more = rowRefs.current.get(moreKey(key));
     if (first !== undefined && more !== undefined && document.activeElement === more) {
@@ -483,17 +513,28 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     if (!entry || token === null) return;
     const { path, row } = entry;
     const run = ++detailsRun.current;
-    setDetails({ key, row, status: 'loading' });
+    const lang = languageAt(treeRef.current, path);
+    setDetails({ key, row, lang, status: 'loading' });
     const answer = await ipc.inspector.node.query({ tabId, path, tag: row.tag, docToken: token }).catch(() => null);
     if (run !== detailsRun.current || token !== tokenRef.current) return;
     if (answer !== null && answer.status === 'refused' && answer.reason === 'stale') {
       void ipc.inspector.clear.mutate({ tabId }).catch(() => null);
       return void load(false, refusalText('stale'));
     }
-    if (answer === null || answer.status === 'refused') return setDetails({ key, row, status: 'refused', message: refusalText(answer === null ? 'failed' : answer.reason) });
-    // The row as it was read with the details: the tree's own may be older.
-    commit(refreshRow(treeRef.current, key, answer.row));
-    setDetails({ key, row: answer.row, status: 'ready', node: answer.node });
+    if (answer === null || answer.status === 'refused') {
+      if (answer?.reason === 'not-found') pageMoved('gone');
+      return setDetails({ key, row, lang, status: 'refused', message: refusalText(answer === null ? 'failed' : answer.reason) });
+    }
+    // The rows as they were read with the details: the tree's own may be older.
+    pageMoved([...answer.around, { path, node: answer.row }]);
+    const next = refreshRow(treeRef.current, key, answer.row, answer.around);
+    commit(next);
+    // Another element around it by now: the one chosen went with the one before.
+    if (!next.has(key)) {
+      setDetails(null);
+      return setAnnounce(refusalText('not-found'));
+    }
+    setDetails({ key, row: answer.row, lang: languageAt(next, path), status: 'ready', node: answer.node });
   };
   readChosen.current = (key) => void readDetails(key);
   const select = (key: string): Promise<void> => {
@@ -524,13 +565,16 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
         pages += 1;
         const answer = await readChildren(entry, entry.kids?.length ?? 0);
         if (!answer || run !== revealRun.current) return;
-        commit(mergeChildren(treeRef.current, answer));
+        take(answer);
       }
       if (!treeRef.current.get(key)!.expanded) commit(setExpanded(treeRef.current, key, true));
     }
     if (run !== revealRun.current) return;
     const key = pathKey(path);
-    if (tag !== null && treeRef.current.get(key)?.row.tag !== tag) return setAnnounce(refusalText('not-found'));
+    if (tag !== null && treeRef.current.get(key)?.row.tag !== tag) {
+      pageMoved('gone');
+      return setAnnounce(refusalText('not-found'));
+    }
     const now = document.activeElement;
     // What had it may have gone with the last page: the tree holds it then.
     if (now === from || now === null || now === document.body || now === treeList.current) focusRow(key);
@@ -587,10 +631,10 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
       return void load(false, refusalText('stale'));
     }
     if (answer?.status === 'ok') {
-      const next = refreshMatches(treeRef.current, answer.matches);
-      if (next !== treeRef.current) commit(next);
+      const next = refreshMatches(treeRef.current, answer.matches, answer.around);
+      commit(next);
     }
-    setSearch(answer === null || answer.status === 'refused' ? { status: 'refused', message: refusalText(answer === null ? 'failed' : answer.reason) } : { status: 'ok', matches: answer.matches, more: answer.more, tooDeep: answer.tooDeep ?? false });
+    setSearch(answer === null || answer.status === 'refused' ? { status: 'refused', message: refusalText(answer === null ? 'failed' : answer.reason) } : { status: 'ok', matches: answer.matches, more: answer.more, tooDeep: answer.tooDeep ?? false, old: false });
   };
 
   /** Reads the `kind` source of the panel's document (a served source still being fetched is read again, a few times). */
@@ -637,15 +681,15 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   const rows = useMemo(() => visibleRows(tree), [tree]);
   const tabKey = tabStop(rows, focusKey);
 
-  // The details are of the element its row names now: a row that went takes them with it, one read differently has
-  // them read again.
+  // The details are of the element its row names now: a row that went takes them with it; one read differently, or in
+  // another language by now, has them read again.
   useLayoutEffect(() => {
     if (details === null) return;
-    const row = tree.get(details.key)?.row;
-    if (row === undefined) {
+    const entry = tree.get(details.key);
+    if (entry === undefined) {
       detailsRun.current += 1;
       setDetails(null);
-    } else if (row !== details.row && !sameRow(row, details.row)) void readDetails(details.key);
+    } else if ((entry.row !== details.row && !sameRow(entry.row, details.row)) || languageAt(tree, entry.path) !== details.lang) void readDetails(details.key);
   }, [tree, details]);
 
   // The hovered row gone (closed, read again, the tree replaced): its outline goes too.
@@ -707,7 +751,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     const labelId = `${ids}-row-${key || 'root'}`;
     const label = `<${rowLabel(entry.row)}>`;
     const more = moreKey(key);
-    const mark = rowMark(entry.row);
+    const mark = rowMark(shownRow(entry));
     const preview = rowPreview(entry.row);
     return (
       <li
@@ -903,7 +947,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
               <SearchIcon />
             </button>
           </form>
-          <SearchResults search={search} tree={tree} onChoose={(match) => {
+          <SearchResults search={search} tree={tree} onAgain={() => void runSearch()} onChoose={(match) => {
               chooses();
               setAnnounce('');
               void reveal(match.path, document.activeElement, match.node.tag);
@@ -944,13 +988,14 @@ function RowMark({ mark, id }: { readonly mark: ReturnType<typeof rowMark>; read
 }
 
 /** What a search found, and what it left out: the elements that match but the tree cannot name, and the page it did not read. */
-function searchSaid({ matches, more, tooDeep }: Extract<Search, { status: 'ok' }>): string[] {
+function searchSaid({ matches, more, tooDeep, old }: Extract<Search, { status: 'ok' }>): string[] {
+  if (old) return [INSPECTOR_LABELS.searchOld];
   if (matches.length > 0) return [`${matches.length} ${matches.length === 1 ? 'match' : 'matches'}`, ...(more ? [INSPECTOR_LABELS.searchMore] : []), ...(tooDeep ? [INSPECTOR_LABELS.searchTooDeep] : [])];
   if (tooDeep) return [INSPECTOR_LABELS.searchTooDeep, ...(more ? [INSPECTOR_LABELS.searchStopped] : [])];
   return [more ? INSPECTOR_LABELS.searchNoneInPart : INSPECTOR_LABELS.searchNone];
 }
 
-function SearchResults({ search, tree, onChoose }: { readonly search: Search | null; readonly tree: Tree; readonly onChoose: (match: InspectorSearchMatch) => void }) {
+function SearchResults({ search, tree, onAgain, onChoose }: { readonly search: Search | null; readonly tree: Tree; readonly onAgain: () => void; readonly onChoose: (match: InspectorSearchMatch) => void }) {
   if (search === null) return null;
   if (search.status === 'loading') return <p className="changes-note inspector-search-said">{INSPECTOR_LABELS.loading}</p>;
   if (search.status === 'refused')
@@ -961,9 +1006,16 @@ function SearchResults({ search, tree, onChoose }: { readonly search: Search | n
     );
   return (
     <>
-      <p className="changes-note inspector-search-said" role="status" data-testid="inspector-search-status">
-        {searchSaid(search).join(' · ')}
-      </p>
+      <div className="changes-note inspector-search-said">
+        <p role="status" data-testid="inspector-search-status">
+          {searchSaid(search).join(' · ')}
+        </p>
+        {search.old ? (
+          <button type="button" className="seo-action" data-testid="inspector-search-again" onClick={onAgain}>
+            {INSPECTOR_LABELS.searchAgain}
+          </button>
+        ) : null}
+      </div>
       {search.matches.length > 0 ? (
         <ul className="inspector-matches" aria-label={INSPECTOR_LABELS.searchResults} data-testid="inspector-search-results">
           {search.matches.map((match) => {

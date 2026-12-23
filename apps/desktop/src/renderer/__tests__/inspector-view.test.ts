@@ -50,7 +50,7 @@ const URL_A = 'https://www.example.com/a';
 const NO_FACTS: InspectorRowFacts = { headingLevel: null, link: null, image: null, lang: null, links: null };
 const row = (index: number, tag: string, childElementCount = 0, extra: Partial<InspectorChild> = {}): InspectorChild => ({ index, tag, id: '', classes: [], childElementCount, textPreview: '', shadow: false, seo: NO_FACTS, ...extra });
 type Ok = Extract<InspectorChildrenAnswer, { status: 'ok' }>;
-const answer = (path: number[], node: InspectorChild, children: InspectorChild[], more = false, offset = 0): Ok => ({ status: 'ok', docToken: TOKEN, path, node, offset, children, more });
+const answer = (path: number[], node: InspectorChild, children: InspectorChild[], more = false, offset = 0): Ok => ({ status: 'ok', docToken: TOKEN, path, node, offset, children, more, around: [] });
 
 /** `<html>` with head and body; body with a header, a main (with an h1) and a footer. */
 function sampleTree(): Tree {

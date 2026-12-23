@@ -21,7 +21,7 @@ import { isWebUrl } from '@app/specs/web-url.spec';
 // pattern), row labels and the details' text; a source's rows and find-in-view (Phase 11 Task 5).
 // Page text stays plain strings here; the panel renders it as React text only.
 
-/** A tree entry: the element's row, its loaded children (`null`: not read yet; `kidSet` the same keys, for lookups), whether more are left, and whether it is open. */
+/** A tree entry: the element's row as it was read last, its loaded children (`null`: not read yet; `kidSet` the same keys, for lookups), whether more are left, and whether it is open. */
 export interface TreeEntry {
   readonly path: NodePath;
   readonly row: InspectorChild;
@@ -29,6 +29,8 @@ export interface TreeEntry {
   readonly kidSet: ReadonlySet<string> | null;
   readonly more: boolean;
   readonly expanded: boolean;
+  /** Its children are of an earlier page than its row: how many links it has is not theirs to say, and they go once it is read for itself. */
+  readonly mixed: boolean;
 }
 export type Tree = ReadonlyMap<string, TreeEntry>;
 
@@ -87,6 +89,15 @@ export const sameElement = (a: InspectorChild, b: InspectorChild): boolean =>
 /** Whether two readings of a row say the same of it: its element, its text and what it says for search. */
 export const sameRow = (a: InspectorChild, b: InspectorChild): boolean => sameElement(a, b) && a.textPreview === b.textPreview && JSON.stringify(a.seo) === JSON.stringify(b.seo);
 
+/** Whether two readings of an element say the same of what is in it: as many children, and the same links in the same places. */
+const sameInside = (a: InspectorChild, b: InspectorChild): boolean => a.childElementCount === b.childElementCount && a.seo.links === b.seo.links && a.seo.linksAt === b.seo.linksAt;
+
+/** An entry with nothing listed in it. */
+const closed = (path: NodePath, row: InspectorChild): TreeEntry => ({ path, row, kids: null, kidSet: null, more: false, expanded: false, mixed: false });
+
+/** The row as it may be shown: without its link count while what is listed in it is of an earlier page. */
+export const shownRow = ({ row, mixed }: Pick<TreeEntry, 'row' | 'mixed'>): InspectorChild => (mixed ? { ...row, seo: { ...row.seo, links: null } } : row);
+
 /** `tree` without the entries under the `dropped` keys (their descendants: an entry's key is under each of its ancestors'). */
 function dropUnder(tree: Map<string, TreeEntry>, dropped: ReadonlySet<string>): void {
   if (dropped.size === 0) return;
@@ -101,16 +112,75 @@ function dropUnder(tree: Map<string, TreeEntry>, dropped: ReadonlySet<string>): 
 }
 
 /**
- * `tree` with a children answer merged in: the node's row (the root's too), its children (appended
+ * `tree` with the rows of what is `around` an answer, as they were read with it. What is listed in one stays, but is of an earlier
+ * page (`mixed`) once the row says something else of it; with another element (another tag) in its place it goes.
+ */
+function readAround(tree: Tree, around: readonly InspectorSearchMatch[]): Map<string, TreeEntry> {
+  const next = new Map(tree);
+  for (const { path, node } of around) {
+    const key = pathKey(path);
+    const had = next.get(key);
+    if (!had) continue;
+    if (had.row.tag === node.tag) next.set(key, { ...had, row: node, mixed: had.kids !== null && (had.mixed || !sameInside(had.row, node)) });
+    else {
+      dropUnder(next, new Set([key]));
+      next.set(key, closed(path, node));
+    }
+  }
+  return next;
+}
+
+/** `row` without the facts one of the two readings had no room to read: they are no difference. */
+function readInBoth(row: InspectorChild, other: InspectorChild): InspectorChild {
+  const { seo } = row;
+  const skip = new Set([...(seo.unread ?? []), ...(other.seo.unread ?? [])]);
+  const counted = seo.links !== null && other.seo.links !== null;
+  return {
+    ...row,
+    seo: {
+      headingLevel: seo.headingLevel,
+      link: seo.link && { ...seo.link, rel: skip.has('rel') ? [] : seo.link.rel },
+      image: seo.image && { ...seo.image, alt: skip.has('alt') ? '' : seo.image.alt },
+      lang: skip.has('lang') ? null : seo.lang,
+      links: counted ? seo.links : null,
+      ...(counted ? { linksAt: seo.linksAt } : {}),
+    },
+  };
+}
+
+/** Whether any of `rows`, just read, says something else than the `tree` or the `matches` of a search did: the page has changed. */
+export function saysOtherwise(tree: Tree, matches: readonly InspectorSearchMatch[], rows: readonly InspectorSearchMatch[]): boolean {
+  const known = new Map(matches.map(({ path, node }) => [pathKey(path), node]));
+  return rows.some(({ path, node }) => {
+    const key = pathKey(path);
+    const had = tree.get(key)?.row ?? known.get(key);
+    return had !== undefined && !sameRow(readInBoth(had, node), readInBoth(node, had));
+  });
+}
+
+/** The language the rows from `path` up say: the nearest one's. */
+export function languageAt(tree: Tree, path: NodePath): string | null {
+  for (let depth = path.length; depth >= 0; depth -= 1) {
+    const lang = tree.get(pathKey(path.slice(0, depth)))?.row.seo.lang ?? null;
+    if (lang !== null) return lang;
+  }
+  return null;
+}
+
+/**
+ * `tree` with a children answer merged in: the rows around it, the node's row (the root's too), its children (appended
  * after the ones already loaded when `offset` continues them, else replacing them), `more`, and the
  * node opened. A child already in the tree keeps its own loaded children and state while its row
- * is unchanged; a changed row (another element at that path now) starts afresh, and so does
+ * is unchanged and says the same of what is in it; else it starts afresh, and so does
  * everything under it. Children no longer listed are dropped with what is under them.
  */
 export function mergeChildren(tree: Tree, answer: Extract<InspectorChildrenAnswer, { status: 'ok' }>): Map<string, TreeEntry> {
-  const next = new Map(tree);
+  const next = readAround(tree, answer.around);
   const key = pathKey(answer.path);
   const known = next.get(key);
+  // Another element around it by now: what it was asked for went with the one before.
+  if (!known && tree.has(key)) return next;
+  const same = known?.kids == null || (!known.mixed && sameInside(known.row, answer.node));
   const continues = known?.kids != null && answer.offset > 0 && answer.offset === known.kids.length;
   const kids = continues ? [...known.kids!] : [];
   const kidSet = new Set(kids);
@@ -119,10 +189,10 @@ export function mergeChildren(tree: Tree, answer: Extract<InspectorChildrenAnswe
     const path = [...answer.path, child.index];
     const childKey = pathKey(path);
     const had = next.get(childKey);
-    if (had && sameElement(had.row, child)) next.set(childKey, { ...had, row: child });
+    if (had && same && !had.mixed && sameElement(had.row, child) && sameInside(had.row, child)) next.set(childKey, { ...had, row: child });
     else {
       if (had) dropped.add(childKey);
-      next.set(childKey, { path, row: child, kids: null, kidSet: null, more: false, expanded: false });
+      next.set(childKey, closed(path, child));
     }
     if (!kidSet.has(childKey)) {
       kidSet.add(childKey);
@@ -138,30 +208,30 @@ export function mergeChildren(tree: Tree, answer: Extract<InspectorChildrenAnswe
     }
   }
   dropUnder(next, dropped);
-  next.set(key, { path: answer.path, row: answer.node, kids, kidSet, more: answer.more, expanded: true });
+  next.set(key, { path: answer.path, row: answer.node, kids, kidSet, more: answer.more, expanded: true, mixed: continues && !same });
   return next;
 }
 
 /**
- * `tree` with the row at `key` as it was read again. What is open under it stays, unless its element is another
- * one (its tag, its id) or has another number of children: then its children are not these, and it closes.
+ * `tree` with the row at `key` as it was read again, and those around it. What is open under it stays, unless its element is
+ * another one (its tag, its id) or what is in it is not what was (`sameInside`): then its children are not these, and it closes.
  */
-export function refreshRow(tree: Tree, key: string, row: InspectorChild): Map<string, TreeEntry> {
-  const next = new Map(tree);
+export function refreshRow(tree: Tree, key: string, row: InspectorChild, around: readonly InspectorSearchMatch[] = []): Map<string, TreeEntry> {
+  const next = readAround(tree, around);
   const had = next.get(key);
   if (!had) return next;
-  if (had.row.tag === row.tag && had.row.id === row.id && had.row.childElementCount === row.childElementCount) next.set(key, { ...had, row });
+  if (had.row.tag === row.tag && had.row.id === row.id && !had.mixed && sameInside(had.row, row)) next.set(key, { ...had, row });
   else {
     if (key === ROOT_KEY) next.clear();
     dropUnder(next, new Set([key]));
-    next.set(key, { path: had.path, row, kids: null, kidSet: null, more: false, expanded: false });
+    next.set(key, closed(had.path, row));
   }
   return next;
 }
 
-/** `tree` with the rows it has of a later search's `matches` as the search read them. */
-export function refreshMatches(tree: Tree, matches: readonly InspectorSearchMatch[]): Tree {
-  let next = tree;
+/** `tree` with the rows it has of a later search's `matches`, and of the landmarks `around` them, as the search read them. */
+export function refreshMatches(tree: Tree, matches: readonly InspectorSearchMatch[], around: readonly InspectorSearchMatch[]): Tree {
+  let next: Tree = readAround(tree, around);
   for (const { path, node } of matches) {
     const had = next.get(pathKey(path));
     if (had && !sameRow(had.row, node)) next = refreshRow(next, pathKey(path), node);
@@ -171,8 +241,8 @@ export function refreshMatches(tree: Tree, matches: readonly InspectorSearchMatc
 
 /** A match's row as it was read last: the tree's, which is never older (`refreshMatches`), unless another element has its place there. */
 export function matchRow(tree: Tree, match: InspectorSearchMatch): InspectorChild {
-  const row = tree.get(pathKey(match.path))?.row;
-  return row?.tag === match.node.tag ? row : match.node;
+  const entry = tree.get(pathKey(match.path));
+  return entry?.row.tag === match.node.tag ? shownRow(entry) : match.node;
 }
 
 /** What to open again once the page has changed: the rows whose children are read (parents first), and the row chosen. */
