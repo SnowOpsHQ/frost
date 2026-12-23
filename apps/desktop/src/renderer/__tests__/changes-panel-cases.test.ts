@@ -326,6 +326,61 @@ test('changes-screenshot-of-another-page', async () => {
   expect(shotReads.length).toBeGreaterThan(reads);
 });
 
+test('changes-counts-of-what-is-listed', async () => {
+  const { SheetStatus } = await import('../components/seo/sheet-status');
+  const { Changes } = await import('../components/changes/Changes');
+  let status: string | null = null;
+  const panel = (url: string) => draw(createElement(SheetStatus, { value: (said: string | null) => void (status = said ?? status) }, createElement(Changes, { tab: tabAt(url), response: auditOf(url) })));
+  const sizes = () => [...new Set(all('.changes-versions li').map((item) => item.getAttribute('aria-setsize')))];
+  const many = VERSIONS_SHOWN + 10;
+  const answer = (value: HistoryAnswer) => act(async () => histories.at(-1)!.answer(value));
+  // All of it is listed: exact.
+  await panel(PAGE);
+  await answer({ versions: [...versions(many), ...versions(1, 'phone')], next: null });
+  await press(point('after'));
+  expect(sizes()).toEqual([String(many)]);
+  expect(one('changes-older')!.textContent).toBe('10 older');
+  expect(all('[data-testid="changes-lane"] .seo-segment-count').map((count) => count.textContent)).toEqual([String(many), '1']);
+  expect(status).toBe(`${many + 1} saved versions`);
+  await press(one('changes-older'));
+  expect(one('changes-newer')!.textContent).toBe('10 newer');
+  await press(point('before'));
+  await press(version(`v${many - 3}`));
+  expect(one('changes-between')!.textContent).toBe('2 versions between these two are not compared.');
+  // More pages to read: how many there are is not known, but every newer one, and each one between, is listed.
+  await panel(OTHER);
+  await answer({ versions: versions(many), next: NEXT });
+  await press(point('after'));
+  expect(sizes()).toEqual(['-1']);
+  expect(one('changes-older')!.textContent).toBe('10+ older');
+  expect(status).toBe(`${many}+ saved versions`);
+  await press(one('changes-older'));
+  expect(one('changes-newer')!.textContent).toBe('10 newer');
+  await press(point('before'));
+  await press(version(`v${many - 2}`));
+  expect(one('changes-between')!.textContent).toBe('1 version between these two is not compared.');
+  // One could not be read back: it may be any of them.
+  await panel(`${PAGE}/skipped`);
+  await answer({ versions: [...versions(many), ...versions(1, 'phone')], next: null, skipped: true });
+  await press(point('after'));
+  expect(sizes()).toEqual(['-1']);
+  expect(all('[data-testid="changes-lane"] .seo-segment-count').map((count) => count.textContent)).toEqual([`${many}+`, '1+']);
+  await press(one('changes-older'));
+  expect(one('changes-newer')!.textContent).toBe('10+ newer');
+  await press(point('before'));
+  expect(sizes()).toEqual(['-1']);
+  await press(version(`v${many - 2}`));
+  expect(one('changes-between')!.textContent).toBe('At least 1 version between these two is not compared.');
+  await press(version(`v${many - 3}`));
+  expect(one('changes-between')!.textContent).toBe('At least 2 versions between these two are not compared.');
+  await panel(`${PAGE}/one`);
+  await answer({ versions: versions(1), next: null, skipped: true });
+  expect(status).toBe('1+ saved versions');
+  // The gallery, closed: none of its screenshots could be read back.
+  await act(async () => shotReads.at(-1)!.answer({ screenshots: [], next: null, skipped: true }));
+  expect(one('screenshots-toggle')!.textContent).toBe('Screenshots · 0+');
+});
+
 test('changes-list-built-when-opened', async () => {
   await show(PAGE);
   const many = VERSIONS_SHOWN * 2 + 10;

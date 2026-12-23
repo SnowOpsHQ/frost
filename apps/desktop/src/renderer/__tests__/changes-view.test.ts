@@ -16,6 +16,7 @@ import {
   FIRST_HISTORY_GOAL,
   HISTORY_PAGE_SIZE,
   canCapture,
+  betweenText,
   captureCountText,
   captureInput,
   captureOutcomeText,
@@ -205,6 +206,8 @@ describe('changes-view', () => {
     expect(versionsBetween(lane!, v4!.versionId, v1!.versionId)).toBe(2);
     expect(versionsBetween(lane!, v1!.versionId, v1!.versionId)).toBe(0);
     expect(versionsBetween(lane!, 'missing', v1!.versionId)).toBe(0);
+    // None known says nothing, whether or not one was skipped.
+    expect([betweenText(0, false), betweenText(0, true), betweenText(1, false), betweenText(1_200, true)]).toEqual([null, null, '1 version between these two is not compared.', 'At least 1,200 versions between these two are not compared.']);
   });
 
   test('compare-candidates', () => {

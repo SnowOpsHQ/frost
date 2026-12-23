@@ -15,7 +15,9 @@ import {
   VERSIONS_SHOWN,
   canCapture,
   captureCountText,
+  betweenText,
   countBadge,
+  listedInPart,
   captureInput,
   captureOutcomeKind,
   captureOutcomeText,
@@ -177,7 +179,8 @@ function useHistory(url: string, keep: () => readonly string[]) {
 }
 
 /** The listed versions, at most `VERSIONS_SHOWN` of them drawn; `children` follow the last one listed. */
-function VersionList({ versions, label, selected, onSelect, children }: { readonly versions: readonly HistoryVersion[]; readonly label: string; readonly selected: string; readonly onSelect: (versionId: string) => void; readonly children: ReactNode }) {
+/** `inPart`: the lane may have more than the `versions` listed; `skipped`: also among them. */
+function VersionList({ versions, inPart, skipped, label, selected, onSelect, children }: { readonly versions: readonly HistoryVersion[]; readonly inPart: boolean; readonly skipped: boolean; readonly label: string; readonly selected: string; readonly onSelect: (versionId: string) => void; readonly children: ReactNode }) {
   const list = useRef<HTMLOListElement>(null);
   const selectedAt = versions.findIndex((version) => version.versionId === selected);
   const [wanted, setWanted] = useState(() => windowStart(versions.length, selectedAt, 0));
@@ -214,14 +217,14 @@ function VersionList({ versions, label, selected, onSelect, children }: { readon
     <>
       {start > 0 ? (
         <button type="button" className="seo-action changes-load-more" data-testid="changes-newer" onClick={() => setWanted(Math.max(0, start - VERSIONS_SHOWN))}>
-          {formatCount(start)} newer
+          {countBadge(start, skipped)} newer
         </button>
       ) : null}
       <ol ref={list} className="changes-versions" aria-label={label} onKeyDown={onKeyDown}>
         {shown.map((version, i) => {
           const isSelected = version.versionId === selected;
           return (
-            <li key={version.versionId} aria-posinset={start + i + 1} aria-setsize={versions.length}>
+            <li key={version.versionId} aria-posinset={start + i + 1} aria-setsize={inPart ? -1 : versions.length}>
               <button
                 type="button"
                 className="changes-version"
@@ -251,7 +254,7 @@ function VersionList({ versions, label, selected, onSelect, children }: { readon
       </ol>
       {older > 0 ? (
         <button type="button" className="seo-action changes-load-more" data-testid="changes-older" onClick={() => setWanted(start + VERSIONS_SHOWN)}>
-          {formatCount(older)} older
+          {countBadge(older, inPart)} older
         </button>
       ) : (
         children
@@ -332,8 +335,9 @@ function Timeline({
   // The list's versions are Before's while its point has them, else After's.
   const side: Side = open === 'before' && from !== null ? 'before' : 'after';
   const toggle = (which: Side) => setOpened(open === which ? null : { lane: lane.key, side: which });
-  const between = from === null ? 0 : versionsBetween(lane, from.versionId, to.versionId);
   const { state } = more;
+  const skipped = state.status === 'ready' && state.skipped;
+  const between = from === null ? null : betweenText(versionsBetween(lane, from.versionId, to.versionId), skipped);
   return (
     <div className="changes-timeline" data-testid="changes-history" data-lane={lane.key}>
       <div className="changes-line" data-alone={from === null}>
@@ -341,9 +345,9 @@ function Timeline({
         <VersionPoint version={to} side="after" alone={from === null} open={open !== null && side === 'after'} onToggle={() => toggle('after')} buttonRef={after} />
         {save}
       </div>
-      {between > 0 ? (
+      {between !== null ? (
         <p className="changes-note" data-testid="changes-between">
-          {between === 1 ? '1 version between these two is not compared.' : `${formatCount(between)} versions between these two are not compared.`}
+          {between}
         </p>
       ) : null}
       <div
@@ -362,6 +366,8 @@ function Timeline({
           <VersionList
             key={side}
             versions={side === 'before' ? olderInLane(lane, to.versionId) : lane.versions}
+            inPart={state.status === 'ready' && listedInPart(state)}
+            skipped={skipped}
             label={side === 'before' ? 'Before: versions older than After, newest first' : 'After: versions, newest first'}
             selected={side === 'before' ? from!.versionId : to.versionId}
             onSelect={side === 'before' ? onCompare : onSelect}
@@ -610,6 +616,7 @@ function PageChanges({ tab, response: latest }: { readonly tab: TabState; readon
   const capturable = canCapture(tab, response);
   const { state } = history;
   const versions = state.status === 'ready' ? state.versions : [];
+  const inPart = state.status === 'ready' && listedInPart(state);
 
   // After a capture of this page, from here or the palette: the history is read again as far as it was listed, and the
   // capture's lane shown, newest first; but what was chosen since the capture was started stays.
@@ -647,7 +654,7 @@ function PageChanges({ tab, response: latest }: { readonly tab: TabState; readon
         ? 'Reading versions…'
         : state.status === 'error'
           ? 'History unavailable'
-          : `${countBadge(versions.length, state.next !== null)} saved ${versions.length === 1 ? 'version' : 'versions'}`,
+          : `${countBadge(versions.length, inPart)} saved ${versions.length === 1 && !inPart ? 'version' : 'versions'}`,
   );
   const to = lane ? (lane.versions.find((version) => version.versionId === choice.to) ?? lane.versions[0]!) : null;
   const from = lane && to ? compareFrom(lane, to.versionId, choice.from) : null;
@@ -678,7 +685,7 @@ function PageChanges({ tab, response: latest }: { readonly tab: TabState; readon
           <LaneChips
             lanes={lanes}
             shown={lane.key}
-            more={state.status === 'ready' && state.next !== null}
+            more={inPart}
             onChoose={(key) => choose({ lane: key, to: lanes.find((other) => other.key === key)!.versions[0]!.versionId, from: null })}
           />
         ) : null}

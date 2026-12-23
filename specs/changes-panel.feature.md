@@ -36,7 +36,8 @@ procedures are `changes-capture.feature.md`, the diff `changes-diff.feature.md`.
   "N newer" above and "N older" under them move on by as many. "Load more" follows the last one listed. The keys
   (History, below) go through all that are listed, and Tab reaches the selected version, or the first one drawn.
 - Versions between the two are not compared: when there are some, a line says how many ("2 versions
-  between these two are not compared.", `versionsBetween`).
+  between these two are not compared.", `versionsBetween`). Where a version could not be read back
+  (`skipped`) it is at least as many: "At least 1 version between these two is not compared.".
 - The capture's outcome is announced in the same card, under the line.
 - Save version stays focusable while it can't be used (`aria-disabled`), and is one control whatever the line
   shows: the first capture and another lane leave the focus on it.
@@ -98,7 +99,9 @@ procedures are `changes-capture.feature.md`, the diff `changes-diff.feature.md`.
 - The list is keyboard-navigable: each version is a button; Tab reaches the list once (roving
   `tabIndex`, on the selected version); ArrowUp / ArrowDown move between them, Home / End go to the
   first and last; Enter or Space selects.
-- Count badges (the History heading, the lane chips) read `N+` while the history has more pages.
+- A count is of the whole history only when all of it is listed (`listedInPart`: it has more pages, or a version was
+  `skipped`). Else the count badges (the saved versions, the lane chips, Screenshots) and "N older" read `N+`, "0+" too,
+  and the list says its size is not known (`aria-setsize="-1"`). "N newer" reads `N+` only where one was `skipped`.
 
 ## Lanes
 - Versions are grouped into lanes by `laneKey` (`groupByLane`), in the order of each lane's newest
@@ -203,6 +206,10 @@ text. No inline `style` attribute anywhere (strict CSP).
   the comparison, the screenshots and the projects; a failed Load more is said beside the button pressed.
 - **Scenario: changes-screenshot-of-another-page** — a screenshot of the last page that ends on this one is
   neither announced nor counted here.
+- **Scenario: changes-counts-of-what-is-listed** — with more pages to read, or a version not read back: the versions'
+  set size is -1, the badges, "older" and the saved versions read `N+`, and the versions between are "at least" as
+  many where one was skipped; a history listed whole has its exact counts. A closed gallery whose every screenshot
+  was skipped reads "Screenshots · 0+".
 - **Scenario: changes-list-built-when-opened** — no version is drawn before a point is opened; of 110, 50 are,
   and the keys and "older" reach the rest without losing the focus.
 - **Scenario: changes-rows-are-worked-out-once** — 500 edited links draw a bounded number of segments, and showing

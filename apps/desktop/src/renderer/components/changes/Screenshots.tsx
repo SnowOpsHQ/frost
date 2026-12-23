@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import { MAX_HISTORY_PAGE, type ScreenshotKind } from '@app/specs/capture-db.spec';
 import { AREA_SELECT_HINT, FULL_PAGE_SCROLL_NOTE, type ScreenshotEntry, type ScreenshotsCursor, type TakeScreenshotAnswer } from '@app/specs/screenshot.spec';
-import { SCREENSHOTS_PAGE_SIZE, canScreenshot, countBadge, formatBytes, laneLabel, pixelSizeText, screenshotAlt, screenshotInput, screenshotKindLabel } from '../../changes-view';
+import { SCREENSHOTS_PAGE_SIZE, canScreenshot, countBadge, formatBytes, laneLabel, listedInPart, pixelSizeText, screenshotAlt, screenshotInput, screenshotKindLabel } from '../../changes-view';
 import { ChevronIcon, ReloadIcon } from '../../icons';
 import { ipc } from '../../ipc';
 import { samePage } from '../../page-identity';
@@ -250,7 +250,7 @@ function ScreenshotGallery({ url, generation, onCount }: { readonly url: string;
       live = false;
     };
   }, [url, generation, attempt, projects, edits]);
-  const badge = state.status === 'ready' ? countBadge(state.screenshots.length, state.next !== null) : null;
+  const badge = state.status === 'ready' ? countBadge(state.screenshots.length, listedInPart(state)) : null;
   useEffect(() => onCount(badge), [badge, onCount]);
   const loadMore = () => {
     if (state.status !== 'ready' || state.next === null || state.loadingMore) return;

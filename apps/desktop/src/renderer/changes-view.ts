@@ -46,7 +46,10 @@ export function pageUrlOf(url: string): string {
   return at < 0 ? url : url.slice(0, at);
 }
 
-/** A count badge: `n`, or `n+` while more versions are still to be read. */
+/** Whether a list read a page at a time lacks some of what there is: more pages, or an entry that could not be read back. */
+export const listedInPart = (list: { readonly next: unknown; readonly skipped: boolean }): boolean => list.next !== null || list.skipped;
+
+/** A count badge: `n`, or `n+` where there may be more (`listedInPart`). */
 export function countBadge(n: number, more: boolean): string {
   return `${count(n)}${more ? '+' : ''}`;
 }
@@ -151,6 +154,12 @@ export function versionsBetween(lane: Lane, fromId: string, toId: string): numbe
   const at = (id: string) => lane.versions.findIndex((version) => version.versionId === id);
   const [from, to] = [at(fromId), at(toId)];
   return from < 0 || to < 0 ? 0 : Math.max(0, Math.abs(from - to) - 1);
+}
+
+/** What is said of the `between` versions left out of a comparison (`null`: none known); `skipped`: one that could not be read back may be another. */
+export function betweenText(between: number, skipped: boolean): string | null {
+  if (between === 0) return null;
+  return `${skipped ? 'At least ' : ''}${count(between)} ${between === 1 ? 'version' : 'versions'} between these two ${between === 1 ? 'is' : 'are'} not compared.`;
 }
 
 /**
