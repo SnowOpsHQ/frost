@@ -9,22 +9,28 @@ const tabList = document.querySelector<HTMLElement>(".feature-tabs")!;
 let latest = 0;
 
 /** Fetches a capture that is still hidden, so it can replace the current one without a gap. */
-async function load(shot: string) {
+function load(shot: string) {
   const image = shots.get(shot)!.querySelector("img")!;
   image.loading = "eager";
-  await image.decode().catch(() => {});
+  return image.decode().then(() => true, () => false);
 }
 
 /** Shows a feature's capture, or the audit with another panel of the rail open. */
 async function show(view: string, panel = "overview") {
-  const overlay = view === "audit" && panel !== "overview" ? `panel-${panel}` : "";
+  let overlay = view === "audit" && panel !== "overview" ? `panel-${panel}` : "";
   const turn = ++latest;
+  const [, ready] = await Promise.all([load(view), !overlay || load(overlay)]);
+  if (turn !== latest) return;
+  if (!ready) {
+    // Keep the panel that is open if this one can't be fetched.
+    if (demo.dataset.view === view) return;
+    panel = "overview";
+    overlay = "";
+  }
   const open = view === "audit" ? panel : { history: "changes", render: "javascript" }[view];
   for (const button of rail) button.setAttribute("aria-pressed", String(button.dataset.panel === open));
   agent.setAttribute("aria-pressed", String(view === "agent"));
   render.setAttribute("aria-pressed", String(view === "render"));
-  await Promise.all([load(view), overlay && load(overlay)]);
-  if (turn !== latest) return;
   const before = tabList.getBoundingClientRect().top;
   demo.dataset.view = view;
   for (const [id, el] of shots) el.hidden = id !== view && id !== overlay;
