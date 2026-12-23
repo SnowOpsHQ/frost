@@ -376,6 +376,37 @@ test('inspector-node-answers-with-its-row', async () => {
   expect(nodes).toHaveLength(3);
 });
 
+test('inspector-match-and-row-are-one-reading', async () => {
+  const link = (textPreview: string, rel: NonNullable<InspectorChild['seo']['link']>['rel']) => rowOf(0, 'a', { textPreview, seo: { headingLevel: null, link: { address: true, rel }, image: null, lang: null, links: null } });
+  const match = () => one('inspector-search-match')!.textContent;
+  await opened([link('Read A', ['nofollow'])]);
+  // Changed since `<body>` was read: the search read it later.
+  await searchFor('a', [1, 0], link('Read B', ['sponsored']));
+  expect(row('1.0')!.textContent).toContain('Read B');
+  expect(row('1.0')!.textContent).toContain('sponsored');
+  expect(text()).not.toContain('Read A');
+  // And changed again before it is chosen: the details read it last.
+  await press(one('inspector-search-match'));
+  await sayNode(nodes.at(-1)!, 'now', link('Read C', []));
+  expect(match()).toContain('Read C');
+  expect(row('1.0')!.textContent).toContain('Read C');
+  expect(text()).not.toContain('Read B');
+  // Another element where one was listed: its row is the new one's.
+  await searchFor('button', [1, 0], rowOf(0, 'button', { textPreview: 'Send' }));
+  expect(row('1.0')!.dataset.tag).toBe('button');
+  // A match in a row not open yet, its place another element's by the time it is.
+  const MAIN = rowOf(1, 'main', { childElementCount: 1 });
+  await opened([rowOf(0, 'p'), MAIN]);
+  await searchFor('a', [1, 1, 0], link('Read D', []));
+  const reads = nodes.length;
+  await press(one('inspector-search-match'));
+  await say(children.at(-1)!, kids([1, 1], MAIN, [rowOf(0, 'p', { textPreview: 'Instead' })]));
+  expect(match()).toContain('Read D');
+  expect(one('inspector-status')!.textContent).toBe(INSPECTOR_REFUSAL_MESSAGES['not-found']);
+  expect(nodes).toHaveLength(reads);
+  expect(all('[aria-selected="true"]')).toHaveLength(0);
+});
+
 test('inspector-pick-leaves-a-focus-moved-while-picking', async () => {
   await opened([rowOf(0, 'h1')]);
   const picked = (path: NodePath) => ({ status: 'picked', docToken: 'one', path }) as never;

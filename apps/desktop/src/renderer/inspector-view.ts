@@ -10,6 +10,7 @@ import {
   type InspectorNode,
   type InspectorPickAnswer,
   type InspectorRefusal,
+  type InspectorSearchMatch,
   type InspectorUnread,
   type NodePath,
 } from '@app/specs/inspector.spec';
@@ -143,19 +144,35 @@ export function mergeChildren(tree: Tree, answer: Extract<InspectorChildrenAnswe
 
 /**
  * `tree` with the row at `key` as it was read again. What is open under it stays, unless its element is another
- * one (its id) or has another number of children: then its children are not these, and it closes.
+ * one (its tag, its id) or has another number of children: then its children are not these, and it closes.
  */
 export function refreshRow(tree: Tree, key: string, row: InspectorChild): Map<string, TreeEntry> {
   const next = new Map(tree);
   const had = next.get(key);
   if (!had) return next;
-  if (had.row.id === row.id && had.row.childElementCount === row.childElementCount) next.set(key, { ...had, row });
+  if (had.row.tag === row.tag && had.row.id === row.id && had.row.childElementCount === row.childElementCount) next.set(key, { ...had, row });
   else {
     if (key === ROOT_KEY) next.clear();
     dropUnder(next, new Set([key]));
     next.set(key, { path: had.path, row, kids: null, kidSet: null, more: false, expanded: false });
   }
   return next;
+}
+
+/** `tree` with the rows it has of a later search's `matches` as the search read them. */
+export function refreshMatches(tree: Tree, matches: readonly InspectorSearchMatch[]): Tree {
+  let next = tree;
+  for (const { path, node } of matches) {
+    const had = next.get(pathKey(path));
+    if (had && !sameRow(had.row, node)) next = refreshRow(next, pathKey(path), node);
+  }
+  return next;
+}
+
+/** A match's row as it was read last: the tree's, which is never older (`refreshMatches`), unless another element has its place there. */
+export function matchRow(tree: Tree, match: InspectorSearchMatch): InspectorChild {
+  const row = tree.get(pathKey(match.path))?.row;
+  return row?.tag === match.node.tag ? row : match.node;
 }
 
 /** What to open again once the page has changed: the rows whose children are read (parents first), and the row chosen. */

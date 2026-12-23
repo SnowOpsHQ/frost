@@ -26,6 +26,8 @@ import {
   canInspect,
   findRows,
   mergeChildren,
+  matchRow,
+  refreshMatches,
   refreshRow,
   moreKey,
   pathKey,
@@ -507,9 +509,9 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   /**
    * Opens the tree down to `path` (at most `MAX_REVEAL_PAGES` pages of children in all), then selects it; a new
    * pick, read or choice stops it. The focus goes with it unless the user has moved it since it was on `from`,
-   * when what led here began.
+   * when what led here began. `tag`: the element's, when it was read before: another one there now is not it.
    */
-  const reveal = async (path: NodePath, from: Element | null): Promise<void> => {
+  const reveal = async (path: NodePath, from: Element | null, tag: string | null = null): Promise<void> => {
     const run = ++revealRun.current;
     let pages = 0;
     for (const prefix of pathsToReveal(path)) {
@@ -528,6 +530,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     }
     if (run !== revealRun.current) return;
     const key = pathKey(path);
+    if (tag !== null && treeRef.current.get(key)?.row.tag !== tag) return setAnnounce(refusalText('not-found'));
     const now = document.activeElement;
     // What had it may have gone with the last page: the tree holds it then.
     if (now === from || now === null || now === document.body || now === treeList.current) focusRow(key);
@@ -582,6 +585,10 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     if (answer?.status === 'refused' && answer.reason === 'stale') {
       void ipc.inspector.clear.mutate({ tabId }).catch(() => null);
       return void load(false, refusalText('stale'));
+    }
+    if (answer?.status === 'ok') {
+      const next = refreshMatches(treeRef.current, answer.matches);
+      if (next !== treeRef.current) commit(next);
     }
     setSearch(answer === null || answer.status === 'refused' ? { status: 'refused', message: refusalText(answer === null ? 'failed' : answer.reason) } : { status: 'ok', matches: answer.matches, more: answer.more, tooDeep: answer.tooDeep ?? false });
   };
@@ -896,9 +903,10 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
               <SearchIcon />
             </button>
           </form>
-          <SearchResults search={search} onChoose={(match) => {
+          <SearchResults search={search} tree={tree} onChoose={(match) => {
               chooses();
-              void reveal(match.path, document.activeElement);
+              setAnnounce('');
+              void reveal(match.path, document.activeElement, match.node.tag);
             }} />
           {/* While the page is read again it holds the focus of a row that went. */}
           <ul ref={treeList} className="inspector-tree" role="tree" aria-label={INSPECTOR_LABELS.tree} aria-busy={reading || undefined} tabIndex={reading ? -1 : undefined} data-testid="inspector-tree" onKeyDown={onTreeKey}>
@@ -942,7 +950,7 @@ function searchSaid({ matches, more, tooDeep }: Extract<Search, { status: 'ok' }
   return [more ? INSPECTOR_LABELS.searchNoneInPart : INSPECTOR_LABELS.searchNone];
 }
 
-function SearchResults({ search, onChoose }: { readonly search: Search | null; readonly onChoose: (match: InspectorSearchMatch) => void }) {
+function SearchResults({ search, tree, onChoose }: { readonly search: Search | null; readonly tree: Tree; readonly onChoose: (match: InspectorSearchMatch) => void }) {
   if (search === null) return null;
   if (search.status === 'loading') return <p className="changes-note inspector-search-said">{INSPECTOR_LABELS.loading}</p>;
   if (search.status === 'refused')
@@ -958,19 +966,22 @@ function SearchResults({ search, onChoose }: { readonly search: Search | null; r
       </p>
       {search.matches.length > 0 ? (
         <ul className="inspector-matches" aria-label={INSPECTOR_LABELS.searchResults} data-testid="inspector-search-results">
-          {search.matches.map((match) => (
-            <li key={pathKey(match.path)}>
-              <button type="button" className="inspector-row inspector-match" data-testid="inspector-search-match" data-path={pathKey(match.path)} data-tag={match.node.tag} onClick={() => onChoose(match)}>
-                <span className="inspector-tag">{`<${rowLabel(match.node)}>`}</span>
-                {rowPreview(match.node) !== '' ? (
-                  <bdi className="inspector-preview" dir="auto">
-                    {rowPreview(match.node)}
-                  </bdi>
-                ) : null}
-                <RowMark mark={rowMark(match.node)} />
-              </button>
-            </li>
-          ))}
+          {search.matches.map((match) => {
+            const row = matchRow(tree, match);
+            return (
+              <li key={pathKey(match.path)}>
+                <button type="button" className="inspector-row inspector-match" data-testid="inspector-search-match" data-path={pathKey(match.path)} data-tag={row.tag} onClick={() => onChoose(match)}>
+                  <span className="inspector-tag">{`<${rowLabel(row)}>`}</span>
+                  {rowPreview(row) !== '' ? (
+                    <bdi className="inspector-preview" dir="auto">
+                      {rowPreview(row)}
+                    </bdi>
+                  ) : null}
+                  <RowMark mark={rowMark(row)} />
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : null}
     </>

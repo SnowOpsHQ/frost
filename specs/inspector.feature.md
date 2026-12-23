@@ -178,7 +178,9 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   from one element to the next. All inert text.
 - The details and the row are one reading: the node answers with its row as it is now (`row`), and the tree's row
   is replaced with it as the details are shown, so a link changed since its parent was read says the same in both
-  places (a row whose id or number of children changed closes: what was open under it is not what is there). When the row is read again later
+  places (a row whose tag, id or number of children changed closes: what was open under it is not what is there). A
+  search's matches are readings too: the rows the tree has are replaced with them, and a match shows its row as it was
+  read last. When the row is read again later
   and says something else, they go at once and are read again (a new element at that path does not show the last
   one's); when it goes, they go; and of two elements chosen one after the other, the last one's are shown.
 - A row that goes away while it has the focus (the page changed) leaves the focus on its nearest
@@ -198,7 +200,8 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
 - **Views**: Tree, Rendered and Served (a toggle of pressed buttons). The Tree view has a search
   form (the query, mode Text or CSS selector, Search); its matches are a list of rows
   (`<tag#id.class>` and the text preview, inert text); choosing one opens the tree down to it and
-  selects it, as a pick does. With no match and `more`, it says so of the part searched (`searchNoneInPart`), and
+  selects it, as a pick does (with another element at its path by then, it says the match is gone and selects
+  nothing). With no match and `more`, it says so of the part searched (`searchNoneInPart`), and
   Find in a source cut short does too (`findNoneInPart`). A source view reads its source for the panel's document when shown
   (and again on "Read again" or a new document), says what it is (`INSPECTOR_SOURCE_NOTES`), and
   lists it as numbered text rows (`INSPECTOR_SOURCE_VIEW`: long lines wrapped into rows, a page of
@@ -332,6 +335,9 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
 - `inspector-changed-row-shows-one-reading`: a row read again differently takes its details away until they are read.
 - `inspector-node-answers-with-its-row`: a link listed, then changed in place, then chosen: the row and every detail
   are of the new one, asked once; a class that changed leaves the row open; another id, or number of children, closes it, and what was under it goes.
+- `inspector-match-and-row-are-one-reading`: an element listed, changed, then found by a search: its row is the
+  match's; chosen after another change, the match is the row's; a match whose element has given its place to another
+  one is said to be gone, and nothing is chosen.
 - `inspector-pick-leaves-a-focus-moved-while-picking`: focus moved during a pick stays; else it goes to the row, the
   second time too.
 - `inspector-copy-answers-for-its-reading`: a copy that ends after the source was read again says nothing of the new
