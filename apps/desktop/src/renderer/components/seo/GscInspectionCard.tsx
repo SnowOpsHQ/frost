@@ -3,8 +3,8 @@ import { GSC_INSPECTION_COPY, type GscCanonicalMatch, type GscInspectionAction, 
 import { PAGE_CHANGED_MESSAGE, type PageRef } from '@app/specs/page-ref.spec';
 import { gscInspectPaletteSources } from '../../gsc-palette';
 import { gscInspectionView, type GscCanonicalRow, type GscCodeView, type GscInspectionView, type GscRichView, type GscIndexView } from '../../gsc-inspection-view';
+import { useFocusKept } from '../../hooks/useFocusKept';
 import { gscInspectPaletteApi, useGscInspection } from '../../hooks/useGscInspection';
-import { useFocusFallback } from '../../hooks/usePanelParts';
 import { OpenTabIcon, ReloadIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { isolatedTooltip } from '../../seo-view';
@@ -223,26 +223,28 @@ export function GscInspectionCard({
   const { status, entry, inspect, openLink } = useGscInspection(page);
   const [message, flash] = useFlash();
   const say = useSheetFlash();
+  /** The page the card is of now: an answer to a press on another page's says nothing here. */
+  const shownUrl = useRef(page.url);
+  shownUrl.current = page.url;
+  /** The button as it last was: while Google is asked it stays, off, with the focus it was pressed with. */
+  const last = useRef<{ readonly action: GscInspectionAction; readonly label: string }>({ action: 'inspect', label: GSC_INSPECTION_COPY.states.idle.actionLabel });
   const view = gscInspectionView({ gsc: status, url: page.url, entry, now: Date.now(), ...(kind === 'index' && auditCanonical !== undefined ? { auditCanonical } : {}) });
-  // The card hears Google's answer itself, so the panel round it may not render with it: a button the answer takes away hands on its own focus.
+  // An answer with nothing to press takes the button: focus stays on the card.
   const card = useRef<HTMLElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useFocusFallback(card, () => heading.current);
+  useFocusKept(card, () => card.current, view !== null);
   if (view === null) return null;
   const verdict = verdictOf(kind, view);
   const act = (action: GscInspectionAction) => {
     if (action === 'open-gsc-settings') requestSettings('search-console');
     else void inspect(action === 'inspect-again').then((refused) => refused && say(PAGE_CHANGED_MESSAGE));
   };
-  const asking = view.state === 'inspecting';
-  // The button that was pressed stays while Google is asked: it has the focus.
-  const { action, actionLabel } = asking ? GSC_INSPECTION_COPY.states[view.pending ? 'ok' : 'idle'] : view.copy;
+  const inspecting = view.state === 'inspecting';
+  if (view.copy.action !== null && view.copy.actionLabel !== null) last.current = { action: view.copy.action, label: view.copy.actionLabel };
+  const offered = inspecting || view.copy.action !== null ? last.current : null;
   return (
-    <section ref={card} className="seo-section gsc-inspect" data-testid="gsc-inspection" data-kind={kind} data-state={view.state} data-pending={view.pending} aria-busy={asking}>
+    <section ref={card} tabIndex={-1} className="seo-section gsc-inspect" data-testid="gsc-inspection" data-kind={kind} data-state={view.state} data-pending={view.pending} aria-busy={inspecting}>
       <header className="seo-section-head">
-        <h3 ref={heading} tabIndex={-1} className="seo-section-title">
-          {GSC_INSPECTION_COPY.titles[kind]}
-        </h3>
+        <h3 className="seo-section-title">{GSC_INSPECTION_COPY.titles[kind]}</h3>
         {verdict?.known ? (
           <Pill tone={view.pending ? 'muted' : (VERDICT_TONE[verdict.label] ?? 'muted')} testId="gsc-inspection-verdict-pill">
             {verdict.label}
@@ -268,16 +270,23 @@ export function GscInspectionCard({
           {view.inspected}
         </p>
       ) : null}
-      {action !== null || view.canOpen ? (
+      {offered !== null || view.canOpen ? (
         <div className="seo-panel-tools gsc-inspect-tools">
-          {action !== null && actionLabel !== null ? (
-            <button type="button" className={action === 'inspect' ? 'panel-button panel-button-primary' : 'seo-toggle'} data-testid="gsc-inspection-action" data-action={action} aria-disabled={asking || undefined} onClick={() => asking || act(action)}>
-              {action === 'retry' || action === 'inspect-again' ? <ReloadIcon /> : null}
-              <span>{actionLabel}</span>
+          {offered !== null ? (
+            <button
+              type="button"
+              className={offered.action === 'inspect' ? 'panel-button panel-button-primary' : 'seo-toggle'}
+              data-testid="gsc-inspection-action"
+              data-action={offered.action}
+              aria-disabled={inspecting || undefined}
+              onClick={() => !inspecting && act(offered.action)}
+            >
+              {offered.action === 'retry' || offered.action === 'inspect-again' ? <ReloadIcon /> : null}
+              <span>{offered.label}</span>
             </button>
           ) : null}
           {view.canOpen ? (
-            <button type="button" className="seo-toggle" data-testid="gsc-inspection-open" onClick={() => void openLink().then((result) => flash(GSC_INSPECTION_COPY.openResults[result]))}>
+            <button type="button" className="seo-toggle" data-testid="gsc-inspection-open" onClick={() => void openLink().then((result) => shownUrl.current === page.url && flash(GSC_INSPECTION_COPY.openResults[result]))}>
               <OpenTabIcon />
               <span>{GSC_INSPECTION_COPY.text.openInSearchConsole}</span>
             </button>

@@ -171,6 +171,8 @@ export interface DiffSummary {
   readonly engineVersion: number;
   readonly summaryJson: string;
   readonly changeCount: number;
+  /** Only when so, and only in `history`: the diff was stored as `partial` (either side was cut short). */
+  readonly partial?: true;
 }
 
 export interface StoredDiff extends DiffSummary {
@@ -186,6 +188,8 @@ export interface HistoryEntry extends VersionSummary {
   readonly lastCapturedAt: number | null;
   /** The stored diff against `parentVersionId`, if there is one. */
   readonly diff: DiffSummary | null;
+  /** Only when so, and only in `history`: there is a stored diff into this version, but it does not read back. */
+  readonly diffUnreadable?: true;
 }
 
 /** Where a page of a newest-first list starts: after this row. */
@@ -197,11 +201,15 @@ export interface ChangeIntelCursor {
 export interface HistoryPage {
   readonly entries: readonly HistoryEntry[];
   readonly next: ChangeIntelCursor | null;
+  /** Only when so: a version of this page does not read back and is left out. */
+  readonly skipped?: true;
 }
 
 export interface ScreenshotPage {
   readonly screenshots: readonly StoredScreenshot[];
   readonly next: ChangeIntelCursor | null;
+  /** Only when so: a screenshot of this page does not read back and is left out. */
+  readonly skipped?: true;
 }
 
 export interface CapturedPage {
@@ -371,6 +379,11 @@ const diffColumns = {
   changeCount: ciDiffs.changeCount,
   createdAt: ciDiffs.createdAt,
 };
+/**
+ * Whether a stored diff says it is of what was read only in part. A diff is canonical JSON, and a quote
+ * in a string is escaped there, so page text never matches. Reads the diffs: for one page of a history.
+ */
+const partialDiff = sql<unknown>`instr(${ciDiffs.diff}, '"partial":true') > 0`;
 type DiffRow = { [K in keyof typeof diffColumns]: unknown };
 
 function diffSummaryOf(row: DiffRow): (DiffSummary & { laneKey: string; toVersionId: string; createdAt: number }) | null {
@@ -691,7 +704,16 @@ export function createChangeIntelRepository(db: SessionDatabase): ChangeIntelRep
         .limit(size + 1);
       const versions = found.slice(0, size).map(countedVersionOf).filter(present);
       const withDiff = await diffsOf(versions.map((version) => version.id));
-      return { entries: versions.map(withDiff), next: nextCursor(found, size) };
+      const marks = new Map<unknown, unknown>();
+      for (const part of chunks(versions.map((version) => version.id))) {
+        for (const row of await db.select({ to: ciDiffs.toVersionId, from: ciDiffs.fromVersionId, partial: partialDiff }).from(ciDiffs).where(inArray(ciDiffs.toVersionId, part))) marks.set(`${row.from} ${row.to}`, row.partial);
+      }
+      const entries = versions.map(withDiff).map((entry): HistoryEntry => {
+        const pair = `${entry.parentVersionId} ${entry.id}`;
+        if (entry.diff === null) return marks.has(pair) ? { ...entry, diffUnreadable: true } : entry;
+        return Number(marks.get(pair)) === 1 ? { ...entry, diff: { ...entry.diff, partial: true } } : entry;
+      });
+      return { entries, next: nextCursor(found, size), ...(versions.length < Math.min(found.length, size) ? { skipped: true as const } : {}) };
     },
 
     async diffFor(fromVersionId, toVersionId) {
@@ -725,7 +747,8 @@ export function createChangeIntelRepository(db: SessionDatabase): ChangeIntelRep
         )
         .orderBy(desc(ciScreenshots.createdAt), desc(ciScreenshots.id))
         .limit(size + 1);
-      return { screenshots: found.slice(0, size).map(listedOfRow).filter(present), next: nextCursor(found, size) };
+      const screenshots = found.slice(0, size).map(listedOfRow).filter(present);
+      return { screenshots, next: nextCursor(found, size), ...(screenshots.length < Math.min(found.length, size) ? { skipped: true as const } : {}) };
     },
 
     async screenshot(id) {

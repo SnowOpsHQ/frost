@@ -93,7 +93,7 @@ describe('tree and token', () => {
     const body = InspectorChildrenAnswerSchema.parse(p.children([1]));
     if (body.status !== 'ok') throw new Error('not ok');
     expect(body.children.map((c) => c.tag)).toEqual(['header', 'main', 'footer']);
-    expect(body.children[0]).toEqual({ index: 0, tag: 'header', id: 'top', classes: ['site', 'bar'], childElementCount: 1, textPreview: '', shadow: false });
+    expect(body.children[0]).toEqual({ index: 0, tag: 'header', id: 'top', classes: ['site', 'bar'], childElementCount: 1, textPreview: '', shadow: false, seo: { headingLevel: null, link: null, image: null, lang: null, links: 1 } });
     // The open shadow root is shown, not entered.
     (p.document.getElementById('host') as HTMLElement).attachShadow({ mode: 'open' }).innerHTML = '<p>inside</p>';
     const main = InspectorChildrenAnswerSchema.parse(p.children([1, 1]));
@@ -148,6 +148,117 @@ describe('tree and token', () => {
     expect(InspectorChildrenAnswerSchema.parse(deep.children([1, ...new Array(L.maxPathDepth - 1).fill(0)])).status).toBe('ok');
   });
 
+  test('inspector-rows-carry-seo-facts', () => {
+    const p = page(`<header><nav><a href="/a">A</a><a name="x">B</a></nav></header>
+<main lang="fr"><h2>Two</h2><h7>No</h7><a href="/x" rel="NoFollow noopener ugc">X</a><a id="top">Top</a><a href="">Here</a><svg><a xlink:href="/v"><text>v</text></a></svg>
+<img src="/img/jar.png?w=2#x" alt=" A  jar "><img src="/img/steps%20two.png"><img src="d.gif" alt=""><img></main><footer><p>none</p></footer><div><a href="/y">Y</a></div>`);
+    const none = { headingLevel: null, link: null, image: null, lang: null, links: null };
+    const facts = (path: NodePath) => {
+      const answer = InspectorChildrenAnswerSchema.parse(p.children(path));
+      if (answer.status !== 'ok') throw new Error('not ok');
+      return answer.children.map((child) => child.seo);
+    };
+    const before = p.html();
+    const root = InspectorChildrenAnswerSchema.parse(p.children([]));
+    expect(root).toMatchObject({ node: { seo: { ...none, lang: 'en' } } });
+    // One read of `<body>` and one of `<main>` hold every row's facts.
+    expect(facts([1])).toEqual([{ ...none, links: 1 }, { ...none, lang: 'fr' }, { ...none, links: 0 }, none]);
+    expect(facts([1, 1])).toEqual([
+      { ...none, headingLevel: 2 },
+      none,
+      { ...none, link: { address: true, rel: ['nofollow', 'ugc'] } },
+      { ...none, link: { address: false, rel: [] } },
+      { ...none, link: { address: true, rel: [] } },
+      none,
+      { ...none, image: { alt: 'A jar', file: 'jar.png' } },
+      { ...none, image: { alt: null, file: 'steps two.png' } },
+      { ...none, image: { alt: '', file: 'd.gif' } },
+      { ...none, image: { alt: null, file: '' } },
+    ]);
+    // An SVG's link keeps its address in `xlink:href`.
+    expect(facts([1, 1, 5])).toEqual([{ ...none, link: { address: true, rel: [] } }]);
+    // A search's matches are rows too.
+    const found = InspectorSearchAnswerSchema.parse(p.call({ op: 'search', token: p.token(), mode: 'selector', query: 'h2' }));
+    expect(found).toMatchObject({ matches: [{ node: { seo: { headingLevel: 2 } } }] });
+    expect(p.html()).toBe(before);
+  });
+
+  test('inspector-row-facts-are-bounded', () => {
+    const L = INSPECTOR_LIMITS;
+    const p = page(`<img alt="${'a'.repeat(900)}" src="/${'f'.repeat(900)}.png"><img src="data:image/png;base64,${'A'.repeat(5_000)}/B"><img src="/%E0%A4%A.png">`);
+    const answer = InspectorChildrenAnswerSchema.parse(p.children([1]));
+    if (answer.status !== 'ok') throw new Error('not ok');
+    expect(answer.children[0]!.seo.image!.alt).toHaveLength(L.maxTextPreviewChars);
+    expect(answer.children[0]!.seo.image!.file).toHaveLength(L.maxNameChars);
+    expect(answer.children[1]!.seo.image).toEqual({ alt: null, file: '' });
+    // A name that does not decode is shown as written.
+    expect(answer.children[2]!.seo.image!.file).toBe('%E0%A4%A.png');
+    // The walk's budget is the answer's: the first landmark is counted, the one it runs out in has no count.
+    const links = page(`<nav>${'<a href="/x">x</a>'.repeat(4)}</nav><nav>${'<a href="/x">x</a>'.repeat(40)}</nav><nav><a href="/x">x</a></nav>`, { limits: { maxLinkScan: 20 } as Partial<InspectorScriptLimits> });
+    const rows = InspectorChildrenAnswerSchema.parse(links.children([1]));
+    if (rows.status !== 'ok') throw new Error('not ok');
+    expect(rows.children.map((child) => child.seo.links)).toEqual([4, null, null]);
+  });
+
+  test('inspector-facts-share-one-budget', () => {
+    const limits = { maxFactChars: 1_000 } as Partial<InspectorScriptLimits>;
+    const seo = (body: string) => {
+      const rows = InspectorChildrenAnswerSchema.parse(page(body, { limits }).children([1]));
+      if (rows.status !== 'ok') throw new Error('not ok');
+      return rows.children.map((child) => child.seo);
+    };
+    const space = (n: number) => ' '.repeat(n);
+    // Read whole while there are characters left for it; past them it is not read, and never "none".
+    const links = seo(`<a href="/x" rel="${space(800)}ugc">a</a><a href="/x" rel="${space(800)}ugc">b</a><a href="/x" rel="ugc">c</a>`);
+    expect(links.map((facts) => [facts.link!.rel, facts.unread ?? []])).toEqual([[['ugc'], []], [[], ['rel']], [['ugc'], []]]);
+    const alts = seo(`<img alt="${space(1_200)}logo"><img alt="${space(1_200)}"><img alt="logo"><img alt="">`);
+    expect(alts.map((facts) => [facts.image!.alt, facts.unread ?? []])).toEqual([['', ['alt']], ['', ['alt']], ['logo', []], ['', []]]);
+    const langs = seo(`<p lang="${space(1_200)}de">a</p><p lang="fr">b</p>`);
+    expect(langs.map((facts) => [facts.lang, facts.unread ?? []])).toEqual([['', ['lang']], ['fr', []]]);
+    const files = seo(`<img alt="a" src="/${'d'.repeat(1_200)}/logo.png"><img alt="b" src="/jar.png">`);
+    expect(files.map((facts) => [facts.image!.file, facts.unread ?? []])).toEqual([['', ['file name']], ['jar.png', []]]);
+    // A `data:` address is known by its first characters: it takes nothing from the rest.
+    expect(seo(`<img alt="a" src="data:image/png;base64,${'A'.repeat(5_000)}"><a href="/x" rel="${space(800)}ugc">b</a>`)[1]!.link!.rel).toEqual(['ugc']);
+    // The details have a budget of their own, and mark a value they did not get to.
+    const p = page(`<img alt="${space(1_200)}logo"><a href="/x" rel="${space(1_200)}ugc">x</a>`, { limits });
+    const node = (i: number) => (InspectorNodeAnswerSchema.parse(p.node([1, i])) as { node: { seo: { image: { alt: string } | null; link: { rel: string } | null } } }).node.seo;
+    expect(node(0).image!.alt).toBe('…');
+    expect(node(1).link!.rel).toBe('…');
+  });
+
+  test('inspector-facts-come-from-whole-values', () => {
+    const L = INSPECTOR_LIMITS;
+    const space = (n: number) => ' '.repeat(n);
+    const p = page(`<main><a href="/x" rel="${space(292)}nofollowx">a</a><a href="/x" rel="${space(5_000)}NoFollow">b</a><a href="/x" rel="x-ugc ugc&#160;y sponsored-by">c</a>
+<img alt="${space(800)}logo" src="/${'d'.repeat(3_000)}/logo.png?${'q'.repeat(3_000)}"><img alt="${space(9_000)}"><p lang="${space(900)}de">${space(2_000)}Words</p><a href="/x" rel="${'noopener '.repeat(40)}nofollow">d</a></main>`);
+    const rows = InspectorChildrenAnswerSchema.parse(p.children([1, 0]));
+    if (rows.status !== 'ok') throw new Error('not ok');
+    const seo = rows.children.map((child) => child.seo);
+    // A word is in `rel` or it is not, wherever it stands: never one made by the cut, never one lost to it.
+    expect(seo.slice(0, 3).map((facts) => facts.link!.rel)).toEqual([[], ['nofollow'], []]);
+    expect(seo[6]!.link!.rel).toEqual(['nofollow']);
+    // Empty only when nothing is written, however far in it starts.
+    expect(seo[3]!.image).toEqual({ alt: 'logo', file: 'logo.png' });
+    expect(seo[4]!.image!.alt).toBe('');
+    expect(seo[5]!.lang).toBe('de');
+    expect(rows.children[5]!.textPreview).toBe('Words');
+    // The details say the same, and mark what is cut.
+    const of = (i: number) => {
+      const answer = InspectorNodeAnswerSchema.parse(p.node([1, 0, i]));
+      if (answer.status !== 'ok') throw new Error('not ok');
+      return answer.node.seo;
+    };
+    expect(of(0).link!.rel).toBe('nofollowx');
+    expect(of(1).link!.rel).toBe('NoFollow');
+    expect(of(3).image!.alt).toBe('logo');
+    expect(of(4).image!.alt).toBe('');
+    expect(of(6).link!.rel).toMatch(/^(noopener )+…$/);
+    const long = page(`<img alt="${'a'.repeat(900)}"><a href="/x" rel="${'r'.repeat(900)}">x</a>`);
+    const details = (i: number) => (InspectorNodeAnswerSchema.parse(long.node([1, i])) as { node: { seo: { image: { alt: string }; link: { rel: string } } } }).node.seo;
+    expect(details(0).image.alt).toBe(`${'a'.repeat(L.maxValueChars - 1)}…`);
+    expect(details(1).link.rel).toBe(`${'r'.repeat(L.maxValueChars - 1)}…`);
+  });
+
   test('inspector-stale-token', () => {
     const p = page();
     const other = 'f'.repeat(32);
@@ -191,6 +302,46 @@ describe('node details', () => {
     expect(bareDetails(bare.document.querySelector('link')!).linkRel).toEqual({ rel: 'preload', href: '' });
   });
 
+  test('inspector-node-and-row-are-one-reading', () => {
+    const limits = { maxFactChars: 1_000 } as Partial<InspectorScriptLimits>;
+    const p = page(`<a href="/a" rel="nofollow">Read A</a><a href="/x" rel="${' '.repeat(800)}ugc">x</a>`, { limits });
+    const listed = (i: number) => (InspectorChildrenAnswerSchema.parse(p.children([1])) as { children: { textPreview: string; seo: { link: { rel: string[] } | null } }[] }).children[i]!;
+    const node = (i: number) => InspectorNodeAnswerSchema.parse(p.node([1, i])) as { node: { seo: { link: { href: string; rel: string } | null } }; row: unknown };
+    expect(listed(0)).toMatchObject({ textPreview: 'Read A', seo: { link: { rel: ['nofollow'] } } });
+    // The page changes the link in place: the details and the row are both of what it is now.
+    const link = p.document.querySelector('a')!;
+    link.textContent = 'Read B';
+    link.setAttribute('href', '/b');
+    link.setAttribute('rel', 'sponsored');
+    const answer = node(0);
+    expect(answer.node.seo.link).toMatchObject({ href: 'https://example.com/b', rel: 'sponsored' });
+    expect(answer.row).toMatchObject({ index: 0, tag: 'a', textPreview: 'Read B', seo: { link: { rel: ['sponsored'] } } });
+    expect(answer.row).toEqual(listed(0));
+    // What the details looked through is not taken from the row: it says what the listing says.
+    expect(node(1).row).toEqual(listed(1));
+    expect(listed(1).seo.link!.rel).toEqual(['ugc']);
+  });
+
+  test('inspector-node-answers-with-what-is-around', () => {
+    const p = page('<nav lang="en"><p><a href="/1">One</a></p></nav>');
+    const around = () => {
+      const answer = InspectorNodeAnswerSchema.parse(p.node([1, 0, 0]));
+      if (answer.status !== 'ok') throw new Error('not ok');
+      return answer.around;
+    };
+    expect(around().map(({ path, node: { index, tag } }) => [path, index, tag])).toEqual([
+      [[], 0, 'html'],
+      [[1], 1, 'body'],
+      [[1, 0], 0, 'nav'],
+    ]);
+    // As they are now, and as a listing of each one's parent has them.
+    p.document.querySelector('nav')!.setAttribute('lang', 'fr');
+    expect(around()[2]!.node).toMatchObject({ seo: { lang: 'fr', links: 1 } });
+    expect(around()[2]!.node).toEqual((p.children([1]) as { children: unknown[] }).children[0]);
+    expect(p.children([1, 0])).not.toHaveProperty('around');
+    expect(p.call({ op: 'search', token: p.token(), mode: 'selector', query: 'a' })).not.toHaveProperty('around');
+  });
+
   test('inspector-region-agrees-with-regions', () => {
     // The landmark fixtures of `changes/__tests__/regions.test.ts`: every heading and link the region
     // extraction tags is given the same region by the inspector.
@@ -230,6 +381,25 @@ describe('node details', () => {
   });
 });
 
+describe('a region that is not known', () => {
+  test('inspector-region-not-known', () => {
+    const limits = { maxFactChars: 1_000 } as Partial<InspectorScriptLimits>;
+    const region = (body: string, selector: string, over = limits) => {
+      const p = page(body, { head: '', limits: over });
+      return (InspectorNodeAnswerSchema.parse(p.node(pathTo(p.document.querySelector(selector)!))) as { node: { region: string | null } }).node.region;
+    };
+    const role = (name: string, spaces: number) => `role="${' '.repeat(spaces)}${name}"`;
+    const body = `<main><p>m</p></main><div ${role('complementary', 2_000)}><h2>In</h2><header><b>Top</b></header><nav><a href="/n">Near</a></nav></div><i>loose</i>`;
+    expect(['h2', 'header b', 'nav a', 'main p', 'i'].map((selector) => region(body, selector))).toEqual([null, null, 'nav', 'main', 'other']);
+    // The unread one, or one past those looked at, may be the main landmark.
+    expect(region(`<div ${role('main', 2_000)}></div><i>loose</i>`, 'i')).toBeNull();
+    expect(region(`${'<div role="note main"></div>'.repeat(3)}<div role="main"></div><i>loose</i>`, 'i', { maxMainScan: 2 })).toBeNull();
+    // Read once an answer, though it is asked for more than once: it fits, and decides.
+    expect(region(`<div ${role('main', 700)}><h2>In</h2></div>`, 'h2')).toBe('main');
+    expect(region(`<div ${role('note main', 700)}><i>loose</i></div>`, 'i')).toBe('main');
+  });
+});
+
 describe('pick', () => {
   test('inspector-pick-needs-trusted-click', async () => {
     const p = page();
@@ -257,7 +427,7 @@ describe('pick', () => {
     p.trusted(h1, p.mouse('mousedown'));
     p.trusted(h1, p.mouse('mouseup'));
     const click = p.trusted(h1, p.mouse('click'));
-    await expect(picking).resolves.toEqual({ status: 'picked', docToken: p.token(), path: pathTo(h1) });
+    await expect(picking).resolves.toEqual({ status: 'picked', docToken: p.token(), path: pathTo(h1), tag: 'h1' });
     expect(click.defaultPrevented).toBe(true);
     expect(heard).toEqual([]);
     // The selection outline stays until cleared; the page's own nodes are as they were.
@@ -297,7 +467,7 @@ describe('pick', () => {
     expect(p.state().pick).not.toBeNull();
     // The click picks the element under the cover (the frame itself: nothing inside it is reached).
     const click = p.trusted(host, new p.window.MouseEvent('click', { ...at, button: 0 }));
-    await expect(picking).resolves.toEqual({ status: 'picked', docToken: p.token(), path: pathTo(frame) });
+    await expect(picking).resolves.toEqual({ status: 'picked', docToken: p.token(), path: pathTo(frame), tag: 'iframe' });
     expect(click.defaultPrevented).toBe(true);
     expect(heard).toEqual([]);
     expect(asked).toEqual([
@@ -380,6 +550,14 @@ describe('outlines', () => {
     expect(InspectorChildrenAnswerSchema.parse(p.children([]))).toMatchObject({ node: { childElementCount: 2 }, children: [{ tag: 'head' }, { tag: 'body' }], more: false });
     expect(p.highlight([1, 9])).toEqual({ status: 'not-found' });
     expect(p.highlight([1, 1, 0], p.token(), 'h2')).toEqual({ status: 'not-found' });
+    // Its label is the element's name: nothing else of it is read, however often it is drawn.
+    const asked: string[] = [];
+    const nav = p.document.querySelector('header')!;
+    const read = nav.getAttribute.bind(nav);
+    nav.getAttribute = (name: string) => (asked.push(name), read(name));
+    expect(p.highlight([1, 0])).toEqual({ status: 'ok' });
+    expect((p.state().overlay!.hover as unknown as HTMLElement).textContent).toBe('header#top.site');
+    expect([...new Set(asked)]).toEqual(['id']);
     // Nothing outlined any more: the host goes.
     expect(p.highlight(null)).toEqual({ status: 'ok' });
     expect(host.isConnected).toBe(false);
@@ -496,22 +674,37 @@ describe('search and source', () => {
     expect(search(exact, 'text', 'hit')).toMatchObject({ status: 'ok', more: false });
     // The visit budget stops a search before the end of a large document.
     const tight = page(`${'<div><i>x</i></div>'.repeat(40)}<p>late</p>`, { limits: { maxNodesVisited: 30 } as Partial<InspectorScriptLimits> });
-    expect(search(tight, 'text', 'late')).toMatchObject({ status: 'ok', matches: [], more: true });
+    expect(search(tight, 'text', 'late')).toMatchObject({ status: 'ok', matches: [], more: false, inPart: true });
     expect(search(tight, 'selector', 'i')).toMatchObject({ status: 'ok', more: true });
     expect((search(tight, 'selector', 'i').matches ?? []).length).toBeLessThanOrEqual(30);
     // Every node looked at counts, comments and elements without text included.
     const comments = page(`${'<!--c-->'.repeat(40)}<p>late</p>`, { limits: { maxNodesVisited: 30 } as Partial<InspectorScriptLimits> });
-    expect(search(comments, 'text', 'late')).toMatchObject({ status: 'ok', matches: [], more: true });
+    expect(search(comments, 'text', 'late')).toMatchObject({ status: 'ok', matches: [], inPart: true });
     const empties = page(`${'<b></b>'.repeat(40)}<p>late</p>`, { limits: { maxNodesVisited: 30 } as Partial<InspectorScriptLimits> });
-    expect(search(empties, 'text', 'late')).toMatchObject({ status: 'ok', matches: [], more: true });
+    expect(search(empties, 'text', 'late')).toMatchObject({ status: 'ok', matches: [], inPart: true });
     expect(search(page(`${'<!--c-->'.repeat(10)}<p>late</p>`, { limits: { maxNodesVisited: 30 } as Partial<InspectorScriptLimits> }), 'text', 'late')).toMatchObject({ status: 'ok', more: false, matches: [{ node: { tag: 'p' } }] });
     // A selector match deeper than a path may be is left out (its ancestor chain is checked first).
     const deep = page(`${'<div>'.repeat(8)}<i class="deep">x</i>${'</div>'.repeat(8)}<i class="deep">y</i>`, { limits: { maxPathDepth: 5 } as Partial<InspectorScriptLimits> });
     expect(search(deep, 'selector', '.deep').matches!.map((m) => m.path)).toEqual([[1, 1]]);
-    expect(search(deep, 'text', 'x').matches).toEqual([]);
+    // It is a match all the same, and the answer says that one was left out.
+    expect(search(deep, 'selector', '.deep')).toMatchObject({ more: false, tooDeep: true });
+    expect(search(deep, 'text', 'x')).toMatchObject({ matches: [], more: false, tooDeep: true });
+    expect(search(deep, 'text', 'y')).not.toHaveProperty('tooDeep');
+    expect(search(deep, 'text', 'nowhere')).toEqual({ status: 'ok', docToken: expect.any(String), matches: [], more: false });
     // Another document's token.
     expect(search(p, 'text', 'hit', 'f'.repeat(32))).toEqual({ status: 'stale' });
     expect(source(p, 'f'.repeat(32))).toEqual({ status: 'stale' });
+  });
+
+  test('search-says-what-it-did-not-read', () => {
+    const p = page(`<p>${'x'.repeat(9_000)} needle</p><p>pin</p>`);
+    const search = (query: string) => InspectorSearchAnswerSchema.parse(p.call({ op: 'search', token: p.token(), mode: 'text', query }));
+    // The end of a long text was not read: nothing found is not "nowhere on the page".
+    expect(search('needle')).toMatchObject({ status: 'ok', matches: [], more: false, inPart: true });
+    // Nor is what was found the first of a longer list: narrowing the search shows no more.
+    expect(search('pin')).toMatchObject({ matches: [{ path: [1, 1] }], more: false, inPart: true });
+    const short = page('<p>pin</p>');
+    expect(InspectorSearchAnswerSchema.parse(short.call({ op: 'search', token: short.token(), mode: 'text', query: 'needle' }))).toMatchObject({ matches: [], more: false });
   });
 
   test('serialize-capped-and-truncated-flag', () => {

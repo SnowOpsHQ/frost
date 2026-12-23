@@ -88,7 +88,7 @@ export interface AiCheckView {
 const tokenOf = (id: AiBotId): string => AI_BOTS.find((bot) => bot.id === id)!.token;
 const agentLabel = (id: ProbeAgentId): string => PROBE_AGENTS.find((agent) => agent.id === id)?.label ?? id;
 
-function checkView(check: AiReadinessCheck): AiCheckView {
+function checkView(check: AiReadinessCheck, probes: ProbesState | null): AiCheckView {
   const base = {
     id: check.id,
     label: COPY.checks[check.id].label,
@@ -116,7 +116,11 @@ function checkView(check: AiReadinessCheck): AiCheckView {
         ...base,
         ...none,
         notes: check.agents.length === 0 ? [COPY.notRun] : [],
-        agents: check.agents.map((agent) => ({ agent: agent.agent, label: agentLabel(agent.agent), status: agent.status, statusLabel: COPY.statuses[agent.status], facts: agent.facts.map((fact) => COPY.reachFacts[fact]) })),
+        agents: check.agents.map((agent) => {
+          const row = probes?.rows.find((candidate) => candidate.agent === agent.agent);
+          const inPart = row?.outcome === 'ok' && (row.truncated || row.partial) ? [COPY.reachInPart] : [];
+          return { agent: agent.agent, label: agentLabel(agent.agent), status: agent.status, statusLabel: COPY.statuses[agent.status], facts: [...agent.facts.map((fact) => COPY.reachFacts[fact]), ...inPart] };
+        }),
       };
     case 'llms-txt':
       if (check.outcome === null) return { ...base, ...none, notes: [COPY.notRun] };
@@ -181,7 +185,7 @@ export function aiReadinessView(audit: AiReadinessAudit | null, probes: ProbesSt
   const readiness = aiReadinessOf(audit, probes);
   const llmsTitle = probes?.llmsTxt?.title ?? null;
   const checks = readiness.checks.map((check) => {
-    const view = checkView(check);
+    const view = checkView(check, probes);
     return view.llms ? { ...view, llms: { ...view.llms, title: llmsTitle } } : view;
   });
   return { ring: aiRingView(readiness.score), checks, assistants: assistantsOf(audit) };

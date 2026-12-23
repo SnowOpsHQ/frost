@@ -190,6 +190,37 @@ describe('Search Console inspection card', () => {
     expect(card.contains(document.activeElement)).toBe(true);
   }, 30_000);
 
+  test('inspect-keeps-its-focus', async () => {
+    for (const panel of ['card', 'fallback'] as const) {
+      await mount(gsc());
+      if (panel === 'fallback') {
+        const { GscPanel } = await import('../components/seo/GscPanel');
+        await act(async () => root.render(createElement(GscPanel, { tab: { id: 1, url: PAGE } as never, inspection: true, auditCanonical: null })));
+      }
+      const pressed = button('inspect')!;
+      pressed.focus();
+      let answer!: (value: unknown) => void;
+      fake.answer = new Promise((resolve) => (answer = resolve));
+      await click(pressed);
+      expect(cards()[0]!.dataset.state).toBe('inspecting');
+      // Under way it is still there, with the focus, and asks nothing more.
+      expect(document.activeElement).toBe(pressed);
+      expect(pressed.getAttribute('aria-disabled')).toBe('true');
+      const asked = inspectCalls().length;
+      await click(pressed);
+      expect(inspectCalls()).toHaveLength(asked);
+      await act(async () => answer(OK));
+      expect(document.activeElement).toBe(button('inspect-again'));
+      expect(button('inspect-again')!.hasAttribute('aria-disabled')).toBe(false);
+    }
+    // An answer with nothing to press leaves the focus on its card.
+    fake.answer = { status: 'unavailable', reason: 'no-property' };
+    await click(button('inspect-again'));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(cards()[0]!.dataset.state).toBe('no-property');
+    expect(document.activeElement).toBe(cards()[0]);
+  });
+
   test('inspect-again-sends-fresh', async () => {
     await mount(gsc());
     await click(button('inspect'));
@@ -211,18 +242,6 @@ describe('Search Console inspection card', () => {
     await click(button('retry'));
     expect(inspectCalls().at(-1)).toEqual({ path: 'gsc.inspect', input: { page: SHOWN } });
     expect(cards().map((card) => card.dataset.state)).toEqual(['ok', 'ok']);
-  }, 30_000);
-
-  test('inspect-keeps-focus', async () => {
-    // The button stays while Google is asked, and keeps the focus.
-    await mount(gsc());
-    fake.answer = new Promise(() => undefined);
-    const asked = button('inspect')!;
-    asked.focus();
-    await click(asked);
-    expect(cards()[0]!.dataset.state).toBe('inspecting');
-    expect(cards()[0]!.contains(asked)).toBe(true);
-    expect(document.activeElement).toBe(asked);
   }, 30_000);
 
   test('open-in-search-console-uses-main', async () => {
@@ -249,6 +268,18 @@ describe('Search Console inspection card', () => {
     fake.openResult = 'needs-gesture';
     await click(host.querySelector<HTMLButtonElement>('[data-testid="gsc-inspection-open"]'));
     expect(host.querySelector('[data-testid="gsc-inspection-flash"]')?.textContent).toBe(GSC_INSPECTION_COPY.openResults['needs-gesture']);
+
+    // The tab went to another page while main was asked: the card is that page's, and says nothing of the last.
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    let opened: (result: string) => void = () => undefined;
+    fake.openResult = new Promise<string>((resolve) => (opened = resolve)) as unknown as string;
+    await click(host.querySelector<HTMLButtonElement>('[data-testid="gsc-inspection-open"]'));
+    const { GscInspectionCard } = await import('../components/seo/GscInspectionCard');
+    const show = (url: string) => act(async () => root.render(createElement(Fragment, null, createElement(GscInspectionCard, { kind: 'index', page: { ...SHOWN, url }, auditCanonical: PAGE }), createElement(GscInspectionCard, { kind: 'rich', page: { ...SHOWN, url } }))));
+    await show('https://www.example.com/b');
+    await act(async () => opened('no-link'));
+    expect(host.querySelector('[data-testid="gsc-inspection-flash"]')?.textContent).toBe('');
+    await show(PAGE);
 
     // An answer without a link offers no Open.
     fake.answer = { ...OK, link: null };

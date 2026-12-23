@@ -46,11 +46,6 @@ export function samePage(a: PageRef, b: PageRef): boolean {
   return a.tabId === b.tabId && a.documentSeq === b.documentSeq && a.url === b.url;
 }
 
-/** Whether `now` is the page `named` tells of, by each part it names (`serp.openDestination` may leave some out for now). */
-export function namesPage(named: { readonly tabId: number; readonly documentSeq?: number; readonly url?: string }, now: PageRef): boolean {
-  return samePage({ tabId: named.tabId, documentSeq: named.documentSeq ?? now.documentSeq, url: named.url === undefined ? now.url : pageRefUrl(named.url) }, now);
-}
-
 /**
  * What a procedure that starts something about the page answers: `page-changed` (nothing was started) apart from any
  * other reason it could not start, so the control that asked can say it.

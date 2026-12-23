@@ -475,9 +475,9 @@ export function createCaptureRuns(deps: CaptureRunDeps): CaptureRuns {
     let settleFrom: number | null = null;
     /** A search target's parameters once its landed page passed the gate (`null`: not yet). */
     let passed: SearchParams | null = null;
-    let captured: { readonly captureId: string; readonly changeCount: number | null; readonly searchParams: SearchParams | null } | null = null;
+    let captured: { readonly captureId: string; readonly changes: Pick<RunTarget, 'changeCount' | 'partial'>; readonly searchParams: SearchParams | null } | null = null;
     const failed: Visit = { result: { outcome: 'failed', changeCount: null, screenshot: null }, end: null };
-    const done = (screenshot: RunScreenshotOutcome | null, end: Visit['end'] = null): Visit => ({ result: { outcome: 'captured', changeCount: captured!.changeCount, screenshot }, end });
+    const done = (screenshot: RunScreenshotOutcome | null, end: Visit['end'] = null): Visit => ({ result: { outcome: 'captured', ...captured!.changes, screenshot }, end });
     /** The run stops at this search target, with nothing of its page captured. */
     const blocked = (reason: RunBlockReason): Visit => {
       log(`target ${index + 1}: the run stopped at this search (${reason})`);
@@ -491,7 +491,7 @@ export function createCaptureRuns(deps: CaptureRunDeps): CaptureRuns {
     const movedOn = (): Visit => {
       if (captured === null) return blocked('not-a-result-page');
       log(`target ${index + 1}: the run stopped at this search (not-a-result-page)`);
-      return { result: { outcome: 'captured', changeCount: captured.changeCount, screenshot: 'failed' }, end: 'blocked', blockedReason: 'not-a-result-page' };
+      return { result: { outcome: 'captured', ...captured.changes, screenshot: 'failed' }, end: 'blocked', blockedReason: 'not-a-result-page' };
     };
     /** Whether `page` (the landed document's URL after a same-document change) is still a result page of the target's search. */
     const sameSearchAt = (page: string | null, wanted: SearchParams | null): boolean => {
@@ -610,9 +610,9 @@ export function createCaptureRuns(deps: CaptureRunDeps): CaptureRuns {
           log(`target ${index + 1}: capture refused (${answer.reason})`);
           return failed;
         }
-        captured = { captureId: answer.captureId, changeCount: answer.newVersion ? answer.changeCount : 0, searchParams };
+        captured = { captureId: answer.captureId, changes: { changeCount: answer.newVersion ? answer.changeCount : 0, ...(answer.partial ? { partial: true } : {}) }, searchParams };
         if (!plan.screenshot) return done(null);
-        setTarget(index, { outcome: 'running', changeCount: captured.changeCount });
+        setTarget(index, { outcome: 'running', ...captured.changes });
         // Looks at the tab again (cancel, close, in front, still the page) before the screenshot.
         continue;
       }

@@ -151,8 +151,12 @@ test('serp-composition-and-ownership', async () => {
   await load(searchUrl('green tea'));
   await openPanel('serp');
   await expect(panelState()).toHaveAttribute('data-state', 'ready', { timeout: READ_WAIT });
-  // The composition: a bar with its text equivalent, and a count per type.
-  await expect(page.getByTestId('serp-composition-bar')).toHaveAttribute('aria-label', '7 results: Organic result 3, Ad 1, Featured snippet 1, Related questions 2');
+  // The head says what was read: the search, how and from where it was asked, and when.
+  await expect(page.getByTestId('serp-params')).toContainText('Country and language not set');
+  await expect(page.getByTestId('serp-place')).toHaveText('From your own connection');
+  await expect(page.getByTestId('serp-read-at')).toHaveText(/^read \d/);
+  // What the page is made of: a named list, a count per type.
+  await expect(page.getByTestId('serp-composition')).toHaveAttribute('aria-label', '7 results: Organic result 3, Ad 1, Featured snippet 1, Related questions 2');
   const counts = await page.getByTestId('serp-composition-count').evaluateAll((items) => items.map((item) => [item.getAttribute('data-type'), item.getAttribute('data-count')]));
   expect(counts).toEqual([
     ['organic', '3'],
@@ -161,137 +165,121 @@ test('serp-composition-and-ownership', async () => {
     ['people-also-ask', '2'],
   ]);
   // Who owns page 1: organic results only (the ad and the snippet are not counted).
-  await expect(page.getByTestId('serp-ownership')).toContainText('Who owns page 1');
+  await expect(page.getByTestId('serp-ownership')).toHaveAttribute('aria-label', 'Who owns page 1, organic results only');
+  await expect(page.locator('.serp-foot')).toContainText('Share excludes ads');
+  await expect(page.getByTestId('serp-owner-count')).toHaveText('2 organic domains');
   const rows = page.getByTestId('serp-ownership-row');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toHaveAttribute('data-domain', 'brewguide.example');
-  await expect(rows.nth(0).getByTestId('serp-ownership-count')).toHaveText('2');
   await expect(rows.nth(0).getByTestId('serp-ownership-share')).toHaveText('67%');
+  await expect(rows.nth(0).getByTestId('serp-ownership-count')).toHaveText('2 results');
   await expect(rows.nth(0).getByTestId('serp-ownership-positions')).toHaveText('1, 3');
   await expect(rows.nth(1)).toHaveAttribute('data-domain', 'leafhouse.example');
   await expect(rows.nth(1).getByTestId('serp-ownership-share')).toHaveText('33%');
+  await expect(rows.nth(1).getByTestId('serp-ownership-count')).toHaveText('1 result');
   await expect(page.getByTestId('serp-ownership-note')).toHaveCount(0);
   // The results in page order.
-  const results = await page.getByTestId('serp-result').evaluateAll((items) => items.map((item) => item.getAttribute('data-type')));
+  const results = page.getByTestId('serp-result');
+  expect(await results.evaluateAll((items) => items.map((item) => item.getAttribute('data-type')))).toEqual(['ad', 'featured-snippet', 'organic', 'organic', 'people-also-ask', 'people-also-ask', 'organic']);
   // seo-sheet-workflows.feature.md 12B. Both an ad and an organic result have position 1.
-  await expect(page.getByTestId('serp-result').first()).not.toContainText('Organic position');
-  await expect(page.getByTestId('serp-result').nth(2)).toContainText('Organic position 1');
-  expect(results).toEqual(['ad', 'featured-snippet', 'organic', 'organic', 'people-also-ask', 'people-also-ask', 'organic']);
-  // The tables are real table markup with header cells.
-  await expect(page.getByTestId('serp-ownership-table').locator('thead th')).toHaveCount(4);
-  await expect(page.getByTestId('serp-ownership-table').locator('tbody th[scope="row"]')).toHaveCount(2);
-  // At 300px (design-tokens.feature.md, The panels at 300px) the table stacks: nothing scrolls sideways and
-  // no cell's text is cut; Chromium's accessibility tree still holds a table, its headers and its cells.
-  // The parameter grid holds too (it broke twice at 300px).
-  const table = page.getByTestId('serp-ownership-table');
-  const wrap = page.locator('.serp-table-wrap').first();
-  expect(await sidewaysScroll(wrap)).toBe(0);
-  // At the default width it is the four-column table, each domain whole on its line.
-  expect(await table.locator('tbody tr').first().evaluate((row) => getComputedStyle(row).display)).toBe('table-row');
-  expect(await domainBreaks(table)).toEqual({ midLabel: [], wrapped: [] });
-  await atNarrowestPanel(page, async () => {
-    expect(await sidewaysScroll(wrap)).toBe(0);
-    expect(await sidewaysScroll(page.locator('.seo-body'))).toBe(0);
-    expect(await cutText(page.getByTestId('serp-ownership'))).toEqual([]);
-    expect(await cutText(page.locator('.serp-params'))).toEqual([]);
-    expect(await table.locator('tr').first().evaluate((row) => getComputedStyle(row).display)).toBe('grid');
-    expect(await axRoles(table)).toEqual({ table: 1, columnheader: 4, rowheader: 2, cell: 6 });
-  });
-  // In the window's minimum (NARROW_WINDOW: the panel 280px) and at the 626px one before it (242px) a row is a
-  // three-column grid; in a 544px chrome (a tiled window: the panel 160px, what the 588px minimum before that left
-  // it beside the agent's rail) it takes three lines of two columns. Either way every header and cell is whole, nothing scrolls, and each count is under its header
-  // (the same track's edges).
+  await expect(results.first().locator('.serp-result-type')).toHaveText('Ad position 1');
+  await expect(results.nth(2).locator('.serp-result-type')).toHaveText('Organic position 1');
+  // Nothing is picked at first: every row shows its domain.
+  await expect(page.locator('[data-testid="serp-ownership-row"][aria-pressed="true"]')).toHaveCount(0);
+  await expect(page.locator('[data-testid="serp-result"][data-lit]')).toHaveCount(0);
+  // Picking a domain lights every place it holds, its featured snippet too; by the keyboard here.
+  await rows.nth(0).focus();
+  await page.keyboard.press('Space');
+  await expect(rows.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  expect(await results.evaluateAll((items) => items.map((item) => item.getAttribute('data-lit')))).toEqual(['false', 'true', 'true', 'false', 'false', 'false', 'true']);
+  // A row not picked keeps one line, its domain in the title's tooltip and in the text a screen reader reads.
+  const [on, off] = [await results.nth(2).boundingBox(), await results.nth(3).boundingBox()];
+  expect(off!.height).toBeLessThan(on!.height);
+  await expect(results.nth(3).locator('.serp-result-title')).toHaveAttribute('title', /leafhouse\.example/);
+  await expect(results.nth(3)).toContainText('leafhouse.example');
+  // At the default width, the panel's 300px minimum, the window's minimum (NARROW_WINDOW) and a 544px chrome
+  // (a tiled window) nothing scrolls sideways and no domain, share, type or position is cut.
+  const fits = async (where: string) => {
+    expect(await sidewaysScroll(page.locator('.seo-body')), where).toBe(0);
+    for (const part of ['serp-params', 'serp-ownership', 'serp-composition']) expect(await cutText(page.getByTestId(part)), `${where}: ${part}`).toEqual([]);
+    expect(await page.locator('.serp-result-type').evaluateAll((items) => items.filter((item) => item.scrollWidth > item.clientWidth).length), where).toBe(0);
+  };
+  await fits('default');
+  await atNarrowestPanel(page, () => fits('300px'));
   const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   try {
-    for (const [width, columns] of [
-      [NARROW_WINDOW.width, 3],
-      [626, 3],
-      [544, 2],
-    ] as const) {
+    for (const width of [NARROW_WINDOW.width, 544]) {
       await page.setViewportSize({ width, height: Math.min(700, before.height) });
-      await expect.poll(() => table.locator('tr').first().evaluate((row) => getComputedStyle(row).gridTemplateColumns.split(' ').length), `${width}px`).toBe(columns);
-      expect(await sidewaysScroll(wrap), `${width}px`).toBe(0);
-      expect(await cutText(table), `${width}px`).toEqual([]);
-      const misplaced = await table.evaluate((t) => {
-        const heads = [...t.querySelectorAll('thead th')].map((th) => th.getBoundingClientRect());
-        const off: string[] = [];
-        for (const row of t.querySelectorAll('tbody tr'))
-          [...row.children].forEach((cell, i) => {
-            const [c, h] = [cell.getBoundingClientRect(), heads[i]!];
-            if (i > 0 && (Math.abs(c.left - h.left) > 1 || Math.abs(c.right - h.right) > 1)) off.push(`${row.getAttribute('data-domain')} ${i}`);
-          });
-        return off;
-      });
-      expect(misplaced, `${width}px`).toEqual([]);
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      await fits(`${width}px`);
     }
   } finally {
     // Back to the chrome's own size (dropping the emulation instead left the Visibility panel's query box
     // with no box in the next test, on CI and locally).
     await page.setViewportSize(before);
   }
-  // Long real domains (LONG_DOMAINS, a 59-character one among them) at the default width: still the
-  // four-column table, nothing scrolling, a domain wrapping only after a dot or a hyphen, never inside a
-  // label, and the fixture's two whole on their lines.
+  // Pressing it again clears the pick.
+  await rows.nth(0).click();
+  await expect(page.locator('[data-testid="serp-result"][data-lit]')).toHaveCount(0);
+  // Long real domains (LONG_DOMAINS, a 59-character one among them): nothing scrolls, a domain wraps only
+  // after a dot or a hyphen, and the ones past the fourth are a button away.
   await load(searchUrl('green tea', '&domains=long'));
   await expect(panelState()).toHaveAttribute('data-state', 'ready', { timeout: READ_WAIT });
-  await expect(page.getByTestId('serp-ownership-row')).toHaveCount(LONG_DOMAINS.length);
-  expect(await table.locator('tbody tr').first().evaluate((row) => getComputedStyle(row).display)).toBe('table-row');
-  expect(await sidewaysScroll(wrap)).toBe(0);
-  const breaks = await domainBreaks(table);
-  expect(breaks.midLabel).toEqual([]);
-  expect(breaks.wrapped.filter((domain) => domain === 'brewguide.example' || domain === 'leafhouse.example')).toEqual([]);
+  await expect(rows).toHaveCount(Math.min(4, LONG_DOMAINS.length));
+  if (LONG_DOMAINS.length > 4) await page.getByTestId('serp-ownership-more').click();
+  await expect(rows).toHaveCount(LONG_DOMAINS.length);
+  await fits('long domains');
+  expect(await midLabelBreaks(page.getByTestId('serp-ownership'))).toEqual([]);
 });
 
-/**
- * Where the ownership table's domains wrap: `midLabel`, each line break not right after a dot or a hyphen
- * (`domain: …end of line|start of next…`); `wrapped`, the domains on more than one line.
- */
-function domainBreaks(table: Locator): Promise<{ midLabel: string[]; wrapped: string[] }> {
-  return table.evaluate((t) => {
+/** Where the switch's domains wrap other than right after a dot or a hyphen (`domain: …end of line|start of next…`). */
+function midLabelBreaks(group: Locator): Promise<string[]> {
+  return group.evaluate((g) => {
     const midLabel: string[] = [];
-    const wrapped: string[] = [];
-    for (const cell of t.querySelectorAll<HTMLElement>('tbody .serp-domain .seo-page-text')) {
-      const domain = cell.textContent ?? '';
+    for (const cell of g.querySelectorAll<HTMLElement>('.serp-domain-name')) {
       const range = document.createRange();
       const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
       let text = '';
       let top: number | null = null;
-      let lines = 1;
       for (let node = walker.nextNode(); node; node = walker.nextNode()) {
         for (let i = 0; i < node.textContent!.length; i++) {
           range.setStart(node, i);
           range.setEnd(node, i + 1);
           const rect = range.getClientRects()[0];
-          if (rect && top !== null && Math.abs(rect.top - top) > 2) {
-            lines += 1;
-            if (!/[.-]$/.test(text)) midLabel.push(`${domain}: …${text.slice(-6)}|${node.textContent!.slice(i, i + 6)}…`);
-          }
+          if (rect && top !== null && Math.abs(rect.top - top) > 2 && !/[.-]$/.test(text)) midLabel.push(`${cell.textContent}: …${text.slice(-6)}|${node.textContent!.slice(i, i + 6)}…`);
           if (rect) top = rect.top;
           text += node.textContent![i];
         }
       }
-      if (lines > 1) wrapped.push(domain);
     }
-    return { midLabel, wrapped };
+    return midLabel;
   });
 }
 
-/** The table, header and cell roles Chromium's accessibility tree holds for `table` and under it. */
-async function axRoles(table: Locator): Promise<Record<string, number>> {
-  const cdp = await page.context().newCDPSession(page);
-  try {
-    const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
-    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: `[data-testid="${await table.getAttribute('data-testid')}"]` });
-    const counts: Record<string, number> = {};
-    for (const role of ['table', 'columnheader', 'rowheader', 'cell']) {
-      const { nodes } = await cdp.send('Accessibility.queryAXTree', { nodeId, role });
-      counts[role] = nodes.filter((node) => !node.ignored).length;
-    }
-    return counts;
-  } finally {
-    await cdp.detach();
-  }
-}
+test('serp-pick-not-found', async () => {
+  await ensurePack();
+  await load(searchUrl('green tea'));
+  await openPanel('serp');
+  await expect(panelState()).toHaveAttribute('data-state', 'ready', { timeout: READ_WAIT });
+  const picked = page.locator('[data-testid="serp-ownership-row"][aria-pressed="true"]');
+  await page.locator('[data-testid="serp-ownership-row"][data-domain="leafhouse.example"]').click();
+  await expect(picked).toHaveAttribute('data-domain', 'leafhouse.example');
+  // The same search, read with other results: what frost read has no such domain, and no more is claimed.
+  await load(searchUrl('green tea', '&domains=without'));
+  await expect(page.getByTestId('serp-ownership-absent')).toHaveText(/^Not found in the \d+ results read$/, { timeout: READ_WAIT });
+  await expect(page.locator('[data-testid="serp-result"][data-lit]')).toHaveCount(0);
+  // Clearing it takes its button away: focus moves on to the next control, not to nowhere.
+  await picked.click();
+  await expect(picked).toHaveCount(0);
+  await expect(page.locator('.serp-map button:focus')).toHaveCount(1);
+  // Another query starts without a pick.
+  await load(searchUrl('green tea'));
+  await page.locator('[data-testid="serp-ownership-row"][data-domain="leafhouse.example"]').click();
+  await load(searchUrl('black tea'));
+  await expect(page.getByTestId('serp-param-query')).toHaveText('black tea', { timeout: READ_WAIT });
+  await expect(panelState()).toHaveAttribute('data-state', 'ready', { timeout: READ_WAIT });
+  await expect(picked).toHaveCount(0);
+});
 
 test('serp-params-per-tab', async () => {
   await ensurePack();

@@ -1,5 +1,5 @@
 import { REGION_EXTRACT_LIMITS } from '@app/specs/changes.spec';
-import { INSPECTOR_LIMITS, INSPECTOR_SEARCH_LIMITS, INSPECTOR_SOURCE_MAX_CHARS, INSPECTOR_WORLD_ID, type InspectorLimits, type InspectorSearchMode, type NodePath } from '@app/specs/inspector.spec';
+import { INSPECTOR_LIMITS, INSPECTOR_LINK_RELS, INSPECTOR_SEARCH_LIMITS, INSPECTOR_SOURCE_MAX_CHARS, INSPECTOR_WORLD_ID, type InspectorLimits, type InspectorSearchMode, type NodePath } from '@app/specs/inspector.spec';
 
 // The inspector's page scripts (Phase 6 Task 8; spec `inspector.spec.ts`; acceptance
 // `inspector.feature.md`, Page scripts). `inspectPage` is one self-contained function: it is
@@ -9,10 +9,11 @@ import { INSPECTOR_LIMITS, INSPECTOR_SEARCH_LIMITS, INSPECTOR_SOURCE_MAX_CHARS, 
 // world's own global, which page scripts cannot reach.
 //
 // - `token`: the document's token (made once per document: a new document has a new world).
-// - `children`: the node at a path and a capped page of its element children.
+// - `children`: the node at a path and a capped page of its element children, each with its SEO facts
+//   (attributes, and the links inside a landmark, counted within `maxLinkScan` nodes per answer).
 // - `node`: a node's details: tag, capped attributes, box, a few computed styles, its landmark region
 //   (the rules of `changes/regions.ts`, inlined: a function cannot be shared across serialisation;
-//   a test checks the two agree) and its SEO facts.
+//   a test checks the two agree) and its SEO facts, with its row as `children` lists it, read with them.
 // - `pick`: a transparent cover in the overlay takes the pointer (so no element or frame under it
 //   gets an event), the element under the pointer is found by hit-testing (`elementsFromPoint`,
 //   the host left out) for the hover outline, and a trusted click picks it; Esc, the timeout, the
@@ -143,7 +144,7 @@ export type InspectorRequest =
  * The limits the script takes: the spec's, the search's (`INSPECTOR_SEARCH_LIMITS`), the source's cap
  * (`INSPECTOR_SOURCE_MAX_CHARS`), plus the landmark scan's cap (`REGION_EXTRACT_LIMITS.maxMainScan`).
  */
-export type InspectorScriptLimits = InspectorLimits & { readonly maxMainScan: number; readonly maxResults: number; readonly maxNodesVisited: number; readonly maxSourceChars: number };
+export type InspectorScriptLimits = InspectorLimits & { readonly maxMainScan: number; readonly maxResults: number; readonly maxNodesVisited: number; readonly maxSourceChars: number; readonly linkRels: readonly string[] };
 
 export const INSPECTOR_SCRIPT_LIMITS: InspectorScriptLimits = {
   ...INSPECTOR_LIMITS,
@@ -151,6 +152,7 @@ export const INSPECTOR_SCRIPT_LIMITS: InspectorScriptLimits = {
   maxResults: INSPECTOR_SEARCH_LIMITS.maxResults,
   maxNodesVisited: INSPECTOR_SEARCH_LIMITS.maxNodesVisited,
   maxSourceChars: INSPECTOR_SOURCE_MAX_CHARS,
+  linkRels: INSPECTOR_LINK_RELS,
 };
 
 /** The isolated world's global property holding the inspector's state. */
@@ -204,9 +206,33 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     if (code >= 0xd800 && code <= 0xdbff) end -= 1;
     return s.slice(0, end);
   };
+  // An attribute's value is the page's, and as long as the page likes: whatever looks through one takes it from
+  // this answer's characters. A short value is always read.
+  const SHORT = 256;
+  let charsLeft = L.maxFactChars;
+  /** Whether the answer may look through `n` more characters (and takes them). */
+  const afford = (n: number): boolean => {
+    if (n <= SHORT) return true;
+    if (n > charsLeft) return false;
+    charsLeft -= n;
+    return true;
+  };
+  /** `s` from its first character that is not whitespace (`''`: it has none; `null`: not known, the answer's characters ran out). */
+  const lead = (s: string): string | null => {
+    const room = Math.max(SHORT, charsLeft);
+    const at = (s.length > room ? s.slice(0, room) : s).search(/\S/);
+    const looked = at < 0 ? Math.min(s.length, room) : at;
+    if (looked > SHORT) charsLeft = Math.max(0, charsLeft - looked);
+    return at >= 0 ? s.slice(at) : s.length > room ? null : '';
+  };
   const LONE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
   const clean = (s: string): string => s.replace(LONE, '�');
-  /** Whitespace runs collapsed to one space, trimmed, cut. */
+  /** `s` from its first character that is not whitespace (`''`: it has none), so that what is cut from it is never only the space before it. */
+  const fromText = (s: string): string => {
+    const at = s.search(/\S/);
+    return at < 0 ? '' : at === 0 ? s : s.slice(at);
+  };
+  /** Whitespace runs collapsed to one space, trimmed, cut (`''` only of a text with nothing in it). `s` starts with its text: only what is kept is looked at. */
   const squash = (s: string, max: number): string => cut(clean(cut(s, max * 4)).replace(/\s+/g, ' ').trim(), max);
   const attr = (el: PageElement, name: string): string | null => {
     const value = el.getAttribute(name);
@@ -214,11 +240,14 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
   };
   /** `raw` resolved against the document's base URL (`''` stays `''`: a missing URL is not the page's own). */
   const resolveUrl = (raw: string): string => {
-    if (raw.trim() === '') return '';
+    const written = lead(raw);
+    if (written === null) return '…';
+    const address = cut(written, L.maxUrlChars * 2).trim();
+    if (address === '') return '';
     try {
-      return cut(new URL(cut(raw.trim(), L.maxUrlChars * 2), document.baseURI).href, L.maxUrlChars);
+      return cut(new URL(address, document.baseURI).href, L.maxUrlChars);
     } catch {
-      return cut(raw.trim(), L.maxUrlChars);
+      return cut(address, L.maxUrlChars);
     }
   };
 
@@ -279,73 +308,180 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
   };
 
   // ---- Rows ----
-  const tagOf = (el: PageElement): string => cut(String(el.localName).toLowerCase(), L.maxNameChars) || '?';
+  const tagOf = (el: PageElement): string => cut(cut(String(el.localName), L.maxNameChars).toLowerCase(), L.maxNameChars) || '?';
+  /** A name (an `id`, a class) cut before it is cleaned: only what is kept is looked at. */
+  const nameOf = (s: string): string => clean(cut(s, L.maxNameChars));
+  const idOf = (el: PageElement): string => nameOf(attr(el, 'id') ?? '');
   /** `el`'s own text (its child text nodes, at most 256 looked at), collapsed and cut. */
   const ownText = (el: PageElement): string => {
     let text = '';
     let seen = 0;
     const budget = L.maxTextPreviewChars * 4;
+    /** Pieces of `budget` characters still read for one that is not blank. */
+    let blank = 64;
     for (let node = el.firstChild; node !== null && seen < 256 && text.length < budget; node = node.nextSibling, seen++) {
       if (node.nodeType !== TEXT_NODE) continue;
       const data = node as PageText;
-      text += `${data.substringData(0, Math.min(data.length, budget - text.length))} `;
+      let at = 0;
+      let piece = fromText(data.substringData(0, budget));
+      while (text === '' && piece === '' && at + budget < data.length && --blank > 0) piece = fromText(data.substringData((at += budget), budget));
+      if (piece !== '' || text !== '') text += `${cut(piece, budget - text.length)} `;
     }
-    return squash(text, L.maxTextPreviewChars);
+    return squash(fromText(text), L.maxTextPreviewChars);
+  };
+  /** Whether `el`, a link, has an address (an SVG's may be in `xlink:href`). */
+  const hasAddress = (el: PageElement): boolean => attr(el, 'href') !== null || attr(el, 'xlink:href') !== null;
+  const isLink = (el: PageElement): boolean => el.localName === 'a' || el.localName === 'area';
+  /** The nodes this answer may still look at to count links. */
+  let linkScan = L.maxLinkScan;
+  /** The links with an address inside `top`; `null` once `linkScan` runs out: never a part of the count. */
+  const linksIn = (top: PageElement): number | null => {
+    const stack: PageElement[] = [top];
+    let links = 0;
+    while (stack.length > 0) {
+      for (let node = stack.pop()!.firstChild; node !== null; node = node.nextSibling) {
+        if (--linkScan < 0) return null;
+        if (node.nodeType !== ELEMENT_NODE) continue;
+        const el = node as PageElement;
+        if (isLink(el) && hasAddress(el)) links += 1;
+        stack.push(el);
+      }
+    }
+    return links;
+  };
+  /** The file name an image's address ends in (`''`: none, or a `data:` URL; `null`: an address too long to look through). */
+  const fileName = (el: PageElement): string | null => {
+    const address = lead(String(el.currentSrc || (attr(el, 'src') ?? '')));
+    if (address === null) return null;
+    if (/^data:/i.test(address)) return '';
+    if (!afford(address.length)) return null;
+    const end = address.search(/[?#]/);
+    const path = end < 0 ? address : address.slice(0, end);
+    const file = cut(path.slice(path.lastIndexOf('/') + 1), L.maxUrlChars);
+    let name = file;
+    try {
+      name = decodeURIComponent(file);
+    } catch {
+      // Not a name that decodes: shown as written.
+    }
+    return squash(fromText(name), L.maxNameChars);
+  };
+  /** The words of `linkRels` in the space-separated list `s`, wherever in it: read whole, in one pass, never from a cut copy. */
+  const relsIn = (s: string): string[] => {
+    const found = new Set<string>();
+    for (const [, word] of s.matchAll(new RegExp(`(?:^|[\\t\\n\\f\\r ])(${L.linkRels.join('|')})(?![^\\t\\n\\f\\r ])`, 'gi'))) found.add(word!.toLowerCase());
+    return L.linkRels.filter((name) => found.has(name));
+  };
+  /** What a row says for search: its own attributes, and a landmark's links. */
+  const rowFacts = (el: PageElement) => {
+    const tag = tagOf(el);
+    const unread: string[] = [];
+    /** `value`'s text (`null`: no such attribute), or `''` and its name among the `unread`. */
+    const read = (name: string, value: string | null, max: number): string | null => {
+      if (value === null) return null;
+      const text = lead(value);
+      if (text === null) unread.push(name);
+      return text === null ? '' : squash(text, max);
+    };
+    let rel: string[] = [];
+    if (isLink(el)) {
+      const list = attr(el, 'rel') ?? '';
+      if (afford(list.length)) rel = relsIn(list);
+      else unread.push('rel');
+    }
+    const image = (): { alt: string | null; file: string } => {
+      const alt = read('alt', attr(el, 'alt'), L.maxTextPreviewChars);
+      const file = fileName(el);
+      if (file === null) unread.push('file name');
+      return { alt, file: file ?? '' };
+    };
+    const facts = {
+      headingLevel: /^h[1-6]$/.test(tag) ? Number(tag.slice(1)) : null,
+      link: isLink(el) ? { address: hasAddress(el), rel } : null,
+      image: tag === 'img' ? image() : null,
+      lang: read('lang', attr(el, 'lang'), L.maxNameChars),
+      links: tag === 'header' || tag === 'nav' || tag === 'aside' || tag === 'footer' ? linksIn(el) : null,
+    };
+    return unread.length === 0 ? facts : { ...facts, unread };
   };
   const row = (el: PageElement, index: number) => {
     const classes: string[] = [];
     const list = el.classList;
     if (list) {
       for (let i = 0; i < list.length && classes.length < L.maxClassNames; i++) {
-        const name = cut(clean(String(list.item(i) ?? '')), L.maxNameChars);
+        const name = nameOf(String(list.item(i) ?? ''));
         if (name !== '') classes.push(name);
       }
     }
     return {
       index,
       tag: tagOf(el),
-      id: cut(clean(attr(el, 'id') ?? ''), L.maxNameChars),
+      id: idOf(el),
       classes,
       childElementCount: childCount(el),
       textPreview: ownText(el),
       shadow: el.shadowRoot !== null && el.shadowRoot !== undefined,
+      seo: rowFacts(el),
     };
   };
 
   // ---- Regions: the rules of `changes/regions.ts` (`changes-diff.feature.md`, Regions) ----
   const SECTIONING = ['article', 'aside', 'main', 'nav', 'section'];
   const SECTIONING_ROLES = ['article', 'complementary', 'main', 'navigation', 'region'];
-  const roleOf = (el: PageElement): string => (attr(el, 'role') ?? '').trim().toLowerCase().split(/\s+/)[0] ?? '';
-  const landmarkOf = (el: PageElement, sectioned: boolean): string | null => {
+  const roles = new Map<PageElement, string | null>();
+  /** The first word of its `role` (cut far past the longest that is a landmark's; `null`: not read), looked for once an answer. */
+  const roleOf = (el: PageElement): string | null => {
+    let role = roles.get(el);
+    if (role === undefined) {
+      const written = lead(attr(el, 'role') ?? '');
+      role = written === null ? null : cut(written, L.maxNameChars).toLowerCase().split(/\s+/)[0]!;
+      roles.set(el, role);
+    }
+    return role;
+  };
+  /** `undefined`: not known, a role that decides it was not read. */
+  const landmarkOf = (el: PageElement, sectioned: boolean | undefined): string | null | undefined => {
     const role = roleOf(el);
+    if (role === null) return undefined;
     if (role !== '') return role === 'main' ? 'main' : role === 'navigation' ? 'nav' : role === 'complementary' ? 'aside' : role === 'banner' ? 'header' : role === 'contentinfo' ? 'footer' : null;
     const tag = el.localName;
     if (tag === 'main' || tag === 'nav' || tag === 'aside') return tag;
-    if ((tag === 'header' || tag === 'footer') && !sectioned) return tag;
+    if ((tag === 'header' || tag === 'footer') && sectioned !== true) return sectioned === false ? tag : undefined;
     return null;
   };
-  const regionOf = (target: PageElement): string => {
+  /** Whether what is in `el` is in sectioning content (`outer`: whether `el` is). */
+  const sectionedBy = (el: PageElement, outer: boolean | undefined): boolean | undefined => {
+    if (outer === true || SECTIONING.includes(el.localName)) return true;
+    const role = roleOf(el);
+    return role === null ? undefined : SECTIONING_ROLES.includes(role) || outer;
+  };
+  /** `null`: not known. */
+  const regionOf = (target: PageElement): string | null => {
     const chain: PageElement[] = [];
     for (let el: PageElement | null = target; el !== null; el = el.parentElement) chain.push(el);
     // `<head>` and what is in it: not in the page body, so in no landmark.
     if (chain.some((el) => el.localName === 'head' && el.parentElement === document.documentElement)) return 'head';
-    let region: string | null = null;
-    let sectioned = false;
+    let region: string | null | undefined = null;
+    let sectioned: boolean | undefined = false;
     for (let i = chain.length - 1; i >= 0; i--) {
       const el = chain[i]!;
-      region = landmarkOf(el, sectioned) ?? region;
-      sectioned = sectioned || SECTIONING.includes(el.localName) || SECTIONING_ROLES.includes(roleOf(el));
+      const landmark = landmarkOf(el, sectioned);
+      if (landmark !== null) region = landmark;
+      sectioned = sectionedBy(el, sectioned);
     }
-    if (region !== null) return region;
-    let hasMain = false;
+    if (region !== null) return region ?? null;
+    let hasMain: boolean | undefined = false;
     for (const selector of ['main', '[role~="main" i]']) {
       const mains = document.querySelectorAll(selector);
       for (let i = 0, n = Math.min(mains.length, L.maxMainScan); i < n && !hasMain; i++) {
         const el = mains[i];
-        if (el && landmarkOf(el, false) === 'main') hasMain = true;
+        const landmark = el ? landmarkOf(el, false) : null;
+        if (landmark === 'main') hasMain = true;
+        else if (landmark === undefined) hasMain = undefined;
       }
+      if (!hasMain && mains.length > L.maxMainScan) hasMain = undefined;
     }
-    return hasMain ? 'other' : 'main';
+    return hasMain === undefined ? null : hasMain ? 'other' : 'main';
   };
 
   // ---- Details ----
@@ -356,14 +492,30 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     for (let i = 0; i < all.length && attributes.length < L.maxAttributes; i++) {
       const a = all[i]!;
       const value = String(a.value);
-      attributes.push({ name: cut(clean(String(a.name)), L.maxAttributeNameChars) || '?', value: cut(clean(value), L.maxAttributeValueChars), truncated: value.length > L.maxAttributeValueChars });
+      attributes.push({ name: clean(cut(String(a.name), L.maxAttributeNameChars)) || '?', value: clean(cut(value, L.maxAttributeValueChars)), truncated: value.length > L.maxAttributeValueChars });
     }
     const rect = el.getBoundingClientRect();
     const box = { x: finite(rect.x), y: finite(rect.y), width: Math.max(0, finite(rect.width)), height: Math.max(0, finite(rect.height)) };
     const computed = view && typeof view.getComputedStyle === 'function' ? view.getComputedStyle(el) : null;
     const styles = L.computedStyleProps.map((name) => ({ name, value: cut(clean(computed ? String(computed.getPropertyValue(name)) : ''), L.maxValueChars) }));
-    const tag = String(el.localName).toLowerCase();
-    const value = (s: string | null): string => cut(clean(s ?? ''), L.maxValueChars);
+    const tag = tagOf(el);
+    /** `s` as a value shown: from its first character on, and marked where it is cut ("…" alone: too much space before it to look through). */
+    const value = (s: string | null): string => {
+      const text = lead(s ?? '');
+      if (text === null) return '…';
+      return clean(text.length > L.maxValueChars ? `${cut(text, L.maxValueChars - 1)}…` : text);
+    };
+    /** `s`'s words with one space between them: a word that does not fit is left out whole, and the cut marked. */
+    const words = (s: string): string => {
+      if (!afford(s.length)) return value(s);
+      let text = '';
+      for (const [word] of s.matchAll(/[^\t\n\f\r ]+/g)) {
+        const more = text === '' ? word : `${text} ${word}`;
+        if (more.length > L.maxValueChars - 2) return clean(text === '' ? `${cut(word, L.maxValueChars - 1)}…` : `${text} …`);
+        text = more;
+      }
+      return clean(text);
+    };
     const href = attr(el, 'href');
     const name = attr(el, 'name') ?? attr(el, 'property');
     const rel = attr(el, 'rel');
@@ -371,7 +523,7 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     for (let at: PageElement | null = el; at !== null && lang === null; at = at.parentElement) lang = attr(at, 'lang');
     const seo = {
       headingLevel: /^h[1-6]$/.test(tag) ? Number(tag.slice(1)) : null,
-      link: (tag === 'a' || tag === 'area') && href !== null ? { href: resolveUrl(href), rel: value(rel), target: value(attr(el, 'target')) } : null,
+      link: (tag === 'a' || tag === 'area') && href !== null ? { href: resolveUrl(href), rel: words(rel ?? ''), target: value(attr(el, 'target')) } : null,
       image:
         tag === 'img'
           ? {
@@ -382,7 +534,7 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
             }
           : null,
       meta: tag === 'meta' && name !== null ? { name: value(name), content: value(attr(el, 'content')) } : null,
-      linkRel: tag === 'link' && rel !== null ? { rel: value(rel), href: resolveUrl(href ?? '') } : null,
+      linkRel: tag === 'link' && rel !== null ? { rel: words(rel), href: resolveUrl(href ?? '') } : null,
       lang: lang === null ? null : value(lang),
     };
     return {
@@ -402,9 +554,12 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
   const css = (el: PageElement, props: Record<string, string>): void => {
     for (const prop of Object.keys(props)) el.style.setProperty(prop, props[prop]!, 'important');
   };
+  /** The name on the outline: the element's tag, id and first class, and nothing else of it read (it is drawn on every scroll). */
   const labelOf = (el: PageElement): string => {
-    const r = row(el, 0);
-    return `${r.tag}${r.id ? `#${r.id}` : ''}${r.classes.length > 0 ? `.${r.classes[0]}` : ''}`;
+    const id = idOf(el);
+    const list = el.classList;
+    const name = list && list.length > 0 ? nameOf(String(list.item(0) ?? '')) : '';
+    return `${tagOf(el)}${id === '' ? '' : `#${id}`}${name === '' ? '' : `.${name}`}`;
   };
   const place = (box: PageElement, el: PageElement | null, label: PageElement | null): void => {
     if (el === null || el.isConnected === false) {
@@ -545,7 +700,16 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
   if (request.op === 'node') {
     const el = resolveTagged(request.path, request.tag);
     if (!el) return { status: 'not-found' };
-    return { status: 'ok', docToken: S.token, path: request.path, node: details(el) };
+    const node = details(el);
+    // The row has characters of its own, as in a listing: what the details looked through does not leave it unread.
+    charsLeft = L.maxFactChars;
+    const own = row(el, request.path[request.path.length - 1] ?? 0);
+    // So have the rows of what it is in.
+    charsLeft = L.maxFactChars;
+    linkScan = L.maxLinkScan;
+    const around: { path: NodePath; node: ReturnType<typeof row> }[] = [];
+    for (let at = el.parentElement, depth = request.path.length - 1; at !== null && depth >= 0; at = at.parentElement, depth--) around.unshift({ path: request.path.slice(0, depth), node: row(at, request.path[depth - 1] ?? 0) });
+    return { status: 'ok', docToken: S.token, path: request.path, node, row: own, around };
   }
   if (request.op === 'highlight') {
     if (request.node === null) {
@@ -563,8 +727,22 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
   if (request.op === 'search') {
     const matches: { path: NodePath; node: ReturnType<typeof row> }[] = [];
     let more = false;
-    /** Adds `el` if a path names it (deeper than `maxPathDepth`, or outside `<html>`, it is left out); `false` once the list is full. */
+    /** The page is not searched whole. */
+    let inPart = false;
+    let deep = false;
+    /** Whether `el`'s ancestor chain is longer than a path may be (checked before its path is made). */
+    const tooDeep = (el: PageElement): boolean => {
+      let depth = 0;
+      for (let at = el.parentElement; at !== null; at = at.parentElement) if (++depth > L.maxPathDepth) return true;
+      return false;
+    };
+    const done = () => ({ status: 'ok', docToken: S.token, matches, more, ...(inPart ? { inPart: true } : {}), ...(deep ? { tooDeep: true } : {}) });
+    /** Adds `el` if a path names it (deeper than `maxPathDepth` it is left out, and said; so is one outside `<html>`); `false` once the list is full. */
     const add = (el: PageElement): boolean => {
+      if (tooDeep(el)) {
+        deep = true;
+        return true;
+      }
       const path = pathOf(el);
       if (path === null || resolve(path) !== el) return true;
       if (matches.length >= L.maxResults) {
@@ -583,24 +761,18 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
         return { status: 'invalid-selector' };
       }
       const n = Math.min(found.length, L.maxNodesVisited);
-      /** Whether `el`'s ancestor chain is longer than a path may be (checked before its path is made). */
-      const tooDeep = (el: PageElement): boolean => {
-        let depth = 0;
-        for (let at = el.parentElement; at !== null; at = at.parentElement) if (++depth > L.maxPathDepth) return true;
-        return false;
-      };
       for (let i = 0; i < n; i++) {
         const el = found[i];
-        if (!el || el === host || tooDeep(el)) continue;
+        if (!el || el === host) continue;
         if (!add(el)) break;
       }
       if (found.length > n) more = true;
-      return { status: 'ok', docToken: S.token, matches, more };
+      return done();
     }
     const fold = (text: string): string => text.replace(/\s+/g, ' ').toLowerCase();
     const needle = fold(String(request.query)).trim();
     const root = document.documentElement;
-    if (needle === '' || !root) return { status: 'ok', docToken: S.token, matches, more };
+    if (needle === '' || !root) return done();
     // Document order, iteratively, in one pass over each element's child nodes: every node looked at
     // (`<html>`, then each child node of any kind: element, text, comment) counts once.
     const stack: PageElement[] = [root];
@@ -610,24 +782,29 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
     walk: while (stack.length > 0) {
       const el = stack.pop()!;
       let own = '';
+      let short = false;
       const kids: PageElement[] = [];
       for (let node = el.firstChild; node !== null; node = node.nextSibling) {
         if (++visited > L.maxNodesVisited) {
-          more = true;
+          inPart = true;
           if (own !== '' && fold(own).includes(needle)) add(el);
           break walk;
         }
         if (node.nodeType === ELEMENT_NODE) {
           if (node !== host) kids.push(node as PageElement);
-        } else if (node.nodeType === TEXT_NODE && own.length < textBudget) {
+        } else if (node.nodeType === TEXT_NODE) {
           const data = node as PageText;
-          own += data.substringData(0, Math.min(data.length, textBudget - own.length));
+          if (data.length > textBudget - own.length) short = true;
+          if (own.length < textBudget) own += data.substringData(0, Math.min(data.length, textBudget - own.length));
         }
       }
-      if (own !== '' && fold(own).includes(needle) && !add(el)) break;
+      const found = own !== '' && fold(own).includes(needle);
+      // A text read only in part may hold it further on.
+      if (short && !found) inPart = true;
+      if (found && !add(el)) break;
       for (let i = kids.length - 1; i >= 0; i--) stack.push(kids[i]!);
     }
-    return { status: 'ok', docToken: S.token, matches, more };
+    return done();
   }
   if (request.op === 'source') {
     const root = document.documentElement;
@@ -734,7 +911,7 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
       const path = el === null ? null : pathOf(el);
       if (path === null) return;
       const picked = resolve(path);
-      finish(picked ? { status: 'picked', docToken: S.token, path } : null, picked);
+      finish(picked ? { status: 'picked', docToken: S.token, path, tag: tagOf(picked) } : null, picked);
     };
     const onKey: Listener = (event) => {
       if (!event.isTrusted || event.key !== 'Escape') return;
@@ -751,7 +928,7 @@ export function inspectPage(document: InspectorDocument, store: Record<string, u
       ['keydown', onKey],
     ];
     const timer = setTimeout(() => finish(null), L.pickTimeoutMs);
-    function finish(result: { status: 'picked'; docToken: string; path: NodePath } | null, picked: PageElement | null = null): void {
+    function finish(result: { status: 'picked'; docToken: string; path: NodePath; tag: string } | null, picked: PageElement | null = null): void {
       if (done) return;
       done = true;
       clearTimeout(timer);

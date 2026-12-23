@@ -517,4 +517,6 @@ export const AI_READINESS_COPY = {
     noindex: 'Told noindex',
     text: 'Visible text differs from the browser’s',
   } satisfies Readonly<Record<AiReachFact, string>>,
+  /** Beside the reached agents whose page was cut at a cap: their status rests on the part read. */
+  reachInPart: 'Judged on the part of the page read',
 } as const;

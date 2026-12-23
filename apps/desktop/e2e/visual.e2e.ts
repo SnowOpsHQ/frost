@@ -647,7 +647,15 @@ test.describe('page surfaces', () => {
       await captureButton.click();
       await expect(page.getByTestId('changes-capture-status')).toHaveAttribute('data-outcome', 'new');
       await expect(page.getByTestId('changes-diff')).toHaveAttribute('data-state', 'ready');
-      await expect(page.getByTestId('changes-version')).toHaveCount(2);
+      // Two versions: the first one just before the one shown.
+      await expect(page.getByTestId('changes-compare')).toContainText('First capture');
+      await expect(page.getByTestId('changes-between')).toHaveCount(0);
+      // Counted in the list itself, which is closed again for the capture.
+      const versions = page.getByTestId('changes-version');
+      await page.getByTestId('changes-after').click();
+      await expect(versions).toHaveCount(2);
+      await page.getByTestId('changes-after').click();
+      await expect(versions).toHaveCount(0);
       // The versions' capture times (the history list, the diff's heading, its compare picker) are hidden by visual.css.
       await capture('seo-changes');
       // The rest of the diff (main content, navigation) and what follows it.
@@ -700,12 +708,17 @@ test.describe('page surfaces', () => {
   });
 
   test('seo-inspector', async () => {
-    // inspector.e2e.ts: the page's DOM as a tree, the root open (head and body), nothing selected yet.
+    // inspector.e2e.ts: the page's DOM as a tree, open to its content, an image without alt selected.
     await audit('/guide');
     await showPanel('inspector');
     await expect(page.getByTestId('inspector')).toHaveAttribute('data-state', 'ready', { timeout: AUDIT_WAIT });
     await expect(page.locator('[data-testid="inspector-row"][data-path=""]')).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('[data-testid="inspector-row"][data-path="1"]')).toHaveAttribute('data-tag', 'body');
+    const tree = page.getByTestId('inspector-tree');
+    await tree.locator('[data-tag="body"] > .inspector-row > .inspector-twisty').click();
+    await tree.locator('[data-tag="main"] > .inspector-row > .inspector-twisty').click();
+    await tree.locator('[data-tag="img"]', { hasText: 'No alt' }).first().click();
+    await expect(page.getByTestId('inspector-details')).toHaveAttribute('data-tag', 'img');
     await capture('seo-inspector');
   });
 
@@ -1231,8 +1244,8 @@ test.describe('search results and probes', () => {
     await expect(page.getByTestId('serp-panel')).toHaveAttribute('data-state', 'ready', { timeout: READ_WAIT });
     await expect(page.getByTestId('serp-ownership-row')).toHaveCount(2);
     await expect(page.getByTestId('serp-result')).toHaveCount(7);
-    // From the composition down: its bar and counts, Who owns page 1, the results' start.
-    await capture('seo-serp-ownership', { scroll: { selector: '.seo-body', into: '[data-testid="serp-composition"]' } });
+    // The search, the domain switch with your site's place, the types and the results' start: all from the top.
+    await capture('seo-serp-ownership');
   });
 
   test('seo-visibility-table', async () => {
@@ -1241,7 +1254,7 @@ test.describe('search results and probes', () => {
     await showPanel('visibility');
     await page.getByTestId('visibility-run').click();
     await expect(page.getByTestId('visibility-summary')).toHaveAttribute('data-status', 'done', { timeout: READ_WAIT });
-    await expect(page.getByTestId('visibility-table')).toBeVisible();
+    await expect(page.getByTestId('visibility-differs').first()).toBeVisible();
     // From the run's summary line down: the table, its notes, robots.txt as read.
     await capture('seo-visibility-table', { scroll: { selector: '.seo-body', into: '[data-testid="visibility-summary"]' } });
   });
@@ -1300,9 +1313,9 @@ test.describe('search console', () => {
     await expect(page.getByTestId('gsc-total-clicks')).toHaveText('60');
     await expect(page.getByTestId('gsc-line')).toHaveCount(1);
     await expect(page.getByTestId('gsc-range-select')).toContainText('28 days');
-    // The preset and its dates share one line. Its dates, the ticks, Through and freshness follow the clock.
+    // The button's dates, the chart's and the freshness words follow the clock (visual.css).
     await capture('seo-search-console');
-    // The top queries and the freshness line.
+    // The end of the top queries.
     await capture('seo-search-console-lower', { scroll: { selector: '.seo-body', to: 'end' } });
   });
 });

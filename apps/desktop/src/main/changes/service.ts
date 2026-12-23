@@ -1,15 +1,15 @@
-import { canonicalJson, diffSnapshots } from '@app/change-intel';
+import { canonicalJson, diffSnapshots, isCutShort } from '@app/change-intel';
 import { uuidv7 as defaultUuidv7, type CaptureReadingInput, type ChangeIntelRepository } from '@app/db';
 import type { ChangesReadService, ChangesService } from '@app/ipc-contract';
 import type { SeoAuditResponse } from '@app/seo-core';
 import { MAX_DIFF_JSON_BYTES, MAX_SNAPSHOT_JSON_BYTES, UNFILED_PROJECT_ID, type CaptureSource } from '@app/specs/capture-db.spec';
-import { CAPTURE_LIMITS, CAPTURE_SNAPSHOT_VERSION, PAGE_REGIONS, CaptureSnapshotSchema, DIFF_ENGINE_VERSION, SnapshotDiffSchema, type CaptureSnapshot, type SnapshotDiff } from '@app/specs/capture-snapshot.schema';
+import { CAPTURE_LIMITS, CAPTURE_SNAPSHOT_VERSION, CaptureSnapshotSchema, DIFF_ENGINE_VERSION, SnapshotDiffSchema, type CaptureSnapshot, type SnapshotDiff } from '@app/specs/capture-snapshot.schema';
 import { serpFiltersOf } from '@app/specs/rankings-url.spec';
 import { SearchParamsSchema, type SearchParams } from '@app/specs/serp-search-params.schema';
 import { SerpSnapshotSchema, type SerpSnapshot } from '@app/specs/serp-snapshot.schema';
 import { MAX_SERP_FILTERS_JSON_BYTES, MAX_SERP_READING_JSON_BYTES, SEARCH_KEY_VERSION } from '@app/specs/workspace-db.spec';
 import type { SearchParamsOf, SerpReadingOf } from './serp-params';
-import { auditedSinceLoad, CAPTURE_BUSY, CAPTURE_STALE_RETRIES, DiffSummarySchema, type CaptureAnswer, type CaptureRefusal, type HistoryVersion, type PagesAnswer, type PagesInput, type VersionAnswer, type VersionInput } from '@app/specs/changes.schema';
+import { auditedSinceLoad, CAPTURE_BUSY, CAPTURE_STALE_RETRIES, DiffSummarySchema, type CaptureAnswer, type DiffAnswer, type CaptureRefusal, type HistoryAnswer, type HistoryVersion, type PagesAnswer, type PagesInput, type VersionAnswer, type VersionInput } from '@app/specs/changes.schema';
 import { RenderProfileSchema } from '@app/specs/render-profile.schema.spec';
 import { isDefaultTabOverrides, type TabOverrides } from '@app/specs/render-profile.spec';
 import type { z } from 'zod';
@@ -109,8 +109,6 @@ const codeOf = (error: unknown): string => {
   const code = (error as { code?: unknown } | null)?.code;
   return typeof code === 'string' ? code : error instanceof Error ? error.name : 'unknown error';
 };
-/** Whether `snapshot` was cut short (`changes-diff.feature.md`, Partial snapshots). */
-const cutShort = (snapshot: CaptureSnapshot): boolean => snapshot.partial || PAGE_REGIONS.some((region) => snapshot.regions[region].truncated);
 
 /** `promise`, or a rejection once `ms` pass. */
 function within<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -383,7 +381,7 @@ export function createChangesService(deps: ChangesServiceDeps): MainChangesServi
           if (head !== null && head.snapshotHash !== hash) {
             const before = (await readVersion(head.id))?.snapshot ?? null;
             const found = diffSnapshots(before, snapshot);
-            if (before !== null && cutShort(snapshot) && found.changeCount === 0) reuse = head.snapshotHash;
+            if (before !== null && isCutShort(snapshot) && found.changeCount === 0) reuse = head.snapshotHash;
             else diff = fitDiff(found);
           }
           // An override changed (or the marker got set) since the capture started: nothing is stored.
@@ -407,7 +405,7 @@ export function createChangesService(deps: ChangesServiceDeps): MainChangesServi
             // Stored without its reading: said once, now that the capture is in.
             if (reading !== null && 'skipped' in reading) log(`SERP reading not recorded: ${reading.skipped}`);
             captured(projectId);
-            return { status: 'captured', captureId: result.captureId, versionId: result.versionId, newVersion: result.newVersion, changeCount: result.newVersion ? (diff?.changeCount ?? null) : 0 };
+            return { status: 'captured', captureId: result.captureId, versionId: result.versionId, newVersion: result.newVersion, changeCount: result.newVersion ? (diff?.changeCount ?? null) : 0, ...(isCutShort(snapshot) || diff?.partial === true ? { partial: true as const } : {}) };
           }
         }
         return goneOr('its lane kept changing while it was written');
@@ -443,7 +441,7 @@ export function createChangesService(deps: ChangesServiceDeps): MainChangesServi
     },
 
     history: (input) =>
-      guarded(
+      guarded<HistoryAnswer>(
         'history read',
         async () => {
           const found = await store.history({ pageUrl: input.url, ...(input.projectId === undefined ? {} : { projectId: input.projectId }), cursor: input.cursor ?? null, ...(input.limit === undefined ? {} : { limit: input.limit }) });
@@ -452,7 +450,8 @@ export function createChangesService(deps: ChangesServiceDeps): MainChangesServi
             const searchParams = entry.searchParamsJson === null ? null : parsedJson(SearchParamsSchema, entry.searchParamsJson);
             // A row whose lane cannot be read back is skipped; a diff summary that does not parse is no summary.
             if (renderProfile === undefined || searchParams === undefined) return [];
-            const summary = entry.diff ? (parsedJson(DiffSummarySchema, entry.diff.summaryJson) ?? null) : null;
+            const stored = entry.diff;
+            const summary = stored ? (parsedJson(DiffSummarySchema, stored.summaryJson) ?? null) : null;
             return [
               {
                 versionId: entry.id,
@@ -464,19 +463,22 @@ export function createChangesService(deps: ChangesServiceDeps): MainChangesServi
                 searchParams,
                 parentVersionId: entry.parentVersionId,
                 summary,
-                changeCount: summary !== null && entry.diff ? entry.diff.changeCount : null,
+                changeCount: summary !== null && stored ? stored.changeCount : null,
+                ...(summary !== null && stored?.partial ? { partial: true as const } : {}),
+                ...(entry.diffUnreadable || (stored && summary === null) ? { summaryUnreadable: true as const } : {}),
               },
             ];
           });
-          return { versions, next: found.next ? { createdAt: found.next.createdAt, id: found.next.id } : null };
+          const skipped = found.skipped || versions.length < found.entries.length;
+          return { versions, next: found.next ? { createdAt: found.next.createdAt, id: found.next.id } : null, ...(skipped ? { skipped: true as const } : {}) };
         },
-        { versions: [], next: null },
+        { versions: [], next: null, failed: true },
       ),
 
     version: (input) => guarded('version read', async () => (await readVersion(input.versionId))?.snapshot ?? null, null),
 
     diff: (input) =>
-      guarded(
+      guarded<DiffAnswer>(
         'diff read',
         async () => {
           const [from, to] = [await readVersion(input.fromVersionId), await readVersion(input.toVersionId)];
@@ -484,11 +486,12 @@ export function createChangesService(deps: ChangesServiceDeps): MainChangesServi
           const stored = await store.diffFor(input.fromVersionId, input.toVersionId);
           if (stored && stored.engineVersion === DIFF_ENGINE_VERSION && stored.laneKey === from.laneKey) {
             const diff = parsedJson(SnapshotDiffSchema, stored.diffJson);
-            if (diff) return diff;
+            // One stored before a capped list counted as cut may not say so: its two snapshots do.
+            if (diff) return { ...diff, partial: diff.partial || isCutShort(from.snapshot) || isCutShort(to.snapshot) };
           }
           return diffSnapshots(from.snapshot, to.snapshot);
         },
-        null,
+        { failed: true },
       ),
 
     pages: (input) =>
@@ -505,7 +508,7 @@ export function createChangesService(deps: ChangesServiceDeps): MainChangesServi
     listPages: (input) => service.pages(input),
     getVersion: (input) => service.version(input),
     // Screenshots' rows, as `screenshots.list` reads them (Task 5, `screenshot.feature.md`, Listing).
-    listScreenshots: (input) => guarded('screenshots read', () => readScreenshots(store, input), { screenshots: [], next: null }),
+    listScreenshots: (input) => guarded('screenshots read', () => readScreenshots(store, input), { screenshots: [], next: null, failed: true }),
   };
   return service;
 }

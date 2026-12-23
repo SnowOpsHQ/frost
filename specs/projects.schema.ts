@@ -245,6 +245,7 @@ export const RunStateSchema = z.strictObject({
         label: z.string().max(MAX_STORED_URL_LENGTH),
         outcome: z.enum(RUN_TARGET_OUTCOMES),
         changeCount: count.nullable(),
+        partial: z.literal(true).optional(),
         screenshot: z.enum(RUN_SCREENSHOT_OUTCOMES).nullable(),
       }),
     )

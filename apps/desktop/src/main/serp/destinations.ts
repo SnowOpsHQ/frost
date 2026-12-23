@@ -51,7 +51,7 @@ export function createDestinations(options: DestinationsOptions): Destinations {
         const serp = state(tabId);
         // Only the named tab's own search.
         const search = serp.tabId === tabId ? searchOf(serp) : null;
-        const changed = search !== null && ((seen.query ?? search.query) !== search.query || (seen.engine ?? search.engine) !== search.engine);
+        const changed = search !== null && (seen.query !== search.query || seen.engine !== search.engine);
         if (changed) return { status: 'refused', reason: 'search-changed' };
         url = search === null ? null : aiDestinationUrl(destination, search.query);
       } catch {

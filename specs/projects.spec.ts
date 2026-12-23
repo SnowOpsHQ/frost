@@ -130,6 +130,8 @@ export interface RunTarget {
   readonly outcome: RunTargetOutcome;
   /** The capture's changes against the lane's latest version: `0` none, `null` a first version (or not captured). */
   readonly changeCount: number | null;
+  /** The capture, or what it was compared with, was read only in part (`CaptureAnswer.partial`). */
+  readonly partial?: true;
   readonly screenshot: RunScreenshotOutcome | null;
 }
 

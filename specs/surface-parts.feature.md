@@ -55,7 +55,8 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   filter, a view, a preview's source, device and format) shows for that visit, also over an audit, and does not replace the reader's own choice. A choice a new audit no longer has (a finding that
   is fixed, a block that is gone, "Broken only" without results) gives way to where the panel starts. Kept
   nowhere: menus (Search Console's dates), forms that take the focus as they open ("Edit search", "Track this
-  search"), text typed to ask something, and the Inspector's tree and view, which read the live page afresh.
+  search"), text typed to ask something, and the Inspector's tree and view, which read the live page afresh. The
+  SERP panel's picked domain and open tools also hold on the search's next page, which is another document.
   At most the latest `KEPT_LIMIT` (400) choices of a document are kept, whatever the panel (`kept-is-bounded`,
   `schema-tree-kept.test.ts`): what comes back is never more than a reader opened by hand.
 - **Scroll.** The panel is where it was after an audit, also one that failed first. Another panel or document
@@ -97,7 +98,7 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   audit fails, Retry with its message) hands the focus to the first there is of Retry, Audit and the collapse
   button. Focus anywhere else stays, and nothing takes it when nothing had it. A panel's own button that a
   reload took away (a check refused because the page changed) has it again once the panel is back, or once a card
-  that asks main first has the button; in a disclosure the new document has closed, its summary has it. Not when the
+  or tool that asks main first has the button; in a disclosure the new document has closed, its summary has it. Not when the
   reader moved, ran an audit or opened another panel (`a-refused-check-keeps-its-button`, `seo-sheet-sequences.test.ts`).
 - **Back waits.** "Back to On-Page" leads to the button the reader left by, at the scroll position they left.
   While an audit's skeleton or message stands there, Audit (or Retry) holds the focus and the way back is kept
@@ -106,6 +107,21 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   another document drops it.
 - **Panels before their own row.** A panel that still has its own cards (`Section`, `.sheet-details`) keeps
   them unchanged in the frame.
+
+## An answer is of one page
+Surface polish, row 8 (SERP, Visibility, Search Console, Changes, Inspector). These panels ask main and wait,
+while the tab, the reader's choices and the panel itself go on. Three rules hold in all of them:
+- **Only what was seen is said.** An answer that was cut, or read in part, never becomes a claim about the whole:
+  its counts, "none" and "the same" are of what was read, in the panel's visible words, not only in a note.
+- **The page shown and the last choice win.** An answer is shown only while it is of the tab's present document
+  and address (`page-identity.ts`; a fragment is no other page) and of what is chosen now. A late one changes
+  neither what is shown nor what the reader chose since. Addresses are compared whole. Main cuts a very long one
+  in an answer, or leaves it out: such an answer cannot say which page it is of, so main is asked anew for every
+  address, and it counts only for the address it was asked for.
+- **Focus outlives its control** (`hooks/useFocusKept.ts`). When the control that has the focus goes or is
+  disabled, focus goes to what stands in its place, else to words that stay; never to a button that sends a
+  request. Focus the reader has moved is left alone. A button that is only busy keeps its focus
+  (`aria-disabled`).
 
 ## Scenarios (`apps/desktop/src/renderer/__tests__/surface-parts.test.ts`)
 - **Scenario: chip-group-names-and-counts** — the group has its name; each chip's name holds its label
@@ -129,6 +145,9 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   page starts anew.
 - **Scenario: an-audit-keeps-the-focus** (`seo-sheet-state.test.ts`) — the Audit button keeps the focus while it
   is busy and runs nothing more; a panel's focused control, or Retry, hands it over; focus elsewhere stays.
+- **Scenario: focus-returns-to-open-in-after-a-reload** (`panel-focus-returns.test.ts`) — "Open in" refused because of a
+  reload: its button has the focus again with the new reading, whichever of that and the audit is first; not after
+  the reader moved (`focus-the-reader-moved-is-not-taken-back`). Visibility's Run never loses it.
 - **Scenario: what-the-reader-opened-stays** (`seo-sheet-sequences.test.ts`) — for each panel of a busy page, with
   every disclosure turned, every group's last choice taken and the filters typed in: the same after an audit, a
   rescoring without a skeleton, an audit that failed first, another panel and back, and back during an audit;
@@ -136,7 +155,7 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
 - **Scenario: a-finding-filters-images-for-that-visit** (`seo-sheet-sequences.test.ts`) — "Inspect images" shows the
   images without alt text, also after an audit; the next visit shows them all.
 - **Scenario: every-disclosure-is-kept** (`seo-sheet-sequences.test.ts`) — no plain `<details>` in the sheet's
-  components but the listed menu.
+  components.
 - **Scenario: scroll-outlives-an-audit** (`seo-sheet-sequences.test.ts`; e2e `seo-sidebar.e2e.ts`
   `sheet-stays-put-over-an-audit`) — the same position after an audit and after one that failed first; the top
   for another panel and another document.
@@ -155,3 +174,8 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   height and a fill; a pass is a bar 4px high.
 
 The row card is covered where it is used (`settings-history`, e2e `settings-fits-default-and-narrow`).
+- **Scenario: panel-cases** (`panel-cases.ts`, in each panel's own test file) — SERP, Visibility, Search Console,
+  Changes and Inspector each answer the same six: a partial answer, a failed one, one for the page before, one
+  after another choice, navigation while one is awaited, and the focused control going away
+  (`<panel>-partial-answer`, `-failed-answer`, `-answer-for-the-page-before`, `-answer-after-another-choice`,
+  `-navigation-while-waiting`, `-focused-control-goes-away`).

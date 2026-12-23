@@ -13,20 +13,16 @@
 
 /* Audited states have a timestamp before the fixed Quick open control. */
 [data-testid='seo-duration'],
-/* Changes: the history timestamps, shared date and paired time pickers. */
+/* Changes: the versions' times, and each compared version's time and day (a line each). */
 [data-testid='changes-version-time'],
-.changes-pair-time,
-[data-testid='changes-compare'],
-[data-testid='changes-after'],
+.changes-point-time,
+.changes-point-day,
 /* History: a visit's time (a fixed 64 px column) and the details' last visit (a cell of its own). */
 .history-time,
 [data-testid='history-details-visited'],
 /* JavaScript: how long the served HTML took, in its own value column and at the end of its row's answer. */
 [data-testid='seo-js-duration'],
 [data-testid='seo-js-fetch-answer'],
-/* Search Console: the single-line range summary and Through date. */
-[data-testid='gsc-range-select'],
-[data-testid='gsc-through'],
 /* Page Speed: the measured values (a block line each), the live line's "updated … ago" (the last
    item of its row), a largest request's duration (the last item of its meta row: the fixture's
    requests are never cached nor third-party, so no flag follows it), the Navigation row's
@@ -56,9 +52,16 @@
   color: transparent !important;
 }
 
-/* Search Console: the freshness line names three dates, so it could wrap to a different number of
-   lines from one day to the next: one clipped line instead. */
+/* Search Console: the range button's dates, at one width (its left edge followed them). */
+[data-testid='gsc-range-select'] {
+  width: 156px;
+  color: transparent !important;
+}
+
+/* Search Console: the freshness words name three dates, so they could wrap to a different number of
+   lines from one day to the next: one clipped line of its own instead. */
 [data-testid='gsc-freshness'] {
+  display: block !important;
   overflow: hidden !important;
   color: transparent !important;
   white-space: nowrap !important;
@@ -80,9 +83,16 @@
   display: none !important;
 }
 
-/* Search Console: the chart's date ticks (SVG labels, anchored start / middle / end). */
-[data-testid='gsc-x-tick'] {
+/* Search Console: the chart's dates: its ticks, the last day's value and the gap's words (SVG labels). */
+[data-testid='gsc-x-tick'],
+[data-testid='gsc-last'],
+[data-testid='gsc-gap-label'] {
   fill: transparent !important;
+}
+
+/* SERP: when the page was read, a clock time at the end of its line. */
+[data-testid='serp-read-at'] {
+  color: transparent !important;
 }
 
 /* Page Speed: where a measured value sits on its scale (the zones stay), the load timeline's moments

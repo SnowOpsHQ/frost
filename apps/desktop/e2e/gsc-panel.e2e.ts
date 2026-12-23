@@ -163,7 +163,14 @@ test.describe.serial('the Search Console panel', () => {
     await expect(page.getByTestId('gsc-total-position')).toHaveText('3.3');
     // The fake answers the range's first three days only: data through the third, said so.
     const last = plusDays(range.start, 2);
-    await expect(page.getByTestId('gsc-through')).toHaveText(`Through ${day(last)}`);
+    await expect(page.getByRole('group', { name: `Totals, through ${day(last)}` })).toBeVisible();
+    // Under the chart: how many days it has and why not more; on it, those days, the last one's value and the days without.
+    await expect(page.getByTestId('gsc-reported')).toHaveText('3 of 28 days reported.');
+    await expect(page.locator('.gsc-note')).toContainText('Days without impressions are left out.');
+    await expect(page.locator('.gsc-note')).toContainText('A lower position is better.');
+    await expect(page.getByTestId('gsc-dot')).toHaveCount(3);
+    await expect(page.getByTestId('gsc-last')).toHaveText(`30 on ${day(last).split(',')[0]}`);
+    await expect(page.getByTestId('gsc-gap-label')).toHaveText(`No data for ${day(plusDays(last, 1)).split(',')[0]} – ${day(range.end).split(',')[0]}`);
     await expect(page.getByTestId('gsc-freshness')).toHaveText(`Search Console data lags about two days; range ${day(range.start)} – ${day(range.end)}, data through ${day(last)}.`);
     // The chart: clicks, one line over the three answered days (it ends there: no false drop to 0).
     const chart = page.getByTestId('gsc-chart');
@@ -183,7 +190,6 @@ test.describe.serial('the Search Console panel', () => {
       await expect(rows.nth(i)).toHaveAttribute('data-value', String(row.clicks));
     }
     await expect(page.getByTestId('gsc-x-tick')).toHaveCount(3);
-    await page.screenshot({ path: '/tmp/frost-gsc-panel.png' }).catch(() => undefined);
   });
 
   test('gsc-panel-property-scope', async () => {
@@ -236,10 +242,19 @@ test.describe.serial('the Search Console panel', () => {
     await expect(page.getByTestId('gsc-query-text').first()).toHaveText('fake query 1');
     await expect(page.getByTestId('gsc-query-clicks').first()).toHaveText('1,000');
     await expect(page.getByTestId('gsc-query-text').nth(1)).toHaveText('fake query 2');
-    // seo-sheet-workflows.feature.md 14C. One visible value per query, plus details and a complete table.
-    await rows.first().locator('summary').click();
-    await expect(rows.first().getByTestId('gsc-query-ctr')).toBeVisible();
+    // seo-sheet-workflows.feature.md 14C. Clicks, impressions and position without opening anything; the full table adds CTR.
+    await expect(rows.first().locator('td')).toHaveText(['1,000', '10,000', '1.0']);
+    const queries = page.getByTestId('gsc-queries');
+    await expect(queries.getByRole('columnheader')).toHaveText(['Query', 'Clicks', 'Impr.', 'Pos.']);
+    const whole = async () => {
+      expect(await cutText(page.locator('.gsc-data'))).toEqual([]);
+      expect(await page.locator('.seo-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    };
+    await whole();
+    await atNarrowestPanel(page, whole);
     await page.getByRole('button', { name: 'Full table' }).click();
+    await expect(queries.getByRole('columnheader')).toHaveText(['Query', 'Clicks', 'Impr.', 'CTR', 'Pos.']);
+    await expect(rows.first().getByTestId('gsc-query-ctr')).toHaveText('10.0%');
     await expect(page.locator('.gsc-queries-table thead')).toHaveCSS('position', 'sticky');
     await page.getByRole('button', { name: 'Full table' }).click();
     const read = google.queries.filter((q) => (q.body.dimensions as string[] | undefined)?.[0] === 'query' && q.body.startDate === gscDateRange(7, Date.now()).start).at(-1)!;
@@ -408,7 +423,7 @@ test.describe.serial('the Search Console panel', () => {
     // The chosen country stays chosen while the countries are read again.
     await expect(country).toHaveValue('gbr');
     await expect(page.getByTestId('gsc-clear-filters')).toHaveText(GSC_FILTER_TEXT.clear);
-    // Every control's label whole ("United Kingdom", "More ranges…", the days), at the default width and at
+    // Every control's label whole ("United Kingdom", the dates, the filters in force), at the default width and at
     // 300px, where the rows wrap (design-tokens.feature.md, The panels at 300px).
     const controls = page.locator('.gsc-controls');
     expect(await cutText(controls)).toEqual([]);
@@ -436,7 +451,7 @@ test.describe.serial('the Search Console panel', () => {
           const b = controls.querySelector(selector)!.getBoundingClientRect();
           return { x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10, w: Math.round(b.width * 10) / 10 };
         };
-        return { row: box('.gsc-filter-row'), country: box('[data-testid="gsc-country"]'), device: box('[data-testid="gsc-device"]'), clear: box('[data-testid="gsc-clear-filters"]'), property: box('[data-testid="gsc-property"]') };
+        return { row: box('.gsc-filter-row'), country: box('[data-testid="gsc-country"]'), device: box('[data-testid="gsc-device"]'), clear: box('[data-testid="gsc-clear-filters"]'), below: box('[data-testid="gsc-property-whole"]') };
       });
     const choose = async (code: string) => {
       await country.selectOption(code);

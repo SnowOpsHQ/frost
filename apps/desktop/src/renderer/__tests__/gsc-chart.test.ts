@@ -190,6 +190,33 @@ describe('chart scales, ticks and paths', () => {
     expect(chartModel([], 'clicks', gscDateRange(91, NOW)).xTicks.map((t) => t.label)).toEqual(['Jul 2026', 'Sep 2026', 'Oct 2026']);
   });
 
+  test('chart-reported-days', () => {
+    // A day filled with 0 has no mark: Search Console reported nothing for it.
+    const rows = [row('2026-10-20', 10, 100, 2), row('2026-10-22', 30, 300, 4)];
+    const early = chartModel(rows, 'clicks', RANGE_7);
+    expect(early.marks.map((m) => m.date)).toEqual(['2026-10-20', '2026-10-22']);
+    expect(early.last).toMatchObject({ label: '30 on Oct 22', x: early.points[2]!.x, anchor: 'start' });
+    expect(early.last!.y).toBeLessThan(plotTop);
+    // The gap runs from halfway to the first day without a value to the plot's end.
+    expect(early.gap!.x).toBeCloseTo((early.points[2]!.x + early.points[3]!.x) / 2, 5);
+    expect(early.gap!.x + early.gap!.width).toBeCloseTo(plotRight, 5);
+    // Four of seven days are too narrow for the words; 26 of 28 aren't.
+    expect(early.gap!.label).toBeNull();
+    const month = gscDateRange(28, NOW);
+    expect(chartModel([row(month.start, 3, 30, 2)], 'clicks', month).gap!.label).toBe('No data for Sep 30 – Oct 26');
+    // Reported to the end: no gap, the value's words end at its day.
+    const full = chartModel([...rows, row('2026-10-26', 5, 50, 2.25)], 'position', RANGE_7);
+    expect(full.gap).toBeNull();
+    expect(full.last).toMatchObject({ label: '2.3 on Oct 26', anchor: 'end' });
+    // One day without: named alone. No row at all: nothing to name or shade.
+    expect(chartModel([row('2026-10-25', 5, 50, 2)], 'clicks', RANGE_7).gap!.label).toBeNull();
+    expect(chartModel([], 'clicks', RANGE_7)).toMatchObject({ marks: [], last: null, gap: null });
+    // A long range marks only its lone values, and its day has a year.
+    const long = chartModel([row('2026-05-01', 5, 50, 2), row('2026-05-02', 6, 60, 2)], 'clicks', { start: '2025-10-27', end: '2026-10-26' });
+    expect(long.marks).toEqual([]);
+    expect(long.last!.label).toBe('6 on May 2, 2026');
+  });
+
   test('chart-summary', () => {
     const rows = [row('2026-10-20', 10, 100, 2), row('2026-10-21', 30, 200, 3), row('2026-10-22', 20, 300, 4)];
     const clicks = chartModel(rows, 'clicks', RANGE_7).summary;

@@ -156,17 +156,16 @@ export type SerpClassifyInput = z.infer<typeof SerpClassifyInputSchema>;
  * `serp.openDestination` input (Phase 10 Task 10; `ai-destinations.spec.ts`): a destination id of
  * `AI_SEARCH_DESTINATIONS`, the tab, and what the user saw in it, all from the reading on screen: the document,
  * its address, and the search's engine and query. Main only compares those and refuses when one differs
- * (`search-changed`). Every caller here names them all. They are optional only for the SERP panel change
- * still being merged (what is left out is not compared), and become required after it. Main builds the URL
+ * (`search-changed`). Main builds the URL
  * from the table and the tab's own search, never from a query, a URL or a host sent here.
  */
 export const OpenDestinationInputSchema = z.strictObject({
   tabId,
   destination: z.enum(AI_DESTINATION_IDS),
-  documentSeq: PageRefSchema.shape.documentSeq.optional(),
-  url: PageRefSchema.shape.url.optional(),
-  engine: SearchParamsSchema.shape.engine.optional(),
-  query: z.string().min(1).max(SERP_PARAM_LIMITS.maxQueryChars).optional(),
+  documentSeq: PageRefSchema.shape.documentSeq,
+  url: PageRefSchema.shape.url,
+  engine: SearchParamsSchema.shape.engine,
+  query: z.string().min(1).max(SERP_PARAM_LIMITS.maxQueryChars),
 });
 export type OpenDestinationInput = z.infer<typeof OpenDestinationInputSchema>;
 /** `serp.openDestination`'s answer (`OpenDestinationResult`): the tab opened, or why not (`OPEN_DESTINATION_REFUSALS`). */

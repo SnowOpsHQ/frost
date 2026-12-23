@@ -237,3 +237,33 @@ export function inlineSegments(a: string, b: string, work: Work): InlineSegment[
 export function inlineDiff(a: string, b: string): InlineSegment[] {
   return inlineSegments(a, b, new Work(Number.POSITIVE_INFINITY));
 }
+
+/** The inline diffs of one shown list of changes, which share one budget. `null`, or `false`: show the whole values. */
+export interface InlineDiffs {
+  /** `inlineDiff(a, b)` while the work and the segments last. */
+  diff(a: string, b: string): InlineSegment[] | null;
+  /** Whether `segments` cut earlier (the diff's own) still fit; they are spent if so. */
+  fits(segments: readonly InlineSegment[]): boolean;
+}
+
+/** One budget of work (characters read and LCS cells) and of segments for all the inline diffs of a list. */
+export function inlineDiffs(limits: { readonly work?: number; readonly segments?: number } = {}): InlineDiffs {
+  const probe: DiffProbe = { work: 0, fallbacks: [] };
+  const work = new Work(limits.work ?? DIFF_LIMITS.maxWorkCells, probe);
+  let left = limits.segments ?? DIFF_LIMITS.maxInlineSegments;
+  const fits = (segments: readonly InlineSegment[]): boolean => {
+    if (segments.length > left) return false;
+    left -= segments.length;
+    return true;
+  };
+  return {
+    fits,
+    diff(a, b) {
+      // Cutting a text into words costs too, whatever comes of it.
+      if (left === 0 || !work.take(a.length + b.length)) return null;
+      const refused = probe.fallbacks.length;
+      const segments = inlineSegments(a, b, work);
+      return probe.fallbacks.length === refused && fits(segments) ? segments : null;
+    },
+  };
+}

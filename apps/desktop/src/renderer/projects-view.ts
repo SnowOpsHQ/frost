@@ -41,6 +41,7 @@ import {
   type ProjectSort,
   type ProjectSummary,
   type RunState,
+  type RunTarget,
   type SavedSearchInput,
   type RunStateName,
   type SetSiteAnswer,
@@ -210,6 +211,9 @@ export function changeCountText(changeCount: number | null, captured: boolean, v
   if (changeCount === 0) return 'No changes';
   return changeCount === 1 ? '1 change' : `${changeCount} changes`;
 }
+
+/** What a run's captured target says of its changes; a page read only in part may have more. */
+export const runChangesText = (target: Pick<RunTarget, 'changeCount' | 'partial'>): string => `${changeCountText(target.changeCount, true)}${target.partial ? ', read only in part' : ''}`;
 
 /** Whether a run is under way. */
 export const runActive = (state: RunStateName): boolean => state === 'running' || state === 'waiting-for-tab' || state === 'waiting-for-start-tab';

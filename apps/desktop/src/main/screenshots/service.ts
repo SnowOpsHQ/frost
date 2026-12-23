@@ -164,7 +164,9 @@ export async function readScreenshots(store: ChangeIntelRepository, input: Scree
     cursor: input.cursor ?? null,
     ...(input.limit === undefined ? {} : { limit: input.limit }),
   });
-  return { screenshots: found.screenshots.map(entryOf).filter((entry): entry is ScreenshotEntry => entry !== null), next: found.next ? { createdAt: found.next.createdAt, id: found.next.id } : null };
+  const screenshots = found.screenshots.map(entryOf).filter((entry): entry is ScreenshotEntry => entry !== null);
+  const skipped = found.skipped || screenshots.length < found.screenshots.length;
+  return { screenshots, next: found.next ? { createdAt: found.next.createdAt, id: found.next.id } : null, ...(skipped ? { skipped: true as const } : {}) };
 }
 
 export function createScreenshotsService(deps: ScreenshotsServiceDeps): MainScreenshotsService {
@@ -417,7 +419,7 @@ export function createScreenshotsService(deps: ScreenshotsServiceDeps): MainScre
       }
     },
 
-    list: (input) => guarded('list', () => readScreenshots(store, input), { screenshots: [], next: null }),
+    list: (input) => guarded('list', () => readScreenshots(store, input), { screenshots: [], next: null, failed: true }),
 
     image: (id, size) =>
       guarded(

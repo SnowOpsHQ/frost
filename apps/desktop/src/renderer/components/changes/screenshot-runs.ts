@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { TabState } from '@app/specs/browser.spec';
 import type { ScreenshotKind } from '@app/specs/capture-db.spec';
 import type { TakeScreenshotAnswer } from '@app/specs/screenshot.spec';
 
@@ -9,7 +10,10 @@ import type { TakeScreenshotAnswer } from '@app/specs/screenshot.spec';
 
 const running = new Map<number, ScreenshotKind>();
 const changed = new Set<() => void>();
-const finished = new Set<(tabId: number, answer: TakeScreenshotAnswer | null) => void>();
+/** The tab a screenshot was started on, and the address it showed then: the page the screenshot is of. */
+export type ScreenshotTab = Pick<TabState, 'id' | 'url'>;
+type Finished = (of: ScreenshotTab, answer: TakeScreenshotAnswer | null) => void;
+const finished = new Set<Finished>();
 const notify = (): void => {
   for (const listener of [...changed]) listener();
 };
@@ -20,11 +24,11 @@ export function screenshotRun(tabId: number): ScreenshotKind | null {
 }
 
 /**
- * Takes a screenshot of `tabId` through `take`, recorded as running for the tab until it answers; the
- * answer goes to every `onScreenshotFinished` listener. A tab already taking one is left as it is
+ * Takes a screenshot of the tab through `take`, recorded as running for the tab until it answers; the
+ * answer goes to every `onScreenshotFinished` listener, with `of` as it was at the start. A tab already taking one is left as it is
  * (main answers `busy`, and that is passed on).
  */
-export async function runScreenshot(take: (tabId: number, kind: ScreenshotKind) => Promise<TakeScreenshotAnswer | null>, tabId: number, kind: ScreenshotKind): Promise<TakeScreenshotAnswer | null> {
+export async function runScreenshot(take: (tabId: number, kind: ScreenshotKind) => Promise<TakeScreenshotAnswer | null>, { id: tabId, url }: ScreenshotTab, kind: ScreenshotKind): Promise<TakeScreenshotAnswer | null> {
   const owner = !running.has(tabId);
   if (owner) {
     running.set(tabId, kind);
@@ -39,12 +43,12 @@ export async function runScreenshot(take: (tabId: number, kind: ScreenshotKind) 
       notify();
     }
   }
-  for (const listener of [...finished]) listener(tabId, answer);
+  for (const listener of [...finished]) listener({ id: tabId, url }, answer);
   return answer;
 }
 
-/** Calls `listener` with each screenshot's tab and answer as it ends; answers a function that stops. */
-export function onScreenshotFinished(listener: (tabId: number, answer: TakeScreenshotAnswer | null) => void): () => void {
+/** Calls `listener` with each screenshot's tab and page, and its answer, as it ends; answers a function that stops. */
+export function onScreenshotFinished(listener: Finished): () => void {
   finished.add(listener);
   return () => {
     finished.delete(listener);

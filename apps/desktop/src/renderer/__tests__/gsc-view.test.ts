@@ -25,6 +25,7 @@ import {
   countryName,
   countryOptions,
   createGscPrefsStore,
+  datesLabel,
   formatCount,
   formatDay,
   formatMetric,
@@ -35,6 +36,7 @@ import {
   gscQuery,
   gscReadRequest,
   orderedRange,
+  reportedDays,
   requestKey,
   shownAnswers,
   type GscAnswers,
@@ -95,6 +97,21 @@ describe('Search Console panel view model', () => {
     expect(freshnessNote(range)).toBe('Search Console data lags about two days; range Sep 29, 2026 – Oct 26, 2026.');
     expect(freshnessNote(range, range.end)).toBe('Search Console data lags about two days; range Sep 29, 2026 – Oct 26, 2026.');
     expect(freshnessNote(range, '2026-10-24')).toBe('Search Console data lags about two days; range Sep 29, 2026 – Oct 26, 2026, data through Oct 24, 2026.');
+  });
+
+  test('days-reported', () => {
+    const range = gscDateRange(28, NOW);
+    const day = (date: string) => ({ date, clicks: 1, impressions: 10, ctr: 0.1, position: 2 });
+    const some = reportedDays([day('2026-09-29'), day('2026-10-02'), day('2026-10-26'), day('2026-10-27')], range);
+    expect(some).toEqual({ text: '3 of 28 days reported.', why: 'Days without impressions are left out.' });
+    const week = gscDateRange(7, NOW);
+    expect(reportedDays(['20', '21', '22', '23', '24', '25', '26'].map((d) => day(`2026-10-${d}`)), week)).toEqual({ text: '7 of 7 days reported.', why: null });
+  });
+
+  test('range-button-dates', () => {
+    expect(datesLabel(gscDateRange(28, NOW), NOW)).toBe('Sep 29 – Oct 26');
+    expect(datesLabel({ start: '2025-08-01', end: '2025-09-15' }, NOW)).toBe('Aug 1 – Sep 15, 2025');
+    expect(datesLabel({ start: '2025-12-20', end: '2026-01-16' }, NOW)).toBe('Dec 20, 2025 – Jan 16, 2026');
   });
 
   test('gate-before-reading', () => {
@@ -260,6 +277,27 @@ describe('Search Console panel view model', () => {
     const toEnd: GscPerformanceAnswer = { ...(performance(60, 600) as Extract<GscPerformanceAnswer, { status: 'ok' }>), rows: [{ date: fullRange.end, clicks: 60, impressions: 600, ctr: 0.1, position: 3.25 }] };
     expect(gscPanelView(input({ answers: { performance: toEnd, queries: queries() } })).through).toBeNull();
     expect(full.through).toBe('Through Sep 29, 2026');
+  });
+
+  test('asked-for-period-apart-from-the-answer', () => {
+    // 28 days answered, 7 days asked for and not answered yet.
+    const prefs = { ...GSC_PANEL_DEFAULTS, range: 7 as const };
+    const answered = gscReadRequest(input())!;
+    const old = gscPanelView(input({ prefs, answers: { performance: performance(60, 600), queries: queries() }, answered, pending: true }));
+    expect(old.period).toEqual(gscDateRange(7, NOW));
+    expect(old.range).toEqual(gscDateRange(28, NOW));
+    expect(old.earlier).toBe('Still the last answer: this page, all countries, all devices.');
+    // It had no impressions: that says nothing of the 7 days, and there is nothing of it to go on showing.
+    const none = { performance: performance(0, 0), queries: queries(0) };
+    const empty = gscPanelView(input({ prefs, answers: none, answered, pending: true }));
+    expect(empty).toMatchObject({ state: 'loading', notice: null, earlier: null, period: gscDateRange(7, NOW), range: gscDateRange(7, NOW) });
+    expect(empty.freshness).toBe(freshnessNote(gscDateRange(7, NOW)));
+    // Another filter, by name; and the answer to what was asked names none of this.
+    const filtered = { ...answered, country: 'usa', device: 'MOBILE' as const, scope: 'property' as const };
+    expect(gscPanelView(input({ answers: { performance: performance(60, 600), queries: queries() }, answered: filtered, pending: true })).earlier).toBe('Still the last answer: whole property, United States, Mobile.');
+    const now = gscPanelView(input({ answers: { performance: performance(60, 600), queries: queries() }, answered }));
+    expect(now).toMatchObject({ earlier: null, period: gscDateRange(28, NOW), range: gscDateRange(28, NOW) });
+    expect(gscPanelView(input({ answers: none, answered })).state).toBe('no-data');
   });
 
   test('prefs-store', () => {

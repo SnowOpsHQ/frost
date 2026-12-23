@@ -185,7 +185,8 @@ transaction, decided inside it):
   cursor to the next page; each has its lane, profile and search-parameter text, hash, parent,
   capture count and last capture time, and the stored diff's summary and change count against its
   parent (none for the first). With `projectId` only versions captured in that project, counted in
-  that project. The URL is matched without its fragment.
+  that project. The URL is matched without its fragment. A diff stored as `partial` says so; a row
+  that does not read back is left out with `skipped`, and a diff row that does not is `diffUnreadable`.
 - **Scenario: history-follows-the-lane** — a page's history also holds every version of a lane one
   of its captures went into, wherever that version was first stored: two visits to one search at
   different URLs (a result page's lane is its canonical search) share their history both ways.

@@ -3,10 +3,11 @@ import { AI_READINESS_COPY as COPY, type AiCheckStatus } from '@app/specs/ai-rea
 import type { ProbesState } from '@app/specs/visibility-probes.schema';
 import { aiReadinessPaletteSources } from '../../ai-readiness-palette';
 import { aiReadinessView, type AiAssistantView, type AiCheckView, type AiRingView } from '../../ai-readiness-view';
-import { CheckCircleIcon, ErrorGlyph, InfoGlyph, WarningGlyph } from '../../icons';
+import { CheckCircleIcon, ChevronIcon, ErrorGlyph, InfoGlyph, WarningGlyph } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
-import { PageText, Section } from './parts';
+import { PageText } from './parts';
 import { KeptDetails } from './SheetSection';
+import '../../seo-sheet.css';
 import '../../ai-readiness.css';
 
 // The AI-readiness section, at the top of the Visibility panel (acceptance `ai-readiness.feature.md`,
@@ -37,26 +38,6 @@ export function AiScoreRing({ ring }: { readonly ring: AiRingView }) {
   );
 }
 
-/** The ring, its basis and (partial only) what would complete it. */
-export function AiScoreSummary({ ring, eyebrow }: { readonly ring: AiRingView; readonly eyebrow: string }) {
-  return (
-    <div className="ai-score">
-      <AiScoreRing ring={ring} />
-      <div className="seo-score-text">
-        <span className="seo-eyebrow">{eyebrow}</span>
-        <span className="ai-score-basis" data-testid="ai-readiness-basis">
-          {ring.basis}
-        </span>
-        {ring.hint ? (
-          <span className="seo-note" data-testid="ai-readiness-hint">
-            {ring.hint}
-          </span>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 /** A status: a glyph for pass / warn / fail; `info` and `not-checked` are neutral words, never a pass mark. */
 function Status({ status, label }: { readonly status: AiCheckStatus; readonly label: string }) {
   const Glyph = status === 'pass' ? CheckCircleIcon : status === 'warn' ? WarningGlyph : status === 'fail' ? ErrorGlyph : status === 'info' ? InfoGlyph : null;
@@ -80,6 +61,7 @@ function Check({ check }: { readonly check: AiCheckView }) {
           <span className="ai-check-head">
             <span className="ai-check-label">{check.label}</span>
             <Status status={check.status} label={check.statusLabel} />
+            <ChevronIcon className="sheet-section-chevron" />
           </span>
         </summary>
         {check.scored ? null : <span className="ai-check-unscored">{COPY.unscored}</span>}
@@ -186,54 +168,67 @@ function Assistant({ assistant }: { readonly assistant: AiAssistantView }) {
 export function AiReadiness({ audit, probes }: { readonly audit: AiReadinessAudit | null; readonly probes: ProbesState | null }) {
   const view = aiReadinessView(audit, probes);
   const scored = view.checks.filter((check) => check.scored);
+  const unscored = view.checks.filter((check) => !check.scored);
   const pending = scored.filter((check) => check.status === 'not-checked');
+  const passed = scored.filter((check) => check.status === 'pass').length;
+  const { ring } = view;
   return (
-    <Section title={COPY.title} testId="ai-readiness">
-      {scored.length > 0 && (
-        <h3 className="seo-section-title">
-          {scored.length - pending.length} of {scored.length} checked
-        </h3>
-      )}
-      {pending.length > 0 && <p className="seo-note">Pending · {pending.map((check) => check.label).join(', ')}</p>}
-      <AiScoreSummary ring={view.ring} eyebrow={view.ring.state === 'partial' ? 'Partial score' : COPY.scoreLabel} />
-      <p className="seo-note">Separate from page health.</p>
-      <KeptDetails id="ai-score" className="sheet-details">
-        <summary>How the score works</summary>
-        <p className="seo-note" data-testid="ai-readiness-about">
-          {COPY.about}
-        </p>
-      </KeptDetails>
-      {view.checks.length > 0 ? (
+    <section className="sheet-card ai-card" data-testid="ai-readiness">
+      <div className="ai-score">
+        <AiScoreRing ring={ring} />
+        <div className="ai-score-text">
+          <h3 className="ai-score-title">
+            {COPY.title}
+            {ring.state === 'partial' ? <span className="seo-badge">Partial score</span> : null}
+          </h3>
+          <span data-testid="ai-readiness-basis">{ring.basis}</span>
+          <span>
+            {ring.score === null ? '' : `${passed} ${passed === 1 ? 'passes' : 'pass'}. `}
+            {pending.length > 0 && ring.score !== null ? `Pending: ${pending.map((check) => check.label).join(', ')}. ` : ''}
+            Separate from page health.
+          </span>
+          {ring.hint ? <span data-testid="ai-readiness-hint">{ring.hint}</span> : null}
+        </div>
+      </div>
+      {scored.length > 0 ? (
         <ul className="ai-checks" aria-label={COPY.checksLabel} data-testid="ai-checks">
           {scored.map((check) => (
             <Check key={check.id} check={check} />
           ))}
         </ul>
       ) : null}
-      {view.checks.some((check) => !check.scored) && (
-        <KeptDetails id="ai-unscored" className="sheet-details">
-          <summary>Unscored checks</summary>
-          <ul className="ai-checks">
-            {view.checks
-              .filter((check) => !check.scored)
-              .map((check) => (
-                <Check key={check.id} check={check} />
-              ))}
-          </ul>
-        </KeptDetails>
-      )}
-      {view.assistants.length > 0 ? (
-        <KeptDetails id="ai-assistants" className="sheet-details ai-assistants" data-testid="ai-assistants">
-          <summary>{COPY.assistantsLabel}</summary>
-
-          <p className="seo-note">{COPY.assistantsNote}</p>
-          <ul className="ai-assistant-list">
-            {view.assistants.map((assistant) => (
-              <Assistant key={assistant.id} assistant={assistant} />
-            ))}
-          </ul>
-        </KeptDetails>
-      ) : null}
-    </Section>
+      <KeptDetails id="ai-more" className="sheet-section ai-more">
+        <summary className="sheet-section-head">
+          <span className="sheet-section-text">How the score works{unscored.length > 0 ? ', unscored checks' : ''}{view.assistants.length > 0 ? ', assistants' : ''}</span>
+          <ChevronIcon className="sheet-section-chevron" />
+        </summary>
+        <div className="sheet-section-body">
+          <p className="seo-note" data-testid="ai-readiness-about">
+            {COPY.about}
+          </p>
+          {unscored.length > 0 ? (
+            <>
+              <h4 className="ai-subhead">Unscored checks</h4>
+              <ul className="ai-checks">
+                {unscored.map((check) => (
+                  <Check key={check.id} check={check} />
+                ))}
+              </ul>
+            </>
+          ) : null}
+          {view.assistants.length > 0 ? (
+            <div className="ai-assistants" data-testid="ai-assistants">
+              <h4 className="ai-subhead">{COPY.assistantsLabel}</h4>
+              <p className="seo-note">{COPY.assistantsNote}</p>
+              <ul className="ai-assistant-list">
+                {view.assistants.map((assistant) => (
+                  <Assistant key={assistant.id} assistant={assistant} />
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+      </KeptDetails>
+    </section>
   );
 }

@@ -32,7 +32,7 @@ function run(path: PageSendProcedure, shown: ReturnType<typeof browserShowing> |
   };
   const [space, name] = path.split('.') as [string, string];
   const caller = appRouter.createCaller(ctx) as unknown as Record<string, Record<string, (input: unknown) => Promise<unknown>>>;
-  return { send, pageChanged, answer: caller[space]![name]!({ ...input, ...(path === 'serp.openDestination' ? (page as object) : page === undefined ? {} : { page }) }) };
+  return { send, pageChanged, answer: caller[space]![name]!({ ...input, ...(path === 'serp.openDestination' ? (typeof page === 'object' ? page : { url: page }) : page === undefined ? {} : { page }) }) };
 }
 
 describe('page refs', () => {
@@ -70,8 +70,7 @@ describe('page refs', () => {
       // Another tab is on screen. A skill is the exception: it works on its chat's tab, wherever that is.
       const behind = run(path, browserShowing(PAGE, { activeTabId: 9 }), PAGE);
       await expect(behind.answer, path).resolves.toEqual(path === 'agent.send' ? sent : refused);
-      // Never without the page, nor with half of one (`serp.openDestination` names its parts itself: `serp-router.test.ts`).
-      if (path === 'serp.openDestination') continue;
+      // Never without the page, nor with half of one.
       for (const page of [undefined, PAGE.url, { tabId: 1, url: PAGE.url }, { ...PAGE, title: 'x' }]) {
         const bad = run(path, browserShowing(), page);
         await expect(bad.answer, path).rejects.toMatchObject({ code: 'BAD_REQUEST' });

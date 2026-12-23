@@ -184,8 +184,8 @@ test('every-disclosure-is-kept', () => {
   // Projects' and the rankings' parts of `changes` are no panels of the sheet.
   const files = [...readdirSync(join(components, 'seo')).map((file) => `seo/${file}`), 'changes/Changes.tsx', 'changes/Screenshots.tsx', 'changes/Inspector.tsx'];
   const plain = files.flatMap((file) => [...readFileSync(join(components, file), 'utf8').matchAll(/<details[\s>]/g)].map(() => file));
-  // The kept one itself, and Search Console's dates, a menu that closes when one is picked.
-  expect(plain).toEqual(['seo/GscPanel.tsx', 'seo/SheetSection.tsx']);
+  // The kept one itself.
+  expect(plain).toEqual(['seo/SheetSection.tsx']);
 });
 
 test('scroll-outlives-an-audit', async () => {

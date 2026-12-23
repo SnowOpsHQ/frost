@@ -138,6 +138,11 @@ export const DIFF_LIMITS = {
    * per side. Its square is `maxLcsCells`, so a side within it never needs more than one LCS's cells.
    */
   maxInlineWords: 500,
+  /**
+   * The pieces (`InlineSegment`) all the sentences of one shown diff may be cut into, whoever cut them. Past it, and past
+   * `maxWorkCells`, a change is shown as its whole old value and its whole new one (`inlineDiffs`).
+   */
+  maxInlineSegments: 5_000,
   /** A removed and an added text block are one edited block when their word sets' Jaccard index is at least this. */
   similarity: 0.5,
   /** Longest `context` of a text change (the nearest unchanged block before it), cut with `…`. */
@@ -328,8 +333,8 @@ export interface ChangeCounts {
 /**
  * The diff of two snapshots: the changes (at most `maxChanges`, in change order), counts per region
  * of every change found (also those past the cap), how many there were, whether `changes` stops
- * short of them, and whether either side is `partial` or has a `truncated` region (so the diff may
- * miss changes, and does not report removals it cannot be sure of).
+ * short of them, and whether either side was cut short: `partial`, a `truncated` region, or a list or
+ * value at its cap (so the diff may miss changes, and does not report removals it cannot be sure of).
  */
 export interface SnapshotDiff {
   engine: number;

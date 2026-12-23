@@ -71,6 +71,10 @@ export const INSPECTOR_LIMITS = {
   maxUrlChars: 2_048,
   /** Longest computed style value or SEO text value kept (characters). */
   maxValueChars: 300,
+  /** Most nodes one answer looks at to count the links inside its landmark rows; a row not finished has no count. */
+  maxLinkScan: 5_000,
+  /** Most characters of long attribute values one answer looks through for its rows' facts (a node's details have as many of their own); a value past them is not read. */
+  maxFactChars: 1_000_000,
   /** The computed styles a node's details show, in this order. */
   computedStyleProps: ['display', 'visibility', 'position', 'font-size', 'font-weight', 'color', 'background-color', 'width', 'height'],
 } as const;
@@ -81,14 +85,22 @@ export type InspectorLimits = { readonly [K in Exclude<keyof typeof INSPECTOR_LI
 /** A computed style the details show (`INSPECTOR_LIMITS.computedStyleProps`). */
 export type InspectorStyleProp = (typeof INSPECTOR_LIMITS.computedStyleProps)[number];
 
+/** The `rel` values a tree row says about a link: how the page asks search engines to treat it. */
+export const INSPECTOR_LINK_RELS = ['nofollow', 'sponsored', 'ugc'] as const;
+export type InspectorLinkRel = (typeof INSPECTOR_LINK_RELS)[number];
+
+/** What a row's facts may have no characters left to read, as the row says it (`InspectorRowFacts.unread`). */
+export const INSPECTOR_UNREAD = ['rel', 'alt', 'lang', 'file name'] as const;
+export type InspectorUnread = (typeof INSPECTOR_UNREAD)[number];
+
 /** How `inspector.search` matches: an element's own text (its child text nodes, case-insensitive), or a CSS selector (`querySelectorAll`). */
 export const INSPECTOR_SEARCH_MODES = ['text', 'selector'] as const;
 export type InspectorSearchMode = (typeof INSPECTOR_SEARCH_MODES)[number];
 
 /**
  * The bounds of one search: the longest query (characters), the most matches answered (in document
- * order; past them `more` is true), and the most nodes (elements and text nodes; for a selector, the
- * selector's matches) looked at before the search stops (`more` true too).
+ * order; past them `more` is true), and the most nodes (elements and text nodes: past them the answer is
+ * `inPart`; for a selector, the selector's matches: `more`) looked at before the search stops.
  */
 export const INSPECTOR_SEARCH_LIMITS = { maxQueryChars: 200, maxResults: 200, maxNodesVisited: 50_000 } as const;
 
@@ -162,6 +174,7 @@ export const INSPECTOR_LABELS = {
   box: 'Box',
   styles: 'Computed styles',
   region: 'Region',
+  regionUnknown: 'Not known',
   seo: 'SEO facts',
   empty: 'Select an element in the tree, or pick one on the page.',
   noAttributes: 'No attributes',
@@ -172,13 +185,27 @@ export const INSPECTOR_LABELS = {
   viewRendered: 'Rendered',
   viewServed: 'Served',
   search: 'Search elements',
-  searchQuery: 'Text or selector to find',
+  searchBy: 'Search by',
+  pickNote: 'While you pick, the page can detect it',
+  path: 'Path to the selected element',
   searchModeText: 'Text',
   searchModeSelector: 'CSS selector',
   searchRun: 'Search',
   searchResults: 'Matching elements',
   searchNone: 'No element matches.',
+  /** The search stopped before it had read the whole page, with nothing found. */
+  searchNoneInPart: 'No element matches in the part of the page searched.',
+  /** An element matches that the tree cannot name (`tooDeep`). */
+  searchTooDeep: 'Matches nested too deep for the tree are not listed.',
+  /** Beside it: the search stopped before it had read the whole page. */
+  searchStopped: 'Only part of the page was searched.',
   searchMore: 'Only the first matches are listed. Narrow the search to see the rest.',
+  /** With matches, of a page not searched whole. */
+  searchInPart: 'Matches found in the part searched.',
+  /** After the count (without a match, before what is said instead), once anything was read after the search. */
+  searchThen: 'when you searched',
+  searchNoneThen: 'When you searched:',
+  searchAgain: 'Search again',
   copySource: 'Copy source',
   sourceCopied: 'Source copied.',
   readSource: 'Read again',
@@ -186,6 +213,8 @@ export const INSPECTOR_LABELS = {
   findPrevious: 'Previous match',
   findNext: 'Next match',
   findNone: 'Not in this source.',
+  /** Of a source cut short. */
+  findNoneInPart: 'Not in the part shown here.',
   showMoreLines: 'Show more lines',
   showEarlierLines: 'Show earlier lines',
   sourceLines: 'Source lines',
@@ -290,6 +319,22 @@ export interface InspectorTabInput {
 
 export type InspectorRefused = { status: 'refused'; reason: InspectorRefusal };
 
+/** What a tree row says for search (each `null` where it does not apply). */
+export interface InspectorRowFacts {
+  /** `h1`–`h6`: its level. */
+  headingLevel: number | null;
+  /** `a` / `area`: whether it has an address, and which `INSPECTOR_LINK_RELS` its `rel` holds. */
+  link: { address: boolean; rel: InspectorLinkRel[] } | null;
+  /** `img`: its `alt` (`null`: no attribute; capped) and its source's file name (`''`: none, or a `data:` URL; capped). */
+  image: { alt: string | null; file: string } | null;
+  /** Its own `lang`. */
+  lang: string | null;
+  /** `header`, `nav`, `aside`, `footer`: the links with an address inside it (`null` too when `maxLinkScan` ran out first). */
+  links: number | null;
+  /** What it has that was not read, `maxFactChars` having run out: what stands for them above says nothing of them. */
+  unread?: InspectorUnread[];
+}
+
 /** A tree row: one element, as its parent's child. */
 export interface InspectorChild {
   /** Its index among its parent's element children (the last step of its path; `0` for `<html>`). */
@@ -306,6 +351,7 @@ export interface InspectorChild {
   textPreview: string;
   /** Whether it hosts an open shadow root (shown, not entered). */
   shadow: boolean;
+  seo: InspectorRowFacts;
 }
 
 export type InspectorChildrenAnswer = { status: 'ok'; docToken: string; path: NodePath; node: InspectorChild; offset: number; children: InspectorChild[]; more: boolean } | InspectorRefused;
@@ -347,25 +393,29 @@ export interface InspectorNode {
   offset: { x: number; y: number };
   /** The computed styles of `computedStyleProps`, in that order. */
   styles: { name: InspectorStyleProp; value: string }[];
-  /** Its landmark region (`changes-diff.feature.md`, Regions), or `head`. */
-  region: InspectorRegion;
+  /** Its landmark region (`changes-diff.feature.md`, Regions), or `head`; `null`: not known, a `role` that decides it was not read. */
+  region: InspectorRegion | null;
   seo: InspectorSeoFacts;
   childElementCount: number;
 }
 
-export type InspectorNodeAnswer = { status: 'ok'; docToken: string; path: NodePath; node: InspectorNode } | InspectorRefused;
+/** A node's details, with its row and those of the elements `around` it (from `<html>` down), as they were read with them: the tree's own may be older. */
+export type InspectorNodeAnswer = { status: 'ok'; docToken: string; path: NodePath; node: InspectorNode; row: InspectorChild; around: InspectorSearchMatch[] } | InspectorRefused;
 
-/** A pick: the path of the element clicked (the selection outline stays on it), or why not. */
-export type InspectorPickAnswer = { status: 'picked'; docToken: string; path: NodePath } | InspectorRefused;
+/** A pick: the path and tag of the element clicked (the selection outline stays on it), or why not. */
+export type InspectorPickAnswer = { status: 'picked'; docToken: string; path: NodePath; tag: string } | InspectorRefused;
 
-/** A search match: its path and its tree row (the row's `index` is the path's last step). */
+/** An element and where it is: its path and its tree row (the row's `index` is the path's last step). A search's match, or one `around` a node. */
 export interface InspectorSearchMatch {
   path: NodePath;
   node: InspectorChild;
 }
 
-/** A search's matches, in document order (at most `maxResults`; `more`: the search stopped before the end), or why not. */
-export type InspectorSearchAnswer = { status: 'ok'; docToken: string; matches: InspectorSearchMatch[]; more: boolean } | InspectorRefused;
+/**
+ * A search's matches, in document order (at most `maxResults`; `more`: there are more than are listed; `inPart`: the
+ * page was not searched whole; `tooDeep`: an element matches that no path of `maxPathDepth` names, so it is not among them), or why not.
+ */
+export type InspectorSearchAnswer = { status: 'ok'; docToken: string; matches: InspectorSearchMatch[]; more: boolean; inPart?: true; tooDeep?: true } | InspectorRefused;
 
 /**
  * A source: its text (at most `INSPECTOR_SOURCE_MAX_CHARS`; `truncated`: the document, or the bytes

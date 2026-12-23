@@ -23,7 +23,7 @@ const READY: SeoAuditResponse = { status: 'ready', url: URL_A, audit: { url: URL
 const PROVISIONAL: SeoAuditResponse = { status: 'ready', url: URL_A, audit: { url: URL_A, takenAt: 1, indexability: { robots: { outcome: 'pending' } } } as unknown as SeoAudit };
 
 function setup(context: Partial<PaletteContext> = {}, answer: CaptureAnswer | null = { status: 'captured', captureId: ID, versionId: ID, newVersion: true, changeCount: 2 }) {
-  const api = { capture: vi.fn(async () => answer), screenshot: vi.fn(async (_tabId: number, _kind: string): Promise<TakeScreenshotAnswer | null> => ({ status: 'saved', id: ID, kind: 'viewport', width: 800, height: 600, bytes: 10, truncated: false })) };
+  const api = { capture: vi.fn(async () => answer), screenshot: vi.fn(async (_tab: { id: number; url: string }, _kind: string): Promise<TakeScreenshotAnswer | null> => ({ status: 'saved', id: ID, kind: 'viewport', width: 800, height: 600, bytes: 10, truncated: false })) };
   const registry = createPaletteRegistry();
   registry.register(...changesPaletteSources(api));
   const active = 'tab' in context ? context.tab : tab();
@@ -47,7 +47,7 @@ describe('changes palette actions', () => {
     await expect(Promise.resolve(registry.resolve(ctx)[1]!.run(ctx))).resolves.toBe('Captured a new version: 2 changes.');
     expect(api.capture).toHaveBeenCalledWith(3);
     expect(captured).toHaveBeenCalledTimes(1);
-    expect(captured).toHaveBeenCalledWith({ status: 'captured', captureId: ID, versionId: ID, newVersion: true, changeCount: 2 });
+    expect(captured).toHaveBeenCalledWith({ answer: { status: 'captured', captureId: ID, versionId: ID, newVersion: true, changeCount: 2 }, url: ctx.tab!.url, startedAt: expect.any(Number) });
     stop();
     // Only on a loaded web page with a settled, ready audit (`canCapture`).
     // (Screenshots need only a web page: see screenshot-palette-actions.)
@@ -75,10 +75,10 @@ describe('changes palette actions', () => {
     expect(action('changes.screenshot-area').label).toBe('Screenshot an area');
     // Each takes its kind of the active tab, and says how it went.
     await expect(Promise.resolve(action('changes.screenshot-viewport').run(ctx))).resolves.toBe('Saved a screenshot of the viewport (800 × 600 px).');
-    expect(api.screenshot).toHaveBeenLastCalledWith(3, 'viewport');
+    expect(api.screenshot).toHaveBeenLastCalledWith(ctx.tab, 'viewport');
     api.screenshot.mockResolvedValueOnce({ status: 'refused', reason: 'cancelled' });
     await expect(Promise.resolve(action('changes.screenshot-area').run(ctx))).resolves.toBe(SCREENSHOT_REFUSAL_MESSAGES.cancelled);
-    expect(api.screenshot).toHaveBeenLastCalledWith(3, 'area');
+    expect(api.screenshot).toHaveBeenLastCalledWith(ctx.tab, 'area');
     api.screenshot.mockResolvedValueOnce(null);
     await expect(Promise.resolve(action('changes.screenshot-full').run(ctx))).resolves.toBe(SCREENSHOT_REFUSAL_MESSAGES['store-failed']);
     expect(api.screenshot).toHaveBeenCalledTimes(3);

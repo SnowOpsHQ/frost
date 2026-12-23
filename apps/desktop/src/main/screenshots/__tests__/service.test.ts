@@ -343,6 +343,8 @@ describe('screenshots service', () => {
     const rest = await service.list({ url: 'https://example.com/page', cursor: page.next!, limit: 10 });
     expect(rest.screenshots.map((s) => s.id)).toEqual([first.id]);
     expect(rest.next).toBeNull();
+    expect(rest).not.toHaveProperty('failed');
+    expect(rest).not.toHaveProperty('skipped');
     expect(JSON.stringify(page)).not.toMatch(/[0-9a-f]{64}|\.png|frost-captures/);
     expect(page.screenshots[0]).toMatchObject({ kind: 'full', width: 200, height: 500, segments: 4, projectId: UNFILED_PROJECT_ID, captureId: null, rect: null, renderProfile: null, searchParams: null });
     // A tampered row is skipped (inserted raw: rows cannot be updated).

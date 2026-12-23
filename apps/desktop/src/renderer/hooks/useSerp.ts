@@ -5,6 +5,8 @@ import type { PageRef, PageStart } from '@app/specs/page-ref.spec';
 import type { SerpTabState } from '@app/specs/serp-service.schema';
 import type { ProbesState } from '@app/specs/visibility-probes.schema';
 import { ipc } from '../ipc';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
+import { answersFor, shownKey, type ShownPage } from '../page-identity';
 import { rememberIntent, rememberSerp, type SearchShown } from '../serp-view';
 import { forgetProbes, rememberProbes } from '../visibility-view';
 
@@ -46,9 +48,14 @@ export const serpActions = {
   openDestination: ({ page, engine, query }: SearchShown, destination: AiDestinationId) => ipc.serp.openDestination.mutate({ ...page, destination, engine, query }).catch(() => null),
 };
 
-/** A long-poll loop over `watch` for `tabId`, keeping the latest answer for that tab. */
-function useWatch<T extends { readonly tabId: number; readonly version: number }>(tabId: number | undefined, watch: (tabId: number, since: number) => Promise<T>, remember: (state: T) => void): T | null {
-  const [state, setState] = useState<T | null>(null);
+/**
+ * A long-poll loop over `watch` for `tab`, keeping the latest answer to a question asked for the page it shows: main
+ * is asked anew for another document or address, since its answer need not say which one it is of (`answersFor`).
+ */
+function useWatch<T extends { readonly tabId: number; readonly version: number }>(tab: ShownPage | undefined, watch: (tabId: number, since: number) => Promise<T>, remember: (state: T) => void): T | null {
+  const tabId = tab?.id;
+  const page = tab === undefined ? null : shownKey(tab);
+  const [held, setHeld] = useState<{ readonly state: T; readonly page: string | null } | null>(null);
   useEffect(() => {
     if (tabId === undefined) return;
     let live = true;
@@ -64,7 +71,7 @@ function useWatch<T extends { readonly tabId: number; readonly version: number }
           const advanced = next.version > since;
           since = next.version;
           remember(next);
-          setState(next);
+          setHeld({ state: next, page });
           const elapsed = Date.now() - started;
           if (!advanced && elapsed < MIN_IDLE_POLL_MS) await wait(MIN_IDLE_POLL_MS - elapsed);
         } catch {
@@ -77,33 +84,35 @@ function useWatch<T extends { readonly tabId: number; readonly version: number }
     return () => {
       live = false;
     };
-  }, [tabId]);
-  return state !== null && state.tabId === tabId ? state : null;
+  }, [tabId, page]);
+  return held !== null && held.state.tabId === tabId && held.page === page ? held.state : null;
 }
 
 const watchSerp = (tabId: number, sinceVersion: number) => ipc.serp.watch.query({ tabId, sinceVersion });
 const watchProbes = (tabId: number, sinceVersion: number) => ipc.serp.watchProbes.query({ tabId, sinceVersion });
 
-/** The tab's SERP state (`null` until the first answer, or without a tab). */
-export function useSerp(tabId: number | undefined): SerpTabState | null {
-  return useWatch(tabId, watchSerp, rememberSerp);
+/** The tab's SERP state (`null` until the first answer for the page it shows, or without a tab). An answer can still name another page (`serpIsCurrent`). */
+export function useSerp(tab: ShownPage | undefined): SerpTabState | null {
+  return useWatch(tab, watchSerp, rememberSerp);
 }
 
 /**
- * The tab's visibility probes (`null` until the first answer, or without a tab). Every watcher (the
+ * The visibility probes of the page the tab shows (`null` until the first answer, for a page the tab has
+ * left, or without a tab): a run is of one page, so its result goes when the tab moves on. Every watcher (the
  * Visibility panel, the Overview's AI-readiness tile) forgets the tab's remembered probes when it stops
  * watching (unmount, or another tab): once nothing watches, the palette must not trust what it last saw
  * (a run that finished since would still offer "Stop"). Stale is worse than unknown.
  */
-export function useProbes(tabId: number | undefined): ProbesState | null {
-  const state = useWatch(tabId, watchProbes, rememberProbes);
+export function useProbes(tab: ShownPage | undefined): ProbesState | null {
+  const tabId = tab?.id;
+  const state = useWatch(tab, watchProbes, rememberProbes);
   useEffect(
     () => () => {
       if (tabId !== undefined) forgetProbes(tabId);
     },
     [tabId],
   );
-  return state;
+  return state !== null && tab !== undefined && answersFor(state.url, tab.url, SNAPSHOT_LIMITS.maxUrlChars) ? state : null;
 }
 
 /**

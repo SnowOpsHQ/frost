@@ -158,5 +158,6 @@ test('retention-keep-one-version', async () => {
   await expect(activeTab()).toHaveAttribute('title', /^Counter \d+$/);
   await openChanges();
   await expect(page.getByTestId('changes-project').locator('option:checked')).toHaveText(PROJECT);
+  await page.getByTestId('changes-after').click();
   await expect(page.getByTestId('changes-version')).toHaveCount(1);
 });

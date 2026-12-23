@@ -3,6 +3,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
 import type { ProjectSummary, ProjectsAnswer } from '@app/specs/projects.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -16,8 +17,8 @@ const deferred = <T>(): Deferred<T> => {
   const promise = new Promise<T>((r) => (resolve = r));
   return { promise, resolve };
 };
-const lists: Deferred<ProjectsAnswer>[] = [];
-const forPages: Deferred<ProjectsAnswer>[] = [];
+const lists: Deferred<ProjectsAnswer | Promise<never>>[] = [];
+const forPages: Deferred<ProjectsAnswer | Promise<never>>[] = [];
 vi.mock('../ipc', () => ({
   ipc: {
     projects: {
@@ -113,5 +114,56 @@ test('picker-keeps-a-project-a-cut-list-does-not-have', async () => {
   expect(captureProject()).toBe(chosen);
   await read(3, { projects: [project(other)] });
   expect(captureProject()).toBe(P);
+  act(() => root.unmount());
+});
+
+test('picker-takes-each-answer-for-itself', async () => {
+  const other = '01890a5d-ac96-774b-bcce-b302099a8058';
+  const unread: ProjectsAnswer = { projects: [], unread: true };
+  const every: ProjectsAnswer = { projects: [{ ...project(UNFILED_PROJECT_ID), name: 'Unfiled', unfiled: true }, project(P), project(other)] };
+  const host = document.createElement('div');
+  root = createRoot(host);
+  const names = () => [...host.querySelectorAll('option')].map((option) => option.textContent);
+  const said = () => host.querySelector('[data-testid="changes-projects-failed"]')?.textContent ?? null;
+  /** Answers the last read. */
+  const answered = (all: ProjectsAnswer | Promise<never>, page: ProjectsAnswer | Promise<never>) =>
+    act(async () => {
+      lists.at(-1)!.resolve(all);
+      forPages.at(-1)!.resolve(page);
+      // A call that fails takes a few turns more to say so.
+      await new Promise((settled) => setTimeout(settled));
+    });
+  const again = () => act(() => notifyProjectsChanged());
+  act(() => root.render(createElement(ProjectPicker, { url: 'https://example.com/a' })));
+  // The projects are there, the page's own is not known: all of them are offered, and that is said.
+  await answered(every, unread);
+  expect(names()).toEqual(['Unfiled', P, other]);
+  expect(captureProject()).toBeUndefined();
+  expect(said()).toMatch(/^This page’s own project could not be worked out\. Saves go to Unfiled\./);
+  // One the user chose stays, whichever of the two is read, or fails.
+  const select = host.querySelector('select')!;
+  await act(async () => {
+    select.value = other;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  again();
+  await answered(every, Promise.reject(new Error('gone')));
+  expect([captureProject(), names()]).toEqual([other, ['Unfiled', P, other]]);
+  expect(said()).toContain(`could not be worked out. Saves go to ${other}.`);
+  again();
+  await answered(unread, { projects: [project(P)] });
+  expect([captureProject(), names()]).toEqual([other, ['Unfiled', P, other]]);
+  expect(said()).toMatch(/^Projects could not be read\. /);
+  again();
+  await answered(every, { projects: [project(P)] });
+  expect([captureProject(), said()]).toEqual([other, null]);
+  act(() => root.unmount());
+  // Without the list the page's own project is still offered, and is the default.
+  root = createRoot(host);
+  act(() => root.render(createElement(ProjectPicker, { url: 'https://example.com/a' })));
+  await answered(Promise.reject(new Error('gone')), { projects: [project(P)] });
+  expect(captureProject()).toBe(P);
+  expect(names()).toEqual(['Unfiled', P]);
+  expect(said()).toMatch(/^Projects could not be read\. /);
   act(() => root.unmount());
 });

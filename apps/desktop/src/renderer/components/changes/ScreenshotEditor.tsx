@@ -5,6 +5,7 @@ import {
   SCREENSHOT_EDIT_FULL_NOTE,
   SCREENSHOT_EDIT_LIMITS,
   SCREENSHOT_EDIT_RESULT_MESSAGES,
+  SCREENSHOT_EDIT_SAVED_BEFORE_NOTE,
   SCREENSHOT_EDIT_TOO_BIG_NOTE,
   SCREENSHOT_EDIT_TOOL_LABELS,
   SCREENSHOT_EDIT_TOOLS,
@@ -96,6 +97,9 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
   const [saving, setSaving] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const root = useRef<HTMLElement>(null);
+  /** The drawing as it is now, for an answer to what it was. */
+  const drawn = useRef(history);
+  drawn.current = history;
   const dragFrom = useRef<ScreenshotEditPoint | null>(null);
   // Clear crop, Undo and Redo go or are disabled at the last step: the editor itself takes focus (Esc, undo).
   useFocusKept(root, () => root.current);
@@ -213,7 +217,7 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
     const answer = await ipc.screenshots.saveEdit.mutate({ sourceId: entry.id, crop: edit.crop, overlay: overlay.overlay, ops: edit.ops }).catch(() => null);
     setSaving(false);
     const status: ScreenshotEditResult = answer?.status ?? 'store-failed';
-    say(status, SCREENSHOT_EDIT_RESULT_MESSAGES[status]);
+    say(status, status === 'saved' && drawn.current !== history ? SCREENSHOT_EDIT_SAVED_BEFORE_NOTE : SCREENSHOT_EDIT_RESULT_MESSAGES[status]);
     if (status === 'saved') notifyScreenshotEdited();
   };
 

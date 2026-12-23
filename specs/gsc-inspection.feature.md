@@ -112,15 +112,17 @@ The renderer imports only these plain values and the schema module's types.
   (the fragment dropped) and both cards show the answer.
 - `inspect-again-labels-the-earlier-answer` — while Google is asked again the answer below is said to be the earlier one and
   its pill has no pass or fail tone; the button that was pressed stays, `aria-disabled`, and keeps the focus.
-- `inspect-keeps-the-focus` — when Google's answer takes away the button that asked (`no-property`), the card's heading
-  has the focus: the card hears the answer itself, whatever panel it is in.
+- `inspect-keeps-the-focus` — when Google's answer takes away the button that asked (`no-property`),
+  the focus stays on the card: the card hears the answer itself, whatever panel it is in.
+- `inspect-keeps-its-focus` — the button pressed stays, `aria-disabled`, with the focus while Google is asked and
+  becomes the answer's own; an answer with none leaves the focus on its card.
 - `inspect-again-sends-fresh` — "Inspect again" sends `{ page, fresh: true }`.
-- `inspect-keeps-focus` — the button that asked keeps the focus while Google is asked.
 - `inspection-of-a-page-gone-by-leaves-the-entry` (`gsc-inspection-view.test.ts`) — `page-changed` gives back the earlier
   answer, or none.
 - `open-in-search-console-uses-main` — "Open in Search Console" calls `gsc.openInspectionLink({ url })`
   with the page URL; the link never appears in the DOM (no `href`, no text, no attribute) and the chrome
-  never opens it (`window.open` untouched); main's answer is shown as a status line.
+  never opens it (`window.open` untouched); main's answer is shown as a status line,
+  unless the card shows another page by then.
 
 ### Palette (`apps/desktop/src/renderer/__tests__/gsc-palette.test.ts`)
 - `gsc-palette-inspect` — "Inspect this page in Search Console" is offered on a web page unless main

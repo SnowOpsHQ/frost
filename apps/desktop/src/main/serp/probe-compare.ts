@@ -1,10 +1,10 @@
-import { decodeRobotsBytes, matchRobots, parseRobotsTxt, parseXRobotsTag, robotsPathOf, type RobotsFile, type XRobotsTag } from '@app/seo-core';
+import { decodeRobotsBytes, matchRobots, parseRobotsTxt, parseXRobotsTag, robotsPathOf, wordsRead, type RobotsFile, type XRobotsTag } from '@app/seo-core';
 import { ROBOTS_ALLOW_ALL_OUTCOMES, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 import type { RobotsFetch } from '@app/specs/seo-snapshot.spec';
 import { parseWebUrl } from '@app/specs/web-url.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { PROBE_BASELINE, PROBE_DIFF_FACTS, PROBE_DIFF_TOLERANCE, PROBE_SETTLED_OUTCOMES, PROBE_TEXT_SIMILARITY, probeAgent, type ProbeAgent, type ProbeAgentId, type ProbeCanonicalConflict, type ProbeDiffFact } from '@app/specs/visibility-probes.spec';
-import { PROBE_DIRECTIVE_LIMITS, type ProbeCanonicals, type ProbeDiff, type ProbeDirectives, type ProbeRobots, type ProbeRobotsAnswer, type ProbeRow } from '@app/specs/visibility-probes.schema';
+import { PROBE_DIRECTIVE_LIMITS, type ProbeCanonicals, type ProbeDiff, type ProbeDirectives, type ProbeRobots, type ProbeRobotsAnswer, type ProbeRow, type ProbeUnread } from '@app/specs/visibility-probes.schema';
 
 // What each probed agent is told, and how its answer differs from the browser's (spec
 // `visibility-probes.spec.ts`, Reading an agent's answer and Against the baseline; acceptance
@@ -48,27 +48,26 @@ export function pendingRow(agent: ProbeAgentId): ProbeRow {
 
 // ---- Directives ---------------------------------------------------------------------------------
 
-/** Unique directives, in order, cut to the schema's caps. */
-const capped = (values: Iterable<string>): string[] => {
-  const out: string[] = [];
-  for (const value of values) {
-    const directive = value.slice(0, maxDirectiveChars);
-    if (directive !== '' && !out.includes(directive)) out.push(directive);
-    if (out.length >= maxDirectives) break;
-  }
-  return out;
+/** What decides a verdict. */
+const DECIDING = ['noindex', 'nofollow', 'none'];
+
+/** Unique directives, in order, cut to the schema's caps for showing: of more than fit, those that decide a verdict come first. */
+const capped = (values: readonly string[]): string[] => {
+  const all = [...new Set(values.map((value) => value.slice(0, maxDirectiveChars)).filter((directive) => directive !== ''))];
+  return all.length <= maxDirectives ? all : [...all.filter((directive) => DECIDING.includes(directive)), ...all.filter((directive) => !DECIDING.includes(directive))].slice(0, maxDirectives);
 };
 
-/** A meta robots `content` as directives: comma-separated, trimmed, lowercased, each without its `:value`. */
-export function directivesOf(content: string): string[] {
-  return content
-    .split(',')
-    .map((part) => {
-      const lower = part.trim().toLowerCase();
-      const colon = lower.indexOf(':');
-      return (colon < 0 ? lower : lower.slice(0, colon)).trim();
-    })
-    .filter((part) => part !== '');
+/**
+ * A meta robots `content` as directives: comma-separated, trimmed, lowercased, each without its `:value`.
+ * `cut`: it went on, so of its last one only a word that decides counts (`wordsRead`, as `parseXRobotsTag`).
+ */
+export function directivesOf(content: string, cut = false): string[] {
+  const parts = content.split(',').map((part) => {
+    const lower = part.trim().toLowerCase();
+    const colon = lower.indexOf(':');
+    return (colon < 0 ? lower : lower.slice(0, colon)).trim();
+  });
+  return wordsRead(parts, cut);
 }
 
 /**
@@ -76,9 +75,9 @@ export function directivesOf(content: string): string[] {
  * `PROBE_SEPARATE_HEADERS`) as tags. Each value is read on its own: a `name:` prefix that is not a
  * valued directive scopes the directives after it, until the next one; directives before any prefix
  * are general (`parseXRobotsTag` reads each run). So `googlebot: nofollow` and a separate `noindex`
- * are Googlebot's `nofollow` and everyone's `noindex`.
+ * are Googlebot's `nofollow` and everyone's `noindex`. `cut`: the header went on past what was kept.
  */
-export function xRobotsTags(kept: string | null): XRobotsTag[] {
+export function xRobotsTags(kept: string | null, cut = false): XRobotsTag[] {
   if (kept === null) return [];
   const runs: string[][] = [];
   for (const value of kept.split('\n')) {
@@ -91,43 +90,58 @@ export function xRobotsTags(kept: string | null): XRobotsTag[] {
       first = false;
     }
   }
-  return runs.map((run) => parseXRobotsTag(run.join(','))).filter((tag) => tag.agent !== null || tag.directives.length > 0);
+  return runs.map((run, i) => parseXRobotsTag(run.join(','), cut && i === runs.length - 1)).filter((tag) => tag.agent !== null || tag.directives.length > 0);
 }
 
 /**
  * The canonicals an answer names: the HTML's (in order, distinct), the `Link` header's, the
- * conflicts between them, and the effective one (the HTML's first, else the header's).
+ * conflicts between them, and the effective one (the HTML's first, else the header's). `cut`: the HTML may
+ * name more than `html`, so one not among them is no conflict.
  */
-export function canonicalsOf(html: readonly string[], header: string | null): { canonical: string | null; canonicals: ProbeCanonicals } {
-  const distinct = [...new Set(html.filter((url) => url !== ''))].slice(0, SNAPSHOT_LIMITS.maxRepeated);
+export function canonicalsOf(html: readonly string[], header: string | null, cut = false): { canonical: string | null; canonicals: ProbeCanonicals } {
+  const distinct = [...new Set(html.filter((url) => url !== ''))];
   const conflicts: ProbeCanonicalConflict[] = [];
   if (distinct.length > 1) conflicts.push('several-html');
-  if (distinct.length > 0 && header !== null && !distinct.includes(header)) conflicts.push('html-vs-header');
-  return { canonical: distinct[0] ?? header, canonicals: { html: distinct, header, conflicts } };
+  if (distinct.length > 0 && header !== null && !cut && !distinct.includes(header)) conflicts.push('html-vs-header');
+  return { canonical: distinct[0] ?? header, canonicals: { html: distinct.slice(0, SNAPSHOT_LIMITS.maxRepeated), header, conflicts } };
 }
 
-/** One `<meta name content>` of the page (`name` compared lowercased). */
+/** One `<meta name content>` of the page (`name` compared lowercased); `truncated`: its content went on. */
 export interface ProbeMeta {
   readonly name: string;
   readonly content: string;
+  readonly truncated?: boolean;
 }
 
-/** What `agent` obeys of the page's meta robots tags (`null`: no body read) and `X-Robots-Tag`s, and its effective verdicts. */
-export function agentDirectives(agent: ProbeAgent, metas: readonly ProbeMeta[] | null, tags: readonly XRobotsTag[]): { metaRobots: ProbeDirectives | null; xRobotsTag: ProbeDirectives; noindex: boolean; nofollow: boolean } {
+/**
+ * What `agent` obeys of the page's meta robots tags (`null`: no body read) and `X-Robots-Tag`s, and its
+ * effective verdicts, from every directive read. `cut`: a header or a tag it may obey was left out, wholly or in
+ * part. A directive not seen then, or in a tag cut itself, is `unread`.
+ */
+export function agentDirectives(
+  agent: ProbeAgent,
+  metas: readonly ProbeMeta[] | null,
+  tags: readonly XRobotsTag[],
+  cut = false,
+): { metaRobots: ProbeDirectives | null; xRobotsTag: ProbeDirectives; noindex: boolean; nofollow: boolean; unread?: ProbeUnread } {
   const own = agent.metaNames.filter((name) => name !== 'robots');
-  const metaRobots =
-    metas === null
-      ? null
-      : {
-          general: capped(metas.filter((meta) => meta.name.toLowerCase() === 'robots').flatMap((meta) => directivesOf(meta.content))),
-          agent: capped(metas.filter((meta) => own.includes(meta.name.toLowerCase())).flatMap((meta) => directivesOf(meta.content))),
-        };
-  const xRobotsTag = {
-    general: capped(tags.filter((tag) => tag.agent === null).flatMap((tag) => tag.directives)),
-    agent: capped(tags.filter((tag) => tag.agent !== null && own.includes(tag.agent)).flatMap((tag) => tag.directives)),
+  const general = (metas ?? []).filter((meta) => meta.name.toLowerCase() === 'robots');
+  const scoped = (metas ?? []).filter((meta) => own.includes(meta.name.toLowerCase()));
+  const said = (list: readonly ProbeMeta[]) => list.flatMap((meta) => directivesOf(meta.content, meta.truncated));
+  const meta = { general: said(general), agent: said(scoped) };
+  const header = {
+    general: tags.filter((tag) => tag.agent === null).flatMap((tag) => tag.directives),
+    agent: tags.filter((tag) => tag.agent !== null && own.includes(tag.agent)).flatMap((tag) => tag.directives),
   };
-  const all = [...(metaRobots ? [...metaRobots.general, ...metaRobots.agent] : []), ...xRobotsTag.general, ...xRobotsTag.agent];
-  return { metaRobots, xRobotsTag, noindex: all.includes('noindex') || all.includes('none'), nofollow: all.includes('nofollow') || all.includes('none') };
+  const all = new Set([...meta.general, ...meta.agent, ...header.general, ...header.agent]);
+  const verdicts = { noindex: all.has('noindex') || all.has('none'), nofollow: all.has('nofollow') || all.has('none') };
+  const unread = cut || [...general, ...scoped].some((tag) => tag.truncated) ? (['noindex', 'nofollow'] as const).filter((fact) => !verdicts[fact]) : [];
+  return {
+    metaRobots: metas === null ? null : { general: capped(meta.general), agent: capped(meta.agent) },
+    xRobotsTag: { general: capped(header.general), agent: capped(header.agent) },
+    ...verdicts,
+    ...(unread.length > 0 ? { unread } : {}),
+  };
 }
 
 // ---- robots.txt ---------------------------------------------------------------------------------
@@ -184,25 +198,33 @@ export function textSimilarity(a: readonly number[] | null, b: readonly number[]
 const hopsDiffer = (a: ProbeRow['hops'], b: ProbeRow['hops']): boolean => a.length !== b.length || a.some((hop, i) => hop.url !== b[i]!.url || hop.status !== b[i]!.status);
 /** `|value − base| / max(base, 1)` above `share`. */
 const beyond = (value: number, base: number, share: number): boolean => Math.abs(value - base) / Math.max(base, 1) > share;
+/** The page was cut before its end: a tag not seen in it may still be there. */
+const tagsCut = (row: ProbeRow): boolean => row.truncated || row.partial;
+/** What `row` was not seen to say of `fact` may still be there: its page, or what would say it, was cut. */
+const unseen = (row: ProbeRow, fact: ProbeUnread[number]): boolean => tagsCut(row) || row.unread?.includes(fact) === true;
+/** Whether `row`'s canonical may be another one: none seen, or only the header's while the HTML's, which comes first, may be past the cut. */
+const canonicalUnsure = (row: ProbeRow): boolean => (row.canonical === null ? unseen(row, 'canonical') : tagsCut(row) && row.canonicals?.html.length === 0);
 
 /**
  * `row`'s differences from `base` (the baseline's row), in `PROBE_DIFF_FACTS` order; `null` until
  * both have settled. Status and the robots.txt verdict always; the final URL when both have one; the
- * redirects when the hops differ; `noindex` when both had a response; the canonical when both bodies
- * were read or both name one; the word count, size and text (`textSimilarity` below
+ * redirects when the hops differ; `noindex` and `nofollow` when both had a response; the canonical when
+ * both bodies were read or both name one (what a cut page, header or tag was not seen to say is no difference); the word count, size and text (`textSimilarity` below
  * `minSimilarity`) when both bodies were read, with `contentTruncated` when either was cut.
  */
 export function diffRow(base: ProbeRow, row: ProbeRow, tolerance: typeof PROBE_DIFF_TOLERANCE = PROBE_DIFF_TOLERANCE, similarity: typeof PROBE_TEXT_SIMILARITY = PROBE_TEXT_SIMILARITY): ProbeDiff | null {
   if (!SETTLED.has(base.outcome) || !SETTLED.has(row.outcome)) return null;
   const read = base.outcome === 'ok' && row.outcome === 'ok';
   const textSimilarityOf = read ? (base.textHash !== null && base.textHash === row.textHash ? 1 : textSimilarity(base.textSignature, row.textSignature)) : null;
+  const said = (fact: 'noindex' | 'nofollow'): boolean => base[fact] !== null && row[fact] !== null && base[fact] !== row[fact] && !unseen(base[fact] ? row : base, fact);
   const differs: Record<ProbeDiffFact, boolean> = {
     status: base.status !== row.status,
     finalUrl: base.finalUrl !== null && row.finalUrl !== null && base.finalUrl !== row.finalUrl,
     redirects: hopsDiffer(base.hops, row.hops),
     robots: (base.robots?.verdict ?? null) !== (row.robots?.verdict ?? null),
-    noindex: base.noindex !== null && row.noindex !== null && base.noindex !== row.noindex,
-    canonical: (read || (base.canonical !== null && row.canonical !== null)) && base.canonical !== row.canonical,
+    noindex: said('noindex'),
+    nofollow: said('nofollow'),
+    canonical: (read || (base.canonical !== null && row.canonical !== null)) && !canonicalUnsure(base) && !canonicalUnsure(row) && base.canonical !== row.canonical,
     wordCount: read && base.wordCount !== null && row.wordCount !== null && beyond(row.wordCount, base.wordCount, tolerance.wordShare),
     bytes: read && beyond(row.bytes, base.bytes, tolerance.byteShare),
     text: textSimilarityOf !== null && textSimilarityOf < similarity.minSimilarity,

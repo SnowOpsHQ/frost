@@ -157,6 +157,16 @@ describe('AI readiness views', () => {
     expect(aiTileView(null, null).state).toBe('pending');
   });
 
+  test('reachability-of-a-page-read-in-part', async () => {
+    const run = probes();
+    const rows = run.rows.map((row) => (row.agent === 'oai-searchbot' ? { ...row, partial: true } : row));
+    await render(createElement(AiReadiness, { audit: audit(), probes: { ...run, rows } }));
+    // The check counts it as before; its words say what it rests on.
+    const agents = all('[data-testid="ai-agent"]', check('agent-reachability'));
+    expect(agents.map((agent) => [agent.dataset.agent === 'oai-searchbot', agent.textContent!.includes(COPY.reachInPart)])).toEqual(agents.map((agent) => [agent.dataset.agent === 'oai-searchbot', agent.dataset.agent === 'oai-searchbot']));
+    expect(agents.some((agent) => agent.dataset.agent === 'oai-searchbot')).toBe(true);
+  });
+
   test('llms-txt-findings-inert', async () => {
     const title = '<a href="https://evil.example/">Click</a> <img src=x onerror=alert(1)> ‮evil';
     await render(createElement(AiReadiness, { audit: audit(), probes: probes(llms({ outcome: 'malformed', findings: ['no-links', 'links-not-markdown'], title })) }));

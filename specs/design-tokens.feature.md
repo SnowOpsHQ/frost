@@ -904,7 +904,11 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   a 2px `--warn` edge on its left (it was a 13% `--caution` tint and an inset box-shadow, which forced
   colours drop: the edge is a border they draw), and an agent column that differs heads in `--warn-ink`
   with a 2px `--warn` underline (it was `--caution` alone); the robots.txt notes `--text-small`. No row
-  in these panels is hoverable, so no tinted badge lies over `--bg-hover`. No markup changed.
+  in these panels is hoverable, so no tinted badge lies over `--bg-hover`. No markup changed. (Surface
+  polish 8 redrew both panels: SERP's search, domain switch, types and results are `serp-panel.css`'s,
+  one map of the page in place of the parameter grid, the composition card and the ownership table;
+  Visibility's differences, agents and table are `visibility-panel.css`'s. The chosen domain is
+  `--bg-selected` with a `--text-muted` edge, `Highlight` under forced colours.)
 
 - **The Changes panel, Projects, Rankings, Inspector and the screenshot editor** (what the components in
   `components/changes/` render: `changes-panel.feature.md`, `changes-capture.feature.md`,
@@ -913,7 +917,9 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   board (buttons, field, segmented control, chips and badges), where they agree; no screen draws them.
   Each prefix has its `SIGNAL_SURFACES` entry: `.changes` (Capture now and the project picker, the
   history, the diff, the screenshots; the pick hint `.changes-shot-selecting` is the Inspector's too),
-  `.inspector`, `.shot-editor`, and `.projects` and `.retention` in `styles.css`; in `rankings.css`
+  `.inspector`, `.shot-editor`, and `.projects` and `.retention` in `styles.css` (since surface polish 8
+  the Changes panel's timeline, diff and screenshots card are `changes-panel.css`'s, and the
+  Inspector's views, search, tree and details `inspector-panel.css`'s: only its sources stay); in `rankings.css`
   `.rankings`, `.compare`, and a class list for `.projects-*` with `.project-settings-*` (Settings has
   no type of its own). No rule elsewhere is theirs alone;
   the `.page-column … > .page-area` rules of the Projects sheet and the shot editor are layout the chrome's
@@ -1018,7 +1024,9 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   18px) stays a layout constant. A feature stylesheet loads before `styles.css` (its component imports it,
   inside `App`), so a shared control's rule there wins a tie: a rule of these sheets that changes a
   shared control (`.panel-button`, `.seo-chip-button`, `.seo-select`) outweighs it by naming both classes,
-  and its guard entries read `styles.css` after the stylesheet (`loadsBefore`). **Search Console:** the
+  and its guard entries read `styles.css` after the stylesheet (`loadsBefore`). **Search Console** (surface
+  polish 8 since put its scope and dates on one row, its totals, chart and note in one `.sheet-card`, the
+  chosen total on `--bg-subtle` under a 2px `--text` line, and its queries in one table): the
   panel's cards stand `--space-4` apart; its property line `--text-small`, its label `--text-caps`; the
   month and filter selects are the panels' select at `--text-small`, a filter in force an `--accent` edge
   and text; the custom dates in force or open a pressed chip (`--accent` on `--accent-soft`, an `--accent`
@@ -1163,7 +1171,11 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
     probe table (Visibility) shared the wrap but none of these rules; since UI polish round 2 it has no
     wrap and lays itself out (below). The
     parameter grid above it holds at 300px (it broke twice in #49).
-  - **Search Console's controls:** the range row wraps (`flex-wrap`), "More ranges…" at its own width, its
+  - **Surface polish 8** replaced three of the parts below and above: SERP's ownership table is a row per
+    domain that wraps its name; Search Console's range is one button that opens every range, and its
+    country and device selects are in the filters' panel; Changes' versions are two points on a line,
+    each opening its list. `NARROW_PANEL_FITS` names what fits now.
+  - **Search Console's controls** (as this work left them): the range row wraps (`flex-wrap`), "More ranges…" at its own width, its
     longest preset's (no longer capped at 45% of the row; no `min-width: 0`), never wider than the row. The
     filters are a split fixed by the stylesheet, whatever is chosen and on every OS: the country and device
     selects in two equal columns (`grid-template-columns: repeat(2, minmax(0, 1fr))`, `min-width: 0`), a

@@ -21,16 +21,22 @@ export interface GscData {
   readonly answers: GscAnswers | null;
   /** `answers` are an earlier scope's or range's, shown while the current read runs. */
   readonly pending: boolean;
+  /** The request `answers` are of (`null`: none). */
+  readonly answered: GscRequest | null;
   /** A request is waiting for its answers. */
   readonly loading: boolean;
   /** The countries with data for the page (the current read's, or the page's last while it reads); `null`: none. */
   readonly countries: GscCountriesAnswer | null;
+  /** `countries` are not of the current read yet: an earlier device's or range's, or none. */
+  readonly countriesPending: boolean;
   /** Reads the current request again, at once. */
   readonly retry: () => void;
 }
 
 interface HeldCountries {
   readonly page: string;
+  /** The read it answers (`countriesKey`). */
+  readonly key: string;
   readonly answer: GscCountriesAnswer;
 }
 
@@ -73,7 +79,7 @@ export function useGscData(request: GscRequest | null): GscData {
         .query(gscCountriesQuery(request))
         .catch((): GscCountriesAnswer => FAILED)
         .then((answer) => {
-          if (live) setCountries({ page, answer });
+          if (live) setCountries({ page, key: listKey, answer });
         });
     }, GSC_READ_DEBOUNCE_MS);
     return () => {
@@ -87,8 +93,10 @@ export function useGscData(request: GscRequest | null): GscData {
   return {
     answers: shown.answers,
     pending: shown.pending,
+    answered: shown.answers === null ? null : held!.request,
     loading: key !== null && !current,
     countries: request !== null && countries !== null && countries.page === pageKey(request) ? countries.answer : null,
+    countriesPending: listKey !== null && countries?.key !== listKey,
     retry: () => setAttempt((n) => n + 1),
   };
 }

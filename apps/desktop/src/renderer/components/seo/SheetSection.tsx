@@ -56,10 +56,19 @@ export function useKept<T>(id: string, start: T, lead?: T): [T, (value: T) => vo
   return [value, keep];
 }
 
-/** A native disclosure that stays as the reader left it (`useKept`). `id`: unique in the sheet; `start`: open to begin with. */
-export function KeptDetails({ id, start = false, ...props }: { readonly id: string; readonly start?: boolean } & Omit<ComponentProps<'details'>, 'id' | 'open' | 'onToggle'>) {
+/** A native disclosure that stays as the reader left it (`useKept`). `id`: unique in the sheet; `start`: open to begin with; `onShown`: told of each turn. */
+export function KeptDetails({ id, start = false, onShown, ...props }: { readonly id: string; readonly start?: boolean; readonly onShown?: (shown: boolean) => void } & Omit<ComponentProps<'details'>, 'id' | 'open' | 'onToggle'>) {
   const [shown, setShown] = useKept(`details:${id}`, start);
-  return <details {...props} open={shown} onToggle={(event) => setShown(event.currentTarget.open)} />;
+  return (
+    <details
+      {...props}
+      open={shown}
+      onToggle={(event) => {
+        setShown(event.currentTarget.open);
+        onShown?.(event.currentTarget.open);
+      }}
+    />
+  );
 }
 
 /** The card that holds a panel's `SheetSection`s, a hairline between them. */
