@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { RETENTION_MODES, type RetentionMode } from '@app/specs/capture-db.spec';
 import { PURGE_LOG_LIMIT, PURGE_LOG_NOTE, RETENTION_LABELS, RETENTION_REFUSAL_MESSAGES, RETENTION_VALUE_BOUNDS, USAGE_NOTE, purgesNothing, type PurgeLogEntry, type RetentionPreviewAnswer, type UsageAnswer } from '@app/specs/retention.spec';
 import { PROJECT_SETTINGS_TEXT } from '@app/specs/projects.spec';
@@ -20,6 +20,7 @@ import {
   type KeptChange,
   type RetentionForm,
 } from '../../projects-view';
+import { useWriting } from './project-writes';
 import { notifyProjectsChanged } from './projects-sheet';
 import { WaitButton } from '../WaitButton';
 import '../../projects.css';
@@ -60,7 +61,8 @@ export function Retention({
   const id = useId();
   // The form shows the saved policy, as main answers it, and follows it until another one is typed.
   const policyKey = `${retention.mode} ${retention.value ?? ''}`;
-  const { form, edit, save: keep } = useStoredForm<RetentionForm>(retentionFormOf(retention), policyKey, (now) => !retentionFormChanged(now, retention));
+  const [saving, whileSaving] = useWriting(projectId, 'retention');
+  const { form, edit, save: keep } = useStoredForm<RetentionForm>(retentionFormOf(retention), policyKey, (now) => !retentionFormChanged(now, retention), saving);
   const [read, setRead] = useState<RetentionPreviewAnswer | null | undefined>(undefined);
   // Only of the saved policy: one made for another says what this one would not remove.
   const preview = read?.status === 'ok' && !samePolicy(read.policy, retention) ? undefined : read;
@@ -68,11 +70,10 @@ export function Retention({
   const [entries, setEntries] = useState<PurgeLogEntry[] | null | undefined>(undefined);
   const [compacted, setCompacted] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [working, setWorking] = useState(false);
-  /** Which policy is stored is not known until main answers. */
-  const [saving, setSaving] = useState(false);
-  const [generation, setGeneration] = useState(0);
-  const refresh = useCallback(() => setGeneration((n) => n + 1), []);
+  const [purging, whilePurging] = useWriting(projectId, 'purge');
+  // The database is every project's.
+  const [compacting, whileCompacting] = useWriting(null, 'compact');
+  const working = purging || compacting;
 
   useEffect(() => {
     let live = true;
@@ -89,7 +90,7 @@ export function Retention({
     return () => {
       live = false;
     };
-  }, [projectId, refreshKey, generation]);
+  }, [projectId, refreshKey]);
 
   const choose = (mode: RetentionMode) => edit((current) => ({ mode, value: mode !== 'forever' && current.value.trim() === '' ? DEFAULT_VALUE[mode] : current.value }));
   const save = async (event: FormEvent) => {
@@ -97,39 +98,30 @@ export function Retention({
     const parsed = retentionFromForm(form);
     if ('problem' in parsed) return say(parsed.problem);
     const kept = keep();
-    setSaving(true);
-    const answer = await ipc.projects.setRetention.mutate({ projectId, policy: parsed.policy }).catch(() => null);
-    setSaving(false);
-    kept(answer?.status === 'ok' ? retentionFormOf(parsed.policy) : null);
-    say(answer === null ? 'The policy could not be saved. Try again.' : answer.status === 'ok' ? 'Retention saved.' : RETENTION_REFUSAL_MESSAGES[answer.reason]);
-    // The project is read again, and with it (`refreshKey`) these figures: once.
-    onChanged(answer?.status === 'ok' ? { project: { retention: parsed.policy } } : undefined);
-  };
-  /** Runs `run` with the buttons waiting and says its outcome; then `reread` (if any) reads the figures again. */
-  const act = async (run: () => Promise<string>, reread?: () => void) => {
-    setWorking(true);
-    try {
-      say(await run());
-    } finally {
-      setWorking(false);
-      reread?.();
-    }
+    // Which policy is stored is not known until main answers.
+    await whileSaving(async () => {
+      const answer = await ipc.projects.setRetention.mutate({ projectId, policy: parsed.policy }).catch(() => null);
+      kept(answer?.status === 'ok' ? retentionFormOf(parsed.policy) : null);
+      say(answer === null ? 'The policy could not be saved. Try again.' : answer.status === 'ok' ? 'Retention saved.' : RETENTION_REFUSAL_MESSAGES[answer.reason]);
+      // The project is read again, and with it (`refreshKey`) these figures: once.
+      onChanged(answer?.status === 'ok' ? { project: { retention: parsed.policy } } : undefined);
+    });
   };
   const purge = () =>
-    act(async () => {
-      const text = purgeNowText(await ipc.projects.purgeNow.mutate({ projectId }).catch(() => null));
+    whilePurging(async () => {
+      say(purgeNowText(await ipc.projects.purgeNow.mutate({ projectId }).catch(() => null)));
       // The Changes panel reads its history and screenshots again; the project is read again, and
       // with it (`refreshKey`) these figures.
       notifyProjectsChanged();
       onChanged();
-      return text;
     });
   const compact = () =>
-    act(async () => {
+    whileCompacting(async () => {
       const text = compactText(await ipc.projects.compact.mutate().catch(() => null));
       setCompacted(text);
-      return text;
-    }, refresh);
+      say(text);
+      onChanged();
+    });
 
   const bounded = form.mode === 'forever' ? null : RETENTION_VALUE_BOUNDS[form.mode];
   const unsaved = retentionFormChanged(form, retention);

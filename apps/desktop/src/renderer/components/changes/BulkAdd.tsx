@@ -7,6 +7,7 @@ import { EMPTY_BULK_FORM, QUERY_ENGINES, TAGS_TEXT_MAX_CHARS, bulkAddNote, bulkF
 import { useDraft } from '../../hooks/useDraft';
 import { useEscLayer } from '../../hooks/useEscLayer';
 import { WaitButton } from '../WaitButton';
+import { useWriting } from './project-writes';
 import '../../rankings.css';
 
 // The Bulk add dialog (Phase 10 Task 7; acceptance `projects.feature.md`, The sheet; plan Decision 8):
@@ -35,7 +36,7 @@ export function BulkAdd({
   const [form, setForm] = useState<Omit<BulkForm, 'text'>>(EMPTY_BULK_FORM);
   /** Its own draft: another engine or country chosen while main adds the queries does not keep them here. */
   const queries = useDraft(EMPTY_BULK_FORM.text);
-  const [sending, setSending] = useState(false);
+  const [sending, whileSending] = useWriting(projectId, 'bulk add');
   const [outcomes, setOutcomes] = useState<BulkOutcomeRow[]>([]);
   const text = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -54,16 +55,13 @@ export function BulkAdd({
     if ('problem' in parsed) return say(parsed.problem);
     if (sending) return;
     const untouched = queries.sent();
-    setSending(true);
-    try {
+    await whileSending(async () => {
       const answer = await projectsActions.addSearches(projectId, parsed.input);
       say(bulkResultText(answer));
       setOutcomes(bulkOutcomeRows(answer));
       if (answer?.status === 'done' && answer.lines.some((line) => line.added > 0) && untouched()) queries.set('');
       onChanged();
-    } finally {
-      setSending(false);
-    }
+    });
   };
   const dialog = useRef<HTMLElement>(null);
   useEscLayer(dialog, true, onClose);

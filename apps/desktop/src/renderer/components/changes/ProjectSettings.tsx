@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
+import { useId, type FormEvent, type ReactNode } from 'react';
 import { CADENCE_TEXT, CAPTURE_SCHEDULE_NOTE } from '@app/specs/capture-schedule.spec';
 import { PROJECT_SETTINGS_TEXT, SITE_INPUT_MAX_CHARS, type ProjectCompetitor, type ProjectSummary, type SetSiteAnswer } from '@app/specs/projects.spec';
 import { useDraft, useStoredForm } from '../../hooks/useDraft';
@@ -24,6 +24,7 @@ import {
   type SiteForm,
 } from '../../projects-view';
 import { WaitButton } from '../WaitButton';
+import { useWriting } from './project-writes';
 import '../../projects.css';
 
 // A project's Settings view (Phase 10 Task 7; acceptance `projects.feature.md`, The sheet): rows with a
@@ -48,23 +49,19 @@ function Text({ value, className, testId }: { readonly value: string; readonly c
 
 function SiteRows({ project, onChanged, say }: { readonly project: ProjectSummary; readonly onChanged: (kept?: KeptChange) => void; readonly say: (text: string) => void }) {
   const id = useId();
+  const [saving, whileSaving] = useWriting(project.id, 'site');
   // The form shows the stored site, and follows it (a save elsewhere) until a domain is typed.
-  const { form, edit, save: keep } = useStoredForm<SiteForm>(siteFormOf(project.site), project.site?.domain ?? '', (now, stored) => now.domain.trim() === stored.domain);
-  const [saving, setSaving] = useState(false);
+  const { form, edit, save: keep } = useStoredForm<SiteForm>(siteFormOf(project.site), project.site?.domain ?? '', (now, stored) => now.domain.trim() === stored.domain, saving);
   // With a site the switch shows, and saves, the stored value; with none it goes with the domain.
   const subdomains = project.site?.subdomains ?? form.subdomains;
   const current = { domain: form.domain, subdomains };
-  const send = async (domain: string | null, withSubdomains: boolean): Promise<SetSiteAnswer | null> => {
-    setSaving(true);
-    try {
+  const send = (domain: string | null, withSubdomains: boolean): Promise<SetSiteAnswer | null> =>
+    whileSaving(async () => {
       const answer = await projectsActions.setSite(project.id, domain, withSubdomains);
       say(siteText(answer));
       if (answer?.status === 'ok') onChanged({ project: { site: answer.site } });
       return answer;
-    } finally {
-      setSaving(false);
-    }
-  };
+    });
   /** Saves the site as typed (`null`: clears it) and shows what main kept, unless more was typed meanwhile. */
   const saveSite = async (domain: string | null) => {
     const kept = keep();
@@ -149,35 +146,28 @@ function SiteRows({ project, onChanged, say }: { readonly project: ProjectSummar
 function CompetitorsRow({ projectId, competitors, onChanged, say }: { readonly projectId: string; readonly competitors: readonly ProjectCompetitor[]; readonly onChanged: (kept?: KeptChange) => void; readonly say: (text: string) => void }) {
   const id = useId();
   const { value: input, edit: setInput, set: resetInput, sent } = useDraft('');
-  const [busy, setBusy] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const [busy, whileAdding] = useWriting(projectId, 'competitor added');
+  // One remove at a time: Remove waits until main answered.
+  const [removing, whileRemoving] = useWriting(projectId, 'competitor removed');
   const room = competitorRoom(competitors.length);
   const add = async (event: FormEvent) => {
     event.preventDefault();
     const parsed = competitorFromInput(input);
     if ('problem' in parsed) return say(parsed.problem);
     const untouched = sent();
-    setBusy(true);
-    try {
+    await whileAdding(async () => {
       const answer = await projectsActions.addCompetitor(projectId, parsed.domain);
       say(addCompetitorText(answer, competitors));
       if (answer?.status === 'added' && untouched()) resetInput('');
-      onChanged(answer?.status === 'added' ? { competitors: [...competitors.filter((entry) => entry.id !== answer.competitor.id), answer.competitor] } : undefined);
-    } finally {
-      setBusy(false);
-    }
+      onChanged(answer?.status === 'added' ? { competitor: { added: answer.competitor } } : undefined);
+    });
   };
-  const remove = async (competitor: ProjectCompetitor) => {
-    // One remove at a time: Remove waits until main answered.
-    setRemoving(true);
-    try {
+  const remove = (competitor: ProjectCompetitor) =>
+    whileRemoving(async () => {
       const answer = await projectsActions.removeCompetitor(projectId, competitor.id);
       say(removeCompetitorText(answer));
-      onChanged(answer?.status === 'ok' ? { competitors: competitors.filter((entry) => entry.id !== competitor.id) } : undefined);
-    } finally {
-      setRemoving(false);
-    }
-  };
+      onChanged(answer?.status === 'ok' ? { competitor: { removed: competitor.id } } : undefined);
+    });
   return (
     <li className="row-card-row">
       <div className="row-card-text">
@@ -228,30 +218,24 @@ function CompetitorsRow({ projectId, competitors, onChanged, say }: { readonly p
 
 function CadenceRow({ project, onChanged, say }: { readonly project: ProjectSummary; readonly onChanged: (kept?: KeptChange) => void; readonly say: (text: string) => void }) {
   const id = useId();
-  const [saving, setSaving] = useState(false);
+  const [saving, whileSaving] = useWriting(project.id, 'cadence');
   const choose = async (value: string) => {
     const cadence = cadenceOf(value);
     if (saving || cadence === null || cadence === project.cadence) return;
-    setSaving(true);
-    try {
+    await whileSaving(async () => {
       // Main may ask the disclosure first; Cancel changes nothing, and the menu shows the stored cadence again.
       const answer = await projectsActions.setCadence(project.id, cadence);
       say(cadenceText(answer));
       onChanged(answer?.status === 'ok' ? { project: { cadence } } : undefined);
-    } finally {
-      setSaving(false);
-    }
+    });
   };
   const setAuto = async (on: boolean) => {
     if (saving || project.cadence === 'off') return;
-    setSaving(true);
-    try {
+    await whileSaving(async () => {
       const answer = await projectsActions.setAutoCapture(project.id, on);
       say(refusalText(answer) ?? CADENCE_TEXT.saved);
       onChanged(answer?.status === 'ok' ? { project: { autoCapture: on } } : undefined);
-    } finally {
-      setSaving(false);
-    }
+    });
   };
   return (
     <li className="row-card-row">

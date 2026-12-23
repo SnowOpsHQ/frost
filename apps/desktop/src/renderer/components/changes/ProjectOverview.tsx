@@ -47,6 +47,7 @@ import { isolatedTooltip } from '../../seo-view';
 import { StatusMark } from '../StatusMark';
 import { WaitButton } from '../WaitButton';
 import { BulkAdd } from './BulkAdd';
+import { useWriting } from './project-writes';
 import { notifyProjectsChanged } from './projects-sheet';
 import '../../projects.css';
 
@@ -70,7 +71,7 @@ function Text({ value, className, testId }: { readonly value: string; readonly c
 }
 
 /** An entry's tags, edited inline: comma-separated, read as main reads them (`normalizeTags`). */
-function TagEditor({ label, tags, onSave, onDone, onCancel }: { readonly label: string; readonly tags: readonly string[]; readonly onSave: (tags: string[]) => Promise<boolean>; readonly onDone: () => void; readonly onCancel: () => void }) {
+function TagEditor({ label, tags, saving, onSave, onDone, onCancel }: { readonly label: string; readonly tags: readonly string[]; readonly saving: boolean; readonly onSave: (tags: string[]) => Promise<boolean>; readonly onDone: () => void; readonly onCancel: () => void }) {
   const stored = tagsTextOf(tags);
   const { value: text, edit: setText, set: showText, sent } = useDraft(stored);
   // Not edited since it opened: it shows the tags as they are stored now.
@@ -79,7 +80,6 @@ function TagEditor({ label, tags, onSave, onDone, onCancel }: { readonly label: 
     if (unedited()) showText(stored);
   }, [stored, unedited, showText]);
   const [problem, setProblem] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const noteId = useId();
   const editor = useRef<HTMLFormElement>(null);
   const save = async (event: FormEvent) => {
@@ -88,13 +88,8 @@ function TagEditor({ label, tags, onSave, onDone, onCancel }: { readonly label: 
     if ('problem' in parsed) return setProblem(parsed.problem);
     setProblem(null);
     const untouched = sent();
-    setSaving(true);
-    try {
-      // Closed (and maybe opened again) or typed on meanwhile: what is open now stays.
-      if ((await onSave(parsed.tags)) && editor.current !== null && untouched()) onDone();
-    } finally {
-      setSaving(false);
-    }
+    // Closed (and maybe opened again) or typed on meanwhile: what is open now stays.
+    if ((await onSave(parsed.tags)) && editor.current !== null && untouched()) onDone();
   };
   useEscLayer(editor, true, onCancel);
   return (
@@ -128,6 +123,8 @@ function TagEditor({ label, tags, onSave, onDone, onCancel }: { readonly label: 
 
 /** A page or saved search: a click opens it in the active tab (not while a run is under way: the run's tab is in front); its tags are edited in a row of their own under it. */
 function EntryRow({
+  projectId,
+  entryId,
   testId,
   url,
   label,
@@ -139,6 +136,8 @@ function EntryRow({
   onRemove,
   onSaveTags,
 }: {
+  readonly projectId: string;
+  readonly entryId: string;
   readonly testId: string;
   readonly url: string;
   /** As the table shows it, and as its buttons name it (a page's whole address). */
@@ -152,6 +151,7 @@ function EntryRow({
   readonly onSaveTags: (tags: string[]) => Promise<boolean>;
 }) {
   const [editing, setEditing] = useState(false);
+  const [saving, whileSaving] = useWriting(projectId, `tags of ${entryId}`);
   const editButton = useRef<HTMLButtonElement>(null);
   const editor = useRef<HTMLTableRowElement>(null);
   const { lastCapturedAt, changeCount, versionCount } = captures;
@@ -211,7 +211,7 @@ function EntryRow({
       {editing ? (
         <tr ref={editor} role="row" className="project-overview-editor">
           <td role="cell" colSpan={5}>
-            <TagEditor label={name} tags={tags} onSave={onSaveTags} onDone={done} onCancel={cancel} />
+            <TagEditor label={name} tags={tags} saving={saving} onSave={(next) => whileSaving(() => onSaveTags(next))} onDone={done} onCancel={cancel} />
           </td>
         </tr>
       ) : null}
@@ -382,6 +382,8 @@ export function ProjectOverview({
             {pages.map((page, index) => (
               <EntryRow
                 key={page.id}
+                projectId={projectId}
+                entryId={page.id}
                 testId="projects-page"
                 url={page.url}
                 label={labels[index]!}
@@ -397,6 +399,8 @@ export function ProjectOverview({
             {queries.map((query) => (
               <EntryRow
                 key={query.id}
+                projectId={projectId}
+                entryId={query.id}
                 testId="projects-query"
                 url={query.url}
                 label={queryLabel(query.params)}

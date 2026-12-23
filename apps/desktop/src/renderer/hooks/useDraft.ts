@@ -41,18 +41,17 @@ export interface StoredForm<T> {
  * until it is edited; from then on it is the user's, through the answer of a save and the refresh after
  * it, until a save of what it holds. `stored` is what main last said it holds: a save's answer changes it
  * at once (`KeptChange`), not the refresh after it. Edited back to the stored value with no save under way, it follows
- * again. `key`: what the stored setting is, as text; `same`: whether the form shows it.
+ * again. `key`: what the stored setting is, as text; `same`: whether the form shows it; `saving`: whether a save
+ * is under way (`useWriting`: also one begun before this form was there), so `stored` may be the setting before it.
  */
-export function useStoredForm<T>(stored: T, key: string, same: (form: T, stored: T) => boolean): StoredForm<T> {
+export function useStoredForm<T>(stored: T, key: string, same: (form: T, stored: T) => boolean, saving: boolean): StoredForm<T> {
   const [form, setForm] = useState(stored);
   const now = useRef(form);
-  const latest = useRef({ stored, same });
-  latest.current = { stored, same };
+  const latest = useRef({ stored, same, saving });
+  latest.current = { stored, same, saving };
   /** The edits made, and how many there were when the form last showed the stored setting. */
   const edits = useRef(0);
   const followed = useRef(0);
-  /** A save was sent and what it stored has not arrived: `stored` is the setting before it. */
-  const saving = useRef(false);
   const show = useCallback((next: T) => {
     now.current = next;
     setForm(next);
@@ -61,16 +60,13 @@ export function useStoredForm<T>(stored: T, key: string, same: (form: T, stored:
     (change: (current: T) => T) => {
       show(change(now.current));
       edits.current += 1;
-      if (!saving.current && latest.current.same(now.current, latest.current.stored)) followed.current = edits.current;
+      if (!latest.current.saving && latest.current.same(now.current, latest.current.stored)) followed.current = edits.current;
     },
     [show],
   );
   const save = useCallback(() => {
     const at = edits.current;
-    saving.current = true;
     return (kept: T | null) => {
-      // Refused, or what was stored already: no refresh will bring it.
-      if (kept === null || latest.current.same(kept, latest.current.stored)) saving.current = false;
       if (kept !== null && edits.current === at) {
         followed.current = at;
         show(kept);
@@ -81,7 +77,6 @@ export function useStoredForm<T>(stored: T, key: string, same: (form: T, stored:
   useEffect(() => {
     if (seen.current === key) return;
     seen.current = key;
-    saving.current = false;
     if (edits.current === followed.current) show(latest.current.stored);
   }, [key, show]);
   return { form, edit, save };

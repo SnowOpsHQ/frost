@@ -383,14 +383,17 @@ export function siteText(answer: SetSiteAnswer | null): string {
  */
 export interface KeptChange {
   readonly project?: Partial<ProjectSummary>;
-  readonly competitors?: readonly ProjectCompetitor[];
+  /** One change of the list, applied to what it is by then: others may be under way. */
+  readonly competitor?: { readonly added: ProjectCompetitor } | { readonly removed: string };
   readonly tags?: { readonly entryId: string; readonly tags: readonly string[] };
 }
 
 /** The project as it was read, with what main kept since. */
-export function withKept(detail: NonNullable<ProjectDetail>, { project, competitors, tags }: KeptChange): NonNullable<ProjectDetail> {
+export function withKept(detail: NonNullable<ProjectDetail>, { project, competitor, tags }: KeptChange): NonNullable<ProjectDetail> {
   const tagged = <E extends { readonly id: string; tags: string[] }>(entries: E[]): E[] => (tags === undefined ? entries : entries.map((entry) => (entry.id === tags.entryId ? { ...entry, tags: [...tags.tags] } : entry)));
-  return { ...detail, project: { ...detail.project, ...project }, competitors: competitors === undefined ? detail.competitors : [...competitors], pages: tagged(detail.pages), queries: tagged(detail.queries) };
+  const { competitors } = detail;
+  const listed = competitor === undefined ? competitors : 'removed' in competitor ? competitors.filter((entry) => entry.id !== competitor.removed) : competitors.some((entry) => entry.id === competitor.added.id) ? competitors : [...competitors, competitor.added];
+  return { ...detail, project: { ...detail.project, ...project }, competitors: listed, pages: tagged(detail.pages), queries: tagged(detail.queries) };
 }
 
 /** Whether the project has a Settings form (Unfiled has no site or competitors). */

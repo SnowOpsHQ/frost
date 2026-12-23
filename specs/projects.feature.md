@@ -283,7 +283,8 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   page's own filters tell searches apart ("past week" is another search), while a raw offset (`start=0`), the
   engine's tracking parameters and its label do not (Test: `saved-search-is-the-rankings-search`).
   Only what the project holds now is read, never every capture of it.
-- `forPage(url)` lists the live projects holding the page.
+- `forPage(url)` lists the live projects holding the page, `truncated` when there are more than it lists (as
+  `list` is). Test: `list-is-cut-not-deleted`.
 - `list` and `forPage` answer `unread` beside their empty list when the store could not be read, so nobody
   takes it for "no projects" (`purgeLog` and `history.list` likewise). `get` answers `null` for both; the
   sheet tells them apart by the list.
@@ -535,6 +536,16 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   written next, and whether a form is unsaved, go by it, so no control writes the value before it back. A read
   of the project or the list begun before the answer changes nothing. A rename or a tag editor opened before
   the answer, and not edited, shows it too.
+- **A write under way is the project's, not the view's.** What waits for main's answer (`useWriting`, by
+  project and setting) waits also after another view, another project or the sheet closed and opened again,
+  and the answer reaches the sheet that is open then: the site (Save, Clear and "Include subdomains"
+  together), the retention (Save and Purge now), a purge, a compact, the cadence, adding a competitor,
+  removing one, an entry's tags, a name, Bulk add, a check via the API and Delete project.
+- **An answer changes the latest value.** Adding and removing a competitor may both be under way: each
+  answer is applied to the list as it is then, never to the one before its write.
+- **A button acts on what it showed when it was pressed.** Where the target of an action can change under the
+  pointer (the run Cancel stops, the page "Add here" adds, the requests Send sends, the result page
+  opened), another target is another button: a press begun on the one before does nothing.
 
 - **Scenario: list-is-cut-not-deleted** — 102 live projects, the oldest inserted last: it is listed with its
   own pages and last capture, the answer is `truncated`, and an unlisted project is not called gone, in the
@@ -543,6 +554,14 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
 - **Scenario: projects-saved-is-saved** — with the refresh still under way: a site saved, then its
   subdomains switched, keeps the new site; a retention put back to the one before can be saved; and the same
   for each of the others. (`projects-sheet-focus.test.ts`)
+- **Scenario: projects-writes-outlive-the-view** — a site and a retention being saved, left by another view,
+  another project and a closed sheet: nothing can be written over them, and the answer shows; the other writes
+  wait too. (`projects-sheet-focus.test.ts`)
+- **Scenario: projects-answers-change-the-latest** — a competitor added while another is removed, answered in
+  either order, with a refresh that fails: the added one is listed, the removed one is not.
+  (`projects-sheet-focus.test.ts`)
+- **Scenario: projects-a-press-keeps-its-target** — Cancel, Send, "Add here" and "Open this result page" are other
+  buttons for another target. (`projects-sheet-focus.test.ts`, `rankings-components.test.ts`)
 - **Scenario: projects-focus-stays-in-the-sheet**, **projects-unread-is-not-none**, **projects-late-answers**,
   **projects-esc-closes-one-thing**, **projects-esc-layers**, **projects-shows-the-chosen-project** — the rules above, control by control. (`renderer/__tests__/projects-sheet-focus.test.ts`)
 - **Scenario: overview-says-what-it-holds** — the figures, the one table (pages, then searches) with each

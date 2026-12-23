@@ -50,7 +50,9 @@ import { ProjectSettings } from './ProjectSettings';
 import { lastOpenedProject, notifyProjectsChanged, openProjects, setLastOpenedProject, useProjectsRequest } from './projects-sheet';
 import { Rankings } from './Rankings';
 import { Retention } from './Retention';
+import { projectWritten, useProjectWritten, useWriting } from './project-writes';
 import { SiteCrawlButton } from '../crawl/SiteCrawlButton';
+import { WaitButton } from '../WaitButton';
 import '../../projects.css';
 
 // The Projects sheet (acceptance `projects.feature.md`, The sheet): over the page column like
@@ -149,6 +151,7 @@ function ProjectItem({
   const due = rankCheckShown() ? dueLabel(project) : null;
   const dueId = useId();
   const [renaming, setRenaming] = useState(false);
+  const [saving, whileSaving] = useWriting(project.id, 'name');
   const { value: name, edit: setName, set: showName, sent: sentName } = useDraft(project.name);
   /** Whether the open form was left alone since it opened. */
   const unedited = useRef<() => boolean>(() => false);
@@ -170,7 +173,7 @@ function ProjectItem({
     const sent = form.current;
     const untouched = sentName();
     // Closed (and maybe opened again) or typed on meanwhile: what is open now stays.
-    if (!(await onRename(name)) || form.current !== sent || !untouched()) return;
+    if (!(await whileSaving(() => onRename(name))) || form.current !== sent || !untouched()) return;
     refocus.current = sent?.contains(document.activeElement) === true;
     setRenaming(false);
   };
@@ -205,9 +208,9 @@ function ProjectItem({
             autoFocus
             onChange={(event) => setName(event.target.value)}
           />
-          <button type="submit" className="projects-small-button" data-testid="projects-rename-save">
+          <WaitButton type="submit" className="projects-small-button" data-testid="projects-rename-save" waiting={saving}>
             Save
-          </button>
+          </WaitButton>
         </form>
       ) : (
         <button type="button" className="projects-item-open" data-testid="projects-item-open" aria-current={selected ? 'true' : undefined} aria-describedby={due !== null ? dueId : undefined} onClick={onSelect}>
@@ -235,7 +238,7 @@ function ProjectItem({
         </button>
       ) : null}
       {addUrl !== null ? (
-        <button type="button" className="projects-small-button projects-add-here" data-testid="projects-add-here" aria-label={`Add this page to ${project.name}`} onClick={onAddHere}>
+        <button key={addUrl} type="button" className="projects-small-button projects-add-here" data-testid="projects-add-here" aria-label={`Add this page to ${project.name}`} onClick={onAddHere}>
           Add here
         </button>
       ) : null}
@@ -255,7 +258,7 @@ function RunProgress({ run, onCancel }: { readonly run: RunState; readonly onCan
           {runProgressText(run)}
         </p>
         {active ? (
-          <button type="button" className="projects-small-button" data-testid="projects-run-cancel" onClick={onCancel}>
+          <button key={run.runId} type="button" className="projects-small-button" data-testid="projects-run-cancel" onClick={onCancel}>
             Cancel
           </button>
         ) : null}
@@ -348,13 +351,15 @@ function ProjectView({
   const [screenshots, setScreenshots] = useState(false);
   const busy = run !== null && runActive(run.state);
   const mine = run !== null && run.projectId === projectId && run.state !== 'idle';
-  const remove = async () => {
-    const answer = await ipc.projects.remove.mutate({ projectId }).catch(() => null);
-    if (answer?.status === 'deleted') {
-      say(answer.purged === null ? DELETED_NOT_PURGED : `Project deleted, with ${answer.purged.captures} captures and ${answer.purged.screenshots} screenshots.`);
-      onDeleted();
-    } else say(refusalText(answer) ?? '');
-  };
+  const [deleting, whileDeleting] = useWriting(projectId, 'delete');
+  const remove = () =>
+    whileDeleting(async () => {
+      const answer = await ipc.projects.remove.mutate({ projectId }).catch(() => null);
+      if (answer?.status === 'deleted') {
+        say(answer.purged === null ? DELETED_NOT_PURGED : `Project deleted, with ${answer.purged.captures} captures and ${answer.purged.screenshots} screenshots.`);
+        onDeleted();
+      } else say(refusalText(answer) ?? '');
+    });
   const panelId = useId();
   const detailRef = useRef<HTMLDivElement>(null);
   const focusSettings = useRef(false);
@@ -397,7 +402,7 @@ function ProjectView({
             }}
             say={say}
             keep={<Retention projectId={projectId} retention={project.retention} refreshKey={readKey} busy={busy} say={say} onChanged={onChanged} />}
-            deleteDisabled={mine && busy}
+            deleteDisabled={deleting || (mine && busy)}
             onDelete={() => void remove()}
           />
         ) : null}
@@ -474,11 +479,14 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     detailReads.current += 1;
     setGeneration((n) => n + 1);
   }, []);
-  /** Shows what main kept of `projectId` as stored, at once: the refresh may be late, or fail. */
-  const keep = useCallback((projectId: string, kept: KeptChange) => {
-    setDetail((current) => (current?.project.id === projectId ? withKept(current, kept) : current));
-    setProjects((listed) => listed?.map((project) => (project.id === projectId ? { ...project, ...kept.project } : project)) ?? null);
-  }, []);
+  // Shows what main kept as stored, at once (the refresh may be late, or fail), and reads again.
+  useProjectWritten((projectId, kept) => {
+    if (kept) {
+      setDetail((current) => (current?.project.id === projectId ? withKept(current, kept) : current));
+      setProjects((listed) => listed?.map((project) => (project.id === projectId ? { ...project, ...kept.project } : project)) ?? null);
+    }
+    reload();
+  });
 
   useEffect(() => {
     loadList();
@@ -553,7 +561,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
       if (shown.current === from && held()) setSelected(answer.project.id);
       setStatus(`Created ${answer.project.name}.`);
       notifyProjectsChanged();
-      reload();
+      projectWritten(answer.project.id);
     } else setStatus(refusalText(answer) ?? '');
   };
   /** Says a line about `project`: by its name once another one is shown. */
@@ -562,10 +570,9 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     const answer = await ipc.projects.rename.mutate({ projectId: project.id, name }).catch(() => null);
     const problem = refusalText(answer);
     sayOf(project)(problem ?? 'Renamed.');
-    // As main keeps it: trimmed.
-    if (problem === null) keep(project.id, { project: { name: name.trim() } });
     notifyProjectsChanged();
-    reload();
+    // As main keeps it: trimmed.
+    projectWritten(project.id, problem === null ? { project: { name: name.trim() } } : undefined);
     return problem === null;
   };
   const addHere = async (project: ProjectSummary) => {
@@ -580,13 +587,12 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     else sayOf(project)(addPageText(answer));
     if (answer?.status === 'added') setAddUrl((current) => (current === addUrl ? null : current));
     if (show) setSelected(project.id);
-    reload();
+    projectWritten(project.id);
   };
   const favorite = async (project: ProjectSummary, next: boolean) => {
     const answer = await projectsActions.setFavorite(project.id, next);
     sayOf(project)(favoriteText(answer, next));
-    if (answer?.status === 'ok') keep(project.id, { project: { favorite: next } });
-    reload();
+    projectWritten(project.id, answer?.status === 'ok' ? { project: { favorite: next } } : undefined);
   };
   const choose = (projectId: string) => {
     // A line about one project does not stay over another.
@@ -696,10 +702,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
                 tab={tab}
                 view={view}
                 onView={setView}
-                onChanged={(kept) => {
-                  if (kept) keep(current.project.id, kept);
-                  reload();
-                }}
+                onChanged={(kept) => projectWritten(current.project.id, kept)}
                 onDeleted={() => {
                   // "Capture project now" no longer offers it.
                   if (lastOpenedProject() === current.project.id) setLastOpenedProject(undefined);
@@ -710,7 +713,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
                     setSelected(null);
                     setDetail(undefined);
                   }
-                  reload();
+                  projectWritten(current.project.id);
                 }}
                 onOpenUrl={openUrl}
                 say={sayOf(current.project)}

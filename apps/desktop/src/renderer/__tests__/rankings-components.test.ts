@@ -554,6 +554,25 @@ describe('rankings components', () => {
     expect(all('rankings-row')).toHaveLength(1);
   });
 
+  // spec: specs/projects.feature.md — projects-a-press-keeps-its-target
+  test('series-open-result-is-of-its-page', async () => {
+    const at = (url: string): RankTableRow => ({ ...row(KEY_A, 'tea'), latest: { ...point('tea-2', 2_000), url }, params: { ...params('tea'), url } });
+    fakes.rankings.series.mockResolvedValue({ status: 'ok', points: [], competitors: [], capped: false });
+    const render = async (refreshKey: number, url: string) => {
+      fakes.rankings.table.mockResolvedValue(tableAnswer([at(url)]));
+      await act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey, busy: false, onOpenUrl: vi.fn(), say: vi.fn(), onChecked: vi.fn() })));
+      await flush();
+    };
+    await render(1, 'https://www.google.com/search?q=tea');
+    await click('rankings-row-open');
+    await flush();
+    const open = $('rankings-open-result')!;
+    await render(2, 'https://www.google.com/search?q=tea');
+    expect($('rankings-open-result')).toBe(open);
+    await render(3, 'https://www.google.com/search?q=tea&tbs=qdr:w');
+    expect($('rankings-open-result')).not.toBe(open);
+  });
+
   test('series-close-returns-focus', async () => {
     fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea'), row(KEY_B, 'coffee')]));
     fakes.rankings.series.mockResolvedValue({ status: 'ok', searchKey: KEY_B, points: [point('coffee-2', 2_000)], capped: false, competitors: [] });
@@ -995,13 +1014,16 @@ describe('rankings components', () => {
     expect($('rankings-export-kind')).toBeNull();
     expect(document.activeElement).toBe($('rankings-export'));
     // A check under way: Esc does not stop it, and it is not in the way of Esc, which now is the sheet's.
-    fakes.dataSources.checkProjectSearches.mockReturnValue(new Promise(() => undefined));
+    let checked!: (value: null) => void;
+    fakes.dataSources.checkProjectSearches.mockReturnValue(new Promise((resolve) => (checked = resolve)));
     await click('rankings-api-check');
     await flush();
     await click('rankings-api-check-send');
     await esc('rankings-range');
     expect($('rankings-api-check-confirm')).not.toBeNull();
     expect(onClose).toHaveBeenCalledOnce();
+    await act(async () => checked(null));
+    expect($('rankings-api-check-confirm')).toBeNull();
   });
 
   test('api-check-says-the-count-first', async () => {

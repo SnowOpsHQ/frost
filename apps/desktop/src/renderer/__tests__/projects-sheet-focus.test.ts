@@ -3,7 +3,7 @@
 // Acceptance: specs/projects.feature.md (The sheet: Focus stays in the sheet, What was not read is said,
 // Late answers, Esc closes one thing at a time, The project shown is the one chosen): projects-focus-stays-in-the-sheet,
 // projects-unread-is-not-none, projects-late-answers, projects-esc-closes-one-thing, projects-esc-layers, projects-shows-the-chosen-project,
-// projects-saved-is-saved; specs/retention.feature.md (The project view)
+// projects-saved-is-saved, projects-writes-outlive-the-view, projects-answers-change-the-latest, projects-a-press-keeps-its-target; specs/retention.feature.md (The project view)
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { act, createElement } from 'react';
@@ -75,8 +75,11 @@ const focused = () => {
   expect(element.disabled ?? false).toBe(false);
   return element.dataset['testid'];
 };
+/** What a test left unanswered: main always answers, and a write under way outlives its sheet. */
+const unanswered: ((value: never) => void)[] = [];
 function deferred<T>() {
   let resolve!: (value: T) => void;
+  unanswered.push((value) => resolve(value));
   return { promise: new Promise<T>((r) => (resolve = r)), resolve: (value: T) => resolve(value) };
 }
 
@@ -112,8 +115,10 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
 });
-afterEach(() => {
+afterEach(async () => {
   act(() => root.unmount());
+  for (const answer of unanswered.splice(0)) answer(null as never);
+  await flush();
   host.remove();
 });
 
@@ -167,7 +172,7 @@ describe('projects-focus-stays-in-the-sheet', () => {
     expect(focused()).toBe('projects-page-tags-edit');
 
     await press($('projects-bulk-open')!);
-    fakes.addSearches.mockReturnValue(new Promise(() => undefined));
+    fakes.addSearches.mockReturnValue(deferred().promise);
     await act(async () => {
       const text = $<HTMLTextAreaElement>('projects-bulk-text')!;
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(text, 'tea');
@@ -231,7 +236,7 @@ describe('projects-focus-stays-in-the-sheet', () => {
     // Nothing left to purge: pressed again it asks nothing.
     await press($('retention-purge')!);
     expect(fakes.purgeNow).toHaveBeenCalledTimes(1);
-    fakes.compact.mockReturnValue(new Promise(() => undefined));
+    fakes.compact.mockReturnValue(deferred().promise);
     await press($('retention-compact')!);
     expect(focused()).toBe('retention-compact');
   });
@@ -743,7 +748,7 @@ describe('projects-esc-layers: the one holding focus closes first', () => {
   });
 
   test('a check under way is not in the way of Esc', async () => {
-    fakes.checkProjectSearches.mockReturnValue(new Promise(() => undefined));
+    fakes.checkProjectSearches.mockReturnValue(deferred().promise);
     await openSheet('rankings');
     await press($('rankings-export')!);
     await press($('rankings-api-check')!);
@@ -977,5 +982,180 @@ describe('projects-saved-is-saved', () => {
     expect($<HTMLInputElement>('projects-site-input')!.value).toBe('new.com');
     await press($('projects-site-subdomains')!);
     expect(fakes.setSite).toHaveBeenLastCalledWith(P1, 'new.com', false);
+  });
+});
+
+describe('projects-writes-outlive-the-view', () => {
+  const aria = (...testIds: string[]) => testIds.map((testId) => $(testId)!.getAttribute('aria-disabled'));
+  const item = (id: string, testId: string) => host.querySelector<HTMLElement>(`[data-testid="projects-item"][data-project="${id}"] [data-testid="${testId}"]`)!;
+  type View = 'overview' | 'settings' | 'rankings';
+  /** Leaves `view` of P1 and comes back to it. */
+  const LEAVE: Record<string, (view: View) => Promise<void>> = {
+    'another view': async (view) => {
+      await press($(`projects-view-${view === 'overview' ? 'settings' : 'overview'}`)!);
+      await press($(`projects-view-${view}`)!);
+    },
+    'another project': async () => {
+      await press(item(P2, 'projects-item-open'));
+      await press(item(P1, 'projects-item-open'));
+    },
+    'the sheet closed': async (view) => {
+      await act(async () => root.render(null));
+      await openSheet(view);
+    },
+  };
+  const answer = async (written: { resolve: (value: unknown) => void }, value: unknown) => {
+    await act(async () => written.resolve(value));
+    await flush();
+  };
+  /** No refresh after the answer brings anything. */
+  const noRefresh = () => {
+    fakes.get.mockResolvedValue(null);
+    fakes.list.mockResolvedValue({ projects: [], unread: true });
+  };
+  const site = (domain: string, subdomains = true) => ({ domain, subdomains });
+
+  test.each(Object.keys(LEAVE))('a site being saved, left by %s: nothing writes the one before back', async (how) => {
+    stored.projects = [summary({ site: site('old.com') }), stored.projects[1]!];
+    await openSheet('settings');
+    const written = deferred<unknown>();
+    fakes.setSite.mockReturnValue(written.promise);
+    await type('projects-site-input', 'new.com');
+    await press($('projects-site-save')!);
+    await LEAVE[how]!('settings');
+    expect(aria('projects-site-save', 'projects-site-clear', 'projects-site-subdomains')).toEqual(['true', 'true', 'true']);
+    await press($('projects-site-subdomains')!);
+    await press($('projects-site-clear')!);
+    expect(fakes.setSite).toHaveBeenCalledOnce();
+    noRefresh();
+    await answer(written, { status: 'ok', site: site('new.com') });
+    expect($<HTMLInputElement>('projects-site-input')!.value).toBe('new.com');
+    const off = deferred<unknown>();
+    fakes.setSite.mockReturnValue(off.promise);
+    await press($('projects-site-subdomains')!);
+    expect(fakes.setSite).toHaveBeenLastCalledWith(P1, 'new.com', false);
+    // Another project's site is another setting.
+    await press(item(P2, 'projects-item-open'));
+    await answer(off, { status: 'ok', site: site('new.com', false) });
+  });
+
+  test.each(Object.keys(LEAVE))('a retention being saved, left by %s: neither Save nor Purge now', async (how) => {
+    await openSheet('settings');
+    const written = deferred<unknown>();
+    fakes.setRetention.mockReturnValue(written.promise);
+    await type('retention-value', '1');
+    await press($('retention-save')!);
+    await LEAVE[how]!('settings');
+    await press($('retention-open')!);
+    expect($('retention-preview')!.textContent).toContain('2 captures');
+    await type('retention-value', '3');
+    expect(aria('retention-save', 'retention-purge')).toEqual(['true', 'true']);
+    await type('retention-value', '5');
+    expect(aria('retention-save', 'retention-purge')).toEqual(['true', 'true']);
+    noRefresh();
+    await answer(written, { status: 'ok' });
+    // Keep 5, typed since, is not the stored one now.
+    expect(aria('retention-save', 'retention-purge')).toEqual([null, 'true']);
+    expect($('retention-preview')!.textContent).toBe(UNSAVED_POLICY_PREVIEW);
+  });
+
+  test('a write main refused frees its controls', async () => {
+    await openSheet('settings');
+    const written = deferred<unknown>();
+    fakes.setRetention.mockReturnValue(written.promise);
+    await type('retention-value', '1');
+    await press($('retention-save')!);
+    await LEAVE['the sheet closed']!('settings');
+    await answer(written, null);
+    await press($('retention-open')!);
+    expect(aria('retention-save', 'retention-purge')).toEqual(['true', null]);
+    await type('retention-value', '1');
+    expect(aria('retention-save')).toEqual([null]);
+  });
+
+  const START: readonly (readonly [string, View, keyof typeof fakes, () => Promise<void>, () => Promise<string[]>])[] = [
+    ['a purge', 'settings', 'purgeNow', async () => (await press($('retention-open')!), press($('retention-purge')!)), async () => (await press($('retention-open')!), ['retention-purge', 'retention-compact'])],
+    ['a compact', 'settings', 'compact', async () => (await press($('retention-open')!), press($('retention-compact')!)), async () => (await press($('retention-open')!), ['retention-purge', 'retention-compact'])],
+    ['a competitor added', 'settings', 'addCompetitor', async () => (await type('projects-competitor-input', 'rival.com'), press($('projects-competitor-add')!)), async () => ['projects-competitor-add']],
+    ['a competitor removed', 'settings', 'removeCompetitor', () => press($('projects-competitor-remove')!), async () => ['projects-competitor-remove']],
+    ['a project deleted', 'settings', 'remove', () => press($('projects-delete')!), async () => ['projects-delete']],
+    ['tags', 'overview', 'setTags', async () => (await press($('projects-page-tags-edit')!), press($('projects-tags-save')!)), async () => (await press($('projects-page-tags-edit')!), ['projects-tags-save'])],
+    ['searches added in bulk', 'overview', 'addSearches', async () => (await press($('projects-bulk-open')!), await type('projects-bulk-text', 'tea'), press($('projects-bulk-submit')!)), async () => (await press($('projects-bulk-open')!), ['projects-bulk-submit'])],
+    ['a name', 'overview', 'rename', async () => (await press(item(P1, 'projects-rename')), press($('projects-rename-save')!)), async () => (await press(item(P1, 'projects-rename')), ['projects-rename-save'])],
+    ['a check via the API', 'rankings', 'checkProjectSearches', async () => (await press($('rankings-api-check')!), press($('rankings-api-check-send')!)), async () => ['rankings-api-check']],
+  ];
+  test.each(START)('%s: under way also in the sheet opened again', async (_what, view, fake, start, held) => {
+    stored.pages = [page('a')];
+    stored.competitors = [{ id: 'c1', domain: 'shop.com' }];
+    await openSheet(view);
+    const written = deferred<unknown>();
+    fakes[fake].mockReturnValue(written.promise);
+    await start();
+    expect(fakes[fake]).toHaveBeenCalledOnce();
+    await LEAVE['the sheet closed']!(view);
+    const controls = await held();
+    expect(aria(...controls)).toEqual(controls.map(() => 'true'));
+    for (const control of controls) await press($(control)!);
+    expect(fakes[fake]).toHaveBeenCalledOnce();
+    fakes.get.mockClear();
+    await answer(written, fake === 'remove' ? { status: 'deleted', purged: null } : null);
+    // Answered: the sheet open now reads the project again, and the controls are free.
+    expect(fakes.get).toHaveBeenCalled();
+    expect($(controls.at(-1)!)!.getAttribute('aria-disabled')).toBeNull();
+  });
+});
+
+describe('projects-answers-change-the-latest', () => {
+  test.each([['added', 'removed'], ['removed', 'added']])('a competitor %s, then one %s, with both under way', async (first) => {
+    stored.competitors = [{ id: 'c1', domain: 'shop.com' }];
+    await openSheet('settings');
+    const [added, removed] = [deferred<unknown>(), deferred<unknown>()];
+    fakes.addCompetitor.mockReturnValue(added.promise);
+    fakes.removeCompetitor.mockReturnValue(removed.promise);
+    fakes.get.mockResolvedValue(null);
+    await type('projects-competitor-input', 'rival.com');
+    await press($('projects-competitor-add')!);
+    await press($('projects-competitor-remove')!);
+    const answers = [() => added.resolve({ status: 'added', competitor: { id: 'c2', domain: 'rival.com' } }), () => removed.resolve({ status: 'ok' })];
+    for (const answer of first === 'added' ? answers : answers.reverse()) {
+      await act(async () => answer());
+      await flush();
+    }
+    expect(all('projects-competitor').map((entry) => entry.dataset['domain'])).toEqual(['rival.com']);
+    expect($('projects-competitor-count')!.textContent).toMatch(/^1 of /);
+  });
+});
+
+describe('projects-a-press-keeps-its-target', () => {
+  test('Send: another number of requests is another button', async () => {
+    const { requestApiCheck } = await import('../data-sources-palette');
+    await openSheet('rankings');
+    await press($('rankings-api-check')!);
+    const send = $('rankings-api-check-send')!;
+    fakes.checkPlan.mockResolvedValue({ status: 'ready', provider: 'serpapi', requests: 8 });
+    await act(async () => requestApiCheck(P1));
+    await flush();
+    expect($('rankings-api-check-send')!.textContent).toContain('8');
+    expect($('rankings-api-check-send')).not.toBe(send);
+  });
+
+  test('Cancel: another run is another button', async () => {
+    const run = (version: number, runId: string) => ({ version, runId, projectId: P1, state: 'running', current: 1, total: 1, omitted: 0, screenshot: false, targets: [], blockedReason: null });
+    const next = deferred<unknown>();
+    fakes.runState.mockResolvedValueOnce(run(1, 'one')).mockReturnValueOnce(next.promise);
+    await openSheet();
+    const cancel = $('projects-run-cancel')!;
+    await act(async () => next.resolve(run(2, 'two')));
+    await flush();
+    expect($('projects-run-cancel')).not.toBeNull();
+    expect($('projects-run-cancel')).not.toBe(cancel);
+  });
+
+  test('Add here: another page is another button', async () => {
+    await openSheet();
+    await act(async () => openProjects({ projectId: P1, addUrl: 'https://example.com/a' }));
+    const add = $('projects-add-here')!;
+    await act(async () => openProjects({ projectId: P1, addUrl: 'https://example.com/b' }));
+    expect($('projects-add-here')).not.toBe(add);
   });
 });

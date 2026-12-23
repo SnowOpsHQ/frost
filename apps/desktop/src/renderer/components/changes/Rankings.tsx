@@ -47,6 +47,7 @@ import { rankCheckShown } from '../../projects-view';
 import { isolatedTooltip } from '../../seo-view';
 import { WaitButton } from '../WaitButton';
 import '../../rankings.css';
+import { useWriting } from './project-writes';
 import { lastOpenedProject, openProjects } from './projects-sheet';
 
 // A project's Rankings view (Phase 10 Task 6; acceptance `rankings.feature.md`, The views): the rank
@@ -96,7 +97,7 @@ function checkedText(answer: DataCheckProjectAnswer | null): string {
 function useApiCheck({ projectId, refreshKey, busy, say, onChecked }: { readonly projectId: string; readonly refreshKey: unknown; readonly busy: boolean; readonly say: (text: string) => void; readonly onChecked: () => void }) {
   const [plan, setPlan] = useState<DataCheckPlan | null | undefined>(undefined);
   const [confirm, setConfirm] = useState<Extract<DataCheckPlan, { status: 'ready' }> | null>(null);
-  const [checking, setChecking] = useState(false);
+  const [checking, whileChecking] = useWriting(projectId, 'api check');
   const [asked, setAsked] = useState(false);
   const [generation, setGeneration] = useState(0);
   const checkButton = useRef<HTMLButtonElement>(null);
@@ -152,16 +153,16 @@ function useApiCheck({ projectId, refreshKey, busy, say, onChecked }: { readonly
   });
   const send = async () => {
     if (confirm === null) return;
-    setChecking(true);
     say(DATA_CHECK_TEXT.checking(DATA_PROVIDER_LABELS[confirm.provider]));
-    try {
-      say(checkedText(await dataSourcesActions.checkProjectSearches({ projectId, provider: confirm.provider, requests: confirm.requests })));
-    } finally {
-      closeConfirm();
-      setChecking(false);
-      setGeneration((n) => n + 1);
-      onChecked();
-    }
+    await whileChecking(async () => {
+      try {
+        say(checkedText(await dataSourcesActions.checkProjectSearches({ projectId, provider: confirm.provider, requests: confirm.requests })));
+      } finally {
+        closeConfirm();
+        setGeneration((n) => n + 1);
+        onChecked();
+      }
+    });
   };
 
   // Hidden while main has not answered, could not, or says no vendor is offered in this build (the legal gate).
@@ -193,7 +194,8 @@ function useApiCheck({ projectId, refreshKey, busy, say, onChecked }: { readonly
         <p className="projects-note">{DATA_SPEND_NOTE}</p>
         {/* The app's confirm buttons (as AI answers' Send / Cancel): Send is the primary action. */}
         <div className="rankings-notice-actions">
-          <WaitButton type="button" className="panel-button panel-button-primary" data-testid="rankings-api-check-send" waiting={checking || busy} onClick={() => void send()}>
+          {/* Of what it says it sends: the palette can ask again meanwhile, with another plan. */}
+          <WaitButton key={`${confirm.provider} ${confirm.requests}`} type="button" className="panel-button panel-button-primary" data-testid="rankings-api-check-send" waiting={checking || busy} onClick={() => void send()}>
             {DATA_CHECK_TEXT.send(confirm.requests)}
           </WaitButton>
           <WaitButton type="button" className="panel-button" data-testid="rankings-api-check-cancel" waiting={checking} onClick={closeConfirm}>
@@ -442,7 +444,7 @@ function Series({
             </span>
           ) : null}
         </h4>
-        <WaitButton type="button" className="projects-small-button" data-testid="rankings-open-result" waiting={url === null || busy} title={url === null ? undefined : isolatedTooltip(url)} onClick={() => url !== null && onOpenUrl(url)}>
+        <WaitButton key={url} type="button" className="projects-small-button" data-testid="rankings-open-result" waiting={url === null || busy} title={url === null ? undefined : isolatedTooltip(url)} onClick={() => url !== null && onOpenUrl(url)}>
           {RANK_VIEW_TEXT.openResultPage}
         </WaitButton>
         <button type="button" className="projects-icon-button" data-testid="rankings-series-close" aria-label="Close this history" title="Close" onClick={onClose}>
