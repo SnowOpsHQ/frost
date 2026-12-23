@@ -1071,6 +1071,12 @@ export function skillPage(active: Pick<AgentActiveChatView, 'tabId'> | null, tab
   return tab === undefined ? null : pageRefOf(tab);
 }
 
+/** The tab of `skillPage`: its title, and whether it is another tab than the one on screen (the chat stays on its own). */
+export function skillTab(active: Pick<AgentActiveChatView, 'tabId'> | null, tabs: readonly TabState[], activeTabId: number | null): { readonly elsewhere: boolean; readonly title: string } {
+  const id = active?.tabId ?? activeTabId;
+  return { elsewhere: id !== activeTabId, title: tabs.find((t) => t.id === id)?.title ?? '' };
+}
+
 // ---- MCP servers (Task 10, `agent-mcp.spec.ts`) ----------------------------------------------
 
 export interface McpServerItem {

@@ -34,6 +34,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { AgentContextMeter } from './AgentContextMeter';
 import { AgentLogo } from './AgentLogo';
 import { SendIcon, StopSquareIcon } from './agent-icons';
+import { SkillTarget, type SkillTab } from './SkillTarget';
 
 // The message box (`agent-panel.feature.md`, Composer and Message box; plan docs/plans/agent-ai-elements.md,
 // Decision 9): one bordered box (the vendored `PromptInput`) holding the attached tabs' chips, the skill's form
@@ -290,6 +291,7 @@ export function AgentComposer({
   setup,
   active = null,
   skillPage = null,
+  skillTab = null,
 }: {
   /** The selected chat (`null`: the next message starts a new one). */
   readonly chatId: string | null;
@@ -309,6 +311,8 @@ export function AgentComposer({
   readonly active?: AgentActiveChatView | null;
   /** The page a skill would run on (`skillPage` in `agent-view.ts`; `null`: the chat's tab is closed). */
   readonly skillPage?: PageRef | null;
+  /** That page's tab (`skillTab` in `agent-view.ts`). */
+  readonly skillTab?: SkillTab | null;
 }) {
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -468,9 +472,12 @@ export function AgentComposer({
             <AttachmentChips chatId={chatId} attachments={attachments} />
             {skill !== null ? (
               <div className="tw:flex tw:w-full tw:min-w-0 tw:flex-col tw:gap-1.5" data-testid="agent-skill">
-                <p className="tw:m-0 tw:text-sm tw:text-muted-foreground tw:wrap-anywhere" data-testid="agent-skill-description">
-                  {skill.description} {skill.pageNote}
-                </p>
+                <div>
+                  <p className="tw:m-0 tw:text-sm tw:text-muted-foreground tw:wrap-anywhere" data-testid="agent-skill-description">
+                    {skill.description} {skill.pageNote}
+                  </p>
+                  <SkillTarget key={skill.id} page={skillPage} tab={skillTab} />
+                </div>
                 {skill.inputs.map((input) => (
                   <input
                     key={input.slot}

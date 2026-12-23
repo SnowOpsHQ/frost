@@ -6,7 +6,7 @@ import { AGENT_PANEL_TITLE } from '@app/specs/agent-panel.spec';
 import { pageRefOf } from '@app/specs/page-ref.spec';
 import { agentActions } from '../../agent-actions';
 import { agentPaletteSources, onAgentPanelRequest, setPaletteSkills } from '../../agent-palette';
-import { chatHeading, runningChatId, skillPage, skillRunChatId } from '../../agent-view';
+import { chatHeading, runningChatId, skillPage, skillRunChatId, skillTab } from '../../agent-view';
 import { ChevronIcon, PlusIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { usePaneLayout } from '../../sidebar-layout';
@@ -210,6 +210,7 @@ export function AgentPanel({ tab, tabs, agent }: { readonly tab: TabState | unde
                 setup={state.setup}
                 active={active}
                 skillPage={skillPage(active, tabs, tab?.id ?? null)}
+                skillTab={skillTab(active, tabs, tab?.id ?? null)}
               />
             </footer>
           </>

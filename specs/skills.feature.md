@@ -101,6 +101,10 @@ one named test.
   has no slot for either, but `page_data` answers with both.
 - **Scenario: skill-tool-sends-match-the-answers** (`page-tools.test.ts`) — the page tools' answers hold the address and
   the title exactly where `SKILL_TOOL_SENDS` says so.
+- **Scenario: composer-skill-names-its-page** (`agent-components.test.ts`) — a chat stays on its own tab, so a picked
+  skill's "this page" may not be the one on screen: while the chat works on another tab the composer names that page
+  (title and address), and when the page is no longer the one the skill was picked for it names the page there now. The
+  run sends the page that is named. On the tab on screen, unchanged, it adds nothing.
 - **Scenario: skill-refused-before-main-asked-says-so** — a run the router refuses (the page had already changed) shows
   the same `page-changed` notice as one refused after a wait.
 - **Scenario: skill-run-cleans-invisible-characters** — an emoji sequence and a soft hyphen in a
@@ -144,6 +148,8 @@ one named test.
 ## End to end (`apps/desktop/e2e/agent.e2e.ts`)
 - **Scenario: agent-skill-narrows-tools** — a skill run whose script calls `navigate` (outside the
   skill): no approval card, no tool card, the tab stays; the chat shows the skill's name.
+- **Scenario: agent-skill-names-the-tab-it-is-about** — a chat started on one tab, another tab on screen: the picked
+  skill names the chat's page and its address; with that tab on screen again it adds nothing.
 - **Scenario: agent-skill-pack-listed** — the composer's picker lists the fourteen built-ins under
   their category headings ("This page", "Content", "Technical", "Search"), each skill under its
   `BUILTIN_SKILL_CATEGORY`. (The palette offers one "Run skill: {name}" per listed skill:

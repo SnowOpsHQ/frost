@@ -34,6 +34,7 @@ import {
   skillOptionGroups,
   skillRequest,
   skillPage,
+  skillTab,
   skillRunChatId,
   userMessageSkillLabel,
   answerMessage,
@@ -397,6 +398,13 @@ describe('agent panel view model', () => {
     expect(skillPage(null, tabs, 4)).toEqual(b);
     expect(skillPage({ tabId: 9 }, tabs, 4)).toBeNull();
     expect(skillPage(null, tabs, null)).toBeNull();
+    // Whether that is another tab than the one on screen, and its title.
+    const titled = [{ ...tabs[0]!, title: 'Page A' }, { ...tabs[1]!, title: 'Page B' }];
+    expect(skillTab({ tabId: 3 }, titled, 4)).toEqual({ elsewhere: true, title: 'Page A' });
+    expect(skillTab({ tabId: 4 }, titled, 4)).toEqual({ elsewhere: false, title: 'Page B' });
+    expect(skillTab({ tabId: null }, titled, 4)).toEqual({ elsewhere: false, title: 'Page B' });
+    expect(skillTab(null, titled, 4)).toEqual({ elsewhere: false, title: 'Page B' });
+    expect(skillTab({ tabId: 9 }, titled, 4)).toEqual({ elsewhere: true, title: '' });
     // The editor warns about a built-in's name and acting tools (it still saves).
     expect(skillDraftWarnings({ name: 'Mine', allowedTools: ['page_text'] }, ['Audit this page'])).toEqual([]);
     expect(skillDraftWarnings({ name: '  audit THIS   page ', allowedTools: ['page_text'] }, ['Audit this page'])).toEqual([SKILL_WARNINGS.builtinName]);

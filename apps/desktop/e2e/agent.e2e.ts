@@ -780,6 +780,27 @@ test('agent-skill-narrows-tools', async () => {
   await expect(page.getByTestId('agent-input')).toBeVisible();
 });
 
+test('agent-skill-names-the-tab-it-is-about', async () => {
+  await launchWith([{ text: ['Hello.'] }, { text: ['That page reads well.'] }]);
+  await send('Hello');
+  await expect(assistantTexts().last()).toHaveText('Hello.');
+  // Another tab comes on screen; the chat stays on its own.
+  await page.getByTestId('new-tab').click();
+  await go(`${site.origin}/next`);
+  await contentsIdAt(`${site.origin}/next`);
+  await openSkillMenu();
+  await skillOption('audit-this-page').click();
+  const target = page.getByTestId('agent-skill-target');
+  await expect(target).toBeVisible();
+  await expect(target).toContainText('This chat works on another tab.');
+  await expect(target).toContainText(`${site.origin}/start`);
+  // Its own tab on screen again: "this page" is the page the person sees, so nothing is added.
+  await strip().first().click();
+  await expect(target).toHaveText('');
+  await page.getByTestId('agent-skill-run').click();
+  await expect(assistantTexts().last()).toHaveText('That page reads well.');
+});
+
 test('agent-skill-pack-listed', async () => {
   await launchWith([{ text: ['unused'] }]);
   // The fourteen built-ins, under their category headings in the Skill menu's order (after "Write a message").
