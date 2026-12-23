@@ -349,7 +349,7 @@ test('schema-hostile-page-is-bounded', async () => {
   await page.getByTestId('seo-schema-summary').getByTestId('seo-schema-show-more').click();
   await expect(lines).toHaveCount(2 * SCHEMA_PANEL_LIMITS.outlineShown);
   await expect(page.getByTestId('seo-schema-microdata-capped')).toContainText(`${(DEEP + 400).toLocaleString('en-US')} Microdata items`);
-  // Every value the audit kept of the markup, node by node: bounded together, the later ones left empty.
+  // Every value the audit kept of the markup, node by node: bounded together, of the later ones nothing ("Not read").
   const kept = await page.getByTestId('seo-schema').evaluate(async (panel) => {
     const at = (id: string) => panel.querySelector<HTMLElement>(`[data-testid="${id}"]`);
     const drawn = () => new Promise((resolve) => setTimeout(resolve));
@@ -357,19 +357,22 @@ test('schema-hostile-page-is-bounded', async () => {
       more.click();
       await drawn();
     }
-    const found = { items: 0, chars: 0, empty: 0 };
+    const found = { items: 0, chars: 0, unread: 0, blank: 0 };
     for (const line of panel.querySelectorAll<HTMLElement>('[data-testid="seo-entity"][data-syntax="microdata"] > [data-testid="seo-entity-choose"]')) {
       line.click();
       await drawn();
-      const values = [...at('seo-schema-node')!.querySelectorAll('[data-testid="seo-prop-value"]')].map((value) => (value.textContent ?? '').length);
+      const values = [...at('seo-schema-node')!.querySelectorAll('[data-testid="seo-prop-value"]')].map((value) => value.textContent ?? '');
       if (values.length > 0) found.items += 1;
-      found.chars += values.reduce((sum, length) => sum + length, 0);
-      found.empty += values.filter((length) => length === 0).length;
+      const read = values.filter((text) => text !== 'Not read');
+      found.chars += read.reduce((sum, text) => sum + text.length, 0);
+      found.unread += values.length - read.length;
+      found.blank += read.filter((text) => text === '').length;
     }
     return found;
   });
   expect(kept.items).toBeGreaterThan(SCHEMA_PANEL_LIMITS.outlineShown);
-  expect(kept.empty).toBeGreaterThan(0);
+  expect(kept.unread).toBeGreaterThan(0);
+  expect(kept.blank).toBe(0);
   expect(kept.chars).toBeGreaterThan(0);
   expect(kept.chars).toBeLessThanOrEqual(SNAPSHOT_LIMITS.maxMarkupTotalChars);
   // Copy JSON on the cut block copies what was kept, and says so.
