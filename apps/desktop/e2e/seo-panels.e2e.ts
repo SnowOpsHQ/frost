@@ -144,7 +144,7 @@ async function startPanelServer() {
 let app: ElectronApplication;
 let page: Page;
 let site: Awaited<ReturnType<typeof startPanelServer>>;
-const { go, contentsIdAt, menu, run, strip, activeTab, browseContents, realClick } = chromeHelpers(
+const { go, contentsIdAt, menu, press, run, strip, activeTab, browseContents, realClick } = chromeHelpers(
   () => app,
   () => page,
 );
@@ -415,6 +415,13 @@ test('preview-images restores the Page Card and focus without opening a tab', as
   await expect(dialog).toBeVisible();
   await expect.poll(height).toBe(0);
   await expect.poll(() => dialog.locator('img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(800);
+  // Find doesn't open under it, nor close it (specs/floating-view.feature.md, Focus).
+  const focused = await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName);
+  await press('chrome', 'F', ['mod']);
+  await expect(page.getByTestId('command-palette-status')).toHaveText('Find works on the page. Close Image preview first.');
+  await expect(dialog).toBeVisible();
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName)).toBe(focused);
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.contentView.children.length)).toBe(1);
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await expect(thumbnail).toBeFocused();

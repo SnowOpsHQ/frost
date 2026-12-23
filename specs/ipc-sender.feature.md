@@ -9,14 +9,22 @@ named test.
 ## Rule
 A procedure call is accepted only when the sender frame is the **main frame** of a **known app
 window** on an **accepted origin**; otherwise it throws a tRPC `FORBIDDEN` error
-(`IPC_SENDER_ERROR_CODE`) whose message carries no reason.
+(`IPC_SENDER_ERROR_CODE`) whose message carries no reason. One other sender is accepted, for less: the
+**floating view** (below).
 
 - **Main frame:** `senderFrame.parent === null` **and** `senderFrame.frameTreeNodeId` equals the
   sender `webContents.mainFrame.frameTreeNodeId` (`WebFrameMain` objects are compared by their
   browser-global frame id, not object identity).
 - **Known app window:** `BrowserWindow.fromWebContents(event.sender)` is non-null, its `id` is in
   the app's registered window set, and the sender `webContents` **is** that window's own
-  `webContents` (an embedded view — e.g. a future browsing tab — hosted in an app window is not).
+  `webContents` (an embedded view — a tab — hosted in an app window is not), or that window's registered
+  floating view.
+- **The right procedure.** The floating view (`floating-view.feature.md`) may call exactly
+  `FLOATING_PROCEDURES`; the window's own `webContents` may call everything else and none of those. So the view
+  is not a second chrome, and the chrome did not gain a procedure: answering a permission request and searching a
+  page left it (it keeps `find.open`, and `browser.enterFloating`, which only moves keyboard focus). The path
+  is checked in `enforceSender`, from the procedure tRPC resolved, and once more in the transport, from the
+  envelope; a missing path is refused.
 - **Live:** neither the frame, the sender `webContents` nor the window is destroyed, and the frame
   is not detached; a `null` `senderFrame` is rejected.
 - **Accepted origin:** Chromium's serialized `senderFrame.origin`, compared exactly against
@@ -35,6 +43,17 @@ window** on an **accepted origin**; otherwise it throws a tRPC `FORBIDDEN` error
   id differs from the sender `webContents.mainFrame` → `FORBIDDEN`.
 - **Scenario: rejects-embedded-view-sender** — the main frame of a `webContents` that is hosted in a
   known app window but is not the window's own `webContents` → `FORBIDDEN`.
+- **Scenario: floating-view-calls-its-procedures-only** — over **every** procedure of `appRouter`: the main frame of
+  the window's registered floating view gets past the guard for `FLOATING_PROCEDURES` and is `FORBIDDEN` for each
+  other one, before its input is parsed.
+- **Scenario: chrome-calls-everything-but-the-floating-views** — over every procedure: the window's own
+  `webContents` is `FORBIDDEN` for `FLOATING_PROCEDURES` and gets past the guard for each other one.
+- **Scenario: floating-view-is-known-by-the-registry-not-its-host** — whether Electron answers the hosting window or
+  none for the view's `webContents`, only the registry makes it the floating view; hosted in another window than
+  the one it is registered for, it is refused, and so is any other view hosted in the window (a tab).
+- **Scenario: floating-view-is-held-to-every-other-rule** — a subframe of it, another origin, an unknown window, a
+  destroyed frame, view or window, or an unregistered view → `FORBIDDEN` for its own procedures too.
+- **Scenario: floating-procedures-are-the-floating-router** — `FLOATING_PROCEDURES` is exactly the `floating.*` procedures.
 - **Scenario: rejects-unknown-window** — no owning window (`window === null`), or a window whose id
   is not registered → `FORBIDDEN`.
 - **Scenario: rejects-destroyed-sender** — destroyed window, destroyed sender `webContents`,

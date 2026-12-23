@@ -8,6 +8,7 @@ import { builtinModules } from 'node:module';
 import { createPackageWithOptions, listPackage } from '@electron/asar';
 import { build, mergeConfig, type InlineConfig } from 'vite';
 import intentViteConfig from '../../vite.intent.config';
+import rendererViteConfig from '../../vite.renderer.config';
 import { FuseV1Options } from '@electron/fuses';
 import type { MakerBase } from '@electron-forge/maker-base';
 import { FusesPlugin } from '@electron-forge/plugin-fuses';
@@ -293,6 +294,14 @@ describe('forge config (macOS package)', () => {
     // .vite/build/intent-worker.cjs, beside main.cjs (main forks it from there).
     expect(vite.config.build).toContainEqual({ entry: { 'intent-worker': 'src/workers/intent/index.ts' }, config: 'vite.intent.config.ts', target: 'main' });
     expect(existsSync(new URL('../../vite.intent.config.ts', import.meta.url))).toBe(true);
+  });
+
+  // Spec: specs/floating-view.spec.ts · Acceptance: specs/floating-view.feature.md (its preload is its own)
+  test('bundles-the-floating-view', () => {
+    const vite = makeForgeConfig({}).plugins?.find((plugin) => plugin instanceof VitePlugin);
+    if (!(vite instanceof VitePlugin)) throw new Error('no VitePlugin');
+    expect(vite.config.build).toContainEqual({ entry: { floating: 'src/preload/floating.ts' }, config: 'vite.preload.config.ts', target: 'preload' });
+    expect((rendererViteConfig as InlineConfig).build!.rollupOptions!.input).toEqual({ index: expect.stringMatching(/index\.html$/), floating: expect.stringMatching(/floating\.html$/) });
   });
 
   test('intent-worker-requires-the-runtime', { timeout: 60_000 }, async () => {

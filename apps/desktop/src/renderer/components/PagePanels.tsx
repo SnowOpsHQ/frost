@@ -128,7 +128,7 @@ function PageContent({ tab, empty }: { readonly tab: TabState | undefined; reado
   return empty ? <StartView tabId={tab?.id} /> : null;
 }
 
-/** The area the tab's page view covers; its rectangle is reported to main on every resize. */
+/** The area the tab's page view covers; its rectangle, and what of the chrome's lies over it, is reported to main on every change. */
 export function PageArea({ tab, empty }: { readonly tab: TabState | undefined; readonly empty: boolean }) {
   const area = useRef<HTMLElement>(null);
   // A panel's button goes with the panel, or on its own: focus that was on it goes to the page, else to
@@ -138,7 +138,11 @@ export function PageArea({ tab, empty }: { readonly tab: TabState | undefined; r
     const el = area.current;
     if (!el) return;
     const { x, y, width, height } = el.getBoundingClientRect();
-    void actions.setPageBounds({ x, y, width, height });
+    // For the floating view (`floating-view.feature.md`): a sheet or the palette has taken room in the page column
+    // (alone in it, the page fills it), and where the address bar starts.
+    const covered = el.parentElement !== null && el.parentElement.getBoundingClientRect().height - height >= 1;
+    const addressX = document.querySelector('.chrome-row .address')?.getBoundingClientRect().x;
+    void actions.setPageBounds({ x, y, width, height, covered, ...(addressX === undefined ? {} : { addressX }) });
   }, []);
 
   useLayoutEffect(() => {
@@ -160,6 +164,9 @@ export function PageArea({ tab, empty }: { readonly tab: TabState | undefined; r
       report();
     });
     if (row) panes.observe(row, { childList: true });
+    // A sheet or the palette came over the page, or went; and what moves the address bar.
+    if (el.parentElement) panes.observe(el.parentElement, { childList: true });
+    for (const beside of document.querySelectorAll('.chrome-row > .nav-buttons, .chrome-row > .address')) observer.observe(beside);
     window.addEventListener('resize', report);
     return () => {
       observer.disconnect();

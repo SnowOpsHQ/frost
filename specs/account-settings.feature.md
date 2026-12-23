@@ -13,8 +13,8 @@ to one named test.
 
 ## Decisions
 - **A sheet over the page column, like History.** While Settings shows it fills the page column and the
-  page area is laid out zero-high, so the tab's view (drawn above the chrome) never covers it; the find
-  bar's row is hidden too (as for History). At most one of History and Settings shows: opening one
+  page area is laid out zero-high, so the tab's view (drawn above the chrome) never covers it; the floating view
+  with the find bar is taken away too (as for History; `floating-view.feature.md`). At most one of History and Settings shows: opening one
   closes the other. It closes on Close, Esc, another tab shown or a new document in this one (as
   History). **While a sign-in waits for its confirmation** page changes and History do not close it
   (History is closed instead), and Close or Esc cancel the sign-in (main revokes the exchanged token)
@@ -105,7 +105,7 @@ to one named test.
   Console is "Connected" with no Google account name (by design: frost never asks Google for one).
 - **Renderer constraints.** Strict CSP and Trusted Types: no `style=` attribute, no Zod (types only from
   `*.schema.ts`; values from this Zod-free spec and `gsc.spec.ts`). Its own stylesheet
-  (`settings.css`); the page-area and find-bar rules use `:has()` there instead of shared hooks.
+  (`settings.css`); the page-area rule uses `:has()` there instead of shared hooks.
 
 ## View models (`apps/desktop/src/renderer/__tests__/account-view.test.ts`)
 - `account-view-unconfigured` — `unconfigured` says accounts aren't configured in this build and offers no button.

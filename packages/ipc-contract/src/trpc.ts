@@ -1,7 +1,7 @@
 import { initTRPC, TRPCError } from '@trpc/server';
 import { IPC_SENDER_ERROR_CODE } from '@app/specs/ipc-sender.spec';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
-import { senderRejection, type IpcContext } from './sender';
+import { callRejection, type IpcContext } from './sender';
 
 // tRPC init for the IPC contract (spec `specs/ipc-sender.spec.ts`). Module-private to the package:
 // `index.ts` does not re-export `publicProcedure`, so procedures are only defined in this package,
@@ -33,11 +33,11 @@ export const publicProcedure = t.procedure;
 
 /**
  * Rejects the call with `FORBIDDEN` unless the sender is the main frame of a known app window on an
- * accepted origin (`senderRejection`). Fails closed on a missing/malformed context. The reason is
+ * accepted origin, or that window's floating view, and may call this procedure (`callRejection`). Fails closed on a missing/malformed context. The reason is
  * not sent to the renderer.
  */
-export const enforceSender = t.middleware(({ ctx, next }) => {
-  if (senderRejection(ctx) !== null) {
+export const enforceSender = t.middleware(({ ctx, path, next }) => {
+  if (callRejection(ctx, path) !== null) {
     throw new TRPCError({ code: IPC_SENDER_ERROR_CODE, message: IPC_SENDER_ERROR_CODE });
   }
   return next({ ctx });

@@ -191,6 +191,30 @@ describe('main handler', () => {
     }
   });
 
+  // Acceptance: specs/ipc-sender.feature.md (The floating view)
+  test('floating-view-reaches-its-procedures-only', async () => {
+    const f = fakeSender();
+    const watched = vi.fn(async () => 'watched');
+    const opened = vi.fn(() => 'opened');
+    const own = router({ floating: router({ leave: publicProcedure.use(enforceSender).mutation(watched) }), browser: router({ openTab: publicProcedure.use(enforceSender).mutation(opened) }), ping: publicProcedure.query(() => 'unguarded') });
+    // Not a window's own WebContents (`fromWebContents` answers null for a view); the registry knows it.
+    // The view is hosted in the window; its WebContents is not the window's.
+    const host = { ...f.window, webContents: { ...f.window.webContents, id: 2 } };
+    const from = (floatingOwner?: () => typeof f.window) => createIpcRequestHandler({ router: own, policy: f.policy, fromWebContents: () => null, ...(floatingOwner ? { floatingOwner } : {}) });
+    const view = from(() => host);
+    expect(await view(f.event, { type: 'mutation', path: 'floating.leave' })).toEqual({ result: { data: 'watched' } });
+    // Refused before the router: a procedure that forgot its guard, and one that doesn't exist, look the same.
+    for (const path of ['browser.openTab', 'ping', 'nope', 'floating', 'floating.nope']) expect(await view(f.event, { type: 'query', path }), path).toEqual(FORBIDDEN_ENVELOPE);
+    expect(opened).not.toHaveBeenCalled();
+    // Without the registry's word it is nobody.
+    for (const unknown of [from(), from(() => null as never)]) expect(await unknown(f.event, { type: 'mutation', path: 'floating.leave' })).toEqual(FORBIDDEN_ENVELOPE);
+    // The chrome's own: everything but that.
+    const chrome = createIpcRequestHandler({ router: own, policy: f.policy, fromWebContents: () => f.window });
+    expect(await chrome(f.event, { type: 'mutation', path: 'browser.openTab' })).toEqual({ result: { data: 'opened' } });
+    expect(await chrome(f.event, { type: 'mutation', path: 'floating.leave' })).toEqual(FORBIDDEN_ENVELOPE);
+    expect(watched).toHaveBeenCalledTimes(1);
+  });
+
   test('rejects-malformed-envelope', async () => {
     const { call } = handlerFor();
     for (const envelope of MALFORMED_ENVELOPES) {

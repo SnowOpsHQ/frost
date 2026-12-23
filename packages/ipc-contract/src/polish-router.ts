@@ -1,8 +1,5 @@
 import { TRPCError } from '@trpc/server';
 import {
-  FindCloseInputSchema,
-  FindSearchInputSchema,
-  FindStepInputSchema,
   FitWindowButtonsInputSchema,
   HistoryClearRangeInputSchema,
   HistoryListInputSchema,
@@ -39,7 +36,7 @@ const requireSettings = middleware(({ ctx, next }) => {
   return next({ ctx: { ...ctx, settings } });
 });
 
-/** Find in page: `open` answers `null`; `search` / `step` / `close` whether the tab had an open bar. */
+/** Find in page: `open` answers `null`. The rest of it is the floating view's (`floating-router.ts`). */
 export const findRouter = router({
   open: publicProcedure
     .use(enforceSender)
@@ -48,21 +45,6 @@ export const findRouter = router({
       ctx.find.open();
       return null;
     }),
-  search: publicProcedure
-    .use(enforceSender)
-    .use(requireFind)
-    .input(FindSearchInputSchema)
-    .mutation(({ ctx, input }) => ctx.find.search(input.tabId, input.text, input.matchCase) === true),
-  step: publicProcedure
-    .use(enforceSender)
-    .use(requireFind)
-    .input(FindStepInputSchema)
-    .mutation(({ ctx, input }) => ctx.find.step(input.tabId, input.forward) === true),
-  close: publicProcedure
-    .use(enforceSender)
-    .use(requireFind)
-    .input(FindCloseInputSchema)
-    .mutation(({ ctx, input }) => ctx.find.close(input.tabId) === true),
 });
 
 /**

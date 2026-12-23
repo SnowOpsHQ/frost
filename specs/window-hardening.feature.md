@@ -23,6 +23,8 @@ caller picks the partition (a browse-class one), never the preferences.
 - **Scenario: tab-view-hardened-on-any-partition** — `createTabView()` and `createTabView(<another
   partition>)` both set `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`,
   `webSecurity: true`, `disableDialogs: true` and no `preload`; only `partition` differs.
+- The floating view (`createFloatingView`, the third factory in `window.ts`) has its own scenarios:
+  `floating-view.feature.md`, The factory.
 - **Scenario: tab-classified-by-the-registry** — a WebContents is a tab (browse guard, browse
   wiring) only when its session is browse-class (`isBrowseClassSession`); the app window's
   WebContents (the default session) never is, so it keeps the hardened app pin.

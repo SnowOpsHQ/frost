@@ -182,6 +182,24 @@ describe('broker', () => {
     vi.useRealTimers();
   });
 
+  test('request-knows-what-its-answers-last', () => {
+    const ask = (origin: string, context?: string) => broker.request(1, { origin, topLevelOrigin: origin, permission: 'notifications', ...(context === undefined ? {} : { context }) }, () => {});
+    expect(broker.outlook(1)).toBeNull();
+    // Until the last "Not now" before it counts as a Block.
+    for (let left = MAX_PROMPT_IGNORES; left > 0; left -= 1) {
+      ask('https://a.example');
+      expect(broker.outlook(1)).toEqual({ blockLasts: 'until-cleared', mayAskAgain: left > 1 });
+      broker.answer(1, broker.promptFor(1)!.id, 'dismiss');
+    }
+    // As said, it does not ask again.
+    ask('https://a.example');
+    expect(broker.promptFor(1)).toBeNull();
+    // A location tab's decisions are never stored.
+    ask('https://a.example', 'lisbon');
+    expect(broker.outlook(1)).toEqual({ blockLasts: 'until-quit', mayAskAgain: true });
+    expect(broker.outlook(2)).toBeNull();
+  });
+
   test('prompt-queues-per-tab', () => {
     const first = answerSpy();
     const second = answerSpy();

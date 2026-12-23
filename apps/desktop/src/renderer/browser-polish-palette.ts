@@ -1,4 +1,4 @@
-import { DEFAULT_SEARCH_ENGINE, FIND_SHORTCUT, HISTORY_SHORTCUT, REOPEN_TAB_SHORTCUT, SEARCH_ENGINE_SET_MESSAGE, SEARCH_ENGINES, type SearchEngineId } from '@app/specs/browser-polish.spec';
+import { DEFAULT_SEARCH_ENGINE, FIND_SHORTCUT, findCoveredMessage, HISTORY_SHORTCUT, REOPEN_TAB_SHORTCUT, SEARCH_ENGINE_SET_MESSAGE, SEARCH_ENGINES, type SearchEngineId } from '@app/specs/browser-polish.spec';
 import type { PaletteAction, PaletteSource } from './palette/registry';
 
 // Browser polish in the command palette (spec `browser-polish.feature.md`, Palette;
@@ -6,9 +6,11 @@ import type { PaletteAction, PaletteSource } from './palette/registry';
 // the search engine setting (the palette is that setting's surface). Registered from
 // `components/HistoryView.tsx`; pure (the procedures are injected) so availability is unit tested.
 
-/** The procedures the actions call (a subset of `actions` in `ipc.ts`). */
+/** The procedures the actions call (a subset of `actions` in `ipc.ts`), and what covers the page. */
 export interface BrowserPolishPaletteApi {
   openFind(): Promise<unknown>;
+  /** The sheet over the page, by name (`covering-sheet.ts`): Find doesn't open under one. */
+  coveringSheet(): string | null;
   reopenClosedTab(): Promise<number | null>;
   showHistory(): Promise<unknown>;
   setSearchEngine(engine: SearchEngineId): Promise<boolean>;
@@ -42,11 +44,14 @@ export function browserPolishPaletteSources(api: BrowserPolishPaletteApi): Palet
       keywords: ['search', 'text', 'match', 'find'],
       icon: 'highlight',
       shortcut: FIND_SHORTCUT,
-      focus: 'handler',
+      // (The focus is back where it was first: main has Find give it back there when it closes.)
       // A tab showing a page (not empty, no error or crash panel).
       available: (ctx) => ctx.tab !== undefined && ctx.tab.url !== '' && ctx.tab.error === null && !ctx.tab.crashed,
       run: async () => {
+        const sheet = api.coveringSheet();
+        if (sheet !== null) return { refused: findCoveredMessage(sheet) };
         await api.openFind();
+        return null;
       },
     },
     {

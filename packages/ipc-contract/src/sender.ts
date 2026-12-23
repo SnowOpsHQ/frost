@@ -4,6 +4,7 @@ import {
   IPC_DEV_SERVER_PROTOCOL,
   type IpcSenderRejection,
 } from '@app/specs/ipc-sender.spec';
+import { isFloatingProcedure } from '@app/specs/floating-view.spec';
 import type { IpcServices } from './services';
 
 // Pure sender policy for `specs/ipc-sender.spec.ts`. No runtime `electron` import: the shapes below
@@ -51,6 +52,8 @@ export interface SenderFacts {
   readonly windowId: number | null;
   /** The sender `webContents` is the window's own, not a view embedded in it. */
   readonly isWindowContents: boolean;
+  /** The sender `webContents` is the floating view main registered for that window (`floating-view.feature.md`); left out: it is not. */
+  readonly isFloatingView?: boolean;
   /** Top frame (`parent === null`) and the sender `webContents`' main frame (same `frameTreeNodeId`). */
   readonly isMainFrame: boolean;
 }
@@ -75,6 +78,8 @@ export interface CreateContextOptions {
   readonly senderFrame: SenderFrameLike | null;
   /** `BrowserWindow.fromWebContents(event.sender)`. */
   readonly window: WindowLike | null;
+  /** The window whose registered floating view `event.sender` is; `null` (the default) when it is none's. */
+  readonly floatingOwner?: WindowLike | null | undefined;
   readonly policy: SenderPolicy;
   readonly services?: IpcServices;
 }
@@ -120,7 +125,9 @@ function devServerOrigin(url: string): string {
  * access, so any throw is recorded as a dead sender (fail closed) rather than propagated.
  */
 export function createContext(opts: CreateContextOptions): IpcContext {
-  const { sender, senderFrame: frame, window, policy } = opts;
+  const { sender, senderFrame: frame, policy } = opts;
+  const owner = opts.floatingOwner ?? null;
+  const window = opts.window ?? owner;
   const services = opts.services === undefined ? {} : { services: opts.services };
   if (frame === null) return { sender: null, policy, ...services };
   try {
@@ -133,6 +140,8 @@ export function createContext(opts: CreateContextOptions): IpcContext {
         live: true,
         windowId: window === null ? null : window.id,
         isWindowContents: window !== null && window.webContents.id === sender.id,
+        // Electron answers its host for a view in a window, and none for one that was never in it.
+        isFloatingView: owner !== null && window !== null && owner.id === window.id && window.webContents.id !== sender.id,
         isMainFrame: frame.parent === null && frame.frameTreeNodeId === sender.mainFrame.frameTreeNodeId,
       },
       policy,
@@ -164,9 +173,23 @@ export function senderRejection(ctx: unknown): IpcSenderRejection | null {
   if (sender['live'] !== true) return 'sender-destroyed';
   const windowId = sender['windowId'];
   if (typeof windowId !== 'number' || !policy.knownWindowIds.has(windowId)) return 'unknown-window';
-  if (sender['isWindowContents'] !== true) return 'not-window-contents';
+  if (sender['isWindowContents'] !== true && sender['isFloatingView'] !== true) return 'not-window-contents';
   if (sender['isMainFrame'] !== true) return 'not-main-frame';
   const origin = sender['origin'];
   if (typeof origin !== 'string' || !policy.allowedOrigins.includes(origin)) return 'origin-not-allowed';
   return null;
+}
+
+/**
+ * Why this sender may not call `path` (`null`: it may). On top of `senderRejection`: the floating view calls
+ * exactly `FLOATING_PROCEDURES`, and nothing else calls those. A path that is missing or no string is refused.
+ */
+export function callRejection(ctx: unknown, path: unknown): IpcSenderRejection | null {
+  const rejection = senderRejection(ctx);
+  if (rejection !== null) return rejection;
+  const sender = isRecord(ctx) && isRecord(ctx['sender']) ? ctx['sender'] : {};
+  if (typeof path !== 'string' || path === '') return 'procedure-not-allowed';
+  // Only the window's own contents is the chrome; anything else that got here has the floating view's rights.
+  const isChrome = sender['isWindowContents'] === true && sender['isFloatingView'] !== true;
+  return isFloatingProcedure(path) === isChrome ? 'procedure-not-allowed' : null;
 }

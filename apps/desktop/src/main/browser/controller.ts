@@ -5,11 +5,12 @@ import { copyValueOf, filterLinks, formatJson, missingAltSource, linkTargetKey, 
 import { APP_WINDOW_TITLE, MAX_TABS, WINDOW_TITLE_SEPARATOR, type BrowserState, type Notice, type NoticeKind } from '@app/specs/browser.spec';
 import { OPEN_IN_TEMPLATES, type OpenInAgreement, type OpenInTemplateId, type OpenToolResult, type PaletteReturnFocus } from '@app/specs/command-palette.spec';
 import { isPublicAddress, openInSite, openInUrl, sendsQuery } from '@app/specs/open-in.spec';
-import { FULLSCREEN_BANNER_HEIGHT, type PermissionDecision } from '@app/specs/permissions.spec';
+import { FULLSCREEN_BANNER_HEIGHT } from '@app/specs/permissions.spec';
 import type { PageCommand } from '@app/specs/page-commands.spec';
 import { DEFAULT_TAB_OVERRIDES, type RenderProfile, type TabOverrides, type TabRenderProfile } from '@app/specs/render-profile.spec';
 import { isWebUrl, parseWebUrl } from '@app/specs/web-url.spec';
 import { browserMenuItems, browserMenuModel, type BrowserMenuItemId, type BrowserMenuState, type RenderCustomKind } from '@app/specs/browser-menu.spec';
+import { FLOATING_UNCOVER_MS, type FloatingLayout, type FloatingRect } from '@app/specs/floating-view.spec';
 import { pageViewRadius } from '@app/specs/workspace-layout.spec';
 import { displayUrl, resolveAddressInput } from './address';
 import { createFullscreen } from './fullscreen';
@@ -34,9 +35,10 @@ import { createStateWatch } from './state-watch';
 import { wireTabView, type TabContextMenuRequest } from './tab-events';
 import { aliveContents, capTitle, clampPageBounds, createTab, emptyTabState, noop, sameTabState, showsPage, zoomOf, type HostWindow, type PageState, type StripState, type Tab, type TabView } from './tab-model';
 import { createTabPrompts, type TabPermissions } from './tab-permissions';
-import type { FindService } from '@app/ipc-contract';
+import type { FindService, FloatingService } from '@app/ipc-contract';
 import { DEFAULT_SEARCH_ENGINE, type SearchEngineId } from '@app/specs/browser-polish.spec';
 import { createTabFinds } from './find';
+import { createFloatingViewHost, type FloatingViewFactory } from './floating-view';
 import { captureClosedTab, createClosedTabStack, restoreClosedHistory } from './history-closed-tabs';
 import { locationPartition } from '@app/specs/location-profiles.spec';
 import type { TabLocation } from '@app/specs/location-profiles.schema';
@@ -170,8 +172,12 @@ export interface BrowserController extends BrowserService {
   /** "Open in" a tool for the active tab (`BrowserService.openTool`; always present in main). */
   openTool(tool: OpenInTemplateId, page: PageRef, agreed: OpenInAgreement): OpenToolResult;
   // Browser polish (Phase 2.5 Task 6, `browser-polish.feature.md`).
-  /** Find in page on the tabs (`find.*`; Mod+F, Mod+G). */
+  /** Find in page as the palette's action opens it (`find.open`): closing it goes back to where the palette was opened from. */
   readonly find: FindService;
+  /** Find in page on the active tab (Mod+F, Edit › Find): closing it goes back to where the focus is now. Never under something. */
+  openFind(): void;
+  /** The floating view's own procedures (`floating.*`, `floating-view.feature.md`). */
+  readonly floating: FloatingService;
   /** The active tab's next / previous match (Mod+G, Edit › Find Next / Previous); `false` without an open bar. */
   stepFind(forward: boolean): boolean;
   /** Reopens the most recently closed tab (Mod+Shift+T); its id, or `null`. */
@@ -219,6 +225,13 @@ export interface BrowserControllerOptions {
    * tab nobody can see. Without it, New Tab with no window is a no-op.
    */
   readonly openWindow?: () => void;
+  /**
+   * Makes the floating view (`createFloatingView`, `floating-view.feature.md`). Without it there is none: find
+   * in page and permission requests keep their state, and nothing shows them.
+   */
+  readonly floatingView?: FloatingViewFactory;
+  /** Milliseconds, monotonic (`performance.now`), for how long a permission card has stood still. */
+  readonly now?: () => number;
   /**
    * The permission broker whose prompts the tabs show (`permissions.feature.md`). The controller
    * reports each tab's head prompt in its state, answers only the active tab's, and denies a tab's
@@ -342,7 +355,9 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     commandPalette: { seq: paletteSeq, returnFocus: paletteReturnFocus },
     notice: notice && { ...notice },
     contentNotesGeneration: options.contentNotesGeneration?.() ?? 0,
-    find: finds.state(activeTab()),
+    floating: floating.onScreen(),
+    floatingAt: floating.at(),
+    findAskedSeq,
     historyViewSeq,
     closedTabCount: closedTabs.size(),
     searchEngine: searchEngine(),
@@ -381,6 +396,8 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
   const changed = (): void => {
     // The Browser menu's popup closes when its tab is no longer active, enters HTML fullscreen or the window goes.
     closeStalePopup();
+    // The floating view follows first, so this state says what is on screen.
+    floating.sync();
     stateWatch.bump();
     updateWindowTitle();
     sessionSync.save();
@@ -686,6 +703,8 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     if (!want || !tab || !win || win.isDestroyed()) return;
     win.contentView.addChildView(want);
     strip.attached = want;
+    // Never under a page, not for a frame (`floating-view.feature.md`).
+    floating.raise();
     speeds.shown(tab);
     applyBounds(tab);
     want.setVisible(true);
@@ -697,7 +716,11 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
   const requestAddressFocus = (): void => {
     focusAddressBarSeq += 1;
     const win = strip.win;
-    if (win && !win.isDestroyed()) win.webContents.focus();
+    if (!win || win.isDestroyed()) return;
+    // Focus that was on its way into the floating view isn't any more.
+    findWanted = null;
+    floating.left();
+    win.webContents.focus();
   };
 
   /**
@@ -772,6 +795,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
         if (kind === 'in-page') {
           highlights.navigatedInPage(t);
           a11y.navigatedInPage(t);
+          finds.navigatedInPage(t);
         }
         audits.schedule(t, kind);
       },
@@ -789,7 +813,11 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     const unlistenProfile = renderProfiles.wire(tab, view);
     const unlistenFind = finds.wire(tab, view);
     const unlistenOverrides = tabOverrides.wire(tab, view);
+    const emitter = view.webContents as unknown as NodeJS.EventEmitter;
+    const pageFocused = (): void => floating.focusedOutside('page');
+    emitter.on('focus', pageFocused);
     tab.unlisten = () => {
+      emitter.off('focus', pageFocused);
       unlistenEvents();
       unlistenProfile();
       unlistenFind();
@@ -919,11 +947,102 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     return tabOfContents(contents)?.id ?? null;
   };
 
-  /** Answers the active tab's prompt; any other id (another tab's, stale, unknown) is a no-op. */
-  const answerPermission = (promptId: string, decision: PermissionDecision): boolean => {
+  // ---- The floating view (`floating-view.feature.md`) ----
+
+  /** Find was asked for while something covers the page: the chrome, which knows what, is told (`openFind`). */
+  let findAskedSeq = 0;
+  /** The palette closed for its Find, and the page is about to be uncovered: it opens then, in this tab, not after `by`. */
+  let findWanted: { readonly tabId: number; readonly by: number } | null = null;
+  const now = options.now ?? (() => performance.now());
+
+  /** Whether the active tab's page is in the window, and only something of the chrome's lies over its area. */
+  const pageCovered = (): boolean => {
     const tab = activeTab();
-    if (!tab || !hasWindow()) return false;
-    return prompts.answer(tab.id, promptId, decision);
+    return hasWindow() && tab !== undefined && !tab.fullscreen && strip.pageBounds?.covered === true && tab.view !== null && strip.attached === tab.view && showsPage(tab);
+  };
+
+  const pageLayout = (): FloatingLayout | null => {
+    const win = strip.win;
+    const tab = activeTab();
+    if (!win || win.isDestroyed() || !tab || tab.fullscreen || !strip.pageBounds || strip.pageBounds.covered === true) return null;
+    if (!tab.view || strip.attached !== tab.view || !showsPage(tab)) return null;
+    const [width = 0, height = 0] = win.getContentSize();
+    const page = clampPageBounds(strip.pageBounds, [width, height]);
+    if (page.width === 0 || page.height === 0) return null;
+    return { window: [width, height], page, addressX: strip.pageBounds.addressX ?? null };
+  };
+
+  /** The part of Find's active match that is in view, in the window. */
+  const matchInWindow = (tab: Tab): FloatingRect | null => {
+    const at = finds.matchAt(tab);
+    const layout = at && pageLayout();
+    if (!at || !layout) return null;
+    const area = renderProfiles.viewBounds(tab, layout.page);
+    const [x, y] = [Math.max(area.x, area.x + at.x), Math.max(area.y, area.y + at.y)];
+    const width = Math.min(area.x + area.width, area.x + at.x + at.width) - x;
+    const height = Math.min(area.y + area.height, area.y + at.y + at.height) - y;
+    return width > 0 && height > 0 ? { x, y, width, height } : null;
+  };
+
+  const floating = createFloatingViewHost({
+    factory: options.floatingView,
+    window: () => (hasWindow() ? strip.win : null),
+    content: () => {
+      const tab = activeTab();
+      if (!tab || !hasWindow()) return null;
+      const find = finds.state(tab);
+      const prompt = prompts.cardFor(tab.id);
+      return find || prompt ? { tabId: tab.id, find, prompt, match: find && matchInWindow(tab) } : null;
+    },
+    layout: pageLayout,
+    covered: pageCovered,
+    takeShortcut,
+    shownChanged: changed,
+    focusPage: () => focusPage(),
+    restoreFocus: (outside) => {
+      const win = strip.win;
+      // A sheet of the chrome's took the view's place: focus is its. A fullscreen page's Esc must reach main.
+      if ((outside === 'page' && pageLayout() !== null) || activeTab()?.fullscreen) if (focusPage()) return;
+      if (outside === 'address' && pageLayout() !== null) return focusAddressBar();
+      if (win && !win.isDestroyed()) win.webContents.focus();
+    },
+    focusAddressBar: () => focusAddressBar(),
+    now,
+  });
+
+  /** After a change of the layout alone: the state is new only if the view came, went or moved. */
+  const syncFloating = (): void => {
+    const [before, at] = [floating.onScreen(), floating.at()];
+    floating.sync();
+    if (floating.onScreen() !== before || floating.at() !== at) changed();
+  };
+
+  const floatingService: FloatingService = {
+    getState: () => floating.getState(),
+    watch: (sinceVersion, signal) => floating.watch(sinceVersion, signal),
+    measured: (key, height) => floating.measured(key, height),
+    leave: (to) => floating.leave(to),
+    search: (tabId, text, matchCase) => {
+      const tab = activeTab();
+      return tab !== undefined && tab.id === tabId && hasWindow() && finds.query(tab, text, matchCase);
+    },
+    step: (tabId, forward) => tabId === strip.activeTabId && stepFind(forward),
+    goTo: (tabId, reading, ordinal) => {
+      const tab = activeTab();
+      return tab !== undefined && tab.id === tabId && hasWindow() && finds.goTo(tab, reading, ordinal);
+    },
+    // The view gives focus back as it goes, or keeps it for a request that is still there.
+    closeFind: (tabId) => {
+      const tab = activeTab();
+      return tab !== undefined && tab.id === tabId && finds.close(tab);
+    },
+    // Only the active tab's shown request; an Allow must also have been where it was, for long enough.
+    answerPermission: (input) => {
+      const tab = activeTab();
+      if (!tab || !hasWindow() || !floating.isShownPrompt(input.promptId)) return false;
+      if (input.decision === 'allow' && !floating.allowCounts(input)) return false;
+      return prompts.answer(tab.id, input.promptId, input.decision);
+    },
   };
 
   const openTabFromPage = (opener: unknown, url: string): number | null => {
@@ -1003,7 +1122,9 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     if (!win || win.isDestroyed()) return;
     // A fullscreen page covers the whole window, the palette too: nothing opens.
     if (activeTab()?.fullscreen) return;
-    paletteReturnFocus = shownView()?.webContents.isFocused() === true ? 'page' : 'chrome';
+    // (The floating view's focus comes back by way of the page's: `browser.focusPage`.)
+    paletteReturnFocus = shownView()?.webContents.isFocused() === true || floating.isFocused() ? 'page' : 'chrome';
+    findWanted = null;
     paletteSeq += 1;
     win.webContents.focus();
     changed();
@@ -1036,7 +1157,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
     return id === null ? { status: 'refused', reason: 'not-opened' } : { status: 'opened', tabId: id };
   };
 
-  /** Focus back to the page the palette was opened from (`browser.focusPage`). */
+  /** Keyboard focus to the page on screen. */
   const focusPage = (): boolean => {
     const view = hasWindow() ? shownView() : null;
     if (!view) return false;
@@ -1105,32 +1226,55 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
 
   // ---- Browser polish (Phase 2.5 Task 6, `browser-polish.feature.md`) ----
 
-  /** Mod+F: opens the active tab's find bar (or focuses it again) and moves focus to the chrome. */
-  function openFind(): void {
+  /** The active tab, if Find can be opened in it. */
+  const findTab = (): Tab | null => {
     const tab = activeTab();
-    const win = strip.win;
-    if (!tab || !win || win.isDestroyed() || tab.fullscreen || !finds.open(tab)) return;
-    win.webContents.focus();
+    return tab && hasWindow() && !tab.fullscreen && finds.canOpen(tab) ? tab : null;
+  };
+
+  /**
+   * Opens the tab's find bar (or focuses it again) and moves focus to it; closed, it goes back to where it is now. (The
+   * palette gives it back before it asks for Find, so that is where this palette was opened from.) From the floating view
+   * itself it goes back to where it had come from: asked before Find opens, which can take the view away for a moment.
+   */
+  const showFind = (tab: Tab): void => {
+    const from = floating.cameFrom() ?? (shownView()?.webContents.isFocused() === true ? 'page' : 'chrome');
+    if (finds.open(tab)) floating.focusFind(from);
+  };
+
+  /**
+   * Mod+F and the menu. Find never opens under something: what covers the page is the chrome's to know, so it is told
+   * (`findAskedSeq`). It closes the palette and asks for Find (`find.open`), or says what has to be closed first.
+   */
+  function openFind(): void {
+    const tab = findTab();
+    if (!tab) return;
+    if (!pageCovered()) return showFind(tab);
+    findAskedSeq += 1;
+    changed();
   }
+
+  /** The page's area was laid out: the palette's Find opens if it waited for the palette to be gone. */
+  const openWantedFind = (): void => {
+    if (!findWanted || strip.pageBounds?.covered === true) return;
+    const { tabId, by } = findWanted;
+    findWanted = null;
+    const tab = findTab();
+    if (tab?.id === tabId && now() <= by) showFind(tab);
+  };
 
   function stepFind(forward: boolean): boolean {
     const tab = activeTab();
     return tab !== undefined && hasWindow() && finds.step(tab, forward);
   }
 
-  const tabById = (tabId: number): Tab | undefined => strip.tabs.find((t) => t.id === tabId);
+  // The palette's action. (The palette has closed by now, but its place in the page column may still be to be laid out.)
   const find: FindService = {
-    open: openFind,
-    search: (tabId, text, matchCase) => {
-      const tab = tabById(tabId);
-      return tab !== undefined && hasWindow() && finds.query(tab, text, matchCase);
-    },
-    step: (tabId, forward) => tabId === strip.activeTabId && stepFind(forward),
-    close: (tabId) => {
-      const tab = tabById(tabId);
-      if (!tab || !finds.close(tab)) return false;
-      if (tab.id === strip.activeTabId) focusPage();
-      return true;
+    open: () => {
+      const tab = findTab();
+      if (!tab) return;
+      if (pageCovered()) findWanted = { tabId: tab.id, by: now() + FLOATING_UNCOVER_MS };
+      else showFind(tab);
     },
   };
 
@@ -1215,6 +1359,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
       if (strip.win === target) return;
       if (strip.win !== null) {
         // Another window took over (Phase 1 shows one window): start it on a fresh empty tab.
+        floating.close();
         closeAll();
         openEmptyTab();
         changed();
@@ -1230,9 +1375,25 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
       // fills the window): lay the shown view out again.
       const relayout = (): void => {
         const tab = activeTab();
-        if (strip.win === target && tab) applyBounds(tab);
+        if (strip.win !== target) return;
+        if (tab) applyBounds(tab);
+        syncFloating();
+        floating.disturbed();
       };
       target.on('resize', relayout);
+      // Whatever moves or covers the window, or brings it back: an armed Allow is armed no more.
+      const disturbed = (): void => {
+        if (strip.win === target) floating.disturbed();
+      };
+      const events = target as unknown as NodeJS.EventEmitter;
+      for (const event of ['move', 'focus', 'blur', 'show', 'hide', 'minimize', 'restore', 'maximize', 'unmaximize']) events.on(event, disturbed);
+      (target.webContents as unknown as NodeJS.EventEmitter).on('focus', () => {
+        if (strip.win === target) floating.focusedOutside('chrome');
+      });
+      // A press in the chrome beside the floating view leaves it for good; one in what covers it doesn't.
+      target.webContents.on('input-event', (_event, { type }) => {
+        if ((type === 'mouseDown' || type === 'touchStart') && strip.win === target && !pageCovered()) floating.left();
+      });
       // A window fullscreen transition ended: pending page exits wait for the window to settle.
       const transitioned = (): void => {
         relayout();
@@ -1251,6 +1412,7 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
       target.once('closed', () => {
         if (strip.win !== target) return;
         fullscreen.cancelPageExits();
+        floating.close();
         closeAll();
         strip.win = null;
         strip.pageBounds = null;
@@ -1300,7 +1462,8 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
 
     openCommandPalette,
 
-    focusPage,
+    // What covered the page has closed: focus goes back into the floating view if it was there, else to the page.
+    focusPage: () => floating.giveBack() || focusPage(),
 
     clearBrowsingData: () => options.clearBrowsingData?.(),
 
@@ -1310,6 +1473,10 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
 
     // Browser polish (Phase 2.5 Task 6, `browser-polish.feature.md`).
     find,
+
+    openFind,
+    floating: floatingService,
+    enterFloating: (at) => floating.enter(at),
     stepFind,
     reopenClosedTab,
     openLocationTab,
@@ -1463,7 +1630,6 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
 
     isFullscreen,
 
-    answerPermission,
 
     downloadBlocked,
 
@@ -1485,6 +1651,8 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
       strip.pageBounds = { ...bounds };
       const tab = activeTab();
       if (tab) applyBounds(tab);
+      syncFloating();
+      openWantedFind();
     },
 
     getState: snapshot,

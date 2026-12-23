@@ -15,6 +15,7 @@ function tab(changes: Partial<TabState> = {}): TabState {
 function setup(active: TabState | undefined, extra: Partial<BrowserState> = {}, answers: { reopen?: number | null; engine?: boolean } = {}) {
   const api = {
     openFind: vi.fn(async () => null),
+    coveringSheet: vi.fn((): string | null => null),
     reopenClosedTab: vi.fn(async () => (answers.reopen === undefined ? 7 : answers.reopen)),
     showHistory: vi.fn(async () => null),
     setSearchEngine: vi.fn(async () => answers.engine ?? true),
@@ -45,8 +46,13 @@ describe('browser polish palette actions', () => {
 
     const find = plain.get('page.find');
     expect(find.shortcut).toBe('Mod+F');
-    expect(find.focus).toBe('handler');
+    // The focus goes back first: that is where Find's goes back to.
+    expect(find.focus ?? 'restore').toBe('restore');
     await find.run(plain.ctx);
+    expect(plain.api.openFind).toHaveBeenCalledOnce();
+    // A sheet over the page: it stays, and Find doesn't open.
+    plain.api.coveringSheet.mockReturnValueOnce('History');
+    expect(await find.run(plain.ctx)).toEqual({ refused: 'Find works on the page. Close History first.' });
     expect(plain.api.openFind).toHaveBeenCalledOnce();
     await plain.get('browser.history').run(plain.ctx);
     expect(plain.api.showHistory).toHaveBeenCalledOnce();

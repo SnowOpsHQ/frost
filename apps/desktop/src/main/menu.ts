@@ -30,7 +30,7 @@ export type TabCommands = Pick<
 export interface AppMenuCommands extends TabCommands, HelpMenuCommands {
   clearBrowsingData(): void;
   // Browser polish (`browser-polish.feature.md`); optional so other fakes need not grow.
-  readonly find?: Pick<BrowserController['find'], 'open'>;
+  openFind?(): void;
   stepFind?(forward: boolean): unknown;
   reopenClosedTab?(): unknown;
   showHistory?(): void;
@@ -49,7 +49,7 @@ function polishItems(commands: AppMenuCommands) {
     file: [{ id: POLISH_MENU_IDS.reopen, label: 'Reopen Closed Tab', accelerator: 'CmdOrCtrl+Shift+T', click: () => void commands.reopenClosedTab?.() }],
     edit: [
       { type: 'separator' },
-      { id: POLISH_MENU_IDS.find, label: 'Find…', accelerator: 'CmdOrCtrl+F', click: () => commands.find?.open() },
+      { id: POLISH_MENU_IDS.find, label: 'Find…', accelerator: 'CmdOrCtrl+F', click: () => commands.openFind?.() },
       { id: POLISH_MENU_IDS.findNext, label: 'Find Next', accelerator: 'CmdOrCtrl+G', click: step(true) },
       { id: POLISH_MENU_IDS.findPrevious, label: 'Find Previous', accelerator: 'CmdOrCtrl+Shift+G', click: step(false) },
     ],

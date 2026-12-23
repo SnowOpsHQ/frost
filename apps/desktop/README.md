@@ -225,8 +225,8 @@ Acceptance: the feature files named below; how it was built: `docs/plans/phase-2
     on the Network tab, **Export…** (see Practitioner tooling).
   - **Issues:** every finding of the shown audit in one sortable table; a row opens its panel.
 - **Browser polish** (`browser-polish.feature.md`).
-  - **Find in page:** Mod+F (reserved) opens a find bar above the page with a match count;
-    Enter / Shift+Enter or Mod+G / Mod+Shift+G (reserved only while the bar is open) step; Esc
+  - **Find in page:** Mod+F (reserved) opens a find bar over the page's corner with a match
+    count and the sentence around each match (click one to go to it); Enter / Shift+Enter or Mod+G / Mod+Shift+G (reserved only while the bar is open) step; Esc
     closes it. Each tab keeps its own bar; a new document closes it.
   - **Reopen closed tab:** Mod+Shift+T (reserved), File › Reopen Closed Tab or the palette reopens
     the last closed tab where it was, with its back / forward entries and its render profile (up to
@@ -361,7 +361,7 @@ lacks a value says "not configured in this build" for that feature and sends not
 [Configuration](#configuration)).
 
 - **Settings** (`account-settings.feature.md`). A sheet over the page column, like History (the
-  page is laid out zero-high while it shows, and the find bar is hidden). Sections: Account, Search
+  page is laid out zero-high while it shows, and the find bar is away). Sections: Account, Search
   Console, Telemetry. Opened from the menu's **Settings…** (Mod+,; the macOS app menu, elsewhere the
   end of Edit) and the palette: "Settings", "Sign in to frost" (while signed out), "Search Console
   settings", "Telemetry settings". It shows only what main answers: "Loading…" until then, and a
@@ -646,7 +646,8 @@ The details, each with its named tests, are in `specs/*.feature.md`.
   downloads are cancelled (no download manager yet), certificate errors are always refused,
   JavaScript dialogs are off, and `beforeunload` cannot trap the user.
 - **Permissions** are deny-by-default and scoped to (requesting origin, top-level origin); the
-  prompt's buttons arm only after a delay, and not while a fullscreen page covers them.
+  prompt is a card in a small hardened view of its own over the page (`floating-view.feature.md`); its Allow counts
+  only once it has stood still, in sight, for a delay, which main checks too. Block always works.
 - **Reserved shortcuts.** The tab and reload shortcuts, Mod+Shift+S (sidebar) and, since
   Phase 2.5, Mod+K (palette), Mod+F (find), Mod+Shift+T (reopen tab), Mod+Shift+D (devtools) and,
   while the find bar is open, Mod+G / Mod+Shift+G are taken in `before-input-event` of every tab

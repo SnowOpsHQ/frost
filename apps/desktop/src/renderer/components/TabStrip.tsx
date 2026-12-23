@@ -37,7 +37,7 @@ let showFocusedAfterDelete = false;
  * is a mouse affordance outside it (`aria-hidden`, never focused); the keyboard closes the focused
  * tab with Delete, or the active one with Cmd/Ctrl+W.
  */
-function Tab({ tab, active }: { readonly tab: TabState; readonly active: boolean }) {
+function Tab({ tab, active, asked }: { readonly tab: TabState; readonly active: boolean; /** Its permission request is on screen. */ readonly asked: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const label = tabLabel(tab);
   // Phase 12 Task 10b: a location tab always shows where it browses from.
@@ -145,7 +145,7 @@ function Tab({ tab, active }: { readonly tab: TabState; readonly active: boolean
           </span>
         ) : null}
         {tab.renderProfile ? <TabProfileBadge state={tab.renderProfile} /> : null}
-        {tab.permissionPrompt && !active ? (
+        {tab.permissionPrompt && !asked ? (
           <span className="tab-attention" data-testid="tab-permission-dot">
             <span className="tab-attention-dot" aria-hidden="true" />
             <span className="visually-hidden">, asking for a permission</span>
@@ -220,7 +220,7 @@ export function TabStrip({ state }: { readonly state: BrowserState | null }) {
         items[next]?.focus();
       }}
     >
-      {state?.tabs.map((tab) => <Tab key={tab.id} tab={tab} active={tab.id === state.activeTabId} />)}
+      {state?.tabs.map((tab) => <Tab key={tab.id} tab={tab} active={tab.id === state.activeTabId} asked={tab.id === state.activeTabId && state.floating === 'prompt'} />)}
     </div>
   );
 }

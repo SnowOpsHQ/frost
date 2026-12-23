@@ -12,6 +12,7 @@ import {
   type IpcResponseEnvelope,
 } from '@app/specs/ipc-transport.spec';
 import {
+  callRejection,
   createContext,
   senderRejection,
   type IpcContext,
@@ -42,6 +43,8 @@ export interface IpcHandlerOptions<E extends IpcInvokeEventLike> {
   readonly policy: SenderPolicy;
   /** `BrowserWindow.fromWebContents`. */
   readonly fromWebContents: (sender: E['sender']) => WindowLike | null;
+  /** The window whose registered floating view the sender is (`floating-view.feature.md`); left out: none is. */
+  readonly floatingOwner?: (sender: E['sender']) => WindowLike | null;
   /** Main-process services handed to procedures through the context (after the sender check). */
   readonly services?: IpcServices;
 }
@@ -67,7 +70,7 @@ const INTERNAL_ERROR: IpcResponseEnvelope = {
 export function createIpcRequestHandler<E extends IpcInvokeEventLike>(
   opts: IpcHandlerOptions<E>,
 ): (event: E, envelope: unknown) => Promise<IpcResponseEnvelope> {
-  const { router, policy, fromWebContents, services } = opts;
+  const { router, policy, fromWebContents, floatingOwner, services } = opts;
   return (event, envelope) => {
     let ctx: IpcContext | undefined;
     try {
@@ -75,6 +78,7 @@ export function createIpcRequestHandler<E extends IpcInvokeEventLike>(
         sender: event.sender,
         senderFrame: event.senderFrame,
         window: fromWebContents(event.sender),
+        floatingOwner: floatingOwner?.(event.sender) ?? null,
         policy,
         ...(services === undefined ? {} : { services }),
       });
@@ -95,6 +99,10 @@ async function respond(router: AnyTRPCRouter, ctx: IpcContext | undefined, raw: 
     return { error: errorShape(router, error, ctx) };
   }
   const { id, type, path, input } = parsed.data;
+  // Again in `enforceSender`, from the procedure tRPC resolved; here a refused path never reaches the router.
+  if (callRejection(ctx, path) !== null) {
+    return { error: errorShape(router, new TRPCError({ code: IPC_SENDER_ERROR_CODE, message: IPC_SENDER_ERROR_CODE }), ctx) };
+  }
   const withId = <T extends object>(body: T) => (id === undefined ? body : { id, ...body });
   try {
     const data: unknown = await callTRPCProcedure({

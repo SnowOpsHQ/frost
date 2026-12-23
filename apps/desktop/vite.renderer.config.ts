@@ -14,6 +14,8 @@ export default defineConfig({
     // Forge's default outDir is relative to root; keep it at .vite/renderer/<name> under the app.
     outDir: here('./.vite/renderer/main_window'),
     emptyOutDir: true,
+    // Two pages: the chrome, and the floating view over the page (specs/floating-view.feature.md).
+    rollupOptions: { input: { index: here('./src/renderer/index.html'), floating: here('./src/renderer/floating.html') } },
   },
   resolve: {
     // Forge's renderer defaults set preserveSymlinks; workspace packages (@app/specs, …) then resolve

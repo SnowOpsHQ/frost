@@ -5,7 +5,7 @@
 import { TRPCError } from '@trpc/server';
 import { describe, expect, test, vi } from 'vitest';
 import { MAX_STORED_URL_LENGTH } from '@app/specs/browser-session-db.spec';
-import { FIND_TEXT_MAX_CHARS, HISTORY_PAGE_SIZE, HISTORY_QUERY_MAX_CHARS } from '@app/specs/browser-polish.spec';
+import { HISTORY_PAGE_SIZE, HISTORY_QUERY_MAX_CHARS } from '@app/specs/browser-polish.spec';
 import { IPC_SENDER_ERROR_CODE } from '@app/specs/ipc-sender.spec';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
 import { APP_ORIGIN } from '@app/specs/security-policy.spec';
@@ -20,9 +20,6 @@ const PROJECT = '0190ab12-3456-7abc-8def-0123456789ab';
 function fakes() {
   const find = {
     open: vi.fn(),
-    search: vi.fn((tabId: number, _text: string, _matchCase: boolean) => tabId === 1),
-    step: vi.fn((tabId: number, _forward: boolean) => tabId === 1),
-    close: vi.fn((tabId: number) => tabId === 1),
   } satisfies FindService;
   const history = {
     list: vi.fn(async (_query: string, _after: unknown, _limit?: number): Promise<HistoryPageAnswer> => ({ visits: [LISTED], next: null })),
@@ -71,9 +68,6 @@ async function errorOf(run: Promise<unknown>): Promise<TRPCError> {
 
 const VALID_INPUT: Record<string, unknown> = {
   'find.open': undefined,
-  'find.search': { tabId: 1, text: 'tea', matchCase: false },
-  'find.step': { tabId: 1, forward: true },
-  'find.close': { tabId: 1 },
   'history.list': { query: '', after: null },
   'history.jumpBackIn': undefined,
   'history.remove': { url: PAGE },
@@ -161,38 +155,11 @@ describe('browser polish router', () => {
     await expectRefused(bad);
   });
 
-  // The find text is capped and strictly shaped before main's find runs (`browser-polish.feature.md`, Find in page).
-  test('find-input-is-validated', async () => {
-    await expectRefused({
-      'find.search': [
-        { tabId: 0, text: 'a', matchCase: false },
-        { tabId: 1, text: 'a'.repeat(FIND_TEXT_MAX_CHARS + 1), matchCase: false },
-        { tabId: 1, text: 'a' },
-        { tabId: 1, text: 'a', matchCase: false, forward: true },
-        { tabId: 1, text: 5, matchCase: false },
-        { tabId: 1, text: ['a'], matchCase: false },
-      ],
-      'find.step': [{ tabId: 1 }, { tabId: -1, forward: true }, { tabId: 1, forward: 'yes' }, { tabId: 1, forward: true, text: 'a' }],
-      'find.close': [{}, { tabId: 1.5 }, { tabId: 1, text: 'x' }],
-    });
-    // At the cap exactly, the text reaches the service unchanged.
-    const all = fakes();
-    const longest = 'a'.repeat(FIND_TEXT_MAX_CHARS);
-    await expect(procedure(ctxFor(all), 'find.search')({ tabId: 1, text: longest, matchCase: false })).resolves.toBe(true);
-    expect(all.find.search).toHaveBeenCalledExactlyOnceWith(1, longest, false);
-  });
-
   test('polish-procedures-call-services', async () => {
     const all = fakes();
     const call = (path: string, input?: unknown) => procedure(ctxFor(all), path)(input);
     await expect(call('find.open')).resolves.toBeNull();
     expect(all.find.open).toHaveBeenCalledOnce();
-    await expect(call('find.search', { tabId: 1, text: 'tea', matchCase: true })).resolves.toBe(true);
-    expect(all.find.search).toHaveBeenCalledWith(1, 'tea', true);
-    await expect(call('find.search', { tabId: 2, text: 'tea', matchCase: true })).resolves.toBe(false);
-    await expect(call('find.step', { tabId: 1, forward: false })).resolves.toBe(true);
-    expect(all.find.step).toHaveBeenCalledWith(1, false);
-    await expect(call('find.close', { tabId: 1 })).resolves.toBe(true);
     await expect(call('history.list', { query: 'tea', after: { lastVisitAt: 3, url: PAGE }, limit: 5 })).resolves.toEqual({ visits: [LISTED], next: null });
     expect(all.history.list).toHaveBeenCalledWith('tea', { lastVisitAt: 3, url: PAGE }, 5);
     await expect(call('history.jumpBackIn')).resolves.toEqual({ mostVisited: [VISIT], recent: [] });

@@ -1,9 +1,10 @@
+import type { FloatingService } from './floating-service';
 import type { LinkFilter, SeoAuditResponse, SpeedResponse } from '@app/seo-core';
 import type { BrowserState, PageBounds, PopupRenderMenuInput, PopupRenderMenuResult } from '@app/specs/browser.spec';
 import type { CopyValueKey, OpenInAgreement, OpenInTemplateId, OpenToolResult } from '@app/specs/command-palette.spec';
 import type { PageRef } from '@app/specs/page-ref.spec';
 import type { PageCommand } from '@app/specs/page-commands.spec';
-import type { PermissionDecision } from '@app/specs/permissions.spec';
+import type { FloatingEntry } from '@app/specs/floating-view.spec';
 import type { RenderProfile } from '@app/specs/render-profile.spec';
 import type { HighlightMode } from '@app/specs/seo-sidebar.spec';
 import type { PreviewInput, SeoCopyUrlInput } from '@app/specs/seo-snapshot.spec';
@@ -80,11 +81,10 @@ export interface BrowserService {
   /** The chrome's page area; main rounds and clamps it to the window before applying it. */
   setPageBounds(bounds: PageBounds): void;
   /**
-   * Answers the permission prompt the **active** tab shows (acceptance: `permissions.feature.md`):
-   * `true` if `promptId` is that prompt's id; `false` (a no-op) for any other id (another tab's, a
-   * queued, answered, timed-out or unknown one).
+   * Sends keyboard focus into the floating view, at its start or end (`floating-view.feature.md`, Focus); `false`
+   * (focus unchanged) while it isn't on screen. Optional so other services' fakes need not grow.
    */
-  answerPermission(promptId: string, decision: PermissionDecision): boolean;
+  enterFloating?(at: FloatingEntry): boolean;
   // The command palette's (`command-palette.feature.md`): commands the chrome could reach only
   // through the menu before.
   /** Runs a page command on the active tab exactly as its menu item does (`page-commands.feature.md`). */
@@ -198,6 +198,8 @@ export interface IpcServices {
   readonly devtools?: DevtoolsService;
   /** Browser polish (Phase 2.5 Task 6, `polish-services.ts`): find in page, history, settings. */
   readonly find?: FindService;
+  /** The floating view's (`floating-view.feature.md`): find in page and the visible tab's permission request. */
+  readonly floating?: FloatingService;
   readonly history?: HistoryService;
   readonly settings?: SettingsService;
   /** The link, sitemap and hreflang checks (Phase 2.5 Task 7, `checks-service.ts`). */

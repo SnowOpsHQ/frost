@@ -1,8 +1,9 @@
 import type { PermissionPrompt } from '@app/specs/browser.spec';
-import { PERMISSION_PROMPT_ACTIONS, type PromptKind } from '@app/specs/permissions.spec';
+import type { FloatingPrompt } from '@app/specs/floating-view.schema';
+import { PERMISSION_ANSWER_NOTES, PERMISSION_PROMPT_ACTIONS, PERMISSION_PROMPT_EMBEDDED_IN, type PermissionDecision, type PromptKind } from '@app/specs/permissions.spec';
 
-// The prompt bar's copy (spec `permissions.feature.md`, Prompt bar): "<host> wants to <action>",
-// or "<host> (embedded in <top-level host>) wants to <action>".
+// A request's copy (spec `permissions.feature.md`, The card): "<host> wants to <action>", or
+// "<host> (embedded in <top-level host>) wants to <action>", and what each answer lasts.
 
 export interface PromptView {
   /** Which icon and sentence: the permission, with `media` named by its devices. */
@@ -15,6 +16,8 @@ export interface PromptView {
   readonly embedderHost: string | null;
   readonly embedderOrigin: string | null;
   readonly action: string;
+  /** The whole request: the chrome's announcement and the card's description. */
+  readonly sentence: string;
 }
 
 function kindOf(prompt: Pick<PermissionPrompt, 'permission' | 'mediaTypes'>): PromptKind {
@@ -38,12 +41,25 @@ function hostOf(origin: string): string {
 export function promptView(prompt: PermissionPrompt): PromptView {
   const kind = kindOf(prompt);
   const embedder = prompt.topLevelOrigin;
+  const host = hostOf(prompt.origin);
+  const embedderHost = embedder === null ? null : hostOf(embedder);
+  const action = PERMISSION_PROMPT_ACTIONS[kind];
   return {
     kind,
-    host: hostOf(prompt.origin),
+    host,
     origin: prompt.origin,
-    embedderHost: embedder === null ? null : hostOf(embedder),
+    embedderHost,
     embedderOrigin: embedder,
-    action: PERMISSION_PROMPT_ACTIONS[kind],
+    action,
+    sentence: `${host}${embedderHost === null ? '' : ` (${PERMISSION_PROMPT_EMBEDDED_IN} ${embedderHost})`} wants to ${action}`,
+  };
+}
+
+/** What each answer does and for how long, for this request. */
+export function answerNotes(prompt: Pick<FloatingPrompt, 'blockLasts' | 'mayAskAgain'>): Record<PermissionDecision, string> {
+  return {
+    allow: PERMISSION_ANSWER_NOTES.allow,
+    block: PERMISSION_ANSWER_NOTES.block[prompt.blockLasts],
+    dismiss: PERMISSION_ANSWER_NOTES.dismiss[prompt.mayAskAgain ? 'again' : 'last'],
   };
 }

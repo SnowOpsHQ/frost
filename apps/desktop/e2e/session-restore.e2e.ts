@@ -11,6 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { CLEAR_BROWSING_DATA, DB_FILE_NAME } from '@app/specs/browser-session-db.spec';
 import { NEW_TAB_LABEL } from '@app/specs/browser.spec';
+import { floatingHelpers, recordCards } from './floating-helpers';
 import { APP_DIR, closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
 
@@ -63,23 +64,11 @@ test.afterEach(async () => {
   await rm(profile, { recursive: true, force: true });
 });
 
-/** Launches the app on this test's profile, counting every permission prompt bar it renders. */
+/** Launches the app on this test's profile, counting every permission request it draws. */
 async function launch(): Promise<void> {
   ({ app, page } = await launchApp([], { userDataDir: profile }));
   await page.waitForLoadState('domcontentloaded');
-  await page.evaluate(() => {
-    const counter = globalThis as unknown as { __promptsShown: number };
-    counter.__promptsShown = 0;
-    new MutationObserver((records) => {
-      for (const record of records) {
-        for (const node of record.addedNodes) {
-          if (node instanceof Element && (node.matches('[data-testid="permission-prompt"]') || node.querySelector('[data-testid="permission-prompt"]'))) {
-            counter.__promptsShown += 1;
-          }
-        }
-      }
-    }).observe(document.body, { childList: true, subtree: true });
-  });
+  recorded = await recordCards(app);
 }
 
 /** Quits the app the way a user does (`app.quit()`: pending writes are flushed first). */
@@ -88,8 +77,9 @@ async function quit(): Promise<void> {
   app = undefined;
 }
 
-const prompt = () => page.getByTestId('permission-prompt');
-const promptsShown = () => page.evaluate(() => (globalThis as unknown as { __promptsShown: number }).__promptsShown);
+const { request, noRequest, answer } = floatingHelpers(() => app!);
+let recorded: Awaited<ReturnType<typeof recordCards>>;
+const prompt = async () => (await request()).getByTestId('permission-prompt');
 
 async function go(url: string, title: string): Promise<void> {
   await address().click();
@@ -203,12 +193,12 @@ test('allow-is-session-only-e2e', async () => {
   await go(`${site.origin}/notify`, 'Page NOTIFY');
   const id = await contentsIdAt(`${site.origin}/notify`);
   const asked = run(id, ASK_NOTIFICATIONS);
-  await expect(prompt()).toHaveAttribute('data-origin', site.origin);
-  await page.getByTestId('permission-allow').click();
+  await expect(await prompt()).toHaveAttribute('data-origin', site.origin);
+  await answer('allow');
   await expect(asked).resolves.toBe('granted');
   // Granted for the rest of this launch, with no prompt.
   await expect(run(id, ASK_NOTIFICATIONS)).resolves.toBe('granted');
-  expect(await promptsShown()).toBe(1);
+  expect(recorded.cards()).toBe(1);
   await quit();
 
   await launch();
@@ -217,8 +207,8 @@ test('allow-is-session-only-e2e', async () => {
   const again = await contentsIdAt(`${site.origin}/notify`);
   await expect(run(again, 'Notification.permission')).resolves.toBe('denied');
   const reasked = run(again, ASK_NOTIFICATIONS);
-  await expect(prompt()).toHaveAttribute('data-permission', 'notifications');
-  await page.getByTestId('permission-dismiss').click();
+  await expect(await prompt()).toHaveAttribute('data-permission', 'notifications');
+  await answer('dismiss');
   await expect(reasked).resolves.toBe('denied');
   expect(query('SELECT COUNT(*) AS n FROM site_permissions')).toEqual([{ n: 0 }]);
 });
@@ -228,16 +218,16 @@ test('block-decision-persists-e2e', async () => {
   await go(`${site.origin}/notify`, 'Page NOTIFY');
   const id = await contentsIdAt(`${site.origin}/notify`);
   const asked = run(id, ASK_NOTIFICATIONS);
-  await expect(prompt()).toHaveAttribute('data-origin', site.origin);
-  await page.getByTestId('permission-block').click();
+  await expect(await prompt()).toHaveAttribute('data-origin', site.origin);
+  await answer('block');
   await expect(asked).resolves.toBe('denied');
   await quit();
 
   await launch();
   const again = await contentsIdAt(`${site.origin}/notify`);
   await expect(run(again, ASK_NOTIFICATIONS)).resolves.toBe('denied');
-  expect(await promptsShown()).toBe(0);
-  await expect(prompt()).toHaveCount(0);
+  expect(recorded.cards()).toBe(0);
+  await noRequest();
 });
 
 test('clear-browsing-data-e2e', async () => {
@@ -249,12 +239,12 @@ test('clear-browsing-data-e2e', async () => {
   await run(id, `document.cookie = 'frost=1; max-age=3600'; localStorage.setItem('frost', '1'); 0`);
   // Notifications allowed (this launch), geolocation blocked (stored).
   const notifications = run(id, ASK_NOTIFICATIONS);
-  await expect(prompt()).toHaveAttribute('data-permission', 'notifications');
-  await page.getByTestId('permission-allow').click();
+  await expect(await prompt()).toHaveAttribute('data-permission', 'notifications');
+  await answer('allow');
   await expect(notifications).resolves.toBe('granted');
   const geolocation = run(id, ASK_GEOLOCATION);
-  await expect(prompt()).toHaveAttribute('data-permission', 'geolocation');
-  await page.getByTestId('permission-block').click();
+  await expect(await prompt()).toHaveAttribute('data-permission', 'geolocation');
+  await answer('block');
   await expect(geolocation).resolves.toBe('error 1');
   // A second tab.
   await menu('new-tab');
@@ -317,8 +307,8 @@ test('clear-browsing-data-e2e', async () => {
     [ASK_GEOLOCATION, 'geolocation', 'error 1'],
   ] as const) {
     const again = run(id, ask);
-    await expect(prompt()).toHaveAttribute('data-permission', permission);
-    await page.getByTestId('permission-dismiss').click();
+    await expect(await prompt()).toHaveAttribute('data-permission', permission);
+    await answer('dismiss');
     await expect(again).resolves.toBe(denied);
   }
   // A reloaded page (its title marked, so the reload is seen to commit) finds no cookie and no local storage.
