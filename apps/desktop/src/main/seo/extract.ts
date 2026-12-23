@@ -244,7 +244,6 @@ export function extractPage(
     }
     return { text, units, imageAlt: imageAlt as string | null, whole: whole && units <= limit };
   };
-  const shortText = (root: PageNode, max: number): string => cut(squash(textOf(root, max * 4, L.maxElementTextVisits).text), max);
   /** A site's host: lowercased, one leading `www.` dropped. */
   const site = (host: string): string => {
     const lower = host.toLowerCase();
@@ -546,7 +545,14 @@ export function extractPage(
     }
     return out;
   };
-  const valueText = (el: PageElement): string => shortText(el, L.maxSchemaValueChars);
+  /** The value read last was not read to its end, and nothing of it was. */
+  let valueUnread = false;
+  const valueText = (el: PageElement): string => {
+    const read = textOf(el, L.maxSchemaValueChars * 4, L.maxElementTextVisits);
+    const text = cut(squash(read.text), L.maxSchemaValueChars);
+    valueUnread = text === '' && !read.whole;
+    return text;
+  };
   const urlValue = (raw: string | null): string => {
     const resolved = raw === null ? null : resolve(raw);
     return cut(resolved ? resolved.href : (raw ?? '').trim(), L.maxSchemaValueChars);
@@ -574,12 +580,13 @@ export function extractPage(
   };
   /** Characters of markup values kept so far, microdata and RDFa together (`maxMarkupTotalChars`). */
   let markupChars = 0;
-  type MarkupProperty = { name: string; value: string } | { name: string; item: number };
-  type MarkupItem = { types: string[]; id: string | null; vocab: string | null; properties: MarkupProperty[] };
+  type MarkupProperty = { name: string; value: string; truncated?: true } | { name: string; item: number };
+  type MarkupItem = { types: string[]; id: string | null; vocab: string | null; properties: MarkupProperty[]; truncated?: true };
   /**
    * Items (elements with `scope`) and their properties (elements with `prop`), in document order:
    * at most `maxMarkupElements` looked at, `maxMarkupItems` kept, `maxMarkupDepth` deep. An
    * element's owner is the nearest item above it; an item with a property name is its owner's value.
+   * An item that has a property not listed here says so (`truncated`).
    */
   const readMarkup = (rdfa: boolean): [MarkupItem[], number] => {
     const scope = rdfa ? 'typeof' : 'itemscope';
@@ -590,22 +597,27 @@ export function extractPage(
     let count = 0;
     const list = document.querySelectorAll(`[${scope}], [${prop}]`);
     const n = Math.min(list.length, L.maxMarkupElements);
-    for (let i = 0; i < n; i++) {
+    let i = 0;
+    for (; i < n; i++) {
       if ((i & 15) === 0 && late()) break;
       const el = list[i];
       if (!el) continue;
       const isItem = el.hasAttribute(scope);
       if (isItem) count += 1;
-      const props = names(el.getAttribute(prop));
+      const propNames = el.getAttribute(prop);
+      const props = names(propNames);
+      const moreNames = propNames !== null && propNames.trim().split(/\s+/, L.maxItemTypes + 1).length > props.length;
       const ownerEl = el.parentElement ? el.parentElement.closest(`[${scope}]`) : null;
       const owner = ownerEl ? indexOf.get(ownerEl) : undefined;
       if (isItem) {
         const nested = props.length > 0 && ownerEl !== null;
         const holder = owner === undefined ? undefined : items[owner];
         // Held by an item that was not kept, or that cannot hold another property (over a cap): dropped.
-        if (nested && (holder === undefined || holder.properties.length >= L.maxItemProperties)) continue;
         const depth = nested && owner !== undefined ? (depthOf[owner] ?? 0) + 1 : 0;
-        if (depth > L.maxMarkupDepth || items.length >= L.maxMarkupItems) continue;
+        const dropped = (nested && (holder === undefined || holder.properties.length >= L.maxItemProperties)) || depth > L.maxMarkupDepth || items.length >= L.maxMarkupItems;
+        // (An item is the value of its first property name only.)
+        if (nested && holder && (dropped || props.length > 1 || moreNames)) holder.truncated = true;
+        if (dropped) continue;
         const index = items.length;
         const id = rdfa ? (el.getAttribute('resource') ?? el.getAttribute('about')) : el.getAttribute('itemid');
         const vocabEl = rdfa ? el.closest('[vocab]') : null;
@@ -614,21 +626,30 @@ export function extractPage(
           id: id === null || id.trim() === '' ? null : cut(id.trim(), L.maxSchemaValueChars),
           vocab: vocabEl ? cut((vocabEl.getAttribute('vocab') ?? '').trim(), L.maxSchemaNameChars) || null : null,
           properties: [],
+          // The properties `itemref` names are elsewhere on the page: they are not followed.
+          ...(!rdfa && el.hasAttribute('itemref') ? { truncated: true } : {}),
         });
         depthOf.push(depth);
         indexOf.set(el, index);
         if (nested && holder) holder.properties.push({ name: props[0]!, item: index });
       } else if (owner !== undefined) {
         const holder = items[owner]!;
+        if (moreNames || holder.properties.length + props.length > L.maxItemProperties) holder.truncated = true;
         if (holder.properties.length >= L.maxItemProperties) continue;
+        valueUnread = false;
         const value = rdfa ? rdfaValue(el) : microdataValue(el);
         for (const name of props) {
           if (holder.properties.length >= L.maxItemProperties) break;
           const kept = cut(value, Math.max(0, L.maxMarkupTotalChars - markupChars));
           markupChars += kept.length;
-          holder.properties.push({ name, value: kept });
+          holder.properties.push({ name, value: kept, ...(kept.length < value.length || valueUnread ? { truncated: true } : {}) });
         }
       }
+    }
+    // In document order, an item with an element past the last one looked at holds the first of those.
+    for (let el = list[i]?.parentElement?.closest(`[${scope}]`) ?? null; el; el = el.parentElement ? el.parentElement.closest(`[${scope}]`) : null) {
+      const index = indexOf.get(el);
+      if (index !== undefined) items[index]!.truncated = true;
     }
     // Every item the page has, also past the elements looked at (or the deadline).
     return [items, total(Math.max(count, document.querySelectorAll(`[${scope}]`).length))];

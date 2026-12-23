@@ -1,6 +1,6 @@
 import type { PageSnapshot } from '@app/specs/seo-snapshot.spec';
 import { analyseIssues } from './check';
-import type { SchemaEntity, SchemaReport } from './model';
+import type { SchemaReport } from './model';
 import { readSchema, type SchemaParseLimits } from './read';
 import { SCHEMA_PARSE_LIMITS } from '@app/specs/schema-types.spec';
 
@@ -18,11 +18,7 @@ export function analyseSchema(snapshot: PageSnapshot, limits: SchemaParseLimits 
   const cached = memo ? reports.get(snapshot) : undefined;
   if (cached) return cached;
   const reading = readSchema(snapshot, limits);
-  const markupWhole = (syntax: 'microdata' | 'rdfa') => !snapshot.partial && snapshot[syntax].length >= snapshot[`${syntax}Total`];
-  const jsonLdWhole = reading.blocks.length >= snapshot.jsonLdTotal && reading.blocks.every((block) => block.status !== 'cut' && !block.overLimit);
-  // A JSON-LD node is all in its block, unless the rest of the page's JSON-LD may say more under its `@id`.
-  const whole = (entity: SchemaEntity) => (entity.syntax === 'json-ld' ? jsonLdWhole || (entity.id === null && !reading.blocks.some((block) => block.index === entity.block && block.overLimit)) : markupWhole(entity.syntax));
-  const checked = analyseIssues(reading, limits, whole);
+  const checked = analyseIssues(reading, limits);
   const report: SchemaReport = {
     blocks: reading.blocks,
     blockTotal: snapshot.jsonLdTotal,
@@ -31,6 +27,7 @@ export function analyseSchema(snapshot: PageSnapshot, limits: SchemaParseLimits 
     markup: { microdata: { read: snapshot.microdata.length, total: snapshot.microdataTotal }, rdfa: { read: snapshot.rdfa.length, total: snapshot.rdfaTotal } },
     issues: checked.issues,
     partial: checked.partial,
+    whole: !reading.unread && !checked.partial,
   };
   if (memo) reports.set(snapshot, report);
   return report;

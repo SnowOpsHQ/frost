@@ -72,7 +72,7 @@ test('check-areas-read-in-part', () => {
   ]);
   // None on the page is an answer, however little time was left.
   expect(notPassed(page({ partial: true, images: { analysed: 0, total: 0, missingAlt: 0 }, links: { ...audit().page.links, analysed: 0, total: 0 }, headings: [], headingTotal: 0 }))).toEqual(['hreflang: Partial', 'content: Partial', 'schema: Partial', 'performance: Partial']);
-  expect(notPassed({ ...audit(), schema: { ...audit().schema, partial: true } } as unknown as SeoAudit)).toEqual(['schema: Partial']);
+  expect(notPassed({ ...audit(), schema: { ...audit().schema, partial: true, whole: false } } as unknown as SeoAudit)).toEqual(['schema: Partial']);
 
   const robots = (value: unknown) => ({ ...audit(), indexability: { ...audit().indexability, robots: value } }) as unknown as SeoAudit;
   expect(notPassed(robots({ outcome: 'pending', agents: [] }))).toEqual(['indexability: Checking…']);

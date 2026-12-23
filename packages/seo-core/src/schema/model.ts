@@ -17,6 +17,8 @@ export type SchemaValue =
       readonly length: number;
       /** What JSON type it was (markup values are strings). */
       readonly json: 'string' | 'number' | 'boolean' | 'null';
+      /** The page's own text was not read to its end: what it says is not known, only that it starts so. */
+      readonly cut?: true;
     }
   | { readonly kind: 'entity'; readonly entity: SchemaEntity }
   | {
@@ -100,4 +102,6 @@ export interface SchemaReport {
   readonly issues: readonly SchemaIssue[];
   /** The checks stopped at the step budget (`SCHEMA_PARSE_LIMITS.maxWork`): some issues may be missing. */
   readonly partial: boolean;
+  /** All of the page's structured data was read, and checked: only then is it known to have no issue. */
+  readonly whole: boolean;
 }
