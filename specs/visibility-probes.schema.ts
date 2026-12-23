@@ -171,6 +171,8 @@ export const ProbePageJobSchema = z.strictObject({
   link: z.string().max(PROBE_LIMITS.maxHeaderChars).nullable(),
   html: z.boolean(),
   body: z.instanceof(Uint8Array).refine((body) => body.byteLength <= PROBE_LIMITS.maxBytes, { message: 'body over its cap' }),
+  /** The body went on past what was fetched. */
+  bodyCut: z.boolean().optional(),
 });
 
 export const ProbeJobSchema = z.discriminatedUnion('kind', [ProbeRobotsJobSchema, ProbePageJobSchema]);

@@ -296,6 +296,7 @@ export function createProbes(options: ProbesOptions): Probes {
           link: fetched.headers.link ?? null,
           html,
           body: html ? fetched.body : EMPTY,
+          bodyCut: html && fetched.truncated,
         },
         entry.controller.signal,
       );

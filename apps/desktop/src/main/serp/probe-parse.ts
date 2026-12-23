@@ -290,16 +290,17 @@ function readPage(job: ProbePageJob): ProbePageAnswer | null {
   const metasCut = (snapshot.metaRobotsTotal ?? 0) > snapshot.metaRobots.length || (visible.metasCut && agent.metaNames.some((name) => EXTRA_META_NAMES.has(name)));
   const html = snapshot.canonicals.map((link) => link.resolved ?? link.href).filter((href) => href !== '');
   const canonicalsCut = snapshot.canonicalTotal > snapshot.canonicals.length;
+  const partial = snapshot.partial || visible.partial;
   // The hash and signature cover the text the word count read (`countWords` over the same walk and budgets).
   return {
     kind: 'page',
-    ...facts(agentDirectives(agent, metas, tags, tagsCut || metasCut), canonicalsOf(html, fromHeader.canonical, canonicalsCut), fromHeader.cut || canonicalsCut),
+    ...facts(agentDirectives(agent, metas, tags, tagsCut || metasCut), canonicalsOf(html, fromHeader.canonical, canonicalsCut || partial || job.bodyCut === true), fromHeader.cut || canonicalsCut),
     title: snapshot.titles[0]?.text ?? null,
     wordCount: snapshot.wordCount,
     textHash: textHash(visible.text),
     textSignature: textSignature(visible.text),
     textTruncated: snapshot.textTruncated || visible.truncated,
-    partial: snapshot.partial || visible.partial,
+    partial,
   };
 }
 

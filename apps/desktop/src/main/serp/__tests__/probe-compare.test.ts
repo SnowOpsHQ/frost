@@ -275,6 +275,11 @@ describe('probe agents and reading', () => {
     const conflictsOf = (n: number, header: string) => answerOf(runProbeJob(job(enc(`<html><head>${canonicals(n)}</head><body>x</body></html>`), { link: `<${header}>; rel="canonical"` }))).canonicals!.conflicts;
     expect(conflictsOf(SNAPSHOT_LIMITS.maxRepeated + 1, `https://www.example.com/c${SNAPSHOT_LIMITS.maxRepeated}`)).toEqual(['several-html']);
     expect(conflictsOf(SNAPSHOT_LIMITS.maxRepeated, 'https://www.example.com/other')).toEqual(['several-html', 'html-vs-header']);
+    // A body cut after the first of two canonicals: the header's may be the second. What was read of the HTML's still counts.
+    const cutAt = (extra: Record<string, unknown>, n = 1) => answerOf(runProbeJob(job(enc(`<html><head>${canonicals(n)}`), { link: '<https://www.example.com/c9>; rel="canonical"', ...extra }))).canonicals!.conflicts;
+    expect(cutAt({})).toEqual(['html-vs-header']);
+    expect(cutAt({ bodyCut: true })).toEqual([]);
+    expect(cutAt({ bodyCut: true }, 2)).toEqual(['several-html']);
     // No canonical in the HTML: the Link header's.
     const linked = answerOf(runProbeJob(job(enc('<html><body>hi</body></html>'), { link: '<https://www.example.com/canonical>; rel="canonical"' })));
     expect(linked.canonical).toBe('https://www.example.com/canonical');

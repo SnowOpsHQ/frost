@@ -98,8 +98,8 @@ export function xRobotsTags(kept: string | null, cut = false): XRobotsTag[] {
 
 /**
  * The canonicals an answer names: the HTML's (in order, distinct), the `Link` header's, the
- * conflicts between them, and the effective one (the HTML's first, else the header's). `cut`: the HTML names
- * more than `html`, so one not among them is no conflict.
+ * conflicts between them, and the effective one (the HTML's first, else the header's). `cut`: the HTML may
+ * name more than `html`, so one not among them is no conflict.
  */
 export function canonicalsOf(html: readonly string[], header: string | null, cut = false): { canonical: string | null; canonicals: ProbeCanonicals } {
   const distinct = [...new Set(html.filter((url) => url !== ''))];
