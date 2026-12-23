@@ -90,8 +90,10 @@
   fill: transparent !important;
 }
 
-/* SERP: when the page was read, a clock time at the end of its line. */
+/* SERP: when the page was read, a clock time at the end of its line: out of the flow, as from 10 to
+   12 o'clock its extra digit wraps it onto a line of its own. */
 [data-testid='serp-read-at'] {
+  position: absolute !important;
   color: transparent !important;
 }
 

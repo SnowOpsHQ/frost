@@ -1,81 +1,62 @@
 import { tabs } from "./tabs";
 
 const demo = document.querySelector<HTMLElement>(".demo")!;
-const sheet = demo.querySelector<HTMLElement>(".sheet")!;
-const toggle = demo.querySelector<HTMLButtonElement>(".toggle-panel")!;
-const agent = demo.querySelector<HTMLButtonElement>(".sparkle")!;
-const profile = demo.querySelector<HTMLButtonElement>(".profile")!;
-const rail = demo.querySelectorAll<HTMLButtonElement>("[data-audit]");
-const devices = demo.querySelectorAll<HTMLButtonElement>("[data-device]");
-let audit = "0";
-let device = "Phone";
+const agent = demo.querySelector<HTMLButtonElement>(".agent")!;
+const render = demo.querySelector<HTMLButtonElement>(".render")!;
+const rail = demo.querySelectorAll<HTMLButtonElement>("[data-panel]");
+const shots = new Map([...demo.querySelectorAll<HTMLElement>("[data-shot]")].map(el => [el.dataset.shot!, el]));
+const tabList = document.querySelector<HTMLElement>(".feature-tabs")!;
+let latest = 0;
 
-function collapse(closed: boolean) {
-  demo.classList.toggle("collapsed", closed);
-  toggle.setAttribute("aria-expanded", String(!closed));
+/** Fetches a capture that is still hidden, so it can replace the current one without a gap. */
+function load(shot: string) {
+  const image = shots.get(shot)!.querySelector("img")!;
+  image.loading = "eager";
+  return image.decode().then(() => true, () => false);
 }
 
-function showExample(id: string) {
-  collapse(false);
-  const view = id === "audit" ? `audit-${audit}` : id;
-  sheet.querySelectorAll<HTMLElement>("[data-view]").forEach(el => {
-    el.hidden = el.dataset.view !== view;
-  });
-  sheet.scrollTop = 0;
-  demo.dataset.device = id === "render" ? device : "";
-  for (const button of rail) {
-    button.setAttribute("aria-pressed", String(id === "audit" && button.dataset.audit === audit));
+/** Shows a feature's capture, or the audit with another panel of the rail open. */
+async function show(view: string, panel = "overview") {
+  let overlay = view === "audit" && panel !== "overview" ? `panel-${panel}` : "";
+  const turn = ++latest;
+  const [, ready] = await Promise.all([load(view), !overlay || load(overlay)]);
+  if (turn !== latest) return;
+  if (!ready) {
+    // Keep the panel that is open if this one can't be fetched.
+    if (demo.dataset.view === view) return;
+    panel = "overview";
+    overlay = "";
   }
-  agent.setAttribute("aria-pressed", String(id === "agent"));
-  profile.setAttribute("aria-pressed", String(id === "render"));
+  const open = view === "audit" ? panel : { history: "changes", render: "javascript" }[view];
+  for (const button of rail) button.setAttribute("aria-pressed", String(button.dataset.panel === open));
+  agent.setAttribute("aria-pressed", String(view === "agent"));
+  render.setAttribute("aria-pressed", String(view === "render"));
+  const before = tabList.getBoundingClientRect().top;
+  demo.dataset.view = view;
+  for (const [id, el] of shots) el.hidden = id !== view && id !== overlay;
+  // Phone crops differ in height. Keep the tabs under the finger that chose one.
+  const moved = tabList.getBoundingClientRect().top - before;
+  if (Math.abs(moved) > 1) scrollBy({ top: moved, behavior: "instant" });
 }
 
-const select = tabs(document.querySelector(".feature-tabs")!, id => {
-  if (id === "audit") audit = "0";
-  showExample(id);
-});
+const select = tabs(tabList, id => void show(id));
 
 for (const button of rail) {
+  const panel = button.dataset.panel!;
   button.addEventListener("click", () => {
+    if (panel === "changes") return select("history");
     select("audit");
-    audit = button.dataset.audit!;
-    showExample("audit");
+    void show("audit", panel);
+  });
+  button.addEventListener("pointerenter", () => {
+    if (shots.has(`panel-${panel}`)) void load(`panel-${panel}`);
   });
 }
-for (const button of devices) {
-  button.addEventListener("click", () => {
-    device = button.dataset.device!;
-    demo.dataset.device = device;
-    for (const item of devices) item.setAttribute("aria-pressed", String(item === button));
-  });
-}
-
-toggle.addEventListener("click", () => collapse(!demo.classList.contains("collapsed")));
 agent.addEventListener("click", () => select(agent.getAttribute("aria-pressed") === "true" ? "audit" : "agent"));
-profile.addEventListener("click", () => select(profile.getAttribute("aria-pressed") === "true" ? "audit" : "render"));
-
-sheet.addEventListener("click", event => {
-  const target = event.target as Element;
-  if (target.closest(".collapse")) {
-    collapse(true);
-    toggle.focus({ preventScroll: true });
-  }
-  if (target.closest(".refresh")) {
-    sheet.querySelectorAll<HTMLDetailsElement>("details[name=finding]").forEach(row => row.open = false);
-    sheet.scrollTop = 0;
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      target.closest(".refresh")!.querySelector("svg")!.animate(
-        [{ transform: "rotate(0)" }, { transform: "rotate(360deg)" }], { duration: 460, easing: "ease-out" },
-      );
-    }
-  }
-});
-sheet.addEventListener("toggle", event => {
-  const row = event.target;
-  if (!(row instanceof HTMLDetailsElement) || !row.open) return;
-  const overhang = row.getBoundingClientRect().bottom - sheet.getBoundingClientRect().bottom;
-  if (overhang > 0) sheet.scrollTop += overhang + 4;
-}, true);
+render.addEventListener("click", () => select(render.getAttribute("aria-pressed") === "true" ? "audit" : "render"));
+for (const tab of document.querySelectorAll(".feature-tabs [role=tab]")) {
+  tab.addEventListener("pointerenter", () => void load(tab.id));
+}
 
 // Reflect the pointer in the decorative rim without placing a hit target over the demo.
 const reveal = new IntersectionObserver(([entry]) => {

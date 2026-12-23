@@ -11,6 +11,7 @@
     "deploy": "npm run build && wrangler deploy",
     "check": "astro check",
     "check:release": "node scripts/check-release.mjs",
+    "images:app": "node scripts/app-images.mjs",
     "check:web": "modern-web-guidance legacy-scan . --telemetry=false",
     "ci": "npm run check && npm run check:web && npm run build && node --test scripts/site.test.mjs"
   },
@@ -25,6 +26,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "modern-web-guidance": "1.0.5",
+    "sharp": "^0.35.6",
     "typescript": "^6.0.0",
     "wrangler": "^4.173.1"
   },

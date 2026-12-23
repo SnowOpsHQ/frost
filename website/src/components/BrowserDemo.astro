@@ -1,131 +1,59 @@
 ---
-import { Picture } from "astro:assets";
-import forma from "../assets/forma.webp";
-import {
-  ArrowLeft, ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, CircleCheck,
-  LockKeyhole, PanelRight, Plus, RotateCw, Settings, Sparkles, TriangleAlert, X,
-} from "@lucide/astro";
-import { auditPanels } from "../lib/showcase";
+import { getImage } from "astro:assets";
+import { railPanels, views } from "../lib/showcase";
 import "../styles/demo.css";
 
-const questions = [
-  ["What should I fix first?", "Start with the main photo. Its missing alt text leaves out the most important visual on this page. Then add a meta description."],
-  ["Suggest alt text", "A concrete and timber house cantilevers over mossy rocks in a sunlit pine forest."],
-  ["Draft a description", "Explore Forma’s architecture, from forest homes to modern retreats built with concrete, timber, and glass."],
-];
-const rankings = [
-  ["forest homes", 6, 3], ["timber villa", 9, 7], ["pine house", 4, 5], ["forma studio", 1, 1],
-] as const;
+const files = import.meta.glob<ImageMetadata>("../assets/app/*.webp", { eager: true, import: "default" });
+const file = (name: string) => {
+  const image = files[`../assets/app/${name}.webp`];
+  if (!image) throw new Error(`Missing app capture ${name}`);
+  return image;
+};
+// Match the demo's width in demo.css. Phones get their own crop.
+const phones = "(max-width: 730px)";
+const sizes = "(max-width: 1060px) 91vw, min(86vw, 1324px)";
+const source = async (name: string, widths: number[], sizes: string) => {
+  const src = file(name);
+  const { srcSet } = await getImage({ src, format: "avif", quality: 68, widths: widths.filter(w => w <= src.width), sizes });
+  return { srcset: srcSet.attribute, sizes, width: src.width, height: src.height };
+};
+const shots = await Promise.all(Object.entries(views).map(async ([id, alt]) => ({
+  id, alt,
+  phone: await source(`${id}-phone`, [400, 560, 720, 880], "calc(100vw - 32px)"),
+  full: await source(id, [800, 1100, 1400, 1800, 2200, 2560], sizes),
+  fallback: await getImage({ src: file(id), format: "webp", width: 1400 }),
+})));
+const panels = await Promise.all(railPanels.flatMap(panel => "alt" in panel ? [panel] : []).map(async ({ id, alt }) => ({
+  id, alt,
+  full: await source(`panel-${id}`, [400, 560, 760, 1056], "(max-width: 1060px) 38vw, min(36vw, 546px)"),
+  fallback: await getImage({ src: file(`panel-${id}`), format: "webp", width: 760 }),
+})));
 ---
-<div class="demo" role="group" aria-label="Interactive frost example using sample data">
+<div class="demo" role="group" aria-label="frost running on a sample site" data-view="audit">
   <div class="window">
-    <div class="toolbar">
-      <div class="traffic" aria-hidden="true"><i></i><i></i><i></i></div>
-      <div class="arrows" aria-hidden="true"><ArrowLeft /><ArrowRight /><RotateCw /></div>
-      <div class="address"><LockKeyhole />forma.studio</div>
-      <div class="tools">
-        <button class="sparkle" aria-label="Show AI agent example" title="AI agent" aria-pressed="false"><Sparkles /></button>
-        <button class="toggle-panel" aria-label="Toggle sidebar" title="Toggle sidebar" aria-controls="example-panel" aria-expanded="true"><PanelRight /></button>
-        <button class="profile" aria-label="Show render profile example" title="Render profiles" aria-pressed="false"><Settings /></button>
-      </div>
+    <div class="shots" aria-live="polite">
+      {shots.map(({ id, alt, phone, full, fallback }, i) => (
+        <picture data-shot={id} hidden={i !== 0}>
+          <source media={phones} type="image/avif" {...phone} />
+          <source type="image/avif" {...full} />
+          <img src={fallback.src} width={full.width} height={full.height} alt={alt} draggable="false"
+            loading={i === 0 ? "eager" : "lazy"} fetchpriority={i === 0 ? "high" : undefined} decoding="async" />
+        </picture>
+      ))}
+      {panels.map(({ id, alt, full, fallback }) => (
+        <picture class="panel" data-shot={`panel-${id}`} hidden>
+          <source type="image/avif" {...full} />
+          <img src={fallback.src} width={full.width} height={full.height} alt={alt} draggable="false" loading="lazy" decoding="async" />
+        </picture>
+      ))}
     </div>
-
-    <div class="workspace">
+    <div class="hotspots">
+      <button class="render" aria-label="Show render profile example" aria-pressed="false"></button>
+      <button class="agent" aria-label="Show AI agent example" aria-pressed="false"></button>
       <div class="rail" role="group" aria-label="Example audit panels">
-        {auditPanels.map(({name, icon: Icon}, index) => (
-          <button title={name} aria-label={name} data-audit={index} aria-pressed={index === 0}><Icon /></button>
+        {railPanels.map(({ id, name, y }, i) => (
+          <button data-panel={id} aria-label={name} aria-pressed={i === 0} style={`--y: ${y}`}></button>
         ))}
-      </div>
-      <div class="sheet" id="example-panel" role="region" aria-label="Example results" tabindex="0" aria-live="polite">
-        {auditPanels.map(({name, summary, rows}, index) => (
-          <div data-view={`audit-${index}`} hidden={index !== 0}>
-            <div class="sheet-head">
-              <strong>{name}</strong>
-              <button class="refresh" aria-label="Reset this example" title="Reset example"><RotateCw /></button>
-              <button class="collapse" aria-label="Collapse panel" title="Collapse panel"><ChevronLeft /></button>
-            </div>
-            {index === 0 && (
-              <div class="health">
-                <div class="ring"><b>92</b></div>
-                <div>Health score<b>Good</b></div>
-              </div>
-            )}
-            <div class="summary">{summary}</div>
-            {rows.map(([label, hint, warning]) => (
-              <details name="finding">
-                <summary>
-                  {warning ? <TriangleAlert class="warning" /> : <CircleCheck class="pass" />}
-                  {label}<ChevronRight class="disclose" />
-                </summary>
-                <p>{hint}</p>
-              </details>
-            ))}
-          </div>
-        ))}
-
-        <div data-view="agent" hidden>
-          <div class="sheet-head"><Sparkles /><strong>AI agent</strong></div>
-          <div class="summary">Ask about forma.studio</div>
-          {questions.map(([question, reply], i) => (
-            <details name="question" open={i === 0}>
-              <summary>{question}<ChevronRight class="disclose" /></summary>
-              <p>{reply}</p>
-            </details>
-          ))}
-        </div>
-        <div data-view="render" hidden>
-          <div class="sheet-head"><strong>Render profiles</strong></div>
-          <div class="summary">Preview this tab as</div>
-          <div class="devices" role="group" aria-label="Example device">
-            {["Desktop", "Tablet", "Phone"].map(device => (
-              <button data-device={device} aria-pressed={device === "Phone"}>{device}</button>
-            ))}
-          </div>
-          <div class="summary">Served HTML vs. rendered page</div>
-          <div class="line">Title <span>Unchanged</span></div>
-          <div class="line">Headings <span>3 → 4</span></div>
-          <div class="line">Links <span>12 → 15</span></div>
-        </div>
-        <div data-view="rank" hidden>
-          <div class="sheet-head"><strong>Rankings</strong></div>
-          <div class="summary">Google · US · Desktop</div>
-          <div class="line"><span>Query</span><span>Dec 1 → Dec 8</span></div>
-          {rankings.map(([query, before, after]) => (
-            <div class="line">{query}<span class:list={[{pass: before > after, warning: before < after}]}>{before} → {after}</span></div>
-          ))}
-        </div>
-        <div data-view="history" hidden>
-          <div class="sheet-head"><strong>Changes</strong></div>
-          <div class="summary">Dec 1 → Dec 8 · Desktop</div>
-          <details open>
-            <summary>Page title<ChevronRight class="disclose" /></summary>
-            <p><del>Forma® — Home</del><br /><ins>Forma® — Architecture</ins></p>
-          </details>
-          <details>
-            <summary>New heading<ChevronRight class="disclose" /></summary>
-            <p><ins>Forest homes</ins></p>
-          </details>
-          <details>
-            <summary>Internal links<ChevronRight class="disclose" /></summary>
-            <p>3 links added to the project gallery.</p>
-          </details>
-        </div>
-      </div>
-
-      <div class="sample" aria-hidden="true">
-        <div class="tab-strip">
-          <div class="tab"><i></i>Forma® — Architecture<X /></div><Plus />
-        </div>
-        <div class="sample-site">
-          <Picture src={forma} alt="" formats={["avif"]} fallbackFormat="webp"
-            loading="eager" fetchpriority="high"
-            widths={[360, 480, 640, 768, 960, 1200, 1586]}
-            sizes="(max-width: 43.75rem) calc(100vw - 48px), (max-width: 45.6rem) 91vw, (max-width: 66.25rem) 62vw, min(59vw, 902px)"
-          />
-          <div class="sample-header">
-            <b>Forma<sup>®</sup></b><span>Work</span><span>Studio</span><span>Contact <ArrowUpRight /></span>
-          </div>
-        </div>
       </div>
     </div>
   </div>

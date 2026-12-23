@@ -1,15 +1,12 @@
-.home {
-  --prism-size: clamp(64px, 5.25vw, 78px);
-  --prism-inset: clamp(24px, 3vw, 54px);
-}
 .prism-nav {
-  --size: clamp(54px, 4.05vw, 64px); --crystal: #d9edff; --halo: #789ef338; --track: #cadfff73;
+  --prism-size: clamp(64px, 5.25vw, 78px); --size: clamp(54px, 4.05vw, 64px);
+  --rest-top: clamp(18px, 1.8vw, 32px); --crystal: #d9edff; --halo: #789ef338; --track: #cadfff73;
   --glass: linear-gradient(156deg, #87a4d38a 0%, #526892bb 17%, #37476ecc 44%, #25345ee3 76%, #516a9ac9 100%);
   --shadow: 0 8px 17px #050d2438, 0 2px 4px #02081c2e;
   --rim: inset 0 1px 1px #ffffffdf, inset 0 -1px 2px #89baff88, inset 0 0 0 1px #ccdcff54, inset 0 0 9px #98bcff45;
   --tint: #162343; --caption: #f4f8ff; --gleam: #b1d9ff; --glyph: #eef6ff;
   --cast: 0 1px 5px #0a1839a6; color: var(--caption); position: fixed; z-index: 9;
-  right: var(--prism-inset); top: clamp(18px, 1.8vw, 32px); width: var(--prism-size); height: var(--prism-size);
+  inset-inline: 0; top: var(--rest-top); width: var(--prism-size); height: var(--prism-size); margin-inline: auto;
   isolation: isolate; pointer-events: none; -webkit-tap-highlight-color: transparent;
 }
 @media (prefers-color-scheme: light) {
@@ -26,12 +23,18 @@
   position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: var(--prism-size);
   height: var(--prism-size); border-radius: 50%; overflow: visible; touch-action: manipulation;
   cursor: pointer; pointer-events: auto; z-index: 4; transition: none;
+  /* Move only the button while scrolling. The frosted layer stays fixed to the viewport. */
+  translate: 0 calc((-54% - var(--rest-top)) * var(--tuck, 0));
   box-shadow:
     0 4px 9px #07163e42,
     0 9px 30px #0a1c403b,
     0 0 28px var(--halo);
 }
 #prism:focus-visible, #prism-links a:focus-visible { outline-offset: 4px; outline: 2px solid var(--crystal); }
+#prism:focus-visible { translate: none; }
+/* Keep a pointer that opened the tucked prism over it as it comes back down. */
+#prism::after { content: ""; position: absolute; inset: 0; border-radius: 50%; }
+.prism-nav[data-open] #prism::after { top: calc(-1 * var(--rest-top) - 4px); border-radius: 0; }
 #prism::before {
   content: ""; position: absolute; inset: -2px; border-radius: 50%;
   background: conic-gradient(
@@ -101,8 +104,8 @@
   position: absolute; top: 50%; left: 50%; overflow: visible; pointer-events: none;
 }
 .crossing {
-  width: calc(var(--rx) + 112px); height: calc(var(--ry) + 134px);
-  transform: translate(calc(-100% + 52px), -63px); clip-path: ellipse(92% 92% at 90% 10%);
+  width: calc(2 * var(--rx) + 112px); height: calc(var(--ry) + 124px);
+  transform: translate(-50%, -52px); clip-path: ellipse(52% 94% at 50% 6%);
 }
 .prism-nav[data-open] .crossing { pointer-events: auto; }
 .trajectory { color: var(--track); z-index: 0; }
@@ -166,13 +169,11 @@
   .prism-nav .frosted-fan { background: Canvas !important; }
 }
 .prism-nav .frosted-fan {
-  position: fixed; pointer-events: none; z-index: -2; inset: 0 0 auto auto; opacity: 0;
-  width: calc(var(--rx) + 188px); height: calc(var(--ry) + 175px);
-  mask-image: radial-gradient(ellipse 100% 96% at 95% 4%, black 60%, #0008 75%, transparent 99%);
-  background:
-    radial-gradient(ellipse at 88% 14%, color-mix(in srgb, var(--gleam) 11%, transparent), transparent 38%),
-    color-mix(in srgb, var(--tint) 43%, transparent);
-  -webkit-backdrop-filter: blur(11px); backdrop-filter: blur(11px);
+  position: fixed; pointer-events: none; z-index: -2; inset: 0 0 auto; margin-inline: auto; opacity: 0;
+  width: min(100vw, calc(2 * var(--rx) + 620px)); height: calc(var(--ry) + 330px);
+  mask-image: radial-gradient(ellipse 50% 100% at 50% 0%, black 66%, transparent 100%);
+  background: color-mix(in srgb, var(--tint) 60%, transparent);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
 }
 #prism-links a .drop { overflow: hidden; }
 #prism-links a .drop svg { z-index: 2; width: 24px; height: 24px; filter: none; }
@@ -183,22 +184,17 @@
   #prism-links a { font-size: 0.8125rem; gap: 6px; }
   #prism-links a .drop svg { width: 21px; height: 21px; }
   #prism-links a:last-child .drop svg { width: 23px; height: 23px; }
-  .prism-nav .frosted-fan { width: calc(var(--rx) + 117px); height: calc(var(--ry) + 162px); }
 }
 @media (width<=812px) {
   .prism-nav {
-    --prism-size: 56px; --size: 50px; --rest-top: 21px; top: var(--rest-top); inset-inline: 0;
-    margin-inline: auto;
+    --prism-size: 56px; --size: 50px; --rest-top: 21px;
   }
-  /* Move only the button. The frosted layer stays fixed to the viewport. */
-  #prism { translate: 0 calc((-54% - var(--rest-top)) * var(--tuck, 0)); }
-  #prism:focus-visible { translate: none; }
-  #prism::after { content: ""; position: absolute; inset: 0 0 calc(-23px * var(--tuck, 0)) 0; }
-  .prism-nav[data-open] #prism::after { top: calc(-1 * var(--rest-top) - 4px); }
+  /* A larger touch target for the part that shows while tucked. */
+  #prism::after { bottom: calc(-23px * var(--tuck, 0)); border-radius: 0; }
 
   .prism-nav .crossing {
     width: min(100vw, calc(2 * var(--rx) + 72px)); height: calc(var(--ry) + 104px);
-    transform: translate(-50%, -37px); clip-path: ellipse(52% 94% at 50% 6%);
+    transform: translate(-50%, -37px);
   }
   .prism-nav .frosted-fan {
     width: 100vw; height: 100vh; height: 100dvh; mask-image: none;
@@ -228,7 +224,7 @@
 /* Keep enlarged labels readable when they no longer fit on an arc. */
 .prism-nav[data-list] .trajectory { display: none; }
 .prism-nav[data-list] #prism-links {
-  top: calc(100% + 8px); left: auto; right: 0; width: min(15rem, 94vw); height: auto;
+  top: calc(100% + 8px); left: 50%; translate: -50% 0; width: min(15rem, 94vw); height: auto;
   max-height: calc(100dvh - 124px); overflow: auto; overscroll-behavior: contain; padding: 12px;
   border-radius: 24px; background: var(--tint); box-shadow: var(--shadow); pointer-events: auto;
 }
@@ -236,7 +232,4 @@
 .prism-nav[data-list] #prism-links a {
   position: static; margin: 0; width: 100%; padding: 8px 0; flex-direction: row; gap: 14px;
   transform: none !important;
-}
-@media (width <= 812px) {
-  .prism-nav[data-list] #prism-links { left: 50%; right: auto; translate: -50% 0; }
 }

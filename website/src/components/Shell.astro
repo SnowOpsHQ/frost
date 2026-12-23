@@ -63,7 +63,8 @@ const schema = canonical && structuredData({ url: canonical, title, description,
     <noscript>
       <slot name="noscript" />
       <style is:inline>
-        .feature-tabs, .platforms, .contents, [commandfor], .demo, .meta > span { display: none !important; }
+        .feature-tabs, .platforms, .contents, [commandfor], .hotspots, .meta > span { display: none !important; }
+        .ice { animation: none !important; }
         body .landscape { mask-image: linear-gradient(black 30%, transparent 48%); }
         [role=tabpanel][hidden] { display: block !important; }
         .panel-explorer :is(.panel-tabs, .panel-picker, .enlarge) { display: none !important; }
