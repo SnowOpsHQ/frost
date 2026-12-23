@@ -155,10 +155,10 @@ describe('suggestions-rest-while-running', () => {
 
 describe('surface-never-asks', () => {
   test('the settings line with reading tools off stays true: drawing a card asks nothing', () => {
-    act(() => root.render(createElement(AgentSettings, { setup: setup(), grantsCount: 0, readToolsAllowed: false, chatRetention: '30d', onOpen: () => undefined })));
+    act(() => root.render(createElement(AgentSettings, { page: 'process', setup: setup(), grantsCount: 0, readToolsAllowed: false, chatRetention: '30d', onOpen: () => undefined })));
     expect(host.textContent).toContain('Reading tools ask first. Opening pages and clicking ask first unless you');
     expect(host.textContent).not.toContain('Every tool asks');
-    act(() => root.render(createElement(AgentSettings, { setup: setup(), grantsCount: 0, readToolsAllowed: true, chatRetention: '30d', onOpen: () => undefined })));
+    act(() => root.render(createElement(AgentSettings, { page: 'process', setup: setup(), grantsCount: 0, readToolsAllowed: true, chatRetention: '30d', onOpen: () => undefined })));
     expect(host.textContent).toContain('Reading tools run without asking on public pages.');
   });
 });

@@ -58,7 +58,7 @@ const pick = (el: HTMLElement | null, value: string) =>
     select.value = value;
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
-const settings = (s: ReturnType<typeof setup>) => createElement(AgentSettings, { setup: s, grantsCount: 0, readToolsAllowed: true, chatRetention: '30d', onOpen: () => undefined });
+const settings = (s: ReturnType<typeof setup>) => createElement(AgentSettings, { page: 'route', setup: s, grantsCount: 0, readToolsAllowed: true, chatRetention: '30d', onOpen: () => undefined });
 const onPlan = (account: ChatgptAccountView = SIGNED_IN) => setup({ route: 'chatgpt', modelId: 'chatgpt/gpt-5.5', allowedModels: MODELS.map((model) => model.id), chatgpt: { account, models: MODELS }, ready: true });
 const chat = (changes: Partial<AgentActiveChatView>): AgentActiveChatView =>
   ({ id: '00000000-0000-4000-8000-000000000001', title: 'Chat', messages: [], running: false, error: null, chatgptError: null, truncated: false, contextTokens: null, contextWindow: null, tabId: 1, modelId: 'chatgpt/gpt-5.5', ...changes }) as unknown as AgentActiveChatView;

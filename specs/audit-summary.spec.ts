@@ -7,6 +7,7 @@
  * Plain values (no Zod), so the chrome renderer can use them; the wire schema is
  * `audit-summary.schema.ts`.
  */
+import { MAX_DATE_TIME } from './date-range.spec';
 import { SEO_SEVERITIES, type SeoSeverity } from './seo-rules.spec';
 
 /** How many findings of each severity an audit has (`SeoAudit.counts`). */
@@ -28,7 +29,7 @@ export const AUDIT_SUMMARY_MIGRATION_ID = '0248_recent_visits_audit_summary' as 
 /** The largest count of one severity believed when read back; a real audit is far below it. */
 export const MAX_AUDIT_SUMMARY_COUNT = 1_000_000;
 /** The last time a `Date` can hold: a later stored time is not one. */
-export const MAX_AUDIT_SUMMARY_TIME = 8_640_000_000_000_000;
+export const MAX_AUDIT_SUMMARY_TIME = MAX_DATE_TIME;
 
 /** What there is to fix: errors and warnings (a notice is not). The one rule behind every "N to fix". */
 export function findingsToFix(counts: SeverityTally): number {

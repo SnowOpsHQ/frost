@@ -26,7 +26,7 @@ export function approval(changes: Partial<AgentApprovalView> = {}): AgentApprova
     label: 'Open a web address in this tab',
     risk: 'act',
     origin: 'https://next.example.com',
-    pageUrl: 'https://www.example.com/a',
+    pageUrl: null,
     input: '{"url":"https://next.example.com/b"}',
     inputSha256: 'f'.repeat(64),
     code: null,
@@ -39,7 +39,7 @@ export function approval(changes: Partial<AgentApprovalView> = {}): AgentApprova
 }
 
 export const jsApproval = (code = 'document.title\n  .length'): AgentApprovalView =>
-  approval({ toolName: 'execute_javascript', label: 'Run JavaScript on this page', risk: 'execute', origin: 'https://www.example.com', input: JSON.stringify({ code }), code, grantable: false, note: EXECUTE_JS_APPROVAL_NOTE });
+  approval({ toolName: 'execute_javascript', label: 'Run JavaScript on this page', risk: 'execute', origin: 'https://www.example.com', pageUrl: 'https://www.example.com/a', input: JSON.stringify({ code }), code, grantable: false, note: EXECUTE_JS_APPROVAL_NOTE });
 
 export function card(changes: Partial<AgentToolCardView> = {}): AgentToolCardView {
   return { callId: 'call-1', toolName: 'page_text', label: "Read this page's visible text", status: 'done', code: null, inputPreview: '{}', outputPreview: '"hello"', ...changes };

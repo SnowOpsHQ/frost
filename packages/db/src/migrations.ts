@@ -5,7 +5,7 @@ import { AGENT_GRANTS_MIGRATIONS } from './agent-grants-migrations';
 import { AGENT_CHATS_MIGRATIONS } from './agent-chats-migrations';
 import { AGENT_SKILLS_MIGRATIONS } from './agent-skills-migrations';
 import { AGENT_MCP_MIGRATIONS } from './agent-mcp-migrations';
-import { CHANGE_INTEL_MIGRATIONS, PROJECT_PAGES_URL_INDEX_MIGRATIONS } from './change-intel/migrations';
+import { CAPTURE_LOOKUP_INDEX_MIGRATIONS, CHANGE_INTEL_MIGRATIONS, PROJECT_PAGES_URL_INDEX_MIGRATIONS } from './change-intel/migrations';
 import { AGENT_SKILL_PREFS_MIGRATIONS } from './agent-skill-prefs-migrations';
 import { AI_CHECKS_MIGRATIONS } from './ai-checks-migrations';
 import { WORKSPACE_MIGRATIONS } from './change-intel/workspace-migrations';
@@ -130,6 +130,7 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE recent_visits ADD COLUMN audited_at INTEGER;
     `,
   },
+  ...CAPTURE_LOOKUP_INDEX_MIGRATIONS,
 ];
 
 /**

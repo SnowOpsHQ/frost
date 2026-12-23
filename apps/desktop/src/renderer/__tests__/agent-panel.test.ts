@@ -3,21 +3,29 @@
 // APPROVAL_ENABLE_DELAY_MS)
 // Acceptance: specs/agent-panel.feature.md (agent-panel-swapped-approval-starts-disarmed,
 // agent-panel-approval-opens-without-changing-the-preference, agent-panel-palette-requests-move-focus,
-// agent-toggle-badge-and-focus)
+// agent-toggle-badge-and-focus, agent-header-titles-and-back, agent-waiting-replaces-the-message-box,
+// agent-request-answered-from-every-view, agent-escape-used-inside-never-denies, agent-back-during-a-turn-focuses-stop,
+// agent-focus-held-when-its-control-goes, agent-held-escape-denies-one-request, agent-held-key-presses-nothing-new,
+// agent-focus-held-for-one-place)
 import { act, createElement, Fragment } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { AGENT_PANEL_STORAGE_KEY } from '@app/specs/agent-panel.spec';
+import { AGENT_PANEL_STORAGE_KEY, AGENT_POLISH_TEST_IDS, AGENT_VIEW_TITLES, AGENT_VIEWS, agentViewBack, agentViewHasComposer, type AgentView } from '@app/specs/agent-panel.spec';
 import { AGENT_NOTICE_MESSAGES, APPROVAL_ENABLE_DELAY_MS, type AgentState } from '@app/specs/agent-session.spec';
 import { SKILLS, approval, state as makeState } from './agent-fixtures';
 
 // The panel's state comes from a stand-in for `useAgentState` that the test sets.
 const current = vi.hoisted(() => ({ state: null as AgentState | null }));
 vi.mock('../hooks/useAgentState', () => ({ useAgentState: () => current.state }));
+/** An action the test answers itself; every other one answers `true` at once. */
+const actions = vi.hoisted(() => ({}) as Record<string, (...args: unknown[]) => Promise<unknown>>);
 vi.mock('../agent-actions', () => ({
-  agentActions: new Proxy({}, { get: () => vi.fn(async () => true) }),
+  agentActions: new Proxy({}, { get: (_target, name: string) => actions[name] ?? vi.fn(async () => true) }),
 }));
 vi.mock('../ipc', () => ({ ipc: {} }));
+// A script's events aren't trusted: a step that presses Allow says its press is a person's.
+const seam = vi.hoisted(() => ({ trusted: false }));
+vi.mock('../trusted-event', () => ({ isTrustedEvent: () => seam.trusted }));
 const { AgentPanel } = await import('../components/agent/AgentPanel');
 const { AgentToggle } = await import('../components/agent/AgentToggle');
 const { useAgentPanel } = await import('../components/agent/useAgentPanel');
@@ -55,6 +63,8 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(() => {
+  for (const name of Object.keys(actions)) delete actions[name];
+  seam.trusted = false;
   act(() => root.unmount());
   host.remove();
   vi.useRealTimers();
@@ -151,13 +161,13 @@ test('agent-panel-palette-requests-move-focus', () => {
   expect(document.activeElement).toBe(byTestId('agent-skill-picker'));
 });
 
-// S7: the composer is there in every view, so what it was refused is too.
 test('agent-refusal-shows-beside-the-composer-in-every-view', () => {
   const notice = { kind: 'setup-needed', message: AGENT_NOTICE_MESSAGES['setup-needed'], seq: 4 } as const;
   show(makeState({ skills: [...SKILLS] }));
   if (!isOpen()) click('agent-toggle');
-  const beside = () => byTestId('agent-composer')!.closest('.agent-foot')!.querySelector<HTMLElement>('[data-testid="agent-notice"]');
-  const views: [view: string, open: () => void][] = [
+  const foot = () => host.querySelector<HTMLElement>('.agent-foot')!;
+  const beside = () => foot().querySelector<HTMLElement>('[data-testid="agent-notice"]');
+  const views: [view: AgentView, open: () => void][] = [
     ['chat', () => undefined],
     ['chats', () => click('agent-chats-toggle')],
     ['settings', () => click('agent-settings-toggle')],
@@ -169,13 +179,24 @@ test('agent-refusal-shows-beside-the-composer-in-every-view', () => {
     expect(byTestId('agent-panel')!.dataset['view']).toBe(view);
     expect(beside()).toBeNull();
     show(makeState({ skills: [...SKILLS], notice }));
-    expect(beside()?.textContent, view).toContain(AGENT_NOTICE_MESSAGES['setup-needed']);
+    expect(beside()!.textContent, view).toContain(AGENT_NOTICE_MESSAGES['setup-needed']);
     expect(beside()!.getAttribute('role')).toBe('status');
     expect(host.querySelectorAll('[data-testid="agent-notice"]')).toHaveLength(1);
-    // Agent Settings is where it sends you: no link to it there.
-    expect(beside()!.querySelector('.agent-link') === null, view).toBe(view === 'settings');
+    // It shows where the message box does; in Agent settings and its pages, with the line that has Stop, and with
+    // no link to where the person is already.
+    expect(foot().hidden, view).toBe(!agentViewHasComposer(view));
+    expect(beside()!.querySelector('.agent-link') !== null, view).toBe(agentViewHasComposer(view));
+    show(makeState({ skills: [...SKILLS], notice, running: true, approval: { request: approval(), queued: 0 } }));
+    expect(foot().hidden, view).toBe(false);
+    expect(byTestId(AGENT_POLISH_TEST_IDS.waiting)).not.toBeNull();
+    expect(beside(), view).not.toBeNull();
   }
-  // Dismissed: gone in every view, and the focus goes to the composer; the next refusal shows.
+  // Back in the chat it is still there. Dismissed: gone in every view, and the focus goes to the composer; the next
+  // refusal shows.
+  show(makeState({ skills: [...SKILLS], notice }));
+  click('agent-settings-toggle');
+  click('agent-settings-toggle');
+  expect(foot().hidden).toBe(false);
   act(() => beside()!.querySelector<HTMLElement>('[aria-label="Dismiss"]')!.click());
   expect(beside()).toBeNull();
   expect(document.activeElement).toBe(byTestId('agent-input'));
@@ -224,12 +245,13 @@ test('agent-toggle-badge-and-focus', () => {
   click('agent-toggle');
   expect(isOpen()).toBe(false);
   expect(document.activeElement).toBe(toggle());
-  // The panel keeps its view while collapsed: reopened on Agent settings, focus still goes to the composer.
+  // Left on Agent settings (no message box there), it opens on the chat again, focus in the composer.
   click('agent-toggle');
   click('agent-settings-toggle');
   click('agent-toggle');
   click('agent-toggle');
   expect(isOpen()).toBe(true);
+  expect(byTestId('agent-panel')!.dataset['view']).toBe('chat');
   expect(document.activeElement).toBe(byTestId('agent-input'));
   click('agent-settings-toggle');
   click('agent-toggle');
@@ -247,4 +269,527 @@ test('agent-toggle-badge-and-focus', () => {
   expect(document.activeElement).toBe(toggle());
   click('agent-collapse');
   expect(badge()).toBe('approval');
+});
+
+test('agent-reopened-with-a-request-focuses-the-card', () => {
+  show(makeState());
+  const toggle = () => byTestId('agent-toggle') as HTMLButtonElement;
+  toggle().focus();
+  // Opened by the request itself: focus stays where it was.
+  show(makeState({ running: true, approval: { request: approval(), queued: 0 } }));
+  expect(isOpen()).toBe(true);
+  expect(document.activeElement).toBe(toggle());
+  act(() => void vi.advanceTimersByTime(APPROVAL_ENABLE_DELAY_MS));
+  click('agent-collapse');
+  expect(document.activeElement).toBe(toggle());
+  // Reopened by the user: there is no message box, so the card takes focus (Escape denies), never a button, and it arms afresh.
+  click('agent-toggle');
+  expect(isOpen()).toBe(true);
+  expect(document.activeElement).toBe(byTestId('agent-approval'));
+  expect(allowOnce().disabled).toBe(true);
+  // Also when it was left on a view without the message box.
+  click('agent-settings-toggle');
+  click('agent-toggle');
+  click('agent-toggle');
+  expect(byTestId('agent-panel')!.dataset['view']).toBe('chat');
+  expect(document.activeElement).toBe(byTestId('agent-approval'));
+});
+
+test('agent-header-toggles-move-focus', () => {
+  show(makeState());
+  click('agent-toggle');
+  const view = () => byTestId('agent-panel')!.dataset['view'];
+  for (const [toggle, to] of [['agent-chats-toggle', 'chats'], ['agent-settings-toggle', 'settings']] as const) {
+    // By keyboard: focus is on the toggle when it is pressed.
+    act(() => byTestId(toggle)!.focus());
+    click(toggle);
+    expect(view()).toBe(to);
+    expect(document.activeElement, `${toggle}, in`).toBe(byTestId(AGENT_POLISH_TEST_IDS.back));
+    act(() => byTestId(toggle)!.focus());
+    click(toggle);
+    expect(view()).toBe('chat');
+    expect(document.activeElement, `${toggle}, back`).toBe(byTestId('agent-input'));
+  }
+  // From one straight to the other.
+  click('agent-chats-toggle');
+  act(() => byTestId('agent-settings-toggle')!.focus());
+  click('agent-settings-toggle');
+  expect(document.activeElement).toBe(byTestId(AGENT_POLISH_TEST_IDS.back));
+});
+
+test('agent-header-titles-and-back', () => {
+  const chat = { id: '00000000-0000-4000-8000-000000000001', title: '<b>Shop</b> audit', tabId: 1, messages: [], truncated: false, running: false, error: null, chatgptError: null, usage: null, contextTokens: null, contextWindow: null, modelId: null, attachments: [] };
+  show(makeState());
+  click('agent-toggle');
+  const title = () => byTestId(AGENT_POLISH_TEST_IDS.headTitle)!;
+  const view = () => byTestId('agent-panel')!.dataset['view'];
+  const back = () => byTestId(AGENT_POLISH_TEST_IDS.back);
+  const foot = () => host.querySelector<HTMLElement>('.agent-foot')!;
+  // The chat: its name as the title (as text), which opens the list; no way back.
+  expect(title().textContent).toBe('New chat');
+  show(makeState({ active: chat }));
+  expect(title().textContent).toBe('<b>Shop</b> audit');
+  expect(title().querySelector('b')).toBeNull();
+  expect(back()).toBeNull();
+  // An unnamed chat's title is not a second "New chat": it says what it does, its words kept in its name.
+  show(makeState());
+  const named = [...host.querySelectorAll('.agent-head button')].map((button) => button.getAttribute('aria-label') ?? button.textContent);
+  expect(named).toContain('Switch chat, New chat');
+  expect(named.filter((name) => name === 'New chat')).toHaveLength(1);
+  show(makeState({ active: chat }));
+  expect(byTestId(AGENT_POLISH_TEST_IDS.switchChat)!.getAttribute('aria-label')).toBe('Switch chat, <b>Shop</b> audit');
+  // Something typed stays in the box while it steps aside.
+  const input = byTestId('agent-input') as HTMLTextAreaElement;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'half a thought');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  click(AGENT_POLISH_TEST_IDS.switchChat);
+  expect(view()).toBe('chats');
+  expect(document.activeElement).toBe(back());
+  // Every other view: its own title, a back arrow to where it belongs, the same tools in the same places.
+  const tools = ['agent-new-chat', 'agent-chats-toggle', 'agent-settings-toggle', 'agent-collapse'];
+  const at = (next: AgentView) => {
+    expect(view()).toBe(next);
+    expect(title().tagName).toBe('H2');
+    expect(title().textContent).toBe(AGENT_VIEW_TITLES[next as Exclude<AgentView, 'chat'>]);
+    expect(foot().hidden).toBe(!agentViewHasComposer(next));
+    expect([...host.querySelectorAll<HTMLElement>('.agent-head button')].map((button) => button.dataset['testid'])).toEqual([AGENT_POLISH_TEST_IDS.back, ...tools]);
+  };
+  at('chats');
+  click(AGENT_POLISH_TEST_IDS.back);
+  expect(view()).toBe('chat');
+  expect(document.activeElement).toBe(byTestId('agent-input'));
+  click('agent-settings-toggle');
+  at('settings');
+  for (const page of AGENT_VIEWS.filter((name) => agentViewBack(name) === 'settings')) {
+    // The model's page opens from the drawn route, the others from their rows.
+    click(page === 'route' ? AGENT_POLISH_TEST_IDS.modelAction : AGENT_POLISH_TEST_IDS.openPage + page);
+    at(page);
+    expect(document.activeElement).toBe(back());
+    click(AGENT_POLISH_TEST_IDS.back);
+    at('settings');
+  }
+  click(AGENT_POLISH_TEST_IDS.back);
+  expect(view()).toBe('chat');
+  expect((byTestId('agent-input') as HTMLTextAreaElement).value).toBe('half a thought');
+  // New chat, from anywhere, lands in the chat's message box.
+  click('agent-settings-toggle');
+  click('agent-new-chat');
+  expect(view()).toBe('chat');
+  expect(document.activeElement).toBe(byTestId('agent-input'));
+});
+
+test('agent-waiting-replaces-the-message-box', () => {
+  const chat = { id: approval().chatId, title: 'Chat', running: true, archived: false, tabId: 1, updatedAt: 1 };
+  show(makeState());
+  click('agent-toggle');
+  const input = byTestId('agent-input') as HTMLTextAreaElement;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'next question');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  show(makeState({ running: true, chats: [chat], approval: { request: approval(), queued: 0 } }));
+  const waiting = byTestId(AGENT_POLISH_TEST_IDS.waiting)!;
+  expect(byTestId('agent-composer')).toBeNull();
+  expect((waiting.querySelector('[data-testid="agent-stop"]') as HTMLButtonElement).disabled).toBe(false);
+  // Leaving the chat leaves the request in view.
+  click('agent-settings-toggle');
+  expect(byTestId('agent-approval')).not.toBeNull();
+  click('agent-settings-toggle');
+  // Answered: the box is back with what was typed.
+  show(makeState());
+  expect(byTestId(AGENT_POLISH_TEST_IDS.waiting)).toBeNull();
+  expect((byTestId('agent-input') as HTMLTextAreaElement).value).toBe('next question');
+});
+
+const CHAT_A = { id: approval().chatId, title: 'Asking', running: true, archived: false, tabId: 1, updatedAt: 2 };
+const MCP_SERVER: AgentState['mcp']['servers'][number] = { id: 'local', name: 'Local', transport: 'stdio', target: 'node server.js', enabled: true, status: 'stopped', sandbox: 'none', sandboxNote: '', allowNetwork: false, readPaths: [], envNames: [], hasToken: false, toolCount: 0, lastError: null };
+const CHAT_B = { id: '00000000-0000-4000-8000-00000000000b', title: 'Other', running: false, archived: false, tabId: 1, updatedAt: 1 };
+const keyDown = (el: Element, init: KeyboardEventInit) => {
+  const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+  act(() => void el.dispatchEvent(event));
+  return event;
+};
+/** Waits for what the panel does after a change to its DOM (a microtask). */
+const settle = () => act(async () => undefined);
+/** Shows a request that waits, and what the panel answers main with. */
+const showRequest = () => {
+  const answers: unknown[][] = [];
+  actions['answerApproval'] = (...args) => {
+    answers.push(args);
+    return new Promise(() => undefined);
+  };
+  let count = 0;
+  const next = () => {
+    count += 1;
+    answers.length = 0;
+    show(makeState({ running: true, chats: [CHAT_A, CHAT_B], skills: [...SKILLS], approval: { request: approval({ id: `r${count}` }), queued: 0 } }));
+    return `r${count}`;
+  };
+  return { answers, next };
+};
+
+test('agent-request-answered-from-every-view', () => {
+  const { answers, next } = showRequest();
+  next();
+  // Each view by its own way in, from the chat.
+  const ways: Partial<Record<AgentView, readonly string[]>> = { chat: [], chats: ['agent-chats-toggle'], settings: ['agent-settings-toggle'] };
+  for (const view of AGENT_VIEWS) {
+    const id = next();
+    for (const step of ways[view] ?? ['agent-settings-toggle', view === 'route' ? AGENT_POLISH_TEST_IDS.modelAction : AGENT_POLISH_TEST_IDS.openPage + view]) click(step);
+    expect(byTestId('agent-panel')!.dataset['view']).toBe(view);
+    // Stop is there and works.
+    expect(host.querySelector<HTMLElement>('.agent-foot')!.hidden, view).toBe(false);
+    expect((byTestId('agent-stop') as HTMLButtonElement).disabled, view).toBe(false);
+    // Focus is on the view's Back (on the card in the chat): Escape answers from there, and from Stop, once.
+    expect(document.activeElement).toBe(view === 'chat' ? byTestId('agent-approval') : byTestId(AGENT_POLISH_TEST_IDS.back));
+    expect(keyDown(document.activeElement!, { key: 'Escape' }).defaultPrevented, view).toBe(true);
+    expect(answers, view).toEqual([[id, 'deny']]);
+    keyDown(byTestId('agent-stop')!, { key: 'Escape' });
+    expect(answers, view).toHaveLength(1);
+    if (view !== 'chat') click('agent-chats-toggle');
+    if (view !== 'chat' && byTestId('agent-panel')!.dataset['view'] === 'chats') click('agent-chats-toggle');
+  }
+  // No request: Escape is nobody's.
+  show(makeState());
+  click('agent-settings-toggle');
+  expect(host.querySelector<HTMLElement>('.agent-foot')!.hidden).toBe(true);
+  expect(keyDown(byTestId(AGENT_POLISH_TEST_IDS.back)!, { key: 'Escape' }).defaultPrevented).toBe(false);
+});
+
+test('agent-escape-used-inside-never-denies', async () => {
+  const { answers, next } = showRequest();
+  const id = next();
+  click('agent-chats-toggle');
+  const more = () => host.querySelector<HTMLElement>(`[data-testid="${AGENT_POLISH_TEST_IDS.chatMore}"]`)!;
+  const popup = () => document.querySelector<HTMLElement>('[role="menu"]');
+  const openMenu = async () => {
+    act(() => more().focus());
+    click(AGENT_POLISH_TEST_IDS.chatMore);
+    await act(async () => vi.advanceTimersByTime(50));
+    expect(popup()).not.toBeNull();
+  };
+  // A row's menu, with focus in it, on its button, and elsewhere in the panel.
+  for (const from of [() => popup()!, more, () => byTestId(AGENT_POLISH_TEST_IDS.back)!]) {
+    await openMenu();
+    keyDown(from(), { key: 'Escape' });
+    await act(async () => vi.advanceTimersByTime(50));
+    expect(popup()).toBeNull();
+    expect(answers).toEqual([]);
+  }
+  // The rename field.
+  await openMenu();
+  act(() => void popup()!.querySelector('[data-testid="agent-chat-rename"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await act(async () => vi.advanceTimersByTime(50));
+  keyDown(byTestId('agent-chat-rename-input')!, { key: 'Escape' });
+  expect(byTestId('agent-chat-rename-input')).toBeNull();
+  // Anything else that says it used it.
+  const back = byTestId(AGENT_POLISH_TEST_IDS.back)!;
+  back.addEventListener('keydown', (event) => event.preventDefault(), { once: true });
+  keyDown(back, { key: 'Escape' });
+  // The same Escape held on after it closed something, and one an input method takes.
+  keyDown(byTestId(AGENT_POLISH_TEST_IDS.back)!, { key: 'Escape', repeat: true });
+  const search = byTestId('agent-chats-search') as HTMLInputElement;
+  keyDown(search, { key: 'Escape', isComposing: true });
+  // A search with words in it: the browser clears them.
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'tea');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(keyDown(search, { key: 'Escape' }).defaultPrevented).toBe(false);
+  expect(answers).toEqual([]);
+  // Nothing left in it to clear: it denies.
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, '');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  keyDown(search, { key: 'Escape' });
+  expect(answers).toEqual([[id, 'deny']]);
+});
+
+test('agent-back-during-a-turn-focuses-stop', async () => {
+  show(makeState());
+  click('agent-toggle');
+  click('agent-settings-toggle');
+  show(makeState({ running: true, chats: [CHAT_A] }));
+  click(AGENT_POLISH_TEST_IDS.back);
+  expect(byTestId('agent-panel')!.dataset['view']).toBe('chat');
+  expect((byTestId('agent-input') as HTMLTextAreaElement).disabled).toBe(true);
+  expect(document.activeElement).toBe(byTestId('agent-stop'));
+  // The Enter that pressed Back, still held, doesn't press Stop; a new one does.
+  expect(keyDown(byTestId('agent-stop')!, { key: 'Enter', repeat: true }).defaultPrevented).toBe(true);
+  expect(keyDown(byTestId('agent-stop')!, { key: 'Enter' }).defaultPrevented).toBe(false);
+  // Opened on a running turn from the chrome row too.
+  click('agent-toggle');
+  click('agent-toggle');
+  expect(document.activeElement).toBe(byTestId('agent-stop'));
+  // The turn over, the message box is back in Stop's place, and has focus.
+  show(makeState());
+  await settle();
+  expect(document.activeElement).toBe(byTestId('agent-input'));
+});
+
+test('agent-focus-held-when-its-control-goes', async () => {
+  const held = () => document.activeElement as HTMLElement;
+  /** Focus is on what held the control: inside the panel, on no control, and not left behind in the Tab order. */
+  const expectHeld = async (what: string) => {
+    await settle();
+    expect(byTestId('agent-panel')!.contains(held()), what).toBe(true);
+    expect(held().matches('button, input, select, textarea, a'), what).toBe(false);
+    expect(held().tabIndex, what).toBe(-1);
+  };
+  let answer: (value: unknown) => void = () => undefined;
+  const later = () => new Promise((resolve) => (answer = resolve));
+
+  // A message sent: the field is disabled for the turn, and has focus again after it.
+  const idle = { chats: [{ ...CHAT_A, running: false }, CHAT_B] };
+  actions['send'] = later;
+  show(makeState(idle));
+  click('agent-toggle');
+  const input = byTestId('agent-input') as HTMLTextAreaElement;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'hello');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  keyDown(input, { key: 'Enter' });
+  await expectHeld('sent');
+  show(makeState({ chats: [CHAT_A, CHAT_B], running: true }));
+  await act(async () => answer('started'));
+  await expectHeld('running');
+  show(makeState(idle));
+  await settle();
+  expect(held()).toBe(input);
+  expect(host.querySelectorAll('[data-focus-held]')).toHaveLength(0);
+
+  // Stop pressed: disabled until the turn is over, then the message box has focus.
+  actions['stop'] = later;
+  show(makeState({ chats: [CHAT_A, CHAT_B], running: true }));
+  act(() => byTestId('agent-stop')!.focus());
+  click('agent-stop');
+  await expectHeld('stopping');
+  show(makeState(idle));
+  await settle();
+  expect(held()).toBe(byTestId('agent-input'));
+
+  // An export under way disables its button, which has focus again after it.
+  actions['exportChat'] = later;
+  show(makeState({ ...idle, active: { ...CHAT_B, messages: [], truncated: false, error: null, chatgptError: null, usage: null, contextTokens: null, contextWindow: null, modelId: null, attachments: [] } }));
+  click('agent-chats-toggle');
+  click('agent-chat-export-toggle');
+  expect(held()).toBe(byTestId('agent-export-markdown'));
+  act(() => byTestId('agent-export-json')!.focus());
+  click('agent-export-json');
+  await expectHeld('exporting');
+  await act(async () => answer('saved'));
+  await settle();
+  expect(held()).toBe(byTestId('agent-export-json'));
+
+  // The focused chat's row goes.
+  act(() => byTestId('agent-chat-delete')!.focus());
+  show(makeState({ chats: [idle.chats[0]!] }));
+  await expectHeld('deleted');
+  // And the list with it.
+  show(makeState());
+  await expectHeld('no chats');
+
+  // A menu open when its button goes: a row deleted from its menu, and a turn that starts under the model menu.
+  const wait = () => act(async () => vi.advanceTimersByTime(50));
+  const openMenu = async (id: string) => {
+    act(() => byTestId(id)!.focus());
+    click(id);
+    await wait();
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    act(() => menu.focus());
+    return menu;
+  };
+  show(makeState({ chats: [idle.chats[0]!, CHAT_B] }));
+  const menu = await openMenu(AGENT_POLISH_TEST_IDS.chatMore);
+  act(() => void menu.querySelector('[data-testid="agent-chat-delete"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  show(makeState({ chats: [CHAT_B] }));
+  await wait();
+  await expectHeld('deleted from its menu');
+  click('agent-chats-toggle');
+  await openMenu('agent-model-menu');
+  show(makeState({ chats: [CHAT_A], running: true }));
+  await wait();
+  expect(document.querySelector('[role="menu"]')).toBeNull();
+  await expectHeld('a turn under the model menu');
+  show(makeState(idle));
+  await settle();
+  click('agent-chats-toggle');
+
+  // As a browser does it, the menu is removed some frames after its button is disabled.
+  const button = byTestId('agent-collapse') as HTMLButtonElement;
+  const popup = document.createElement('div');
+  popup.dataset['slot'] = 'dropdown-menu-content';
+  popup.tabIndex = -1;
+  document.body.append(popup);
+  act(() => button.focus());
+  act(() => popup.focus());
+  button.disabled = true;
+  await settle();
+  expect(held()).toBe(popup);
+  popup.remove();
+  await expectHeld('a menu gone after its button');
+  button.disabled = false;
+  await settle();
+  expect(held()).toBe(button);
+
+  // Focus the user took elsewhere, or let go of, is left alone.
+  act(() => byTestId('agent-collapse')!.focus());
+  show(makeState({ chats: [idle.chats[0]!] }));
+  await settle();
+  expect(held()).toBe(byTestId('agent-collapse'));
+  act(() => byTestId('agent-chats-search')!.focus());
+  act(() => byTestId('agent-chats-search')!.blur());
+  await settle();
+  show(makeState());
+  await settle();
+  expect(held()).toBe(document.body);
+});
+
+test('agent-held-escape-denies-one-request', async () => {
+  const { answers, next } = showRequest();
+  // The request opens the collapsed panel, and its card has focus: an Escape there denies, and focus stays in the panel.
+  expect(document.activeElement).toBe(document.body);
+  const first = next();
+  const card = () => byTestId('agent-approval')!;
+  expect(document.activeElement).toBe(card());
+  expect(keyDown(card(), { key: 'Escape' }).defaultPrevented).toBe(true);
+  expect(answers).toEqual([[first, 'deny']]);
+  show(makeState({ running: true, chats: [CHAT_A] }));
+  await settle();
+  expect(byTestId('agent-panel')!.contains(document.activeElement)).toBe(true);
+  show(makeState());
+  await settle();
+  expect(document.activeElement).toBe(byTestId('agent-input'));
+  // Held on Back in Agent settings while one request follows another: only the one that was there is denied.
+  const second = next();
+  click('agent-settings-toggle');
+  const back = byTestId(AGENT_POLISH_TEST_IDS.back)!;
+  keyDown(back, { key: 'Escape' });
+  expect(answers).toEqual([[second, 'deny']]);
+  const third = next();
+  expect(document.activeElement).toBe(card());
+  for (const on of [card(), byTestId('agent-deny')!, back]) keyDown(on, { key: 'Escape', repeat: true });
+  expect(answers).toEqual([]);
+  // Pressed again, it denies that one: disarmed, armed, and with an Allow on its way.
+  keyDown(card(), { key: 'Escape' });
+  expect(answers).toEqual([[third, 'deny']]);
+  const fourth = next();
+  act(() => void vi.advanceTimersByTime(APPROVAL_ENABLE_DELAY_MS));
+  seam.trusted = true;
+  click('agent-allow-once');
+  expect(answers).toEqual([[fourth, 'allow-once']]);
+  keyDown(card(), { key: 'Escape' });
+  expect(answers).toEqual([
+    [fourth, 'allow-once'],
+    [fourth, 'deny'],
+  ]);
+});
+
+test('agent-held-key-presses-nothing-new', () => {
+  const sent = vi.fn(async () => 'started');
+  actions['send'] = sent;
+  const held = (el: Element, key: string) => keyDown(el, { key, repeat: true }).defaultPrevented;
+  show(makeState({ chats: [CHAT_B], mcp: { available: true, servers: [MCP_SERVER] } }));
+  click('agent-toggle');
+  const input = byTestId('agent-input') as HTMLTextAreaElement;
+  // Typed where it went down, a key repeats.
+  for (const key of ['Enter', ' ']) {
+    keyDown(input, { key, shiftKey: true });
+    expect(keyDown(input, { key, shiftKey: true, repeat: true }).defaultPrevented, key).toBe(false);
+  }
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'half a thought');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  // Held on a button that takes focus elsewhere: it doesn't press Back, nor send what was typed.
+  const settings = byTestId('agent-settings-toggle')!;
+  act(() => settings.focus());
+  keyDown(settings, { key: 'Enter' });
+  click('agent-settings-toggle');
+  const back = byTestId(AGENT_POLISH_TEST_IDS.back)!;
+  expect(document.activeElement).toBe(back);
+  expect(held(back, 'Enter')).toBe(true);
+  keyDown(back, { key: 'Enter' });
+  click(AGENT_POLISH_TEST_IDS.back);
+  expect(document.activeElement).toBe(input);
+  expect(held(input, 'Enter')).toBe(true);
+  expect(sent).not.toHaveBeenCalled();
+  // "Delete…" becomes "Delete it" in its place.
+  click('agent-settings-toggle');
+  click(AGENT_POLISH_TEST_IDS.openPage + 'mcp');
+  act(() => byTestId('agent-mcp-delete')!.focus());
+  keyDown(byTestId('agent-mcp-delete')!, { key: 'Enter' });
+  click('agent-mcp-delete');
+  expect(held(byTestId('agent-mcp-delete-confirm')!, 'Enter')).toBe(true);
+  // Space held on Back, and Back clicked, during a turn: neither key presses Stop.
+  show(makeState({ chats: [CHAT_A], running: true }));
+  act(() => byTestId(AGENT_POLISH_TEST_IDS.back)!.focus());
+  keyDown(byTestId(AGENT_POLISH_TEST_IDS.back)!, { key: ' ' });
+  click(AGENT_POLISH_TEST_IDS.back);
+  click(AGENT_POLISH_TEST_IDS.back);
+  const stop = byTestId('agent-stop')!;
+  expect(document.activeElement).toBe(stop);
+  for (const key of [' ', 'Enter']) {
+    expect(held(stop, key), key).toBe(true);
+    expect(keyDown(stop, { key }).defaultPrevented, key).toBe(false);
+  }
+  // The request's answers have their own rule.
+  showRequest().next();
+  expect(held(allowOnce(), 'Enter')).toBe(false);
+});
+
+test('agent-focus-held-for-one-place', async () => {
+  const ANSWERS: ((value: unknown) => void)[] = [];
+  const later = () => new Promise((resolve) => ANSWERS.push(resolve));
+  actions['exportChat'] = later;
+  actions['renameChat'] = later;
+  const open = async (chat: number, action: string) => {
+    const more = host.querySelectorAll<HTMLElement>(`[data-testid="${AGENT_POLISH_TEST_IDS.chatMore}"]`)[chat]!;
+    act(() => more.focus());
+    act(() => void more.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await act(async () => vi.advanceTimersByTime(50));
+    act(() => void document.querySelector(`[role="menu"] [data-testid="${action}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+    await act(async () => vi.advanceTimersByTime(50));
+  };
+  const chats = [CHAT_A, CHAT_B];
+  show(makeState({ chats, running: true }));
+  click('agent-toggle');
+  click('agent-chats-toggle');
+  // One chat's rename and another's export are on their way, during a turn.
+  await open(0, 'agent-chat-rename');
+  keyDown(byTestId('agent-chat-rename-input')!, { key: 'Enter' });
+  await open(1, 'agent-chat-export-toggle');
+  const markdown = byTestId('agent-export-markdown')!;
+  expect(document.activeElement).toBe(markdown);
+  click('agent-export-markdown');
+  await settle();
+  const box = document.activeElement!;
+  expect(box.hasAttribute('data-focus-held')).toBe(true);
+  // The turn ends, and the rename is answered: neither takes the focus held for the export.
+  show(makeState({ chats: [{ ...CHAT_A, running: false }, CHAT_B] }));
+  await settle();
+  expect(document.activeElement).toBe(box);
+  await act(async () => ANSWERS[0]!(true));
+  await settle();
+  expect(byTestId('agent-chat-rename-input')).toBeNull();
+  expect(document.activeElement).toBe(box);
+  await act(async () => ANSWERS[1]!('saved'));
+  await settle();
+  expect(document.activeElement).toBe(markdown);
+
+  // A row that moves in the list keeps focus: a browser drops it from an element that is put elsewhere.
+  const other = { ...CHAT_B, id: '00000000-0000-4000-8000-00000000000c', title: 'Third', updatedAt: 0 };
+  show(makeState({ chats: [CHAT_A, CHAT_B, other] }));
+  const list = markdown.closest('ul')!;
+  act(() => {
+    const row = markdown.closest('li')!;
+    list.prepend(row);
+    expect(document.activeElement).toBe(document.body);
+  });
+  await settle();
+  expect(document.activeElement).toBe(markdown);
 });

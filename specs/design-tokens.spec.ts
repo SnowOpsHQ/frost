@@ -276,7 +276,7 @@ export const LEGACY_TOKEN_MIGRATION = [
   { legacy: '--agent-rail-width', kind: 'retire', signal: null, was: '40px', note: 'none: the collapsed agent has no rail (its toggle is the chrome row\'s)', removed: true },
   { legacy: '--settings-width', kind: 'alias', signal: null, was: '820px', note: 'layout constant: the name stays, no visual token' },
   { legacy: '--settings-nav-width', kind: 'alias', signal: null, was: '168px', note: 'layout constant: the name stays, no visual token' },
-  { legacy: '--history-width', kind: 'alias', signal: null, was: '760px', note: 'layout constant: the name stays, no visual token' },
+  { legacy: '--history-width', kind: 'alias', signal: null, was: '980px', note: 'layout constant: the name stays, no visual token; 760px until the details column (surface polish)' },
   { legacy: '--projects-width', kind: 'alias', signal: null, was: '980px', note: 'layout constant: the name stays, no visual token' },
   { legacy: '--projects-run-band', kind: 'alias', signal: null, was: 'min(300px, 50%)', note: 'layout constant: the name stays, no visual token' },
   { legacy: '--palette-width', kind: 'alias', signal: null, was: '640px', note: 'layout constant: the name stays, no visual token' },
@@ -554,22 +554,17 @@ export const FORCED_COLOURS_BUSY = [
   // place it is in is --accent on --accent-soft; forced colours replace both, so the dimmed one is GrayText.
   { stylesheet: 'styles.css', element: ['.seo-ngram-place', ".seo-ngram-place[data-present='false']"], why: 'Content: an n-gram\'s place mark (T, H1, D, U) for a place the phrase is not in' },
   // Projects (the Changes panel's surface PR): a sheet button is --text-faint on --bg-subtle with no shadow when disabled (it faded).
-  { stylesheet: 'styles.css', element: ['.projects-small-button', '.projects-small-button:disabled'], why: 'a Projects sheet button, disabled (Add the current page with no page, Save while tags save)' },
+  { stylesheet: 'styles.css', element: ['.projects-small-button', ".projects-small-button[aria-disabled='true']"], why: 'a Projects sheet button, disabled (Add the current page with no page, Save while tags save)' },
   {
     stylesheet: 'styles.css',
-    element: ['.projects-small-button', '.projects-danger', '.projects-small-button:disabled'],
+    element: ['.projects-small-button', '.projects-danger', ".projects-small-button[aria-disabled='true']"],
     why: 'Delete project while the sheet is busy (its --danger-ink must give way)',
   },
   // Later states: a project's page or search row while a capture run is under way (disabled; it looked enabled).
-  { stylesheet: 'styles.css', element: ['.projects-entry-open', '.projects-entry-open:disabled'], why: 'a Projects page or search row during a capture run' },
+  { stylesheet: 'styles.css', element: ['.projects-entry-open', ".projects-entry-open[aria-disabled='true']"], why: 'a Projects page or search row during a capture run' },
   {
     stylesheet: 'styles.css',
-    element: ['.projects-entry-meta', '.projects-entry-open:disabled .projects-entry-meta'],
-    why: 'that row\'s last-capture line (its own --text-muted must give way)',
-  },
-  {
-    stylesheet: 'styles.css',
-    element: ['.projects-entry-label', '.projects-entry-open:hover .projects-entry-label', '.projects-entry-open:disabled .projects-entry-label'],
+    element: ['.projects-entry-label', '.projects-entry-open:hover .projects-entry-label', ".projects-entry-open[aria-disabled='true'] .projects-entry-label"],
     why: 'that row\'s label under the pointer (its hover\'s --accent must give way)',
   },
   // The panel stylesheets (their surface PR): a busy chip, the calendar's arrows and the days out of range.
@@ -1073,7 +1068,7 @@ export const SIGNAL_SURFACES = [
   // The find bar (specs/browser-polish.feature.md), a band.
   { name: 'find bar', stylesheet: 'styles.css', selectorPrefix: '.find' },
   // The History sheet (specs/browser-polish.feature.md).
-  { name: 'History sheet', stylesheet: 'styles.css', selectorPrefix: '.history' },
+  { name: 'History sheet', stylesheet: 'history.css', selectorPrefix: '.history' },
   // The update notice (specs/update-client.feature.md, Chrome), anchored to the SEO Rail.
   { name: 'update notice: the card and its button', stylesheet: 'styles.css', selectorPrefix: '.update' },
   { name: 'update notice: what the card holds', stylesheet: 'update-notice.css', selectorPrefix: '.update' },
@@ -1175,11 +1170,12 @@ export const SIGNAL_SURFACES = [
   // The screenshot editor (specs/screenshot.feature.md, Editing): a sheet over the page column.
   { name: 'screenshot editor', stylesheet: 'styles.css', selectorPrefix: '.shot-editor' },
   // The Projects sheet (specs/projects.feature.md) and a project's retention and disk usage
-  // (specs/retention.feature.md); in rankings.css its views, star, tags, Settings (`.project-settings`,
-  // no prefix of its own beside `.projects`), Bulk add and blocked runs.
+  // (specs/retention.feature.md); in rankings.css its views, star, tags, Bulk add and blocked runs; in
+  // projects.css a project's Overview and Settings, and the list's counts.
   { name: 'Projects', stylesheet: 'styles.css', selectorPrefix: '.projects' },
   { name: 'Projects: retention', stylesheet: 'styles.css', selectorPrefix: '.retention' },
-  { name: 'Projects: views, star, tags, Settings and Bulk add', stylesheet: 'rankings.css', classes: ['.projects-*', '.project-settings-*'] },
+  { name: 'Projects: views, star, tags and Bulk add', stylesheet: 'rankings.css', selectorPrefix: '.projects' },
+  { name: 'Projects: Overview and Settings', stylesheet: 'projects.css', classes: ['.project-overview', '.project-overview-*', '.project-settings', '.project-settings-*', '.projects-*', '.retention-*'] },
   // Rankings and Compare (specs/rankings.feature.md, The views): every other rule of rankings.css.
   { name: 'Rankings', stylesheet: 'rankings.css', selectorPrefix: '.rankings' },
   { name: 'Rankings: Compare', stylesheet: 'rankings.css', selectorPrefix: '.compare' },
@@ -1218,7 +1214,7 @@ export const PROJECTS_SHEET_NARROW = {
   container: 'projects / inline-size',
   query: '@container projects (max-width: 640px)',
   stack: { selector: '.projects-body', property: 'grid-template-columns', value: 'minmax(0, 1fr)' },
-  stylesheets: ['styles.css', 'rankings.css'],
+  stylesheets: ['styles.css', 'rankings.css', 'projects.css'],
   shrink: { stylesheet: 'rankings.css', selector: '.projects-bulk-group', property: 'min-inline-size', value: '0' },
 } as const;
 
@@ -2030,10 +2026,11 @@ export const TEXT_COLOUR_RULES = [
   { stylesheet: 'devtools.css', element: ['.devtools-level', ".devtools-level[data-level='warning']"], color: '--warn-ink', why: 'a warning\'s level (Console) or severity (Issues)' },
   { stylesheet: 'devtools.css', element: ['.devtools-level', ".devtools-level[data-level='error']"], color: '--danger-ink', why: 'an error\'s level (Console) or severity (Issues)' },
   { stylesheet: 'devtools.css', element: ['.devtools-button', '.devtools-danger'], color: '--danger-ink', why: 'the drawer\'s Clear site data (was --danger) on its button' },
-  { stylesheet: 'styles.css', element: ['.history-clear'], color: '--danger-ink', why: 'History\'s Clear (was --danger) on its button' },
+  { stylesheet: 'history.css', element: ['.history-clear'], color: '--danger-ink', why: 'History\'s Clear (was --danger) on its button' },
+  { stylesheet: 'history.css', element: ['.history-delete'], color: '--danger-ink', why: 'History\'s Delete from history on the sheet' },
   // A History row's monogram and change count lie over --bg-hover on a hovered row: --accent-hover keeps 4.5:1 there.
-  { stylesheet: 'styles.css', element: ['.history-monogram'], color: '--accent-hover', background: '--accent-soft', why: 'a History row\'s monogram (11px; --accent is 3.84:1 on a hovered row in dark)' },
-  { stylesheet: 'styles.css', element: ['.history-changes'], color: '--accent-hover', background: '--accent-soft', why: 'a History row\'s change count (11px; --accent is 3.84:1 on a hovered row in dark)' },
+  { stylesheet: 'history.css', element: ['.history-monogram'], color: '--accent-hover', background: '--accent-soft', why: 'a History row\'s monogram (11px; --accent is 3.84:1 on a hovered row in dark)' },
+  { stylesheet: 'history.css', element: ['.history-changes'], color: '--accent-hover', background: '--accent-soft', why: 'a History row\'s change count (11px; --accent is 3.84:1 on a hovered row in dark)' },
   // Disabled is a colour, not a fade (the token sheet's "--text-faint on --bg-subtle, no shadow"): with a fade put back these fail.
   { stylesheet: 'styles.css', element: ['.panel-button', '.panel-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a disabled .panel-button' },
   { stylesheet: 'styles.css', element: ['.panel-button', '.panel-button-primary', '.panel-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a disabled primary .panel-button' },
@@ -2209,7 +2206,7 @@ export const TEXT_COLOUR_RULES = [
     unfaded: true,
     why: 'the Inspector\'s Pick element, disabled (picking, or no tree yet)',
   },
-  { stylesheet: 'styles.css', element: ['.projects-small-button', '.projects-small-button:disabled'], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a disabled Projects sheet button (it faded to half)' },
+  { stylesheet: 'styles.css', element: ['.projects-small-button', ".projects-small-button[aria-disabled='true']"], color: '--text-faint', background: '--bg-subtle', unfaded: true, why: 'a disabled Projects sheet button (it faded to half)' },
   // Status text takes its -ink (it drew --ok, --caution, --warn or --danger); each says its state in words.
   { stylesheet: 'styles.css', element: ['.changes-note', ".changes-note[data-tone='warn']"], color: '--warn-ink', why: 'a Changes or Inspector note that warns ("Cut short", "Partial"; 12px, was --caution: 3.0:1 on a card in light)' },
   { stylesheet: 'styles.css', element: ['.changes-status', ".changes-status[data-outcome='refused']"], color: '--warn-ink', why: 'Capture now refused (12px, was --caution)' },
@@ -2246,15 +2243,15 @@ export const TEXT_COLOUR_RULES = [
     why: 'Bulk add: a line that is not a search, "Invalid" (12px, was --danger)',
   },
   { stylesheet: 'rankings.css', element: [".projects-bulk-outcome[data-outcome='limit'] .projects-bulk-outcome-text"], color: '--danger-ink', why: 'Bulk add: a line over the plan\'s limit (12px, was --danger)' },
-  { stylesheet: 'rankings.css', element: ['.rankings-number', '.rankings-change', ".rankings-change[data-direction='up']"], color: '--ok-ink', why: 'Rankings: a search that rose, "+3" (12px, was --ok)' },
-  { stylesheet: 'rankings.css', element: ['.rankings-number', '.rankings-change', ".rankings-change[data-direction='new']"], color: '--ok-ink', why: 'Rankings: a search new to the results, "New" (12px, was --ok)' },
-  { stylesheet: 'rankings.css', element: ['.rankings-number', '.rankings-change', ".rankings-change[data-direction='down']"], color: '--danger-ink', why: 'Rankings: a search that fell, "−2" (12px, was --danger)' },
-  { stylesheet: 'rankings.css', element: ['.rankings-number', '.rankings-change', ".rankings-change[data-direction='lost']"], color: '--danger-ink', why: 'Rankings: a search out of the results, "Lost" (12px, was --danger)' },
-  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='up']"], color: '--ok-ink', why: 'Compare: a domain that rose, "Up 2" (12px, was --ok)' },
-  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='new']"], color: '--ok-ink', why: 'Compare: a domain new on the later date, "New" (12px, was --ok)' },
-  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='down']"], color: '--danger-ink', why: 'Compare: a domain that fell, "Down 2" (12px, was --danger)' },
-  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='gone']"], color: '--danger-ink', why: 'Compare: a domain gone on the later date, "Gone" (12px, was --danger)' },
-  { stylesheet: 'rankings.css', element: ['.rankings-capped'], color: '--warn-ink', why: 'Rankings: the capped mark beside a trend ("*", was --warn)' },
+  { stylesheet: 'rankings.css', element: ['.rankings-change', ".rankings-change[data-direction='up']"], color: '--ok-ink', why: 'Rankings: a search that rose, "Up 3" (12px, was --ok)' },
+  { stylesheet: 'rankings.css', element: ['.rankings-change', ".rankings-change[data-direction='new']"], color: '--ok-ink', why: 'Rankings: a search new to the results, "New" (12px, was --ok)' },
+  { stylesheet: 'rankings.css', element: ['.rankings-change', ".rankings-change[data-direction='down']"], color: '--danger-ink', why: 'Rankings: a search that fell, "Down 2" (12px, was --danger)' },
+  { stylesheet: 'rankings.css', element: ['.rankings-change', ".rankings-change[data-direction='lost']"], color: '--danger-ink', why: 'Rankings: a search out of the results, "Lost" (12px, was --danger)' },
+  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='up']"], color: '--ok-ink', background: '--ok-soft', why: 'Compare: a domain that rose, "Up 2" (12px, was --ok)' },
+  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='new']"], color: '--ok-ink', background: '--ok-soft', why: 'Compare: a domain new on the later date, "New" (12px, was --ok)' },
+  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='down']"], color: '--danger-ink', background: '--danger-soft', why: 'Compare: a domain that fell, "Down 2" (12px, was --danger)' },
+  { stylesheet: 'rankings.css', element: ['.compare-movement', ".compare-movement[data-movement='gone']"], color: '--danger-ink', background: '--danger-soft', why: 'Compare: a domain gone on the later date, "Gone" (12px, was --danger)' },
+  { stylesheet: 'rankings.css', element: ['.rankings-capped'], color: '--warn-ink', why: 'Rankings: the capped mark beside a best position ("*", was --warn)' },
   // The panel stylesheets (their surface PR). A destructive button in the Crawl and AI answers sheets is a
   // .panel-button whose own rule loaded first, so .panel-button's --text won and it never looked
   // destructive: its rule now outweighs .panel-button (two classes), whatever the order, hovered too.
@@ -2393,11 +2390,10 @@ export const DISABLED_CONTROLS = [
   },
   // Later states: a checkbox label whose box is disabled (it faded to half; the native box keeps its own look),
   // and a Projects page or search row during a capture run (it looked enabled, and its hover tinted it).
-  { stylesheet: 'styles.css', element: ['.projects-entry-open', '.projects-entry-open:disabled'], why: 'a Projects page or search row during a capture run' },
-  { stylesheet: 'styles.css', element: ['.projects-entry-meta', '.projects-entry-open:disabled .projects-entry-meta'], why: 'that row\'s last-capture line' },
+  { stylesheet: 'styles.css', element: ['.projects-entry-open', ".projects-entry-open[aria-disabled='true']"], why: 'a Projects page or search row during a capture run' },
   {
     stylesheet: 'styles.css',
-    element: ['.projects-entry-label', '.projects-entry-open:hover .projects-entry-label', '.projects-entry-open:disabled .projects-entry-label'],
+    element: ['.projects-entry-label', '.projects-entry-open:hover .projects-entry-label', ".projects-entry-open[aria-disabled='true'] .projects-entry-label"],
     why: 'that row\'s label under the pointer (the hover\'s --accent gives way)',
   },
   // The panel stylesheets (their surface PR): a busy chip (it faded to 0.6), the calendar's arrows and the
@@ -2721,7 +2717,7 @@ const SEO_TOGGLE_DANGER_HOVER = '.seo-toggle-danger:hover:where(:not(:disabled))
 const SEO_QUERY_CLEAR_HOVER = '.seo-query-clear:hover';
 const SEO_NGRAM_HIGHLIGHT_HOVER = ".seo-ngram-highlight:hover:where(:not([aria-pressed='true']))";
 const CHANGES_VERSION_HOVER = ".changes-version:hover:where(:not([aria-pressed='true']))";
-const PROJECTS_BUTTON_HOVER = '.projects-small-button:hover:where(:not(:disabled))';
+const PROJECTS_BUTTON_HOVER = ".projects-small-button:hover:where(:not([aria-disabled='true']))";
 /** A project's row under the pointer: the chosen one lays no hover over its --accent-soft. */
 const PROJECTS_ITEM_HOVER = ".projects-item:where(:not([data-selected='true'])) .projects-item-open:hover";
 const GSC_TILE_HOVER = ".gsc-tile:hover:where(:not([aria-pressed='true']))";
@@ -2912,13 +2908,13 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'devtools.css', element: ['.devtools-search', '.devtools-search:focus-visible'], why: 'the DevTools drawer\'s search, focused' },
   { stylesheet: 'devtools.css', loadsBefore: ['styles.css'], element: ['.tool', ".tool.devtools-step[aria-disabled='true']", '.tool:focus-visible'], why: 'the Issues details\' Previous or Next at an end of the list, focused' },
   { stylesheet: 'devtools.css', element: ['.devtools-toolbar select', '.devtools-toolbar select:focus-visible'], why: 'the DevTools drawer\'s filters, focused' },
-  { stylesheet: 'styles.css', element: ['.history-search', '.history-search:focus-within'], why: 'History\'s search, focused (:focus-within): its --e-raised edge gives way to --focus-ring' },
-  { stylesheet: 'styles.css', element: ['.history-clear', '.history-clear:hover', '.history-clear:focus-visible'], why: 'History\'s Clear, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.history-close', '.history-close:hover', '.history-close:focus-visible'], why: 'History\'s Close, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.history-action', '.history-action:hover', '.history-action:focus-visible'], why: 'a History row\'s action, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.history-open', '.history-open:focus-visible'], why: 'a History row\'s link, focused' },
-  { stylesheet: 'styles.css', element: ['.history-more', '.history-more:hover', '.history-more:focus-visible'], why: 'History\'s Show more, focused and hovered' },
-  { stylesheet: 'styles.css', element: ['.history-select', '.history-select:focus-visible'], why: 'History\'s project and range selects, focused' },
+  { stylesheet: 'history.css', element: ['.history-search', '.history-search:focus-within'], why: 'History\'s search, focused (:focus-within): its --e-raised edge gives way to --focus-ring' },
+  { stylesheet: 'history.css', element: ['.history-clear', '.history-clear:hover', '.history-clear:focus-visible'], why: 'History\'s Clear, focused and hovered' },
+  { stylesheet: 'history.css', element: ['.history-close', '.history-close:hover', '.history-close:focus-visible'], why: 'History\'s Close, focused and hovered' },
+  { stylesheet: 'history.css', element: ['.history-row', '.history-row:hover', ".history-row[aria-selected='true']", '.history-row:focus-visible'], why: 'the chosen visit, focused and hovered: its --e-selected edge gives way to --focus-ring' },
+  { stylesheet: 'history.css', element: ['.history-delete', '.history-delete:hover', '.history-delete:focus-visible'], why: 'History\'s Delete from history, focused and hovered' },
+  { stylesheet: 'history.css', element: ['.history-more', '.history-more:hover', '.history-more:focus-visible'], why: 'History\'s Show more, focused and hovered' },
+  { stylesheet: 'history.css', element: ['.history-select', '.history-select:focus-visible'], why: 'History\'s project and range selects, focused' },
   // Indexability, Page Speed and Compliance (their surface PR): their own controls (the rest are the
   // shared toggles and row actions, the frame's link button and the chrome's tool and panel button).
   { stylesheet: 'styles.css', element: ['.seo-speed-resume', '.seo-speed-resume:hover', '.seo-speed-resume:focus-visible'], why: 'Page Speed: Resume on a paused live line, focused and hovered (it had a 2px --accent outline)' },
@@ -2971,6 +2967,7 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'styles.css', element: ['.projects-input', '.projects-input:focus-visible'], why: 'a Projects field (and the Inspector\'s search and find), focused: its --e-raised edge gives way to --focus-ring' },
   { stylesheet: 'styles.css', element: ['.projects-select', '.projects-select:focus-visible'], why: 'a Projects menu (and the Inspector\'s search mode), focused' },
   { stylesheet: 'styles.css', element: ['.projects-small-button', PROJECTS_BUTTON_HOVER, '.projects-small-button:focus-visible'], why: 'a Projects sheet button, focused and hovered: its hover lays --bg-hover in a box-shadow' },
+  { stylesheet: 'styles.css', element: ['.projects-small-button', PROJECTS_BUTTON_HOVER, ".projects-small-button[aria-disabled='true']", '.projects-small-button:focus-visible'], why: 'a Projects sheet button while its call runs (aria-disabled, still focusable), focused: its busy rule sets box-shadow: none' },
   { stylesheet: 'styles.css', element: ['.projects-entry-open', '.projects-entry-open:focus-visible'], why: 'a page or search in a project, focused (it opens it)' },
   {
     stylesheet: 'rankings.css',
@@ -3327,7 +3324,7 @@ const AI_ELEMENTS = { repository: 'github.com/vercel/ai-elements', commit: 'ca8b
 
 /**
  * The shadcn components copied into the renderer (plan `docs/plans/agent-surfaces.md`, Decision 11), as shadcn
- * intends: AI Elements' `Suggestion` and `Queue` item family, and the shadcn/ui primitives they and the surface
+ * intends: AI Elements' `Suggestion`, and the shadcn/ui primitives they and the surface
  * need. Each `file` (relative to the renderer) opens with a header naming its `repository`, upstream `path`,
  * `commit` and `licence`, and saying what frost changed; every file in `TAILWIND_FENCE.vendored` is listed here.
  * A `control` draws an element the user operates (a button), so its class strings hold `VENDORED_CONTROL_STATES`.
@@ -3353,7 +3350,6 @@ export const VENDORED_COMPONENTS = [
   { file: 'components/ui/dropdown-menu.tsx', ...SHADCN_UI, path: 'apps/v4/registry/bases/base/ui/dropdown-menu.tsx', control: true },
   { file: 'components/ui/popover.tsx', ...SHADCN_UI, path: 'apps/v4/registry/bases/base/ui/popover.tsx', control: false },
   { file: 'components/ai-elements/suggestion.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/suggestion.tsx', control: false },
-  { file: 'components/ai-elements/queue.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/queue.tsx', control: false },
   { file: 'components/ai-elements/code-block.tsx', ...AI_ELEMENTS, path: 'packages/elements/src/code-block.tsx', control: false },
   // Lane A (the message flow): the turn and its bubble, the trace rows (each row's button is a control) and the
   // approval's Confirmation.

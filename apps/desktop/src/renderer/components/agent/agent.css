@@ -87,53 +87,64 @@
   }
 }
 
-/* The header: an --accent mark on an --accent-soft tile, the title at --text-title, a --divider rule
-   under it. Its tools keep the chrome's shared `.tool` style (styles.css, which loads after this
-   file) until the chrome's surface PR. */
+/* The header (docs/plans/surface-polish.md, PR 11): one 48px row for every view. The chat's name opens the chat
+   list; every other view has a back arrow before its title. Its tools keep the chrome's shared `.tool`. */
 .agent-head {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
   flex: none;
-  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
+  height: var(--space-8);
+  padding: 0 var(--space-3) 0 var(--space-4);
   border-bottom: 1px solid var(--divider);
 }
 
-.agent-head-mark {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--h-control);
-  height: var(--h-control);
-  margin-right: var(--space-3);
-  border-radius: var(--r-md);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-.agent-head-text {
-  display: flex;
-  flex-direction: column;
+.agent-head-title {
   flex: 1;
   min-width: 0;
-}
-
-.agent-head-title {
-  min-width: 0;
   margin: 0;
+  padding: 0 var(--space-1);
   overflow: hidden;
-  font: var(--text-title);
-  letter-spacing: -0.01em;
+  font: var(--text-heading);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.agent-head-sub {
-  overflow: hidden;
+.agent-head-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  height: var(--h-chip);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  font: var(--text-heading);
+}
+
+.agent-head-switch:hover {
+  background: var(--bg-hover);
+}
+
+.agent-head-switch:focus-visible {
+  /* Inside its own edge: the title clips what overflows. Transparent, so only forced colours draw it. */
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.agent-head-switch .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
   color: var(--text-faint);
-  font: var(--text-small);
+}
+
+.agent-head-name {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .agent-head-tool {
@@ -141,8 +152,8 @@
 }
 
 .agent-head-tool .icon {
-  width: var(--icon-size);
-  height: var(--icon-size);
+  width: var(--icon-sm);
+  height: var(--icon-sm);
 }
 
 /* `.tool` too: the chrome's `.tool:hover` (loaded after this sheet) ties a bare `.agent-head-tool`
@@ -177,6 +188,21 @@
   scrollbar-color: var(--track) transparent;
   user-select: text;
   cursor: auto;
+}
+
+/* The request may take all of the thread's room: what is left of the thread stays inside it. */
+.agent-main[data-waiting] .agent-body {
+  overflow: hidden;
+}
+
+/* The agent isn't writing while it waits for an answer. */
+.agent-main[data-waiting] .agent-caret {
+  display: none;
+}
+
+/* A column's parts keep their height; the column scrolls. */
+:is(.agent-scroll, .agent-chat) > * {
+  flex: none;
 }
 
 .agent-caret {
@@ -389,14 +415,56 @@
   height: var(--icon-sm);
 }
 
-/* The footer: the context meter and the composer, on the sheet. */
+/* The footer: the message box, on the sheet. Its width decides what the toolbar's Skill button says. */
 .agent-foot {
+  container: agent-foot / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  flex: none;
+  /* All of it shows while the thread has room to give (.agent-body); in a lower panel it scrolls. */
+  flex: 0 1 auto;
+  min-height: 0;
   padding: var(--space-3) var(--space-4) var(--space-4);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--track) transparent;
   border-top: 1px solid var(--divider);
+}
+
+.agent-foot > *,
+.agent [data-slot='confirmation'] + .agent-foot {
+  flex: none;
+}
+
+.agent-foot[hidden] {
+  display: none;
+}
+
+/* What holds focus for a control that went away (useHeldFocus.ts) is no control: Tab shows where focus goes on. */
+.agent [data-focus-held] {
+  outline: none;
+}
+
+/* At the panel's 320px minimum the Skill button is its icon alone, so the toolbar keeps to one row. */
+@container agent-foot (width < 340px) {
+  .agent [data-narrow="hide"],
+  .agent [data-narrow="hide"] + svg {
+    display: none;
+  }
+}
+
+/* A request waits: the message box is one line with Stop. */
+.agent-waiting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-5);
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--bg-subtle);
+  box-shadow: var(--e-ring);
+  color: var(--text-muted);
 }
 
 /* The message field: --bg-surface with --e-raised (no border) at --r-lg. */
@@ -434,12 +502,18 @@
   overflow-wrap: anywhere;
 }
 
-/* Chats: rows at --r-sm, the selected one raised. */
+/* Chats: under a heading per day, rows at --r-sm; the open one a raised card with its actions in words. */
+.agent-chat-days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
 .agent-chats {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 0;
+  margin: 0 calc(-1 * var(--space-3));
   padding: 0;
   list-style: none;
 }
@@ -448,13 +522,19 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
+  padding-inline-end: var(--space-1);
   border-radius: var(--r-sm);
 }
 
 .agent-chat-item[data-selected='true'] {
-  background: var(--bg-selected);
-  box-shadow: var(--e-selected);
+  padding: var(--space-1) 0;
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  box-shadow: var(--e-raised);
+}
+
+.agent-chat-item[data-selected='true'] .agent-chat-title {
+  font-weight: 600;
 }
 
 .agent-chat-select {
@@ -463,7 +543,7 @@
   gap: var(--space-3);
   flex: 1;
   min-width: 0;
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-3);
   border: 0;
   border-radius: var(--r-sm);
   background: transparent;
@@ -485,17 +565,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.agent-chat-delete {
-  width: var(--h-chip);
-  height: var(--h-chip);
-  border-radius: var(--r-pill);
-}
-
-.agent-chat-delete .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
 }
 
 .agent-dot {
@@ -678,21 +747,6 @@
 }
 
 /* Task 9: chat export, the grants page and the skills editor (specs/agent-data.spec.ts). */
-.agent-chats-hint {
-  margin: 0 var(--space-1) var(--space-3);
-}
-
-.agent-chat-export-toggle {
-  width: var(--h-chip);
-  height: var(--h-chip);
-  border-radius: var(--r-pill);
-}
-
-.agent-chat-export-toggle .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
 .agent-chat-export {
   display: flex;
   flex-basis: 100%;
@@ -978,37 +1032,56 @@
   text-decoration: none;
 }
 
-/* Phase 11 Task 8: chat history — search, the Active / Archived switch, rename and archive (specs/agent-data.spec.ts, CHAT_HISTORY_WORDS). */
-.agent-chats-tools {
+/* Phase 11 Task 8: chat history — search beside the Active / Archived filter, rename and archive (specs/agent-data.spec.ts, CHAT_HISTORY_WORDS). */
+.agent-chats-tools,
+.agent-skills-tools {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0 var(--space-1) var(--space-3);
+  align-items: center;
+  gap: var(--space-3);
 }
 
-.agent-chats-filter {
+.agent-chats-tools .seo-chips {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.agent-chat-time {
+  flex: none;
+  color: var(--text-muted);
+  font: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-chat-words {
   display: flex;
-  gap: var(--space-2);
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: var(--space-1);
 }
 
-.agent-chats-filter button.agent-chip {
-  border: 1px solid transparent;
-  cursor: pointer;
+.agent-word-danger {
+  margin-inline-start: auto;
+  color: var(--danger-ink);
 }
 
-.agent-chats-filter button.agent-chip[aria-pressed='true'] {
-  background: var(--bg-selected);
-  color: var(--text);
-  border-color: var(--text-muted);
+/* How long chats are kept, under the list, whatever its scroll. */
+.agent-chats-foot {
+  flex: none;
+  margin: 0;
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--divider);
+  color: var(--text-muted);
+  font: var(--text-small);
 }
 
 .agent-chat-select {
   height: auto;
-  min-height: var(--h-control);
+  min-height: var(--h-field);
 }
 
 .agent-chat-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
   padding: var(--space-1) 0;
@@ -1028,17 +1101,6 @@
   font-weight: 600;
 }
 
-.agent-chat-action {
-  width: var(--h-chip);
-  height: var(--h-chip);
-  border-radius: var(--r-pill);
-}
-
-.agent-chat-action .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
 .agent-chat-rename {
   display: flex;
   flex: 1;
@@ -1048,6 +1110,803 @@
   padding: 2px var(--space-1);
 }
 
+/* Surface polish (docs/plans/surface-polish.md, PR 11): the parts the panel's views share. A card of rows, its
+   rules --divider; a row's name, help and value; a section's caps; a quiet word that is a button; the switch. */
+.agent-card {
+  overflow: clip;
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: var(--bg-surface);
+  box-shadow: var(--e-ring);
+}
+
+.agent-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-rows > li + li,
+.agent-card > * + * {
+  border-top: 1px solid var(--divider);
+}
+
+.agent-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--h-field);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
+.agent-row-top {
+  align-items: flex-start;
+  padding-block: var(--space-4);
+}
+
+.agent-row-button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: var(--text-body);
+  text-align: start;
+}
+
+.agent-row-button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.agent-row-button:disabled {
+  color: var(--text-faint);
+}
+
+.agent-row-button:focus-visible,
+.agent-skill-name:focus-visible {
+  /* Inside the row: the card clips what overflows. Transparent, so only forced colours draw it. */
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.agent-row-button .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--text-faint);
+}
+
+.agent-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.agent-row-label {
+  font-weight: 500;
+}
+
+.agent-row-help,
+.agent-row-value {
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.agent-row-value {
+  flex: none;
+}
+
+.agent-caps {
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--text-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.agent-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.agent-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.agent-word {
+  min-height: var(--h-chip);
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: var(--text-small);
+  font-weight: 500;
+}
+
+.agent-word.agent-word-danger {
+  color: var(--danger-ink);
+}
+
+.agent-word:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.agent-word:disabled {
+  opacity: 0.45;
+}
+
+.agent-word:focus-visible {
+  /* Transparent, so only forced colours (which drop box-shadows) draw it. */
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+/* A checkbox drawn as Settings' switch: its knob is the ::before, so on and off differ by place, not hue alone. */
+.agent-switch {
+  position: relative;
+  flex: none;
+  appearance: none;
+  box-sizing: border-box;
+  width: 36px;
+  height: var(--h-badge);
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-pill);
+  background: var(--switch-off);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.agent-switch::before {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--knob);
+  box-shadow: 0 0 0 1px var(--bg-surface);
+  transition: transform var(--dur-fast) var(--ease-out);
+  content: '';
+}
+
+.agent-switch:checked {
+  background: var(--text-muted);
+}
+
+.agent-switch:checked::before {
+  transform: translateX(14px);
+}
+
+.agent-switch:disabled:where(:not(:focus-visible)) {
+  opacity: 0.55;
+}
+
+.agent-switch:focus-visible {
+  /* Transparent, so only forced colours (which drop box-shadows) draw it. */
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+@media (forced-colors: active) {
+  .agent-switch {
+    border-color: ButtonText;
+    background: Canvas;
+  }
+
+  .agent-switch::before {
+    background: ButtonText;
+  }
+
+  .agent-switch:checked {
+    background: Highlight;
+  }
+}
+
+.agent-more-icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  stroke-width: 2.6;
+}
+
+/* The empty chat: what the audit found, then the general questions; what it reads and when it asks stands at the
+   bottom, over the message box. */
+.agent-empty {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.agent-empty > .agent-card {
+  width: 100%;
+  margin-bottom: var(--space-3);
+}
+
+.agent-empty-score {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.agent-empty-number {
+  flex: none;
+  font: var(--text-display);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-empty-title {
+  margin: 0;
+  font: var(--text-heading);
+}
+
+.agent-empty-score .agent-empty-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-empty-note {
+  margin: auto 0 0;
+  padding-top: var(--space-4);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+/* A reply. Complete, its closing sentence leads (--text-heading) and one quiet line ends it. */
+.agent-turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.agent .agent-reply-lead p {
+  font: var(--text-heading);
+}
+
+.agent-metric {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.agent-metric-label {
+  min-width: 0;
+}
+
+.agent-metric-figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  min-width: 0;
+}
+
+.agent-metric-value {
+  font: var(--text-heading);
+  font-variant-numeric: tabular-nums;
+}
+
+.agent-issues-heading {
+  border-bottom: 1px solid var(--divider);
+  font-weight: 600;
+}
+
+.agent-issue {
+  align-items: flex-start;
+}
+
+.agent-issue .status-mark {
+  margin-top: 6px;
+}
+
+/* On the title's line. */
+.agent-issue .agent-row-value {
+  margin-top: 1px;
+}
+
+.agent-ask-next {
+  padding-top: var(--space-3);
+}
+
+.agent-ask-next ul {
+  margin: var(--space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-ask-next li {
+  display: flex;
+  align-items: flex-start;
+  color: var(--accent);
+}
+
+.agent-ask-next svg {
+  flex: none;
+  margin-top: 7px;
+}
+
+.agent .agent-ask-next [data-slot='button']:not(:disabled) {
+  color: var(--accent);
+}
+
+.agent .agent-ask-next [data-slot='button'] {
+  justify-content: flex-start;
+  border-radius: var(--r-sm);
+  font: var(--text-body);
+  font-weight: 500;
+}
+
+.agent-reply-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--divider);
+}
+
+.agent-steps {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: var(--h-chip);
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font: var(--text-small);
+  text-align: start;
+}
+
+.agent-steps:hover {
+  color: var(--text);
+}
+
+.agent-steps:focus-visible {
+  /* Transparent, so only forced colours (which drop box-shadows) draw it. */
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.agent-steps-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-steps .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--text-faint);
+}
+
+/* Open: every step's title is in the trace below, and the chevron turns over. */
+.agent-steps[data-panel-open] .icon {
+  rotate: 180deg;
+}
+
+.agent-reply-steps {
+  flex-basis: 100%;
+  min-width: 0;
+  padding-block: var(--space-2);
+}
+
+.agent-reply-written {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+/* The approval card: the address in --text-mono with its site in full ink, its parts one per row, then two equal
+   answers on --bg-subtle. It stands on the panel's lower edge and gives way before the panel does: the details and
+   the code shrink and scroll, and past that the card itself does, its answers held in view and, while there is room to
+   read between them, its head.
+   Neither the page nor the model can move an answer: what they can change stands above the answers. */
+.agent [data-slot='confirmation'] {
+  flex: 0 1 auto;
+  min-height: 0;
+  /* Its head and its answers bring their own: what is held in view reaches the card's edges. */
+  padding-block: 0;
+  border-radius: var(--r-md);
+  scrollbar-width: thin;
+  scrollbar-color: var(--track) transparent;
+}
+
+.agent [data-slot='confirmation'] > * {
+  flex: none;
+}
+
+/* A title can name a page: a long address scrolls in it, and the Site line under it stays put. */
+.agent [data-slot='confirmation'] h3 {
+  max-height: 90px;
+  overflow-y: auto;
+  font: var(--text-heading);
+}
+
+.agent-approval-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-4);
+  background: inherit;
+}
+
+/* No room to read between it and the answers (AgentApprovalCard.tsx): it scrolls with the rest. */
+[data-head-scrolls] > .agent-approval-head {
+  position: static;
+}
+
+.agent-approval-head dl {
+  border-top: 1px solid var(--divider);
+}
+
+/* Both end part-way through a line, so a cut-off one says there is more. */
+.agent [data-slot='confirmation'] > :is(.agent-approval-address, .agent-approval-details) {
+  max-height: 84px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--track) transparent;
+}
+
+/* Details: a fixed height for `navigate`: "You are on" follows the page, which may change its address while the card waits. */
+.agent [data-slot='confirmation'] > .agent-approval-details {
+  flex: none;
+  max-height: 124px;
+}
+
+.agent [data-slot='confirmation'][data-tool='navigate'] > .agent-approval-details {
+  flex: 0 1 124px;
+  min-height: 56px;
+}
+
+.agent [data-slot='confirmation'] > [data-slot='code-block'] {
+  flex: 0 1 auto;
+  min-height: 88px;
+}
+
+.agent [data-slot='confirmation'] > [data-slot='code-block'] pre {
+  min-height: 0;
+}
+
+.agent-approval-address:focus-visible,
+.agent-approval-details:focus-visible {
+  /* Transparent, so only forced colours (which drop box-shadows) draw it. */
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.agent-approval-address p {
+  margin: 0;
+}
+
+.agent-approval-address {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--r-sm);
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+  font: var(--text-mono);
+  overflow-wrap: anywhere;
+}
+
+.agent-approval-address strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.agent [data-slot='confirmation'] dl {
+  gap: 0;
+}
+
+.agent [data-slot='confirmation'] dl > div {
+  align-items: baseline;
+  padding-block: var(--space-3);
+}
+
+.agent [data-slot='confirmation'] dl > div + div {
+  border-top: 1px solid var(--divider);
+}
+
+.agent [data-slot='confirmation'] dt {
+  width: 92px;
+  color: var(--text-muted);
+}
+
+.agent [data-slot='confirmation'] dd {
+  flex: 1;
+}
+
+.agent-approval-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
+}
+
+.agent-approval-same {
+  color: var(--text-muted);
+}
+
+.agent-approval-mono {
+  font: var(--text-mono);
+}
+
+.agent-approval-exact {
+  border-top: 1px solid var(--divider);
+}
+
+.agent-approval-exact > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: var(--space-2);
+  border-radius: var(--r-xs);
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.agent-approval-exact > summary .icon {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.agent-approval-exact[open] > summary .icon {
+  transform: rotate(180deg);
+}
+
+.agent-approval-exact > summary:focus-visible {
+  /* Transparent, so only forced colours (which drop box-shadows) draw it. */
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
+.agent .agent-approval-answers {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin: 0 calc(-1 * var(--space-4));
+  padding: var(--space-4);
+  border-top: 1px solid var(--divider);
+  background: var(--bg-subtle);
+}
+
+.agent .agent-approval-answers [data-slot='button'] {
+  min-height: var(--h-control);
+  border-radius: var(--r-pill);
+}
+
+.agent-approval-always,
+.agent-approval-esc,
+.agent-approval-no-room {
+  grid-column: 1 / -1;
+}
+
+/* A short panel (the devtools drawer open, a low window): the answers on one row and the whole request in one scroll,
+   not parts that each scroll in a strip lower than they are. */
+.agent [data-slot='confirmation'][data-short] {
+  margin-bottom: var(--space-1);
+}
+
+.agent [data-slot='confirmation'][data-short] + .agent-foot {
+  padding-block: var(--space-1);
+}
+
+/* What isn't the request gives way to it (AgentApprovalCard.tsx says when), and is back once it is answered. */
+.agent [data-gives-way~='notice'] + .agent-foot :is(.agent-chatgpt-notice, .agent-banner),
+.agent [data-gives-way~='usage'] + .agent-foot .agent-chatgpt-inuse,
+.agent [data-gives-way~='foot'] + .agent-foot {
+  display: none;
+}
+
+.agent [data-slot='confirmation'][data-short] :is(h3, pre),
+.agent [data-slot='confirmation'][data-short] > :is(.agent-approval-address, .agent-approval-details, [data-slot='code-block']) {
+  flex: none;
+  max-height: none;
+}
+
+.agent [data-slot='confirmation'][data-short] .agent-approval-answers {
+  gap: var(--space-1);
+  padding: var(--space-2);
+}
+
+/* Room for the longest words on two lines at the panel's narrowest; Deny and Allow once stay equal. */
+.agent [data-slot='confirmation'][data-short] .agent-approval-answers:has(.agent-approval-always) {
+  grid-template-columns: 1fr 1fr 1.2fr;
+}
+
+.agent [data-slot='confirmation'][data-short] .agent-approval-answers [data-slot='button'] {
+  height: auto;
+  padding: 0 var(--space-1);
+  font: var(--text-small);
+  white-space: normal;
+}
+
+.agent [data-slot='confirmation'][data-short] .agent-approval-always {
+  grid-column: auto;
+}
+
+.agent-approval-esc,
+.agent-approval-no-room {
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+  text-align: center;
+}
+
+.agent-approval-no-room {
+  color: var(--text);
+}
+
+/* Agent settings' first page: the route drawn, a --track line from step to step. */
+.agent-path {
+  padding: var(--space-3) var(--space-4);
+}
+
+.agent-path ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 50px;
+}
+
+.agent-step + .agent-step::before {
+  position: absolute;
+  top: -10px;
+  left: 14px;
+  width: 2px;
+  height: 20px;
+  background: var(--track);
+  content: '';
+}
+
+.agent-step-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--bg-active);
+}
+
+.agent-step-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.agent-path-note {
+  margin: 0;
+  padding: var(--space-3) 0;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.agent-path-warning {
+  color: var(--warn-ink);
+}
+
+/* Site grants: an address once, its permissions under it. */
+.agent-grant-site {
+  padding: var(--space-3) var(--space-4);
+}
+
+.agent-grant-site ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.agent-grant-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  min-height: var(--h-chip);
+  overflow-wrap: anywhere;
+}
+
+.agent-grant-site li.agent-grant-line {
+  flex-wrap: nowrap;
+}
+
+.agent-grant-site .agent-word {
+  flex: none;
+  margin-inline-end: calc(-1 * var(--space-2));
+}
+
+/* The skill library: 48px rows, one line of description; the name opens the rest. */
+.agent-skill > .agent-row {
+  min-height: var(--space-8);
+  padding-block: 0;
+}
+
+.agent-skill-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: var(--space-8);
+  margin-inline-start: calc(-1 * var(--space-2));
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  text-align: start;
+}
+
+.agent-skill-name > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-skill[data-open='true'] .agent-skill-name > * {
+  white-space: normal;
+}
+
+/* The switch's whole end of the row is its label, so a near miss still switches it. */
+.agent-skill-toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--h-control);
+}
+
+.agent-skill-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 0 var(--space-4) var(--space-4);
+}
+
+.agent-skill-more .agent-field-label,
+.agent-skill-more .agent-section-text {
+  margin: 0;
+}
+
+.agent-skill-more .agent-skill-import-instructions {
+  max-height: 200px;
+  background: var(--bg-subtle);
+  box-shadow: none;
+}
+
 .agent {
   --exit-x: var(--space-3);
 }
@@ -1055,5 +1914,10 @@
 @media (prefers-reduced-motion: reduce) {
   .agent .agent-main {
     animation: none;
+  }
+
+  .agent-switch,
+  .agent-switch::before {
+    transition: none;
   }
 }

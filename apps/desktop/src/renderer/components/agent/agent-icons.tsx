@@ -121,3 +121,42 @@ export function ArchiveIcon(props: IconProps) {
     </Icon>
   );
 }
+
+/** Back to the view before: a chevron. */
+export function BackIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M14.5 6l-6 6 6 6" />
+    </Icon>
+  );
+}
+
+/** A row that opens its own page: a chevron the other way. */
+export function OpenIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9.5 6l6 6-6 6" />
+    </Icon>
+  );
+}
+
+/** More actions: three dots. */
+export function MoreIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 12h.01" />
+      <path d="M12 12h.01" />
+      <path d="M18 12h.01" />
+    </Icon>
+  );
+}
+
+/** This computer. */
+export function ComputerIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="4" y="5" width="16" height="11" rx="2" />
+      <path d="M9 20h6" />
+    </Icon>
+  );
+}

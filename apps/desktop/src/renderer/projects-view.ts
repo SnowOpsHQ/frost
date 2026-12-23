@@ -1,5 +1,6 @@
 import { SEARCH_ENGINES } from '@app/specs/browser-polish.spec';
 import { MAX_PROJECT_QUERIES, UNFILED_PROJECT_ID, type RetentionMode } from '@app/specs/capture-db.spec';
+import { isDateTime } from '@app/specs/date-range.spec';
 import { AUTO_CAPTURE_AVAILABLE, CADENCE_TEXT, CAPTURE_CADENCE_LABELS, RANK_CHECK_AVAILABLE } from '@app/specs/capture-schedule.spec';
 import {
   BULK_ADD_TEXT,
@@ -8,7 +9,9 @@ import {
   CHECK_RANKINGS_TEXT,
   DUE_TEXT,
   FAVORITE_TEXT,
+  PROJECT_OVERVIEW_TEXT,
   PROJECT_REFUSAL_MESSAGES,
+  PROJECT_RUN_LIMITS,
   PROJECT_SETTINGS_TEXT,
   PROJECT_SORTS,
   PROJECT_SORT_LABELS,
@@ -32,6 +35,7 @@ import {
   type BulkSearchesInput,
   type ProjectChangeAnswer,
   type ProjectCompetitor,
+  type ProjectDetail,
   type ProjectRefusal,
   type ProjectSite,
   type ProjectSort,
@@ -49,12 +53,12 @@ import { SERP_DEVICES } from '@app/specs/serp.spec';
 import {
   PURGE_REASON_LABELS,
   RETENTION_REFUSAL_MESSAGES,
-  RETENTION_RULE_NOTES,
   RETENTION_VALUE_BOUNDS,
   formatBytes,
   plural,
   purgeCountsText,
   purgesNothing,
+  retentionRuleNote,
   type CompactAnswer,
   type PurgeLogEntry,
   type PurgeNowAnswer,
@@ -63,7 +67,7 @@ import {
   type RetentionRefused,
   type RetentionUsage,
 } from '@app/specs/retention.spec';
-import { parseWebUrl } from '@app/specs/web-url.spec';
+import { parseWebUrl, webOrigin } from '@app/specs/web-url.spec';
 
 // The Projects sheet's pure helpers (acceptance `projects.feature.md`, The sheet): the render-profile
 // choice, the query form, a page address as typed, the wording of captures, runs and refusals, and the
@@ -156,15 +160,53 @@ export function pageUrlFromInput(text: string): string | null {
   return parsed && parsed.port !== '0' ? parsed.href : null;
 }
 
-/** When a page or query was last captured into the project. */
-export function lastCaptureText(lastCapturedAt: number | null): string {
-  return lastCapturedAt === null ? 'Not captured yet' : `Captured ${new Date(lastCapturedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
+/** When a page or saved search was last captured into the project ("Last captured" heads the column). */
+export function lastCaptureText(lastCapturedAt: number | null, versionCount = 0): string {
+  if (lastCapturedAt === null) return versionCount > 0 ? PROJECT_OVERVIEW_TEXT.notKnown : PROJECT_OVERVIEW_TEXT.notYet;
+  if (!isDateTime(lastCapturedAt)) return PROJECT_OVERVIEW_TEXT.notKnown;
+  return new Date(lastCapturedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-/** The latest version's change count in words (`null`: a first version, or never captured). */
-export function changeCountText(changeCount: number | null, captured: boolean): string {
+/** What a project holds, in the list: "2 pages, 1 search"; Unfiled says what it is, then what it holds, if anything. */
+export function projectCountsText(project: Pick<ProjectSummary, 'pageCount' | 'searchCount' | 'unfiled'>): string {
+  const { pageCount, searchCount } = project;
+  const pages = plural(pageCount, 'page', 'pages');
+  const searches = plural(searchCount, 'search', 'searches');
+  if (project.unfiled) return [PROJECT_OVERVIEW_TEXT.unfiled, ...(pageCount > 0 ? [pages] : []), ...(searchCount > 0 ? [searches] : [])].join(', ');
+  return searchCount === 0 ? pages : `${pages}, ${searches}`;
+}
+
+/** What the Overview's table leaves out of what the project holds (two devices can add more between them than one can); `null`: nothing. */
+export function listedEntriesText(project: Pick<ProjectSummary, 'pageCount' | 'searchCount'>, pages: number, searches: number): string | null {
+  if (project.pageCount <= pages && project.searchCount <= searches) return null;
+  return PROJECT_OVERVIEW_TEXT.listed.replace('{pages}', `${pages} of ${plural(project.pageCount, 'page', 'pages')}`).replace('{searches}', `${searches} of ${plural(project.searchCount, 'saved search', 'saved searches')}`);
+}
+
+/** The pages as the table names them: the path alone when they all share an origin (`host`: its host), else the address without its `https://`. */
+export function pageLabels(urls: readonly string[]): { readonly host: string | null; readonly labels: readonly string[] } {
+  const origins = new Set(urls.map(webOrigin));
+  const origin = origins.size === 1 ? [...origins][0]! : null;
+  if (origin === null) return { host: null, labels: urls.map((url) => url.replace(/^https:\/\//, '')) };
+  return { host: new URL(origin).host, labels: urls.map((url) => (url.startsWith(origin) ? url.slice(origin.length) : '') || url) };
+}
+
+/** What the next run visits: every page, then the saved searches, up to the most a run takes. */
+export function capturePlanText(pages: number, searches: number, most: number = PROJECT_RUN_LIMITS.maxRunTargets): string {
+  const total = pages + searches;
+  if (total === 0) return PROJECT_OVERVIEW_TEXT.nothingToCapture;
+  const visited = Math.min(pages, most);
+  const asked = Math.min(searches, most - visited);
+  const plan = `${plural(visited, 'page', 'pages')}, ${asked === 0 ? 'no saved searches' : plural(asked, 'saved search', 'saved searches')}`;
+  return total > most ? `${plan} (the first ${most} of ${total}: a run visits at most ${most})` : plan;
+}
+
+/**
+ * The latest version's change count in words. `null`: never captured, or no earlier version is stored to
+ * compare it with (it may have been purged, so never "first"); with several stored, their changes are not known.
+ */
+export function changeCountText(changeCount: number | null, captured: boolean, versionCount = 1): string {
   if (!captured) return '';
-  if (changeCount === null) return 'First version';
+  if (changeCount === null) return versionCount > 1 ? 'Changes not known' : 'No earlier version';
   if (changeCount === 0) return 'No changes';
   return changeCount === 1 ? '1 change' : `${changeCount} changes`;
 }
@@ -255,11 +297,11 @@ export function defaultCaptureProject(forPage: readonly Pick<ProjectSummary, 'id
 }
 
 /**
- * The project the picker keeps: the current choice while it is listed, else the page's default (if
- * listed), else Unfiled (`undefined`).
+ * The project the picker keeps: the current choice while it is listed (or the list is `cut`: it may
+ * still exist), else the page's default (if listed), else Unfiled (`undefined`).
  */
-export function pickedProject(list: readonly Pick<ProjectSummary, 'id'>[], current: string | undefined, fallback: string | undefined): string | undefined {
-  if (current === undefined || list.some((project) => project.id === current)) return current;
+export function pickedProject(list: readonly Pick<ProjectSummary, 'id'>[], current: string | undefined, fallback: string | undefined, cut = false): string | undefined {
+  if (current === undefined || cut || list.some((project) => project.id === current)) return current;
   return fallback !== undefined && list.some((project) => project.id === fallback) ? fallback : undefined;
 }
 
@@ -333,6 +375,25 @@ export function siteText(answer: SetSiteAnswer | null): string {
   const problem = refusalText(answer);
   if (problem !== null || answer === null || answer.status !== 'ok') return problem ?? '';
   return answer.site === null ? PROJECT_SETTINGS_TEXT.siteCleared : PROJECT_SETTINGS_TEXT.siteSaved;
+}
+
+/**
+ * What main answered it kept: from then on it is the stored value, before the project is read again
+ * (acceptance `projects.feature.md`, Saved is saved). `tags`: of the page or saved search `entryId`.
+ */
+export interface KeptChange {
+  readonly project?: Partial<ProjectSummary>;
+  /** One change of the list, applied to what it is by then: others may be under way. */
+  readonly competitor?: { readonly added: ProjectCompetitor } | { readonly removed: string };
+  readonly tags?: { readonly entryId: string; readonly tags: readonly string[] };
+}
+
+/** The project as it was read, with what main kept since. */
+export function withKept(detail: NonNullable<ProjectDetail>, { project, competitor, tags }: KeptChange): NonNullable<ProjectDetail> {
+  const tagged = <E extends { readonly id: string; tags: string[] }>(entries: E[]): E[] => (tags === undefined ? entries : entries.map((entry) => (entry.id === tags.entryId ? { ...entry, tags: [...tags.tags] } : entry)));
+  const { competitors } = detail;
+  const listed = competitor === undefined ? competitors : 'removed' in competitor ? competitors.filter((entry) => entry.id !== competitor.removed) : competitors.some((entry) => entry.id === competitor.added.id) ? competitors : [...competitors, competitor.added];
+  return { ...detail, project: { ...detail.project, ...project }, competitors: listed, pages: tagged(detail.pages), queries: tagged(detail.queries) };
 }
 
 /** Whether the project has a Settings form (Unfiled has no site or competitors). */
@@ -505,14 +566,20 @@ export function retentionFromForm(form: RetentionForm): { readonly policy: Reten
   return { policy: { mode: form.mode, value } };
 }
 
-/** What a policy keeps, in a line. */
-export const retentionNote = (mode: RetentionMode): string => RETENTION_RULE_NOTES[mode];
+/** What the policy in the form keeps and deletes, with its number ("N" while it is not one that can be saved). */
+export function retentionNote(form: RetentionForm): string {
+  const parsed = retentionFromForm(form);
+  return retentionRuleNote(form.mode, 'policy' in parsed ? parsed.policy.value : null);
+}
 
 /** Whether the form shows another policy than the saved one (Purge now follows the saved one). */
 export function retentionFormChanged(form: RetentionForm, saved: { readonly mode: RetentionMode; readonly value: number | null }): boolean {
   if (form.mode !== saved.mode) return true;
   return form.mode !== 'forever' && form.value.trim() !== String(saved.value ?? '');
 }
+
+/** Whether they are the same policy. */
+export const samePolicy = (a: { readonly mode: RetentionMode; readonly value: number | null }, b: { readonly mode: RetentionMode; readonly value: number | null }): boolean => a.mode === b.mode && a.value === b.value;
 
 /** Said in place of the preview while the form is not saved. */
 export const UNSAVED_POLICY_PREVIEW = 'Save the policy first: Purge now follows the saved policy.' as const;
@@ -552,6 +619,15 @@ export function compactText(answer: CompactAnswer | null): string {
   return `Compacted the change database: ${formatBytes(answer.before)} → ${formatBytes(answer.after)}.`;
 }
 
+/** The usage in a line: what the project's captures take, and the database of all projects. */
+export function usageSummary(usage: RetentionUsage): string {
+  const kept = usage.snapshotBytes + usage.diffBytes + usage.readingBytes + usage.files.bytes;
+  const screenshots = usage.screenshots > 0 ? ` and ${plural(usage.screenshots, 'screenshot', 'screenshots')}` : '';
+  const captures = usage.captures === 0 && usage.screenshots === 0 ? 'No captures yet' : `${plural(usage.captures, 'capture', 'captures')}${screenshots}`;
+  const database = usage.database === null ? 'The database is in memory this session.' : `The database for all projects is ${formatBytes(usage.database.bytes + usage.database.walBytes)}.`;
+  return `${captures}${kept > 0 ? `, ${formatBytes(kept)}` : ''}. ${database}`;
+}
+
 /** The usage figures, as rows of the project view. */
 export function usageRows(usage: RetentionUsage): { readonly id: string; readonly label: string; readonly value: string }[] {
   const shared = usage.sharedVersions > 0 ? ` (${NUMBER.format(usage.sharedVersions)} also in another project)` : '';
@@ -572,7 +648,7 @@ export function usageRows(usage: RetentionUsage): { readonly id: string; readonl
 /** A purge log row's parts: when, why, and what went. */
 export function purgeLogText(entry: PurgeLogEntry): { readonly when: string; readonly reason: string; readonly what: string } {
   return {
-    when: new Date(entry.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+    when: isDateTime(entry.createdAt) ? new Date(entry.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : PROJECT_OVERVIEW_TEXT.notKnown,
     reason: PURGE_REASON_LABELS[entry.reason],
     what: `${purgeCountsText(entry.counts)} · ${formatBytes(entry.bytes)}`,
   };

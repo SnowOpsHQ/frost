@@ -192,6 +192,16 @@ describe('session state', () => {
     expect(session.copyMessage(chatId, 'entry-999')).toBe(false);
     expect(session.copyMessage('00000000-0000-4000-8000-00000000ffff', reply!.id)).toBe(false);
     expect(copied).toHaveLength(2);
+    // A reply of several steps is one reply: all its messages in the order written, whichever one is named, and
+    // none of the reply before it.
+    await session.send(chatId, 'Again');
+    f.emit({ type: 'chat.step', chatId, step: 1, text: 'First words.', toolCalls: [] });
+    f.emit({ type: 'chat.step', chatId, step: 2, text: 'Last words.', toolCalls: [] });
+    f.emit({ type: 'chat.finish', chatId, finishReason: 'stop', steps: 2, usage: { input: null, output: null } });
+    const again = session.getState().active!.messages.slice(-2);
+    expect(again.map((message) => message.kind)).toEqual(['assistant', 'assistant']);
+    for (const message of again) expect(session.copyMessage(chatId, message.id)).toBe(true);
+    expect(copied.slice(2)).toEqual(['First words.\n\nLast words.', 'First words.\n\nLast words.']);
     // Without the port: nothing, and `false`.
     const bare = fakeDeps();
     const other = createAgentSession(bare.deps);
@@ -337,6 +347,38 @@ describe('session review fixes (Task 6a)', () => {
     const cards = session.getState().active!.messages.flatMap((message) => (message.kind === 'assistant' ? message.tools : []));
     expect(cards.length).toBe(MAX_TOOL_CARDS_PER_TURN);
     expect(f.deps.host.strike).toHaveBeenCalledTimes(7);
+  });
+
+  test('only-a-finished-turn-is-marked', async () => {
+    const f = fakeDeps();
+    const session = createAgentSession(f.deps);
+    await session.send(null, 'Go');
+    const chatId = startOf(f.sent).chatId;
+    const marks = () => session.getState().active!.messages.flatMap((message) => (message.kind === 'assistant' ? [message.finished === true] : []));
+    const ends = [
+      { ...finish(chatId), finishReason: 'aborted' as const },
+      { ...finish(chatId), finishReason: 'length' as const },
+      { ...finish(chatId), finishReason: 'step-limit' as const },
+      { type: 'chat.error' as const, chatId, message: 'The model failed.' },
+    ];
+    for (const end of ends) {
+      f.emit({ type: 'chat.step', chatId, step: 1, text: 'Whole.', toolCalls: [] });
+      f.emit({ type: 'chat.delta', chatId, text: 'The page is' });
+      f.emit(end);
+      expect(session.getState().running).toBe(false);
+      expect(marks()).not.toContain(true);
+      await session.send(chatId, 'Again');
+    }
+    // The model said its last word: the turn's last message carries it, and no other.
+    f.emit({ type: 'chat.step', chatId, step: 1, text: 'One.', toolCalls: [] });
+    f.emit({ type: 'chat.step', chatId, step: 2, text: 'Two.', toolCalls: [] });
+    f.emit(finish(chatId));
+    expect(marks().filter(Boolean)).toHaveLength(1);
+    expect(marks().at(-1)).toBe(true);
+    // A turn that finished without a word marks nothing of the one before it.
+    await session.send(chatId, 'And?');
+    f.emit(finish(chatId));
+    expect(marks().filter(Boolean)).toHaveLength(1);
   });
 
   test('stop-has-a-deadline', async () => {

@@ -1,15 +1,19 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { SeoAudit } from '@app/seo-core';
 import type { AgentActiveChatView, AgentMessageView, AgentSetupView } from '@app/specs/agent-session.spec';
-import { AGENT_ATTACH_WORDS, AGENT_CHAT_TEST_IDS, AGENT_EMPTY_WORDS, AGENT_MESSAGE_ACTIONS, AGENT_ROUTE_LOGOS, AGENT_SETUP_WORDS, AGENT_STARTER_PROMPTS } from '@app/specs/agent-panel.spec';
+import { AGENT_ATTACH_WORDS, AGENT_CHAT_TEST_IDS, AGENT_EMPTY_AUDIT_WORDS, AGENT_EMPTY_WORDS, AGENT_MESSAGE_ACTIONS, AGENT_POLISH_TEST_IDS, AGENT_REPLY_WORDS, AGENT_ROUTE_LOGOS, AGENT_SETUP_WORDS, AGENT_STARTER_PROMPTS, agentFindingPrompt } from '@app/specs/agent-panel.spec';
 import { isCliRoute } from '@app/specs/agent-tools.spec';
 import { SURFACE_NOT_DRAWN_MESSAGE, SURFACE_TEST_IDS } from '@app/specs/agent-surfaces.spec';
 import { agentActions } from '../../agent-actions';
-import { isAtBottom, modelLogo, setupChecklist, userMessageSkillLabel } from '../../agent-view';
+import { chatRows, closingLead, emptyAuditModel, isAtBottom, modelLogo, setupChecklist, stepsLine, userMessageSkillLabel, type ReplyTurn } from '../../agent-view';
+import { ChevronIcon } from '../../icons';
 import { Message, MessageAction, MessageActions, MessageContent } from '../ai-elements/message';
 import { Suggestion, Suggestions } from '../ai-elements/suggestion';
 import { Trace } from '../ai-elements/tool';
+import { StatusMark } from '../StatusMark';
 import { Button } from '../ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../ui/collapsible';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '../ui/item';
 import { AgentLogo } from './AgentLogo';
 import { AgentToolCard, drawsSurface } from './AgentToolCard';
@@ -20,9 +24,11 @@ import { ChatgptErrorBanner } from './AgentChatgpt';
 // error (a refused send's notice is beside the composer: `AgentNotice.tsx`). The user's turn is a bubble (a skill run's name a tag above it), its text a
 // React text child. The agent's turn has no bubble: its trace (each tool call, in call order), its text as
 // Markdown (`markdown.tsx`: an allowlist of the parsed tree, never an HTML string), the cards its accepted
-// `show_surface` calls drew (inline, after the text, in call order), then a footer: Copy (main writes the
-// reply's raw Markdown: `agent.copyMessage`) and, on the last reply while no turn runs, Retry (the last user
-// message's text again; a skill run has none). The list follows the stream while it is scrolled to the
+// `show_surface` calls drew (inline, after the text, in call order). While its turn runs a reply is drawn as it
+// is written. Once complete (`ReplyTurnView`), the steps it took, Copy (main writes the whole reply's raw
+// Markdown: `agent.copyMessage`) and, on the last reply, Retry (the last user message's text again; a skill run
+// has none) close it on one line, and a short sentence written after its card leads it (`closingLead`; the
+// steps line then also opens the reply in the order it was written). The list follows the stream while it is scrolled to the
 // bottom and leaves the user's place alone otherwise.
 //
 // A surface's suggestions (`agent-surfaces.feature.md`, suggestions-rest-while-running) and the empty chat's
@@ -154,30 +160,33 @@ function CopyAction({ chatId, messageId }: { readonly chatId: string; readonly m
   );
 }
 
+type AssistantView = Extract<AgentMessageView, { kind: 'assistant' }>;
+
+/** One message of a reply: its trace while the reply is written, its words and the cards it drew. */
 function AssistantMessage({
-  chatId,
   message,
+  complete,
+  lead = false,
   surfaceEnabled,
   onSurfacePress,
-  onRetry,
   onDrawn,
 }: {
-  readonly chatId: string | null;
-  readonly message: Extract<AgentMessageView, { kind: 'assistant' }>;
+  readonly message: AssistantView;
+  /** The reply is finished: its trace is in the line that closes it. */
+  readonly complete: boolean;
+  /** The closing sentence, drawn first. */
+  readonly lead?: boolean;
   readonly surfaceEnabled: boolean;
   readonly onSurfacePress: (label: string) => Promise<boolean>;
-  /** Retry's press, on the last reply while no turn runs; `null` otherwise. */
-  readonly onRetry: (() => void) | null;
   /** The reply's Markdown was drawn (it commits on its own when its chunk loads): the list may follow it. */
   readonly onDrawn: () => void;
 }) {
   const surfaces = message.tools.filter(drawsSurface);
   const caret = message.streaming ? <span key="caret" className="agent-caret" aria-hidden="true" /> : null;
-  const copy = chatId !== null && !message.streaming && message.text !== '';
-  const footer = !message.streaming && (copy || onRetry !== null);
+  if (complete && message.text === '' && surfaces.length === 0) return null;
   return (
-    <Message from="assistant" data-testid="agent-message" data-kind="assistant" data-streaming={message.streaming}>
-      {message.tools.length > 0 ? (
+    <Message from="assistant" className={lead ? 'agent-reply-lead' : undefined} data-testid="agent-message" data-kind="assistant" data-streaming={message.streaming} data-lead={lead ? true : undefined}>
+      {!complete && message.tools.length > 0 ? (
         <Trace data-testid={AGENT_CHAT_TEST_IDS.trace}>
           {message.tools.map((card) => (
             <AgentToolCard key={card.callId} card={card} />
@@ -204,17 +213,87 @@ function AssistantMessage({
           ))}
         </div>
       ) : null}
-      {footer ? (
-        <MessageActions data-testid={AGENT_CHAT_TEST_IDS.footer}>
-          {copy ? <CopyAction chatId={chatId} messageId={message.id} /> : null}
-          {onRetry !== null ? (
-            <MessageAction label={AGENT_MESSAGE_ACTIONS.retry} data-testid={AGENT_CHAT_TEST_IDS.retry} onClick={onRetry}>
-              <RetryIcon />
-            </MessageAction>
-          ) : null}
-        </MessageActions>
-      ) : null}
     </Message>
+  );
+}
+
+/**
+ * A finished reply's last line: the steps it took (they fold open to the trace; a step that failed, was not run
+ * or is an MCP server's keeps it open), Copy and Retry. With a leading sentence, it also opens the reply's words
+ * in the order they were written.
+ */
+function ReplyEnd({ chatId, turn, reordered, onRetry }: { readonly chatId: string | null; readonly turn: ReplyTurn; readonly reordered: boolean; readonly onRetry: (() => void) | null }) {
+  const cards = turn.messages.flatMap((message) => message.tools);
+  const steps = stepsLine(cards);
+  const written = turn.messages.filter((message) => message.text !== '');
+  const last = written.at(-1);
+  const actions =
+    (chatId !== null && last !== undefined) || onRetry !== null ? (
+      <MessageActions className="tw:ml-auto tw:shrink-0" data-testid={AGENT_CHAT_TEST_IDS.footer}>
+        {chatId !== null && last !== undefined ? <CopyAction chatId={chatId} messageId={last.id} /> : null}
+        {onRetry !== null ? (
+          <MessageAction label={AGENT_MESSAGE_ACTIONS.retry} data-testid={AGENT_CHAT_TEST_IDS.retry} onClick={onRetry}>
+            <RetryIcon />
+          </MessageAction>
+        ) : null}
+      </MessageActions>
+    ) : null;
+  if (steps === null) return actions === null ? null : <div className="agent-reply-end">{actions}</div>;
+  return (
+    <Collapsible defaultOpen={steps.attention} className="agent-reply-end">
+      <CollapsibleTrigger className="agent-steps" data-testid={AGENT_POLISH_TEST_IDS.steps}>
+        <span className="agent-steps-text">{steps.text}</span>
+        <ChevronIcon />
+      </CollapsibleTrigger>
+      {actions}
+      <CollapsibleContent className="agent-reply-steps">
+        <Trace data-testid={AGENT_CHAT_TEST_IDS.trace}>
+          {cards.map((card) => (
+            <AgentToolCard key={card.callId} card={card} />
+          ))}
+        </Trace>
+        {reordered ? (
+          <div className="agent-reply-written" data-testid={AGENT_POLISH_TEST_IDS.asWritten}>
+            <p className="agent-caps">{AGENT_REPLY_WORDS.asWritten}</p>
+            {written.map((message) => (
+              <PlainText key={message.id} text={message.text} trailer={null} />
+            ))}
+          </div>
+        ) : null}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+/** One reply: every message the agent wrote between two of the user's. */
+function ReplyTurnView({
+  chatId,
+  turn,
+  complete,
+  surfaceEnabled,
+  onSurfacePress,
+  onRetry,
+  onDrawn,
+}: {
+  readonly chatId: string | null;
+  readonly turn: ReplyTurn;
+  /** Its turn ended: nothing moves before that. */
+  readonly complete: boolean;
+  readonly surfaceEnabled: boolean;
+  readonly onSurfacePress: (label: string) => Promise<boolean>;
+  /** Retry's press, on the last reply while no turn runs; `null` otherwise. */
+  readonly onRetry: (() => void) | null;
+  readonly onDrawn: () => void;
+}) {
+  const lead = complete ? closingLead(turn.messages) : null;
+  const messages = lead === null ? turn.messages : [lead, ...turn.messages.filter((message) => message !== lead)];
+  return (
+    <div className="agent-turn" data-testid={AGENT_POLISH_TEST_IDS.turn} data-complete={complete}>
+      {messages.map((message) => (
+        <AssistantMessage key={message.id} message={message} complete={complete} lead={message === lead} surfaceEnabled={surfaceEnabled} onSurfacePress={onSurfacePress} onDrawn={onDrawn} />
+      ))}
+      {complete ? <ReplyEnd chatId={chatId} turn={turn} reordered={lead !== null} onRetry={onRetry} /> : null}
+    </div>
   );
 }
 
@@ -257,24 +336,63 @@ function SetupHint({ setup, onOpenSettings }: { readonly setup: AgentSetupView; 
   );
 }
 
-function EmptyChat({ setup, running, onStart }: { readonly setup: AgentSetupView; readonly running: boolean; readonly onStart: (label: string) => void }) {
+/** The page's score and its worst findings, each ready to ask about (the SEO Sheet's own audit, never a second one). */
+function EmptyAudit({ audit, running, onAsk }: { readonly audit: SeoAudit; readonly running: boolean; readonly onAsk: (prompt: string) => void }) {
+  const model = emptyAuditModel(audit);
   return (
-    <div className="tw:my-auto tw:flex tw:flex-col tw:items-center tw:gap-4 tw:px-2 tw:py-5 tw:text-center" data-testid="agent-empty">
-      <div className="tw:flex tw:flex-col tw:items-center tw:gap-2">
+    <section className="agent-card" aria-label={AGENT_EMPTY_AUDIT_WORDS.score} data-testid={AGENT_POLISH_TEST_IDS.emptyAudit}>
+      <div className="agent-empty-score">
+        <span className="agent-empty-number">{model.score}</span>
+        <span className="agent-row-text">
+          <bdi dir="auto" className="agent-empty-title">
+            {model.title}
+          </bdi>
+          <span className="agent-row-help">{model.summary}</span>
+        </span>
+        <span className="agent-chip" data-tone={model.tone === 'good' ? 'ok' : model.tone === 'fair' ? 'expired' : 'failed'}>
+          {model.band}
+        </span>
+      </div>
+      {model.findings.length > 0 ? (
+        <ul className="agent-rows" aria-label={AGENT_EMPTY_AUDIT_WORDS.findings}>
+          {model.findings.map((finding) => (
+            <li key={finding.ruleId}>
+              <button type="button" className="agent-row agent-row-button" data-testid={AGENT_POLISH_TEST_IDS.finding} data-rule={finding.ruleId} disabled={running} onClick={() => onAsk(agentFindingPrompt(finding.title))}>
+                <StatusMark status={finding.severity} />
+                <span className="agent-row-text">
+                  <span className="agent-row-label">{finding.title}</span>
+                  <span className="agent-row-help">{finding.detail}</span>
+                </span>
+                <span className="agent-row-value">{AGENT_EMPTY_AUDIT_WORDS.ask}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+function EmptyChat({ setup, audit, running, onStart }: { readonly setup: AgentSetupView; readonly audit: SeoAudit | null; readonly running: boolean; readonly onStart: (label: string) => void }) {
+  return (
+    <div className="agent-empty" data-testid="agent-empty">
+      {audit !== null ? (
+        <EmptyAudit audit={audit} running={running} onAsk={onStart} />
+      ) : (
+        // No finished audit to show: the invitation alone, never a made-up score.
         <span className="agent-chat-logo">
           <AgentLogo name={isCliRoute(setup.route) ? AGENT_ROUTE_LOGOS[setup.route] : modelLogo(setup.modelId)} />
         </span>
-        <h2 className="tw:m-0 tw:text-heading tw:font-semibold tw:text-foreground">{AGENT_EMPTY_WORDS.title}</h2>
-        <p className="tw:m-0 tw:text-sm tw:text-muted-foreground">{AGENT_EMPTY_WORDS.text}</p>
-        <p className="tw:m-0 tw:text-xs tw:text-faint" data-testid="agent-attach-hint">
-          {AGENT_ATTACH_WORDS.hint}
-        </p>
-      </div>
-      <Suggestions className="tw:justify-center" data-testid={AGENT_CHAT_TEST_IDS.starters}>
+      )}
+      <h3 className={audit !== null ? 'agent-caps' : 'agent-empty-title'}>{audit !== null ? AGENT_EMPTY_AUDIT_WORDS.starters : AGENT_EMPTY_WORDS.title}</h3>
+      <Suggestions data-testid={AGENT_CHAT_TEST_IDS.starters}>
         {AGENT_STARTER_PROMPTS.map((label) => (
           <Suggestion key={label} data-testid={AGENT_CHAT_TEST_IDS.starter} suggestion={label} disabled={running} onClick={onStart} />
         ))}
       </Suggestions>
+      <p className="agent-empty-note">
+        {AGENT_EMPTY_WORDS.text} <span data-testid="agent-attach-hint">{AGENT_ATTACH_WORDS.hint}</span>
+      </p>
     </div>
   );
 }
@@ -283,17 +401,21 @@ export function AgentChat({
   active,
   running,
   setup,
+  audit = null,
   onOpenSettings,
 }: {
   readonly active: AgentActiveChatView | null;
   /** Whether a turn runs in any chat (`AgentState.running`). */
   readonly running: boolean;
   readonly setup: AgentSetupView;
+  /** The page's finished audit, for the empty chat; `null` when there is none. */
+  readonly audit?: SeoAudit | null;
   readonly onOpenSettings: () => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const messages = active?.messages ?? [];
+  const rows = chatRows(messages);
   const lastUser = messages.findLastIndex((message) => message.kind === 'user');
   const lastReply = messages.findLastIndex((message) => message.kind === 'assistant');
   const chatId = active?.id ?? null;
@@ -355,22 +477,24 @@ export function AgentChat({
       {active?.truncated ? <p className="agent-truncated">Earlier messages are not shown.</p> : null}
       {messages.length === 0 ? (
         setup.ready ? (
-          <EmptyChat setup={setup} running={running || sending} onStart={start} />
+          <EmptyChat setup={setup} audit={audit} running={running || sending} onStart={start} />
         ) : (
           <SetupHint setup={setup} onOpenSettings={onOpenSettings} />
         )
       ) : (
-        messages.map((message, index) =>
-          message.kind === 'user' ? (
-            <UserMessage key={message.id} message={message} />
+        rows.map((row) =>
+          row.kind === 'user' ? (
+            <UserMessage key={row.message.id} message={row.message} />
           ) : (
-            <AssistantMessage
-              key={message.id}
+            <ReplyTurnView
+              key={row.messages[0]!.id}
               chatId={chatId}
-              message={message}
-              surfaceEnabled={!running && index > lastUser}
+              turn={row}
+              // Only this chat's last reply can still be under way.
+              complete={!(active?.running === true && row.index > lastUser) && !row.messages.some((message) => message.streaming)}
+              surfaceEnabled={!running && row.index > lastUser}
               onSurfacePress={pressSurface}
-              onRetry={index === lastReply ? retry : null}
+              onRetry={row.index > lastUser ? retry : null}
               onDrawn={followDrawn}
             />
           ),

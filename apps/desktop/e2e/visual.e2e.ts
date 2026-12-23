@@ -38,6 +38,7 @@ import { DEFAULT_TAB_OVERRIDES, NOT_THE_REAL_CRAWLER_LABEL, RELOAD_TO_APPLY_LABE
 import { SERP_E2E_PACK_KEY_SWITCH, SERP_E2E_PACK_URL_SWITCH } from '@app/specs/serp-selector-pack.spec';
 import { CRAWL_INTERVAL_MS } from '@app/specs/site-crawl.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
+import { ADDRESS_AUDIT } from '@app/specs/tabs.spec';
 import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
 import { UPDATE_FEED_SWITCH, UPDATE_PREFS_FILE, UPDATE_PUBLIC_KEY_SWITCH, UPDATE_TEST_CERT_SWITCH, UPDATE_BAR_LABELS } from '@app/specs/update-client.spec';
 import { updatePlatformKey } from '@app/specs/update-manifest.spec';
@@ -807,15 +808,20 @@ test.describe('page surfaces', () => {
     await page.getByTestId('projects-create-name').fill('Coffee site');
     await page.getByTestId('projects-create').click();
     await expect(page.getByTestId('projects-name')).toHaveText('Coffee site');
+    await page.getByTestId('projects-page-open-form').click();
     for (const url of [`${ORIGIN}/alpha`, `${ORIGIN}/beta`]) {
       await page.getByTestId('projects-page-url').fill(url);
       await page.getByTestId('projects-page-add').click();
       await expect(page.getByTestId('projects-status')).toHaveText('Page added.');
     }
     await expect(page.getByTestId('projects-page')).toHaveCount(2);
-    await expect(page.getByTestId('projects-page').first().getByTestId('projects-page-last')).toHaveText('Not captured yet');
+    await expect(page.getByTestId('projects-page').first().getByTestId('projects-page-last')).toHaveText('Not yet');
+    await page.getByTestId('projects-page-url').press('Escape');
+    await expect(page.getByTestId('projects-page-url')).toHaveCount(0);
     await capture('projects');
-    // Search queries and Retention and disk usage (the database file's size hidden by visual.css).
+    // Settings at its end: What to keep (the database file's size hidden by visual.css) and Delete project.
+    await page.getByTestId('projects-view-settings').click();
+    await expect(page.getByTestId('retention-usage-summary')).toContainText('No captures yet');
     await capture('projects-lower', { scroll: { selector: '.projects-main', to: 'end' } });
     // The project's Rankings view before it has a site or a reading: its toolbar and its two notices
     // (rankings.e2e.ts reaches the rows).
@@ -951,10 +957,13 @@ test.describe('new tab and history', () => {
       await go(`${ORIGIN}/h/${name}`);
       await contentsIdAt(`${ORIGIN}/h/${name}`);
       await expect(activeTab()).toHaveAttribute('title', `${name.charAt(0).toUpperCase()}${name.slice(1)} page`);
+      // A page left before its audit answers has no result to show: wait, so every tile, and History, has one.
+      await expect(page.getByTestId(ADDRESS_AUDIT)).toBeVisible({ timeout: AUDIT_WAIT });
     }
     await menu('new-tab');
     await expect(page.getByTestId('jump-back-in')).toContainText(JUMP_BACK_IN_TITLE);
     await expect(page.getByTestId('jump-tile')).toHaveCount(3);
+    await expect(page.getByTestId('jump-tile').filter({ hasText: 'to fix' })).toHaveCount(3);
     await capture('new-tab-jump-back-in');
 
     await menu(HISTORY_MENU_ID);
@@ -992,6 +1001,8 @@ test.describe('agent panel', () => {
 
   test('agent-empty', async () => {
     await expect(page.getByTestId('agent-message')).toHaveCount(0);
+    // The page's audit leads the empty chat once it is ready.
+    await expect(page.getByTestId('agent-empty-audit')).toBeVisible({ timeout: AUDIT_WAIT });
     await capture('agent-empty');
   });
 
@@ -1058,7 +1069,7 @@ test.describe('agent surface', () => {
     const surface = page.getByTestId(SURFACE_TEST_IDS.surface);
     await expect(surface).toBeVisible();
     await expect(surface.getByTestId(SURFACE_TEST_IDS.issue)).toHaveCount(3);
-    await expect(page.getByTestId('agent-assistant-text').last()).toHaveText('The missing title is the first thing to fix.');
+    await expect(page.getByTestId('agent-assistant-text').first()).toHaveText('The missing title is the first thing to fix.');
     await expect(page.getByTestId('agent-send')).toBeVisible();
     // The longest label is all there, on more than one line, inside the panel.
     const longest = surface.getByTestId(SURFACE_TEST_IDS.suggestion).last();

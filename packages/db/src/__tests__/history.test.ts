@@ -20,7 +20,10 @@ import {
   JUMP_BACK_IN_RECENT,
   SEARCH_ENGINE_SETTING_KEY,
 } from '@app/specs/browser-polish.spec';
+import { HistoryCursorSchema } from '@app/specs/browser-polish.schema';
 import { UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
+import { MAX_STORED_URL_LENGTH } from '@app/specs/browser-session-db.spec';
+import { MAX_DATE_TIME } from '@app/specs/date-range.spec';
 import { RANK_RUN_DISCLOSURE_SETTING_KEY } from '@app/specs/projects.spec';
 import { createDrizzle } from '../client';
 import { createHistoryRepository, likePattern, type HistoryRepository, type HistoryVisit } from '../history';
@@ -103,6 +106,41 @@ describe('history repository', () => {
     // A stored title is never longer than the cap.
     expect(page.visits[1]!.title.length).toBeLessThanOrEqual(512);
     expect(urls((await history.jumpBackIn()).mostVisited)).not.toContain('javascript:alert(1)');
+  });
+
+  // spec: specs/browser-polish.feature.md — History view (a skipped row never ends the list)
+  test('history-is-empty-only-at-its-end', async () => {
+    // Text sorts above every number, so the tampered times come first; then a page of rows no visit can be read from.
+    for (let i = 0; i < 4; i++) raw.prepare('INSERT INTO recent_visits (url, title, visit_count, last_visit_at) VALUES (?, ?, 1, ?)').run(`https://text${i}.example/`, 'Text time', `later ${i}`);
+    for (let i = 0; i < 4; i++) insert(`javascript:alert(${i})`, 'Bad scheme', 1, 100 + i);
+    insert('https://ok.example/', 'Fine', 2, 10);
+    insert('https://time.example/', 'Bad time', 1, -5);
+    const seen: string[][] = [];
+    let after: Parameters<typeof history.list>[0]['after'] = null;
+    do {
+      const page = await history.list({ query: '', after, limit: 2 });
+      seen.push(urls(page.visits));
+      after = page.next;
+    } while (after !== null && seen.length < 10);
+    // Two pages with nothing to list, each with a next one; the last holds the visit.
+    expect(seen).toEqual([[], [], ['https://ok.example/']]);
+  });
+
+  // spec: specs/browser-polish.feature.md — History view (a row that can't be a cursor never takes a visit's place)
+  test('history-times-out-of-range', async () => {
+    const tampered = raw.prepare('INSERT INTO recent_visits (url, title, visit_count, last_visit_at) VALUES (?, ?, 9, ?)');
+    for (let i = 0; i < HISTORY_PAGE_SIZE; i++) tampered.run(`https://fraction.example/${i}`, 'Fraction', 5_000.5 + i);
+    tampered.run('https://far.example/', 'Past every date', MAX_DATE_TIME + 1);
+    tampered.run(`https://long.example/${'x'.repeat(MAX_STORED_URL_LENGTH)}`, 'Longer than can be stored', 6_000);
+    insert('https://last.example/', 'The last time there is', 1, MAX_DATE_TIME);
+    insert('https://ok.example/', 'Fine', 1, 10);
+    expect(await history.list({ query: '', after: null })).toMatchObject({ visits: [{ url: 'https://last.example/' }, { url: 'https://ok.example/' }], next: null });
+    // Every next page starts where the IPC takes it.
+    const page = await history.list({ query: '', after: null, limit: 1 });
+    expect(HistoryCursorSchema.safeParse(page.next).success).toBe(true);
+    expect(urls((await history.list({ query: '', after: page.next, limit: 1 })).visits)).toEqual(['https://ok.example/']);
+    const { mostVisited, recent } = await history.jumpBackIn();
+    expect(urls([...mostVisited, ...recent])).toEqual(['https://last.example/', 'https://ok.example/']);
   });
 
   test('jump-back-in-dedupes', async () => {
@@ -284,6 +322,30 @@ describe('history retention and projects', () => {
     expect(urls((await history.list({ query: '', after: null, projectId: UNFILED_PROJECT_ID })).visits)).toEqual(['https://site.example/b1']);
   });
 
+  test('change-count-follows-the-lane', async () => {
+    // One search visited at two URLs: its versions are stored at the first, its captures at both.
+    const [first, tracked] = ['https://search.example/?q=tea', 'https://search.example/?q=tea&ei=tracking'];
+    insert(first, 'Tea', 1, 20);
+    insert(tracked, 'Tea', 1, 10);
+    for (const at of [1, 2, 3]) version(first, 'lane-search', at);
+    raw.prepare("INSERT INTO ci_captures (id, project_id, version_id, lane_key, page_url, render_profile_partial, source, audit_taken_at, created_at) SELECT ?, ?, id, lane_key, ?, 0, 'manual', 3, 3 FROM ci_versions ORDER BY created_at DESC LIMIT 1").run(newId(), UNFILED_PROJECT_ID, tracked);
+    expect((await history.list({ query: '', after: null })).visits.map((v) => [v.url, v.changeCount, v.versionCount])).toEqual([
+      [first, 2, 3],
+      [tracked, 2, 3],
+    ]);
+  });
+
+  test('change-count-once-per-page', async () => {
+    // One page visited at three fragments: the same counts at each, beside a version whose own captures are gone.
+    const page = 'https://site.example/doc';
+    for (const [index, fragment] of ['', '#a', '#b'].entries()) insert(`${page}${fragment}`, 'Doc', 1, 30 - index);
+    for (const at of [1, 2]) version(page, 'lane-kept', at);
+    version(page, 'lane-stray', 3);
+    raw.prepare("INSERT INTO ci_captures (id, project_id, version_id, lane_key, page_url, render_profile_partial, source, audit_taken_at, created_at) SELECT ?, ?, id, lane_key, page_url, 0, 'manual', 3, 3 FROM ci_versions ORDER BY created_at LIMIT 1").run(newId(), UNFILED_PROJECT_ID);
+    const { visits } = await history.list({ query: '', after: null });
+    expect(visits.map((v) => [v.url, v.changeCount, v.versionCount])).toEqual([[page, 1, 3], [`${page}#a`, 1, 3], [`${page}#b`, 1, 3]]);
+  });
+
   test('change-count-from-versions', async () => {
     insert('https://site.example/changed#frag', 'Changed', 1, 30);
     insert('https://site.example/once', 'Once', 1, 20);
@@ -293,13 +355,13 @@ describe('history retention and projects', () => {
     for (const at of [4, 5]) version('https://site.example/changed', 'lane-b', at);
     version('https://site.example/once', 'lane-c', 1);
     const { visits } = await history.list({ query: '', after: null });
-    expect(visits.map((v) => [v.url, v.changeCount])).toEqual([
-      ['https://site.example/changed#frag', 3],
-      ['https://site.example/once', 0],
-      ['https://site.example/never', 0],
+    expect(visits.map((v) => [v.url, v.changeCount, v.versionCount])).toEqual([
+      ['https://site.example/changed#frag', 3, 5],
+      ['https://site.example/once', 0, 1],
+      ['https://site.example/never', 0, 0],
     ]);
     // The new-tab page's tiles carry none.
-    expect((await history.jumpBackIn()).mostVisited.every((v) => v.changeCount === undefined)).toBe(true);
+    expect((await history.jumpBackIn()).mostVisited.every((v) => v.changeCount === undefined && v.versionCount === undefined)).toBe(true);
 
     // The two settings: defaults, a round trip, refusals, tampered rows as the defaults.
     const settings = createSettingsRepository(createDrizzle(raw));
