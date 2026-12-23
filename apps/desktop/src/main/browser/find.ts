@@ -128,17 +128,29 @@ function samePlace(area: unknown, match: FindReading['matches'][number], zoom: n
   return near(x, left) && near(y, top) && near(width, wide) && near(height, high);
 }
 
+/** Whether `rect` lies in `box`, give or take what two measures of one place differ. */
+const within = (rect: FloatingRect, box: FloatingRect): boolean =>
+  rect.x >= box.x - FIND_RECT_TOLERANCE_PX && rect.y >= box.y - FIND_RECT_TOLERANCE_PX && rect.x + rect.width <= box.x + box.width + FIND_RECT_TOLERANCE_PX && rect.y + rect.height <= box.y + box.height + FIND_RECT_TOLERANCE_PX;
+
+/**
+ * Where Chromium says the active match is (`area`), if that agrees with the reading that found it at `match` and is on
+ * screen (`view` is the page's size); else `null`, as it may be from before the page scrolled to it.
+ */
+function saidOnScreen(area: unknown, match: FloatingRect, [width, height]: readonly [number, number]): FloatingRect | null {
+  const said = rectOf(area);
+  return said && within(said, match) && within(said, { x: 0, y: 0, width, height }) ? said : null;
+}
+
 /**
  * Where Chromium's active match is now, one in a field that was at `before` when the page was read first and is at `now`.
  * Chromium says where the text itself is (`area`), which no script can: as it is if that is on screen; else from before
  * the page scrolled to it, and it has moved with its field. The field's own box only says that the match is in it.
  */
-function placeInField(area: unknown, before: FloatingRect, now: FloatingRect, [width, height]: readonly [number, number]): FloatingRect {
+function placeInField(area: unknown, before: FloatingRect, now: FloatingRect, view: readonly [number, number]): FloatingRect {
+  const stands = saidOnScreen(area, now, view);
+  if (stands) return stands;
   const said = rectOf(area);
   if (!said) return now;
-  const within = (rect: FloatingRect, box: FloatingRect): boolean =>
-    rect.x >= box.x - FIND_RECT_TOLERANCE_PX && rect.y >= box.y - FIND_RECT_TOLERANCE_PX && rect.x + rect.width <= box.x + box.width + FIND_RECT_TOLERANCE_PX && rect.y + rect.height <= box.y + box.height + FIND_RECT_TOLERANCE_PX;
-  if (within(said, now) && within(said, { x: 0, y: 0, width, height })) return said;
   const moved = { ...said, x: said.x + now.x - before.x, y: said.y + now.y - before.y };
   return within(moved, now) ? moved : now;
 }
@@ -237,8 +249,12 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
         const [x, y, width, height] = (reading?.total === matches ? (reading.matches[active - reading.from]?.rect ?? []) : []).map((side) => side * zoom);
         return x === undefined || y === undefined || width === undefined || height === undefined ? null : { x, y, width, height };
       };
-      const [before, now] = [placeIn(entry.read), placeIn(read)];
-      entry.at = read && now && before && read.matches[active - read.from]!.field ? placeInField(entry.answer?.selectionArea, before, now, [read.view[0] * zoom, read.view[1] * zoom]) : now;
+      const [area, first] = [entry.answer?.selectionArea, entry.read];
+      const [before, now] = [placeIn(first), placeIn(read)];
+      const viewOf = ({ view: [width, height] }: FindReading): [number, number] => [width * zoom, height * zoom];
+      // No second look (out of time, or the page has changed): what Chromium said stands, if it can be where the match is.
+      if (!read || !now) entry.at = first && before ? saidOnScreen(area, before, viewOf(first)) : null;
+      else entry.at = before && read.matches[active - read.from]!.field ? placeInField(area, before, now, viewOf(read)) : now;
       ctx.changed();
     });
   };

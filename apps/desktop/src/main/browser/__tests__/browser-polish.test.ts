@@ -1180,6 +1180,35 @@ describe('matches in their sentences', () => {
     expect((await go([900, 100, 30, 16], tall, [0, -1_100, 990, 3_000])).x).toBeLessThan(normal.x);
   });
 
+  test('no-second-look-keeps-what-chromium-said', async () => {
+    const place = () => floatView!.setBounds.mock.lastCall![0] as { x: number; y: number };
+    controller.find.open();
+    controller.floating.measured(controller.floating.getState().key, 200);
+    const normal = place();
+    /** The page's first reading, Chromium's answer `said`, and a second reading that has nothing on the match. */
+    const go = async (said: number[], rect: number[], second: unknown, field = true, zoom = 1) => {
+      Object.assign(page, { getZoomFactor: () => zoom });
+      answers = [reading(1, { matches: [{ rect, field, sentence: null }] }), second];
+      search();
+      await settle();
+      found(1, 1, said);
+      await settle();
+      expect(findOf()).toMatchObject({ quotes: 'shown' });
+      return place();
+    };
+    const box = [0, 0, 990, 3_000];
+    // Out of time, or the page has changed since: the match is where Chromium said, if that is on screen.
+    for (const second of [null, reading(2)]) {
+      expect((await go([900, 20, 30, 16], box, second)).x).toBeLessThan(normal.x);
+      expect(await go([20, 20, 30, 16], box, second)).toEqual(normal);
+      expect((await go([900, 20, 30, 16], box.map((side) => side / 1.5), second, true, 1.5)).x).toBeLessThan(normal.x);
+      // From before the page scrolled to it: where it is now isn't known, and Find is in its normal place.
+      expect(await go([900, 1_200, 30, 16], box, second)).toEqual(normal);
+      expect(await go([900, -40, 30, 16], [0, -500, 990, 3_000], second)).toEqual(normal);
+      expect(await go([900, 1_200, 30, 16], [900, 1_200, 30, 16], second, false)).toEqual(normal);
+    }
+  });
+
   test('one-look-for-the-place-at-a-time', async () => {
     controller.find.open();
     search();

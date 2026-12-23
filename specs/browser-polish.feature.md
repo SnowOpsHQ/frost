@@ -74,8 +74,9 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   scroll to it (the reader says whether it was on screen, `seen`), one more reading's (one at a time
   for a tab, however often the answers change); not known, Find stays
   where it is. In a form field only Chromium knows where the text is: its `selectionArea` stands if it is on screen, else it has
-  moved as far as the field has since; the field's own box says only that the match is in it.
-  (`match-under-the-bar-is-uncovered`, `match-in-a-field-is-where-chromium-says`, `one-look-for-the-place-at-a-time`, `reader-says-if-the-match-is-on-screen`)
+  moved as far as the field has since; the field's own box says only that the match is in it. Where that second reading has
+  nothing on the match (out of time, or the page has changed), Chromium's `selectionArea` stands if it is on screen.
+  (`match-under-the-bar-is-uncovered`, `match-in-a-field-is-where-chromium-says`, `no-second-look-keeps-what-chromium-said`, `one-look-for-the-place-at-a-time`, `reader-says-if-the-match-is-on-screen`)
 - **The note** under the list says whether the words are in this document's title, meta description and headings
   (`findPlacesNote`), from the same reading, never from an audit or another page. A heading is what is drawn as one: text
   slotted into a component's `h2` is in it. All of a match must lie in one heading: one that only starts or ends there isn't in it.

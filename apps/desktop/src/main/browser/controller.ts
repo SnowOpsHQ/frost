@@ -1233,10 +1233,11 @@ export function createBrowserController(options: BrowserControllerOptions): Brow
 
   /**
    * Opens the tab's find bar (or focuses it again) and moves focus to it; closed, it goes back to where it is now. (The
-   * palette gives it back before it asks for Find, so that is where this palette was opened from.)
+   * palette gives it back before it asks for Find, so that is where this palette was opened from.) From the floating view
+   * itself it goes back to where it had come from: asked before Find opens, which can take the view away for a moment.
    */
   const showFind = (tab: Tab): void => {
-    const from = shownView()?.webContents.isFocused() === true ? 'page' : 'chrome';
+    const from = floating.cameFrom() ?? (shownView()?.webContents.isFocused() === true ? 'page' : 'chrome');
     if (finds.open(tab)) floating.focusFind(from);
   };
 

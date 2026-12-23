@@ -71,8 +71,10 @@ export interface FloatingViewHost extends Pick<FloatingService, 'getState' | 'wa
   allowCounts(input: FloatingAnswerInput): boolean;
   /** Whether `promptId` is the request the view was told about. */
   isShownPrompt(promptId: string): boolean;
+  /** Where the focus had come from, if the view has it or is about to have it back; `null`: it is elsewhere. */
+  cameFrom(): FocusOutside | null;
   /** Focuses the view for Find; `from`: where focus goes back to when it closes. */
-  focusFind(from: 'page' | 'chrome'): void;
+  focusFind(from: FocusOutside): void;
   /**
    * What took the focus from the view has closed: the view has it back, now or as soon as it is uncovered. `false`: the
    * focus wasn't in it, has been in the page since, or what it was in has gone.
@@ -309,6 +311,8 @@ export function createFloatingViewHost(ctx: FloatingViewContext): FloatingViewHo
     isShownPrompt: (promptId) => content?.prompt?.id === promptId,
 
     allowCounts: ({ promptId, placement: seen }) => shown && drawn?.key === key && host.isShownPrompt(promptId) && seen === placement && ctx.now() - placedAt >= PROMPT_ARMING_DELAY_MS,
+
+    cameFrom: () => (isFocused() || (held && focusUntil !== null && ctx.now() <= focusUntil) ? outside : null),
 
     focusFind(from) {
       if (!isFocused()) {

@@ -102,7 +102,7 @@ while it is open.
 - **Closed, Find goes back to where the focus was as it opened**, however it was asked for: main looks where that is then, and
   remembers no palette. So the palette, making way for Find, first gives the focus back exactly as closing it does (the
   chrome's control that had it, the page, or this view), and only then asks for Find (`find.open`). Over a Find or request that
-  is only getting its focus back, that is where the focus had come from before.
+  has the focus, or is only getting it back, that is where the focus had come from before.
 - **Focus is never lost in it** (`useFocusKept`): a sentence that goes away with the focus gives it to Find's field, a request
   to the next one's card. If that happens while the focus is elsewhere (the palette is over the page), nothing is taken then:
   the field or the card gets it when the view gets the focus back. A control that is still there keeps it, but an answer
@@ -168,6 +168,8 @@ while it is open.
   focused again, not even once uncovered; not told with the page in view, or in a tab with no page.
 - **Scenario: palette-find-goes-back-to-this-openings-origin** — the page, a control of the chrome's (Overview's Quick open too, of which
   main isn't told) or Find itself, after a palette opened from elsewhere; at once and once the page is uncovered.
+- **Scenario: find-from-a-request-goes-back-to-where-its-focus-came-from** — a press in the card, or the keyboard's way into it from
+  the Address Bar; then Find by Mod+F or the palette, and closed.
 - **Scenario: left-on-purpose-it-is-not-given-back** — each way out, then History opened and closed: the page has the focus. A press
   in the sheet over it is no way out.
 - **Scenario: palette-find-waits-for-the-page** — `find.open` before the palette's room is given back: Find opens once it is; not

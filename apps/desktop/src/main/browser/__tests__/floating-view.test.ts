@@ -890,6 +890,40 @@ describe('focus', () => {
     }
   });
 
+  test('find-from-a-request-goes-back-to-where-its-focus-came-from', () => {
+    const page = open('https://a.test/');
+    ask('https://a.test');
+    const palette = (first: 'uncovered' | 'covered') => () => {
+      press('k');
+      controller.setPageBounds(COVERED);
+      if (first === 'uncovered') controller.setPageBounds(PAGE);
+      controller.focusPage();
+      controller.find.open();
+      controller.setPageBounds(PAGE);
+    };
+    const ways: [string, () => void][] = [['Mod+F', () => press('f')], ['the palette', palette('uncovered')], ['the palette, still there', palette('covered')]];
+    const origins: [string, () => void, () => boolean][] = [
+      ['the page', () => (page.contents.takeFocus(), floats[0]!.contents.takeFocus()), () => page.contents.focused],
+      ['the chrome', () => (pressChrome(), floats[0]!.contents.takeFocus()), () => chrome.focused],
+      ['the Address Bar', () => (pressChrome(), controller.enterFloating!('start')), () => chrome.focused],
+    ];
+    for (const [way, find] of ways)
+      for (const [origin, enter, back] of origins) {
+        draw();
+        enter();
+        expect(floats[0]!.contents.focused, `${origin}, ${way}`).toBe(true);
+        const asked = controller.getState().focusAddressBarSeq;
+        find();
+        // (The card is laid out anew under Find's field: it is out of the window until then.)
+        draw();
+        expect(state(), `${origin}, ${way}`).toMatchObject({ find: { tabId: activeId() }, prompt: { origin: 'https://a.test' } });
+        expect(floats[0]!.contents.focused, `${origin}, ${way}: Find has it`).toBe(true);
+        controller.floating.closeFind(activeId());
+        expect(back(), `${origin}, ${way}: closed`).toBe(true);
+        expect(controller.getState().focusAddressBarSeq > asked, `${origin}, ${way}`).toBe(origin === 'the Address Bar');
+      }
+  });
+
   test('left-on-purpose-it-is-not-given-back', () => {
     const page = open('https://a.test/');
     press('f');
