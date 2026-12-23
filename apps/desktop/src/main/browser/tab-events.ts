@@ -103,9 +103,17 @@ export function wireTabView(tab: Tab, view: TabView, ctx: TabEventContext): () =
     // An SPA route change: a new URL to audit (after the state refresh above saw it).
     ctx.pageSettled(tab, 'in-page');
   });
-  listen('did-finish-load', () => {
+  /** A document committed and its load has not ended. */
+  let unsettled = false;
+  const settled = (): void => {
+    unsettled = false;
     ctx.refresh(tab);
     ctx.pageSettled(tab, 'load');
+  };
+  listen('did-finish-load', settled);
+  // A load that was stopped has no `did-finish-load`: the page stays as far as it came.
+  listen('did-stop-loading', () => {
+    if (unsettled) settled();
   });
   listen('page-favicon-updated', (_event: unknown, icons: string[]) => {
     if (!tab.documentSeq || tab.crashed || tab.error || !Array.isArray(icons)) return;
@@ -129,6 +137,7 @@ export function wireTabView(tab: Tab, view: TabView, ctx: TabEventContext): () =
     // Loading what was open at the last launch (its saved URL) is not a new visit.
     const restoring = tab.restored !== null && url === tab.restored.url;
     tab.documentSeq += 1;
+    unsettled = true;
     delete tab.favicon;
     tab.error = null;
     tab.restored = null;

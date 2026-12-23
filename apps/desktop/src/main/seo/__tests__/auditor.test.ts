@@ -380,6 +380,30 @@ describe('auditor', () => {
     expect(audit().status).toBe('ready');
   });
 
+  test('a-load-that-was-stopped-is-audited', async () => {
+    const contents = load(A);
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
+    runs[0]!.resolve(rawSnapshot(A));
+    await flush();
+    // Reloaded, and stopped before its end: no `did-finish-load`. What there is of the page is audited.
+    commit(contents, A, 'Again');
+    contents.emit('did-fail-load', fakeEvent(), -3, 'ERR_ABORTED', A, true);
+    contents.emit('did-stop-loading');
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
+    expect(runs).toHaveLength(2);
+    runs[1]!.resolve(rawSnapshot(A));
+    await flush();
+    expect(audit().status).toBe('ready');
+    // A load that ended has its audit already: that it stops loading, now or after more of it came, asks for none.
+    contents.emit('did-stop-loading');
+    commit(contents, A, 'Once more');
+    contents.emit('did-finish-load');
+    contents.emit('did-stop-loading');
+    contents.emit('did-stop-loading');
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS + AUDIT_MAX_WAIT_MS);
+    expect(runs).toHaveLength(3);
+  });
+
   test('audit-timeout-is-unavailable', async () => {
     load(A);
     await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
