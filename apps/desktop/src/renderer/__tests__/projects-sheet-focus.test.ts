@@ -1080,9 +1080,11 @@ describe('projects-writes-outlive-the-view', () => {
     noRefresh();
     const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
     env.IS_REACT_ACT_ENVIRONMENT = false;
+    let pressed = false;
     const free = new MutationObserver(() => {
       if ($(button)?.getAttribute('aria-disabled') !== null) return;
       free.disconnect();
+      pressed = true;
       $(button)!.click();
     });
     free.observe($(button)!, { attributes: true, attributeFilter: ['aria-disabled'] });
@@ -1091,7 +1093,9 @@ describe('projects-writes-outlive-the-view', () => {
     free.disconnect();
     env.IS_REACT_ACT_ENVIRONMENT = true;
     await flush();
-    for (const call of fakes[fake].mock.calls) expect(call).toEqual(sent);
+    // Nothing to save now (a site, a retention), or saved again as it is.
+    expect(fakes[fake].mock.calls, `${pressed} pressed`).toEqual(pressed ? [sent, sent] : [sent]);
+    expect(pressed).toBe(view === 'overview');
   });
 
   test('a check via the API that fails after the sheet was closed: the sheet open now says so, by name over another project', async () => {
