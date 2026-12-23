@@ -244,6 +244,9 @@ test('rankings-ten-competitors', async () => {
     await expect(page.locator(`[data-testid="projects-competitor"][data-domain="${domain}"]`)).toBeVisible();
   }
   try {
+    // Wide enough for the SEO Sheet beside the Agent Panel: a runner's own window may not be.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBe(1280);
     if (!agentWasOpen) await page.getByTestId('agent-toggle').click();
     await expect(panel).toHaveAttribute('data-open', 'true');
     for (const size of [{ width: 1280, height: 800 }, { width: NARROW_WINDOW.width, height: 600 }]) {
