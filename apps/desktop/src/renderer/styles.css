@@ -5870,21 +5870,9 @@ input {
   font-weight: 600;
 }
 
-/* The preview pane says these for the selected row; a palette without the pane shows them here. */
-.palette-option-detail,
+/* The preview pane says it for the selected row; a narrow pane has no room for it, so the row does. */
 .palette-option-group {
   display: none;
-}
-
-.palette-option-detail {
-  overflow: hidden;
-  color: var(--text-muted);
-  font: var(--text-small);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.palette-option-group {
   flex: none;
   color: var(--text-faint);
   font: var(--text-small);
@@ -6059,9 +6047,8 @@ input {
   display: none;
 }
 
-/* Without the preview pane (command-palette.css) a row says its detail and its group itself. */
+/* The narrow preview pane (command-palette.css) has words only: a row says its group itself. */
 @container palette (max-width: 540px) {
-  .palette-option-detail,
   .palette-option-group {
     display: block;
   }

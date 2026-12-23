@@ -227,6 +227,57 @@ test('palette-sits-above-the-page-view', async () => {
   }
 });
 
+test('palette-narrow-says-what-a-command-sends', async () => {
+  const pageUrl = `${site.origin}/page`;
+  await go(pageUrl);
+  await contentsIdAt(pageUrl);
+  const preview = page.getByTestId('command-palette-preview');
+  // Zoomed, as above, until the palette is too narrow for two columns.
+  const chrome = (zoom: number) => app.evaluate(({ BrowserWindow }, zoom) => BrowserWindow.getAllWindows()[0]!.webContents.setZoomFactor(zoom), zoom);
+  const cssWidth = await page.evaluate(() => innerWidth);
+  try {
+    if ((await sidebar().getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
+    await chrome(cssWidth / 700);
+    await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(702);
+    await press('chrome', 'K', ['mod']);
+    await input().fill('audit this page');
+    const skill = page.locator('[data-testid="command-palette-option"][data-action="agent.skill.audit-this-page"]');
+    await expect(skill).toBeVisible();
+    for (let step = 0; step < 12 && (await activeOption().getAttribute('data-action')) !== 'agent.skill.audit-this-page'; step += 1) await input().press('ArrowDown');
+    await expect(activeOption()).toHaveAttribute('data-action', 'agent.skill.audit-this-page');
+    expect(await palette().evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(540);
+    // Before it runs: what goes to the AI provider, on screen without scrolling, with the row above it.
+    const disclosure = preview.getByText('Sends your AI provider this page’s address, with any query string');
+    await expect(disclosure).toBeVisible();
+    const inside = await disclosure.evaluate((el) => {
+      // Up to the title; a line more may need a scroll in the shortest palette, and the foot says so.
+      const range = document.createRange();
+      range.setStart(el.firstChild!, 0);
+      range.setEnd(el.firstChild!, el.textContent!.indexOf('and its title.') + 'and its title.'.length);
+      const words = range.getBoundingClientRect();
+      const pane = el.closest('[data-testid="command-palette-preview"]')!.getBoundingClientRect();
+      const row = document.querySelector('[data-testid="command-palette-option"][data-active="true"]')!.getBoundingClientRect();
+      return { words: words.top >= pane.top && words.bottom <= pane.bottom && words.left >= pane.left && words.right <= pane.right, row: row.bottom <= pane.top + 0.5 };
+    });
+    expect(inside).toEqual({ words: true, row: true });
+    const end = () => preview.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+    if ((await end()) > 1) {
+      await expect(page.getByTestId('command-palette-scroll-hint')).toBeVisible();
+      for (let step = 0; step < 6; step += 1) await input().press('Alt+ArrowDown');
+      await expect.poll(end).toBeLessThanOrEqual(1);
+    }
+    // The pane keeps its height from command to command, so no row moves under the pointer.
+    const height = async () => (await preview.boundingBox())!.height;
+    const before = await height();
+    await input().fill('zoom');
+    await expect(preview).toContainText('and is remembered.');
+    expect(await height()).toBe(before);
+    await input().press('Escape');
+  } finally {
+    await chrome(1);
+  }
+});
+
 test('palette-opens-beside-the-devtools-drawer', async () => {
   await go(`${site.origin}/page`);
   await contentsIdAt(`${site.origin}/page`);

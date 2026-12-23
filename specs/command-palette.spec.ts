@@ -88,7 +88,7 @@ export const PALETTE_TOO_SHORT_MESSAGE = 'The window is too short for the comman
  * `description` (`PALETTE_DESCRIPTION_MAX_CHARS`); one that changes a value may show it now and after
  * (zoom, on `ZOOM_FACTORS`), and a copy the text it would put on the clipboard: its first
  * `PALETTE_PREVIEW_MAX_LINES` lines and `PALETTE_PREVIEW_MAX_CHARS` characters, `PALETTE_PREVIEW_CUT_NOTE`
- * under a longer one. In a palette too narrow for it the pane goes and each row has its second line back.
+ * under a longer one. In a palette too narrow for two columns the pane is under the list, with its words only.
  */
 export const PALETTE_DESCRIPTION_MAX_CHARS = 200;
 export const PALETTE_PREVIEW_MAX_CHARS = 400;

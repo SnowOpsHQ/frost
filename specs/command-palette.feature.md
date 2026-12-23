@@ -66,8 +66,9 @@ named test.
   session ends with frost) and the key that undoes it. A copy shows the text it would copy, built by the
   functions main copies with. The pane is the selected option's accessible description. It holds no
   control, and a press in it keeps focus in the search box; Alt+↑/↓ scroll it, a hint in the foot says so while
-  it holds more than it shows, and another command or text starts at its top. In a narrow palette it goes, and each row has
-  its second line back (its detail, else its description).
+  it holds more than it shows, and another command or text starts at its top. In a palette too narrow for
+  two columns the pane is under the list: every word stays (a command that sends something says so before it runs),
+  the name, the scale and the facts go, and its height is the same for every command, so no row moves.
 - **Few matches leave no empty list.** Under a query's matches ("Matches"), related commands fill the
   list up to `PALETTE_RELATED_FILL` rows: the ones available now in the best match's group (Page and
   Audit count as one). They never come before a match, the count says matches only, and a query that
@@ -333,6 +334,9 @@ named test.
   sidebar on it, and the palette is gone.
 - **Scenario: palette-copy-writes-main-clipboard** — "Copy title" puts the audit's title on the
   system clipboard (read in main), and a status line says so.
+- **Scenario: palette-narrow-says-what-a-command-sends** — in a palette of 540px or less, "Run skill: Audit this page"
+  shows under the list, inside the pane, that it sends the AI provider the page's address with its query and its title;
+  the pane keeps its height from command to command.
 - **Scenario: palette-previews-the-effect** — with "Zoom in" selected the pane shows 100% → 110%, the
   page's host and both keys; running it zooms to 110 %. Moving to "Zoom out" shows 100% → 90%. A press
   in the pane leaves the palette open with the search box focused. The page's bounds never change while

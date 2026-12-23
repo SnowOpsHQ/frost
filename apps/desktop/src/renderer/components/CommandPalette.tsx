@@ -26,7 +26,6 @@ import { paletteSections, rankActions, relatedActions, type RankedAction } from 
 import { pushRecent, readRecents, writeRecents } from '../palette/recents';
 import { focusFell, pageFocus } from '../page-focus';
 import { paletteRegistry, registerPaletteActions, type PaletteAction, type PaletteConfirm, type PaletteContext, type PalettePreview, type PanelJump } from '../palette/registry';
-import { isolatedTooltip } from '../seo-view';
 import { exportPaletteSources } from '../export-palette';
 import '../command-palette.css';
 
@@ -110,11 +109,10 @@ function wordsOf(action: PaletteAction, ctx: PaletteContext): { readonly descrip
   };
 }
 
-/** One option row. Its second line shows only where the preview pane does not (a narrow palette). */
+/** One option row. The preview pane says what it does. */
 function Option({
   id,
   item,
-  ctx,
   selected,
   showGroup,
   previewId,
@@ -123,7 +121,6 @@ function Option({
 }: {
   readonly id: string;
   readonly item: RankedAction<PaletteAction>;
-  readonly ctx: PaletteContext;
   readonly selected: boolean;
   readonly showGroup: boolean;
   readonly previewId: string;
@@ -131,8 +128,6 @@ function Option({
   readonly onRun: () => void;
 }) {
   const { action } = item;
-  const words = wordsOf(action, ctx);
-  const detail = words.detail ?? words.description;
   return (
     <div
       id={id}
@@ -155,11 +150,6 @@ function Option({
         <span className="palette-option-label">
           <Highlighted label={action.label} indices={item.indices} />
         </span>
-        {detail ? (
-          <bdi className="palette-option-detail" dir="auto" title={isolatedTooltip(detail)} data-testid="command-palette-detail">
-            {detail}
-          </bdi>
-        ) : null}
       </span>
       {showGroup ? <span className="palette-option-group">{GROUP_LABELS[action.group]}</span> : null}
       {action.shortcut ? <kbd className="palette-kbd">{shortcutLabel(action.shortcut, MAC)}</kbd> : null}
@@ -529,7 +519,6 @@ export function CommandPalette({
           key={item.action.id}
           id={optionId(at)}
           item={item}
-          ctx={ctx}
           selected={at === current}
           showGroup={showGroup}
           previewId={previewId}
