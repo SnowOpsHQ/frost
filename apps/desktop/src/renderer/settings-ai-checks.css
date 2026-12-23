@@ -1,8 +1,8 @@
 /* The Settings view's AI checks section (Phase 9 Task 11; specs/ai-checks.feature.md, UI): the three
-   modes as radio rows on the Telemetry section's row style (`settings.css`). Bundled and served from
+   modes as radio rows of one row card (`surfaces.css`). Bundled and served from
    app:// (CSP style-src 'self'): no inline styles. */
 
-.settings-ai-checks .settings-toggle {
+.settings-ai-checks .row-card-row {
   padding: 0;
 }
 

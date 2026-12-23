@@ -6,8 +6,8 @@ The example article belongs to a website. No fixture text, pictures or scores sh
 
 ## App Settings
 
-- **Scenario: theme-follows-system-until-overridden** — The App Settings header always offers
-  a labelled Theme control with System (default), Light and Dark, including a signed-out or
+- **Scenario: theme-follows-system-until-overridden** — App Settings › Appearance always offers
+  a labelled Theme choice with System (default), Light and Dark, including a signed-out or
   unconfigured installation. Changing it immediately applies the matching Signal tokens and
   native control colour scheme across the chrome, including sheets, without navigating or changing
   a site's preferred colour scheme. System follows subsequent OS changes. A fixed choice ignores them.
@@ -33,7 +33,8 @@ The example article belongs to a website. No fixture text, pictures or scores sh
   the next action. Emphasise matches with type. Show the Settings gear on a charcoal tile when active.
   Keep selected text, the active tab line and keyboard focus neutral throughout the Workspace.
   Keyboard focus has a separate two-pixel ring with a gap. Preserve outlines in forced colours.
-- **Scenario: relief-theme-menu** — The Theme control in App Settings keeps native select semantics.
+- **Scenario: relief-settings-menu** — A select in App Settings (a location's proxy type, the search
+  results provider) keeps native select semantics.
   In the open menu, a raised row and trailing check show the saved choice while hover uses a flat
   grey fill. Arrow keys move focus, Enter commits, and Escape cancels without closing App Settings.
   Use the system picker in forced colours. Keep selection changes immediate under reduced motion.

@@ -26,6 +26,7 @@
  *   this table or imports `ai-answers*` or `main/ai-search/**`.
  */
 import { DATA_SPEND_NOTE, LEGAL_GATE_NOTE } from './data-sources.spec';
+import { parseWebUrl } from './web-url.spec';
 import { AI_SEARCH_LIMITS, AI_SEARCH_UNAVAILABLE_MESSAGES, type AiSearchUnavailableReason } from './ai-search.spec';
 
 // ---- Storage --------------------------------------------------------------------------------------
@@ -69,6 +70,15 @@ export const AI_ANSWERS_LIMITS = {
   /** A list row's preview of the answer text (characters). */
   previewChars: 240,
 } as const;
+
+/**
+ * The host a citation's URL cites (`''`: not a web page, or longer than a host name can be). The one rule for the
+ * stored domains, the list's `citedHosts` and an open answer, so none marks a domain another does not.
+ */
+export function citedHostOf(url: string): string {
+  const host = parseWebUrl(url)?.hostname ?? '';
+  return host.length <= AI_ANSWERS_LIMITS.maxDomainChars ? host : '';
+}
 
 // ---- Retention (`app_settings`, `0005_app_settings`; no migration) -------------------------------
 
@@ -162,11 +172,15 @@ export type AiSearchSettingResult = (typeof AI_SEARCH_SETTING_RESULTS)[number];
 
 // ---- The view's words ---------------------------------------------------------------------------
 
+/** Source marks a row of the answers table shows, at most (its column holds this many and the count of the rest). */
+export const AI_ANSWER_MARKS_SHOWN = 4;
+
 export const AI_ANSWERS_VIEW_TEXT = {
   title: 'AI answers',
   close: 'Close AI answers',
   askTitle: 'Ask AI engines',
   queryLabel: 'Question',
+  queryPlaceholder: 'Ask AI engines a question',
   engineLabel: 'Engine',
   defaultEngineChoice: 'The default engine',
   ask: 'Ask…',
@@ -175,10 +189,19 @@ export const AI_ANSWERS_VIEW_TEXT = {
   /** Shown before anything is sent (the cost note first). */
   costNote: `${DATA_SPEND_NOTE} The question is sent as typed, through your own API key. No approval card: asking here is your own action.`,
   answersTitle: 'Answers',
+  sourcesColumn: 'Sources',
+  positionColumn: 'Your position',
   noAnswers: 'No AI answers kept yet.',
+  /** The kept answers could not be read. */
+  listUnread: 'The AI answers could not be read.',
+  /** Beside answers read earlier, until a read works again. */
+  listStale: 'The last read failed, so these answers may be out of date.',
+  settingsUnread: 'The AI answer settings could not be read.',
+  answerUnread: 'That answer could not be read. It may no longer be kept.',
   more: 'Show more',
   refresh: 'Refresh',
   delete: 'Delete',
+  deleteAnswer: 'Delete answer',
   deleteConfirm: 'Delete this answer?',
   deleteAll: 'Delete all',
   deleteAllConfirm: 'Delete every kept AI answer? This cannot be undone.',
@@ -207,5 +230,6 @@ export const AI_ANSWERS_VIEW_TEXT = {
   noCitations: 'No sources given.',
   domainsTitle: 'Cited domains',
   watched: 'watched',
+  watchedTag: 'Watched',
   truncated: 'The answer was cut to fit.',
 } as const;

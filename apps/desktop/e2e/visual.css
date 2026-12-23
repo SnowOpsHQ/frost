@@ -59,10 +59,10 @@
   white-space: nowrap !important;
 }
 
-/* AI answers: a pick's line and the shown answer's line name the answer's date and time (its engine, how
-   it was asked and its sources beside them), so either could wrap to a different number of lines from
+/* AI answers: a row's time and the open answer's line (its engine and how it was asked beside its time)
+   name the answer's date and time, so either could wrap to a different number of lines from
    one day to the next: one clipped line each (a block row of its own). */
-.ai-answers-pick .ai-answers-note,
+.ai-answers-when,
 [data-testid='ai-answer-meta'] {
   overflow: hidden !important;
   color: transparent !important;
