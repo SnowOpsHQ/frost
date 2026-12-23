@@ -208,6 +208,9 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
 - Collapsing the panel from inside it moves focus to the open panel's rail item. What the reader opened, the
   scroll position and the focus over an audit, a reload and a visit to another panel: `surface-parts.feature.md`,
   The SEO Sheet's frame.
+- **Scenario: rail-scroll-hands-the-focus-on** (`seo-rail.test.ts`) — when the window grows until every rail item
+  fits, the scroll button goes: focus on it moves to the open panel's item, else the last one in view. Focus
+  elsewhere stays.
 
 ## End to end (`apps/desktop/e2e/seo-sidebar.e2e.ts`, loopback pages)
 - **Scenario: good-page-scores-high** — a well-formed page scores at least 90 (band `good`) with no
