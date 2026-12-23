@@ -575,14 +575,17 @@ test('page-header-heads-the-page-sheet', async () => {
 });
 
 /**
- * How far the address bar starts from the page sheet: 0, also where the row has no room for that (named rail, caption
- * buttons) and the address bar moves left of it at its minimum width (tabs.feature.md, The chrome row: Width, step 2).
+ * How far the address bar starts from the page sheet: 0, also where the row has no room for that and says which way it
+ * gives (tabs.feature.md, The chrome row: Width, step 2): left of it with the address bar at its minimum width (named rail,
+ * caption buttons), right of it with the tools as close together as they get (traffic lights, a sheet under its minimum).
  */
 const addressOffset = () =>
   page.evaluate((min) => {
     const address = document.querySelector('.address')!.getBoundingClientRect();
     const off = Math.round(address.left - document.querySelector('.page-sheet')!.getBoundingClientRect().left);
-    return off < 0 && Math.round(address.width) === min ? 0 : off;
+    const [panels, tools] = [...document.querySelectorAll('.nav-buttons > .nav-group')].map((group) => group.getBoundingClientRect());
+    const together = Math.round(tools!.left - panels!.right) === 24;
+    return (off < 0 && Math.round(address.width) === min) || (off > 0 && together) ? 0 : off;
   }, ADDRESS_MIN_WIDTH_PX);
 
 test('address-bar-starts-with-the-page', async () => {

@@ -67,6 +67,8 @@ Phase 1 Task 2. Each scenario maps to one named test.
       is too narrow for the docks' minimums and the sheet is drawn narrower than its own; the panel
       buttons keep the row's start and the page navigation ends beside the address bar. Closed, the address
       bar follows the page navigation, `--space-6` after the panel buttons. (Was centred between the groups.)
+      The tools come first here too: where the page starts before they can end (the traffic lights, beside a
+      SEO Sheet drawn under its minimum), the address bar starts right after them, a little right of the page's edge.
     - The row's fixed part is `CHROME_ROW_FIXED_PX` (304px). The room between the two groups, the one before
       the Agent Panel toggle and what the address bar leaves are the row's own room to drag by; there are
       no spacer elements.
