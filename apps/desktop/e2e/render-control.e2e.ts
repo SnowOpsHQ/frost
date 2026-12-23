@@ -753,6 +753,8 @@ test('notes-row-never-widens-the-page-sheet', async () => {
       sheet: Math.round(document.querySelector('.page-sheet')!.getBoundingClientRect().width),
       seo: Math.round(document.querySelector('.seo-panel')!.getBoundingClientRect().width),
     }));
+  // The rail drops its names in so narrow a window: the panel has its width only then.
+  await expect(page.getByTestId('seo-sidebar')).toHaveAttribute('data-rail', 'icons');
   await expect.poll(async () => (await widths()).sheet).toBe(PAGE_MIN_WIDTH);
   const before = await widths();
   // A crawler profile and cookies off, not reloaded: the notes row opens with three cells, then with its

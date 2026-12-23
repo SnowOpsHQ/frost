@@ -417,9 +417,14 @@ describe('auditor', () => {
     expect(audit().status).toBe('ready');
     // A load that ended has its audit already: that it stops loading, now or after more of it came, asks for none.
     contents.emit('did-stop-loading');
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS + AUDIT_MAX_WAIT_MS);
+    expect(runs).toHaveLength(2);
     commit(contents, A, 'Once more');
     contents.emit('did-finish-load');
     contents.emit('did-stop-loading');
+    contents.emit('did-stop-loading');
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS + AUDIT_MAX_WAIT_MS);
+    expect(runs).toHaveLength(3);
     contents.emit('did-stop-loading');
     await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS + AUDIT_MAX_WAIT_MS);
     expect(runs).toHaveLength(3);

@@ -19,14 +19,17 @@ import { BUSY_PAGE, collectedSnapshot } from '../../../../../packages/seo-core/s
 
 const rerunAudit = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
 const checkLinks = vi.hoisted(() => vi.fn(() => Promise.resolve('page-changed')));
+/** What main answers of the AI checks; nothing comes unless a test has it. */
+const ai = vi.hoisted(() => ({ answer: (_since: number) => new Promise<unknown>(() => undefined) }));
 /** The page's stored notes; none come unless a test has some. */
 const notes = vi.hoisted(() => ({ answer: () => new Promise<unknown>(() => undefined) }));
 vi.mock('../ipc', () => {
   const never = () => new Promise<never>(() => undefined);
   const procedure: unknown = new Proxy(() => undefined, { get: (_target, key) => (key === 'then' ? undefined : key === 'query' || key === 'mutate' ? never : procedure) });
   const content = new Proxy({}, { get: (_target, key) => (key === 'getNotes' ? { query: () => notes.answer() } : (procedure as Record<PropertyKey, unknown>)[key]) });
-  const checks = new Proxy({}, { get: (_target, key) => (key === 'checkLinks' ? { mutate: checkLinks } : (procedure as Record<PropertyKey, unknown>)[key]) });
-  const ipc = new Proxy({}, { get: (_target, key) => (key === 'then' ? undefined : key === 'content' ? content : key === 'checks' ? checks : (procedure as Record<PropertyKey, unknown>)[key]) });
+  const checks = new Proxy({}, { get: (_target, key) => (key === 'checkLinks' || key === 'checkHreflang' ? { mutate: checkLinks } : (procedure as Record<PropertyKey, unknown>)[key]) });
+  const aiChecks = new Proxy({}, { get: (_target, key) => (key === 'watch' ? { query: ({ sinceVersion }: { sinceVersion: number }) => ai.answer(sinceVersion) } : key === 'checkNow' ? { mutate: checkLinks } : (procedure as Record<PropertyKey, unknown>)[key]) });
+  const ipc = new Proxy({}, { get: (_target, key) => (key === 'then' ? undefined : key === 'content' ? content : key === 'checks' ? checks : key === 'aiChecks' ? aiChecks : (procedure as Record<PropertyKey, unknown>)[key]) });
   return { ipc, actions: new Proxy({ rerunAudit }, { get: (target, key) => (key === 'then' ? undefined : key === 'rerunAudit' ? target.rerunAudit : never) }) };
 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -422,6 +425,44 @@ describe('a-refused-check-keeps-its-button', () => {
     await show(ready(2));
     expect(document.activeElement).toBe(button());
     expect(button().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  test('or what opens the disclosure it is in, closed again in a new document', async () => {
+    await show(ready(1), 'indexability');
+    const check = () => all('.seo-hreflang-checks button')[0]!;
+    await click(check().closest('details')!.querySelector('summary')!);
+    expect(check().closest('details')!.open).toBe(true);
+    await click(check());
+    documentSeq = 2;
+    await show(PENDING);
+    await show(ready(2));
+    const row = check().closest('details')!;
+    expect(row.open).toBe(false);
+    expect(document.activeElement).toBe(row.querySelector('summary'));
+  });
+
+  test('that comes later than its panel, unless the reader has moved', async () => {
+    for (const goes of [false, true]) {
+      documentSeq = 1;
+      const check = () => one('ai-checks-check');
+      let answer = (): void => undefined;
+      const idle = { version: 1, tabId: 1, mode: 'on-request', model: { route: 'byok-anthropic', modelId: 'anthropic/claude-sonnet-5-5' }, url: PAGE.url, check: { status: 'idle' } };
+      ai.answer = (since) => new Promise((resolve) => since < 1 && (answer = () => resolve(idle)));
+      const answered = () => act(async () => { answer(); await settle(); });
+      await show(ready(1), 'overview');
+      await answered();
+      await click(check());
+      documentSeq = 2;
+      await show(PENDING);
+      await show(ready(2));
+      expect(check()).toBeNull();
+      expect(document.activeElement).toBe(one('seo-rerun'));
+      if (goes) one('seo-address').focus();
+      await answered();
+      expect(check()).not.toBeNull();
+      expect(document.activeElement).toBe(goes ? one('seo-address') : check());
+      await show(ready(2), 'images');
+    }
   });
 
   test('not when the reader went elsewhere, ran an audit or opened another panel meanwhile', async () => {
