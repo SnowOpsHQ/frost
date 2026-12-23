@@ -34,4 +34,12 @@ Follow [`CONTRIBUTING.md`](CONTRIBUTING.md): it has the full rules, the checks C
 
 ## Desktop releases
 
-For every new frost release, publish the verified GitHub Release and update the website downloads unless the user explicitly requests a draft or a local build only. Follow the [desktop release steps](apps/desktop/README.md#releasing-from-github-actions), including protected signing approval. Keep prereleases marked as such. After publication, follow the [website release steps](website/README.md#update-a-download) through deployment and verify the live links.
+For every new frost release, publish the verified GitHub Release and update the website downloads unless the user explicitly requests a draft or a local build only. Follow the [desktop release steps](apps/desktop/README.md#releasing-from-github-actions). Keep prereleases marked as such. After publication, follow the [website release steps](website/README.md#update-a-download) through deployment and verify the live links.
+
+Agents may approve the protected **macos-release** signing deployment themselves once all of these hold for the exact tagged commit:
+
+- It is on `main`, and every pull request in the release was reviewed and has no open findings.
+- **CI passed** is green on the tag's run.
+- You have reviewed the tag, commit, workflow and signing code as the release steps describe.
+
+If any of them fails or can't be confirmed, leave the deployment waiting and tell the user what is missing.
