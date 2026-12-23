@@ -3,7 +3,7 @@ import type { SeoSeverity } from '@app/specs/seo-rules.spec';
 import { formatCount } from './seo-view';
 
 // The words and the mark for a page's audit summary, the same on every surface that shows one (the Chrome
-// Row, the Tab Strip, the Status Bar and the Start View; spec `audit-summary.feature.md`, One wording). Pure.
+// Row, the Tab Strip, the Status Bar, the Start View and History; spec `audit-summary.feature.md`, One wording). Pure.
 
 /** The `StatusMark` status: the worst severity while there is something to fix, else a pass. */
 export function auditMark({ toFix, worst }: PageAuditSummary): SeoSeverity | 'pass' {

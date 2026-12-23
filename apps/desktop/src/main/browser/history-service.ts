@@ -1,5 +1,5 @@
 import type { HistoryRepository, HistorySettings, SettingsRepository } from '@app/db';
-import type { HistoryService, SettingsService } from '@app/ipc-contract';
+import type { HistoryPageAnswer, HistoryService, SettingsService } from '@app/ipc-contract';
 import {
   DEFAULT_HISTORY_KEEP_PROJECT_PAGES,
   DEFAULT_HISTORY_RETENTION,
@@ -135,7 +135,7 @@ export function createHistoryService(options: HistoryServiceOptions): MainHistor
     applyRetention,
     stop,
     list: (query, after, limit, projectId) =>
-      guarded('read', () => fresh(() => options.history.list({ query, after, ...(limit === undefined ? {} : { limit }), ...(projectId === undefined ? {} : { projectId }) })), { visits: [], next: null }),
+      guarded<HistoryPageAnswer>('read', () => fresh(() => options.history.list({ query, after, ...(limit === undefined ? {} : { limit }), ...(projectId === undefined ? {} : { projectId }) })), { visits: [], next: null, unread: true }),
     jumpBackIn: () => guarded('read', () => fresh(() => options.history.jumpBackIn()), { mostVisited: [], recent: [] }),
     remove: (url) => guarded('delete', () => options.writer.deleteVisit(url), false),
     clearAll() {

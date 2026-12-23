@@ -9,6 +9,7 @@ import path from 'node:path';
 import { expect, test, type ConsoleMessage, type ElectronApplication, type Page } from '@playwright/test';
 import { CHATGPT_E2E_SWITCH, type ChatgptE2eSeam } from '@app/specs/agent-chatgpt-e2e.schema';
 import { CHATGPT_FORBIDDEN_BODY_FIELDS } from '@app/specs/agent-chatgpt.spec';
+import { AGENT_POLISH_TEST_IDS } from '@app/specs/agent-panel.spec';
 import type { AiCheckOutput } from '@app/specs/ai-checks.schema';
 import { AI_CHECKS_COPY, AI_CHECKS_ENABLE_PROMPT } from '@app/specs/ai-checks.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
@@ -87,6 +88,7 @@ async function signInToPlan(): Promise<void> {
   await page.getByTestId('agent-toggle').click();
   await expect(page.getByTestId('agent-panel')).toHaveAttribute('data-open', 'true');
   if (!(await page.getByTestId('agent-settings').isVisible())) await page.getByTestId('agent-settings-toggle').click();
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.modelAction).click();
   await page.getByTestId('agent-route').selectOption('chatgpt');
   await page.getByTestId('agent-chatgpt-sign-in').click();
   await expect(page.getByTestId('agent-chatgpt')).toHaveAttribute('data-state', 'signed-in', { timeout: 20_000 });

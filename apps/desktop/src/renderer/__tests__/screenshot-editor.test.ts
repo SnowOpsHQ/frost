@@ -82,8 +82,12 @@ describe('screenshot editor', () => {
     // Preview pixels to the screenshot's: scaled, rounded, clamped inside it.
     const source = { width: 3_200, height: 2_000 };
     const scale = previewScale(source, { width: 1_600, height: 1_000 });
-    expect(scale).toBe(0.5);
-    expect(previewScale(source, { width: 4_000, height: 2_500 })).toBe(1);
+    expect(scale).toEqual({ x: 0.5, y: 0.5 });
+    expect(previewScale(source, { width: 4_000, height: 2_500 })).toEqual({ x: 1, y: 1 });
+    // A preview's sides are rounded one by one: each has its own scale.
+    const tall = { width: 375, height: 16_384 };
+    const rounded = previewScale(tall, { width: 92, height: 4_000 });
+    expect(toSourcePoint({ x: 46, y: 3_600 }, rounded, tall)).toEqual({ x: 188, y: 14_746 });
     expect(toSourcePoint({ x: 10.3, y: 20.6 }, scale, source)).toEqual({ x: 21, y: 41 });
     expect(toSourcePoint({ x: -5, y: 5_000 }, scale, source)).toEqual({ x: 0, y: 1_999 });
     expect(rectBetween({ x: 40, y: 30 }, { x: 10, y: 20 }, source)).toEqual({ x: 10, y: 20, width: 31, height: 11 });

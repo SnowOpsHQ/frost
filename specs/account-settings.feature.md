@@ -61,9 +61,23 @@ to one named test.
   without a scroll, when the sections shown change (main's late answer leaves one out) or the content
   is resized, so the list always marks a shown section; a section asked for that is still shown stays
   current through either.
+- **What you can change comes first (surface polish, 2026-12-22).** The section list has three captioned
+  groups (`SETTINGS_GROUPS`): General (Account, Appearance, History), Privacy (Telemetry, AI checks) and
+  Search data (Search Console, Data sources, Locations). The sheet keeps that order, so the choices that
+  work in every build lead and the providers a build cannot offer come last; within Data sources a
+  provider that is not available goes after the ones that are. Account keeps the first place where a
+  build has it, so the gear still lands on the top. The theme leaves the header for Appearance, a
+  radio group in a row card. In a narrow sheet the list is one wrapping line and the captions are for
+  assistive technology only. Rows of one section share a card.
+- **Telemetry says what is sent as a list, and what applies to both once (2026-12-22).** Each switch
+  lists its facts by name: Sent and Never sent (usage), Sent and Scrubbed (errors). No item of the
+  earlier paragraphs is dropped. The IP address is said once, above both switches so that it is read
+  before the first is turned on, and so is the missing endpoint when neither channel has one; when only
+  one lacks it, the note stays beside that switch. Each switch's description names its facts, its note and
+  that line.
 - **Telemetry's "no endpoint" notes are quiet (2026-11-19).** "This build has no endpoint for this, so
   nothing is sent" is information, not a warning (nothing is wrong and nothing is sent): it is muted text
-  under the channel's description (still in the switch's description), not an amber notice. The
+  (still in the switch's description), not an amber notice. The
   run-only notice ("Saved for this run only") stays a notice: it says a choice will not last.
 - **The confirmation cannot be clicked by accident.** Its button says "Confirm sign-in" (not "Sign in"),
   sits inside the confirmation card after Cancel (not where Sign in was), and takes no activation for
@@ -74,9 +88,16 @@ to one named test.
   telemetry switch shows `telemetry.state` and then each `setConsent` answer. Until main has answered the
   section says "Loading…" (no switches); a failed read says so and is retried with backoff. A button
   whose call runs is `aria-disabled` (focus stays on it); nothing changes on screen until main answered.
+  A read that fails after a good one keeps what it showed and says it may be out of date (Telemetry, History,
+  Data sources, Locations).
+- **Focus outlives its control.** A button that goes with what it did (Connect, Cancel, Sign out, Try again)
+  gives focus to its section's heading, never to the page's body, out of reach of Esc; focus the user has
+  moved stays (`hooks/useFocusKept.ts`).
+- **An error says no more than was recorded.** `network` is also a server's 5xx or 429, and `cancelled` any
+  error the browser came back with, so neither message names one cause.
 - **Telemetry copy is derived from what can be sent.** Usage lists every `SPAN_ATTRIBUTE_ALLOWLIST` key
   in plain words (`SPAN_ATTRIBUTE_WORDS`); errors list what `SCRUB_RULES` remove (`SCRUB_RULE_WORDS`).
-  Both say the receiving server sees the IP address, as with any request.
+  The receiving server seeing the IP address, as with any request, is said once for both.
 - **Gestures.** Sign in, the confirmation's button and Connect call `account.signIn`,
   `account.confirmSignIn` and `gsc.connect` from the click itself (main needs a live user gesture in
   the window). A `needs-gesture` answer asks to click again.
@@ -102,11 +123,12 @@ to one named test.
 - `confirm-disarms-on-focus` — the window regaining focus or becoming visible starts the delay again; dispose stops it.
 
 ## Telemetry (`apps/desktop/src/renderer/__tests__/settings-telemetry-view.test.ts`)
-- `telemetry-view-two-toggles-default-off` — usage and errors, each with what is sent, off by default; both say the server sees the IP address.
+- `telemetry-view-two-toggles-default-off` — usage and errors, each with what is sent, off by default; the line above both says once that the server sees the IP address.
 - `telemetry-view-copy-follows-allowlist` — the usage copy names every `SPAN_ATTRIBUTE_ALLOWLIST` key's words and the errors copy every `SCRUB_RULE_IDS` value's; the word tables have exactly those keys.
 - `telemetry-view-reflects-main` — the switches show `consent` exactly; before main's first answer the section is "Loading…" with no switches.
-- `telemetry-view-read-failure` — a failed read shows an error with no switches; retries back off (`settingsRetryDelay`).
-- `telemetry-view-not-configured` — a channel this build has no endpoint for says nothing is sent (the switch still works, the note describes it).
+- `telemetry-view-read-failure` — a failed read shows an error with no switches; retries back off (`settingsRetryDelay`); one after a good read keeps the switches and says they may be out of date.
+- `telemetry-view-not-configured` — a channel this build has no endpoint for says nothing is sent (the switch still works, the note describes it); with neither configured the line above both says it once and neither switch does.
+- `telemetry-switch-is-described` (`settings-telemetry.test.ts`) — each switch is described by every fact, its own note and the line on both, which stands before the first switch.
 - `telemetry-note-is-quiet` (`settings-telemetry.test.ts`) — the "no endpoint" note is muted text in the switch's description, not a notice; the run-only note stays a notice.
 - `telemetry-view-run-only` — `persisted: false` says the choice is saved for this run only.
 
@@ -122,14 +144,17 @@ to one named test.
 
 ## Sections shown and the section list (`apps/desktop/src/renderer/__tests__/settings-nav.test.ts`)
 - `settings-sections-left-out-when-unconfigured` — every section shows while main has not answered or says it is configured; Account is left out once the account is `unconfigured`, Search Console once it is not `configured`, and the rest keep `SETTINGS_SECTIONS` order.
+- `settings-sections-are-grouped` — the list has three named groups holding every shown section once, in the sheet's order; a section left out leaves its group, and the captions are its group's name.
+- `settings-theme-is-a-choice` — Appearance's Theme is a radio group of System, Light and Dark showing the saved choice; choosing one applies it at once and checks it alone. The header has no theme control.
 - `settings-request-lands-on-a-shown-section` — a request for a shown section lands there; one for a left-out section lands on the first shown one.
 - `settings-section-in-view` — the last heading at or above a third of the visible height is current, the first while none is, the last at the end of the scroll; content that does not scroll keeps the first.
-- `settings-sheet-leaves-out-unconfigured` — with accounts `unconfigured` and Search Console not `configured`, the sheet has no Account or Search Console entry or section; the gear's request lands on Data sources (current, its heading focused); a request for Search Console does too.
+- `settings-sheet-leaves-out-unconfigured` — with accounts `unconfigured` and Search Console not `configured`, the sheet has no Account or Search Console entry or section; the gear's request lands on Appearance (current, its heading focused); a request for Search Console does too.
+- `settings-focus-outlives-its-control` — Connect, Cancel, Disconnect and Sign in, each gone once main answered: focus is on the section's heading; focus moved to the list meanwhile stays there.
 - `settings-nav-follows-the-request` — a request marks its section current (`aria-current="true"` on it alone), and a click in the list marks the clicked one.
 - `settings-nav-survives-a-section-leaving` — scrolled (not asked) to Search Console while main has not answered, then main says Search Console is not configured: with no scroll, exactly one shown section is current.
-- `settings-nav-keeps-a-request-through-layout` — Telemetry asked for near the end of the content; Search Console then left out (the content shorter, its scroll clamped) and the content resized (clamped again): Telemetry stays current through both scrolls the layout caused; a scroll by the user afterwards hands the list back to the section in view.
-- `settings-nav-keeps-a-request-when-the-clamp-is-seen-first` — the other ordering of the same layout: Telemetry asked for; the content already shorter and its scroll clamped when the sheet works out the list again for Search Console leaving, the clamp's scroll event only after that; then the content resized with its clamp seen by the resize before its scroll event (a `ResizeObserver` stands in for jsdom's missing one): Telemetry stays current through both; a scroll by the user to the top hands the list back to Account. The one test guards the scroll handler's clamp branch and `recompute`'s pin together, not either alone.
-- `settings-nav-keeps-a-request-through-a-resize-seen-last` — Telemetry asked for, then the content resized and its scroll clamped, the scroll event before the resize is seen: Telemetry stays current; a scroll by the user to the top hands the list back to Account.
+- `settings-nav-keeps-a-request-through-layout` — Locations asked for near the end of the content; Search Console then left out (the content shorter, its scroll clamped) and the content resized (clamped again): Locations stays current through both scrolls the layout caused; a scroll by the user afterwards hands the list back to the section in view.
+- `settings-nav-keeps-a-request-when-the-clamp-is-seen-first` — the other ordering of the same layout: Locations asked for; the content already shorter and its scroll clamped when the sheet works out the list again for Search Console leaving, the clamp's scroll event only after that; then the content resized with its clamp seen by the resize before its scroll event (a `ResizeObserver` stands in for jsdom's missing one): Locations stays current through both; a scroll by the user to the top hands the list back to Account. The one test guards the scroll handler's clamp branch and `recompute`'s pin together, not either alone.
+- `settings-nav-keeps-a-request-through-a-resize-seen-last` — Locations asked for, then the content resized and its scroll clamped, the scroll event before the resize is seen: Locations stays current; a scroll by the user to the top hands the list back to Account.
 - `settings-target-survives-async-content` — keep a requested heading in view as sections finish loading above it. A user scroll releases the request.
 
 ## Opening and closing (`apps/desktop/src/renderer/__tests__/settings-open.test.ts`)
@@ -162,8 +187,8 @@ to one named test.
 - `settings-opens-from-palette-and-menu` — the palette's "Settings" and the menu item (its accelerator Mod+,: a synthetic key never reaches the native menu, so the item is clicked) open the sheet on Account with focus there; Esc and Close close it; History and Settings never show together; "Sign in to frost" is offered while signed out.
 - `settings-opens-from-the-rail-button` — clicking the SEO Rail's gear opens the sheet on Account with focus there; clicking it again with the sheet open asks again (focus returns to Account after moving to another section) and does not close it; Esc closes it.
 - `settings-button-tab-order` — Tab from the preceding SEO Rail control reaches the gear and Shift+Tab returns to it. its name is "Settings" and its title is `SETTINGS_BUTTON.title`.
-- `settings-nav-follows-scroll` — scrolled to the end, History is the current entry (and Account is not); scrolled to Data sources' heading, Data sources is; a click on Locations marks it and focuses its heading.
-- `settings-unconfigured-build` (a second launch with no account service or Search Console client) — the sheet lists no Account or Search Console entry or section; the gear opens it at the top (Data sources current and focused); the palette offers "Settings" but not "Search Console settings".
+- `settings-nav-follows-scroll` — scrolled to the end, Locations is the current entry (and Account is not); scrolled to Data sources' heading, Data sources is; a click on Telemetry marks it and focuses its heading.
+- `settings-unconfigured-build` (a second launch with no account service or Search Console client) — the sheet lists no Account or Search Console entry or section; the gear opens it at the top (Appearance current and focused); the palette offers "Settings" but not "Search Console settings".
 - `settings-sheet-not-covered-by-page` — while Settings shows, the tab's view is zero-high (nothing drawn over the sheet).
 - `settings-sign-in-needs-confirmation` — Sign in opens the authorize page; after the browser leg the view asks "Sign in to frost as <email>?" with the fingerprint the browser shows, the question focused; an immediate click and Enter on "Confirm sign-in" do nothing; Esc does not hide it silently (it cancels, tested in the unit tests); a deliberate click after the delay signs in; then the account shows as active.
 - `settings-telemetry-toggles-follow-main` — the switches start off, show main's answers, and keep their state across a restart on the same profile.

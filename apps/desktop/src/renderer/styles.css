@@ -6825,366 +6825,6 @@ input {
   background: var(--divider);
 }
 
-/* ---- History sheet ---- */
-
-/* Signal (specs/design-tokens.feature.md, The rest of the browser chrome): a --bg-surface sheet, its
-   text on the --text-* tokens (Geist), its controls Settings' (fields and buttons with --e-raised). */
-.page-column[data-history='open'] > .page-area {
-  flex: 0 0 0;
-  height: 0;
-  visibility: hidden;
-}
-
-.history-sheet {
-  flex: 1 1 auto;
-  display: flex;
-  justify-content: center;
-  min-height: 0;
-  overflow: hidden;
-  contain: inline-size;
-  background: var(--bg-surface);
-  font: var(--text-body);
-}
-
-.history {
-  display: flex;
-  flex-direction: column;
-  width: min(var(--history-width), 100%);
-  min-height: 0;
-  container: history / inline-size;
-}
-
-.history-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4);
-  flex: none;
-  padding: var(--space-5) var(--space-5) var(--space-4);
-}
-
-.history-title {
-  margin: 0 var(--space-3) 0 0;
-  font: var(--text-title);
-  letter-spacing: -0.01em;
-}
-
-/* The search: an --h-control pill on --bg-surface with --e-raised; focus rings the whole field. The
-   transparent border is the edge forced colours draw. */
-.history-search {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  flex: 1 1 180px;
-  min-width: 160px;
-  height: var(--h-control);
-  padding: 0 calc(var(--space-4) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  color: var(--text-faint);
-}
-
-.history-search:focus-within {
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-
-.history-search .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
-.history-search-input {
-  flex: 1;
-  min-width: 0;
-  height: 100%;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--text);
-  user-select: text;
-  cursor: text;
-}
-
-.history-search-input::placeholder {
-  color: var(--text-faint);
-}
-
-/* Clear: a secondary button in --danger-ink (it was --danger). */
-.history-clear {
-  height: var(--h-control);
-  padding: 0 calc(var(--space-5) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  color: var(--danger-ink);
-  font-weight: 500;
-  white-space: nowrap;
-  transition: box-shadow var(--dur-fast) var(--ease-out);
-}
-
-.history-clear:hover {
-  box-shadow:
-    inset 0 0 0 var(--h-control) var(--bg-hover),
-    var(--e-raised);
-}
-
-/* Close (--h-control) and a row's actions (--h-chip): circles in --text-muted. */
-.history-close,
-.history-action {
-  display: grid;
-  place-items: center;
-  width: var(--h-control);
-  height: var(--h-control);
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--text-muted);
-  transition: background-color var(--dur-fast) var(--ease-out);
-}
-
-.history-action {
-  width: var(--h-chip);
-  height: var(--h-chip);
-}
-
-.history-close:hover,
-.history-action:hover {
-  background: var(--bg-hover);
-}
-
-.history-action .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
-
-.history-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 0 var(--space-5) var(--space-6);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.history-empty {
-  margin: var(--space-8) 0;
-  color: var(--text-muted);
-  text-align: center;
-}
-
-.history-day + .history-day {
-  margin-top: var(--space-4);
-}
-
-.history-day-label {
-  position: sticky;
-  top: 0;
-  margin: 0;
-  padding: var(--space-3) var(--space-1) var(--space-2);
-  background: var(--bg-surface);
-  color: var(--text-muted);
-  font: var(--text-caps);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.history-rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.history-row {
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: var(--h-field);
-  padding: 0 var(--space-1);
-  border-radius: var(--r-sm);
-}
-
-.history-row:hover {
-  background: var(--bg-hover);
-}
-
-.history-row .history-action {
-  opacity: 0;
-}
-
-.history-row:hover .history-action,
-.history-row:focus-within .history-action {
-  opacity: 1;
-}
-
-/* The time and host: --text-muted (--text-faint is 4.2:1 on a hovered row in dark). The time keeps to
-   one line ("01:36 PM" in Geist needs more than 56px). */
-.history-time {
-  color: var(--text-muted);
-  font: var(--text-small);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.history-open {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  min-width: 0;
-  height: var(--h-control);
-  padding: 0 var(--space-2);
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  text-align: start;
-}
-
-/* --accent-hover: on a hovered row the tint lies over --bg-hover (--accent is 3.84:1 there in dark). */
-.history-monogram {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: var(--h-badge);
-  height: var(--h-badge);
-  border-radius: var(--r-xs);
-  background: var(--accent-soft);
-  color: var(--accent-hover);
-  font: var(--text-micro);
-  letter-spacing: 0.01em;
-}
-
-.history-label {
-  overflow: hidden;
-  color: var(--text);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.history-host {
-  flex: none;
-  max-width: 40%;
-  overflow: hidden;
-  color: var(--text-muted);
-  font: var(--text-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Show more: a secondary button. */
-.history-more {
-  display: block;
-  height: var(--h-control);
-  margin: var(--space-5) auto 0;
-  padding: 0 calc(var(--space-5) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-pill);
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  color: var(--text);
-  font-weight: 500;
-  transition: box-shadow var(--dur-fast) var(--ease-out);
-}
-
-.history-more:hover {
-  box-shadow:
-    inset 0 0 0 var(--h-control) var(--bg-hover),
-    var(--e-raised);
-}
-
-.history-clear {
-  margin-inline-start: auto;
-}
-
-/* A narrow page column: the search takes its own row and rows drop the host. */
-@container history (max-width: 520px) {
-  .history-search {
-    flex-basis: 100%;
-    order: 3;
-  }
-
-  .history-host {
-    display: none;
-  }
-
-  .history-row {
-    grid-template-columns: 60px minmax(0, 1fr) auto auto;
-  }
-}
-
-/* Phase 11 Task 10: the project filter and "Clear history from" a range, under the header. */
-.history-tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) var(--space-4);
-  flex: none;
-  padding: 0 var(--space-5) var(--space-4);
-}
-
-.history-tool {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  min-width: 0;
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
-.history-tool-end {
-  margin-inline-start: auto;
-}
-
-.history-tools .history-clear {
-  margin-inline-start: 0;
-}
-
-/* Settings' select: --h-control at --r-sm with --e-raised. */
-.history-select {
-  min-width: 0;
-  max-width: 220px;
-  height: var(--h-control);
-  padding: 0 calc(var(--space-3) - 1px);
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  background: var(--bg-surface);
-  box-shadow: var(--e-raised);
-  color: var(--text);
-  font: var(--text-body);
-}
-
-/* After the hovers, at their weight. */
-.history-open:focus-visible,
-.history-action:focus-visible,
-.history-close:focus-visible,
-.history-clear:focus-visible,
-.history-more:focus-visible,
-.history-select:focus-visible {
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-
-/* A row's change count (frost's own captures of the page). On a hovered row its tint lies over --bg-hover,
-   where --accent is 3.84:1 in dark: --accent-hover keeps 4.5:1 (as the monogram). */
-.history-changes {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  height: var(--h-badge);
-  padding: 0 var(--space-3);
-  border-radius: var(--r-pill);
-  background: var(--accent-soft);
-  color: var(--accent-hover);
-  font: var(--text-micro);
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-
 /* End of Browser polish */
 
 /* Link and sitemap checks (Phase 2.5 Task 7, specs/seo-checks.feature.md) ------------------------- */
@@ -8910,7 +8550,7 @@ input {
   transition: box-shadow var(--dur-fast) var(--ease-out);
 }
 
-.projects-small-button:hover:where(:not(:disabled)) {
+.projects-small-button:hover:where(:not([aria-disabled='true'])) {
   box-shadow:
     inset 0 0 0 var(--h-chip) var(--bg-hover),
     var(--e-raised);
@@ -8926,15 +8566,16 @@ input {
   color: var(--danger-ink);
 }
 
-/* Disabled: the token sheet's disabled control, --text-faint on --bg-subtle with no shadow (it faded). */
-.projects-small-button:disabled {
+/* Nothing to press, or its call runs (aria-disabled: it stays focusable): the token sheet's disabled
+   control, --text-faint on --bg-subtle with no shadow (it faded). */
+.projects-small-button[aria-disabled='true'] {
   background: var(--bg-subtle);
   box-shadow: none;
   color: var(--text-faint);
   cursor: default;
 }
 
-.projects-small-button:disabled .icon {
+.projects-small-button[aria-disabled='true'] .icon {
   color: currentColor;
 }
 
@@ -8991,13 +8632,6 @@ input {
 .projects-count {
   color: var(--text-faint);
   font-weight: 500;
-}
-
-.projects-capture-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-4);
 }
 
 .projects-check {
@@ -9061,32 +8695,23 @@ input {
   color: var(--accent);
 }
 
-/* During a capture run (disabled; the run's band says why): the disabled ink, label and last-capture
-   line, and no hover tint (after the hover, at its weight); GrayText under forced colours. */
-.projects-entry-open:disabled,
-.projects-entry-open:disabled .projects-entry-label,
-.projects-entry-open:disabled .projects-entry-meta {
+/* During a capture run (aria-disabled; the run's band says why): the disabled ink and no
+   hover tint (after the hover, at its weight); GrayText under forced colours. */
+.projects-entry-open[aria-disabled='true'],
+.projects-entry-open[aria-disabled='true'] .projects-entry-label {
   color: color-mix(in srgb, var(--text-faint) 50%, transparent);
 }
 
-.projects-entry-open:disabled {
+.projects-entry-open[aria-disabled='true'] {
   cursor: default;
 }
 
 @media (forced-colors: active) {
-  .projects-entry-open:disabled,
-  .projects-entry-open:disabled .projects-entry-label,
-  .projects-entry-open:disabled .projects-entry-meta {
+  .projects-entry-open[aria-disabled='true'],
+  .projects-entry-open[aria-disabled='true'] .projects-entry-label {
     border-color: GrayText;
     color: GrayText;
   }
-}
-
-.projects-entry-meta {
-  display: flex;
-  gap: var(--space-3);
-  color: var(--text-muted);
-  font: var(--text-small);
 }
 
 .projects-query-form {
@@ -9158,49 +8783,12 @@ input {
 }
 
 /* A project's retention and disk usage (Retention.tsx). */
-.retention-policy {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.retention-modes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-
-.retention-modes input {
-  accent-color: var(--accent);
-}
-
-.retention-legend {
-  margin-bottom: calc(var(--space-1) / 2);
-  padding: 0;
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
-.retention-value-row,
 .retention-purge-row,
 .retention-compact-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3);
-}
-
-.retention-purge-row,
-.retention-compact-row {
   align-items: center;
-}
-
-.retention-value .projects-input {
-  width: 8em;
+  gap: var(--space-3);
 }
 
 .retention-preview {
@@ -9309,7 +8897,7 @@ input {
     border-color: Highlight;
   }
 
-  .projects-small-button:disabled {
+  .projects-small-button[aria-disabled='true'] {
     border-color: GrayText;
     color: GrayText;
   }
@@ -9681,25 +9269,51 @@ input {
   flex-direction: column;
   gap: var(--space-3);
   width: min(1200px, 100%);
+  min-width: 0;
   min-height: 0;
+  container: shot-editor / inline-size;
   padding: var(--space-5) var(--space-5) var(--space-6);
 }
 
 .shot-editor-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-4);
 }
 
 .shot-editor-title {
+  flex: none;
   margin: 0;
   font: var(--text-heading);
 }
 
-.shot-editor-hint {
-  flex: 1 1 auto;
+/* One line for the hint and, in its place, what the editor has to say. */
+.shot-editor-line {
+  flex: 1 1 0;
+  min-width: 0;
   color: var(--text-muted);
   font: var(--text-small);
+}
+
+.shot-editor-save {
+  flex: none;
+}
+
+/* Beside an open dock in a small window: the line goes under the title, Save and Close. */
+@container shot-editor (width < 480px) {
+  .shot-editor-head {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .shot-editor-title {
+    flex: 1 1 0;
+  }
+
+  .shot-editor-line {
+    flex-basis: 100%;
+    order: 1;
+  }
 }
 
 .shot-editor-tools {
@@ -9710,7 +9324,7 @@ input {
 }
 
 .shot-editor-tool-group {
-  width: 260px;
+  width: min(260px, 100%);
 }
 
 .shot-editor-swatches {
@@ -9794,22 +9408,39 @@ input {
 }
 
 .shot-editor-status {
-  min-height: 1.4em;
   margin: 0;
 }
 
+/* The rest of the sheet: the whole screenshot fits in it (its size container), so the sheet does not
+   scroll unless the window is too short for the least height here. */
 .shot-editor-stage {
-  min-height: 0;
+  display: grid;
+  flex: 1 1 0;
+  place-items: center;
+  min-height: 160px;
+  border-radius: var(--r-md);
+  background: var(--bg-subtle);
+  container-type: size;
+}
+
+/* A very tall screenshot fits the width, and this area scrolls. */
+.shot-editor-stage[data-fit='width'] {
+  overflow: auto;
 }
 
 .shot-editor-canvas {
   display: block;
-  max-width: 100%;
-  height: auto;
-  border: 1px solid var(--divider);
+  max-width: calc(100cqw - 2 * var(--space-5));
+  max-height: calc(100cqh - 2 * var(--space-5));
   border-radius: var(--r-sm);
+  box-shadow: var(--e-ring);
   cursor: crosshair;
   touch-action: none;
+}
+
+.shot-editor-stage[data-fit='width'] > .shot-editor-canvas {
+  max-height: none;
+  margin-block: var(--space-5);
 }
 
 @media (forced-colors: active) {

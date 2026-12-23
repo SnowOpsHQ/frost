@@ -326,9 +326,19 @@ export type CrawlPageListRow = z.infer<typeof CrawlPageListRowSchema>;
 
 const readRefused = z.strictObject({ status: z.literal('refused'), reason: z.enum(CRAWL_READ_REFUSALS) });
 
-/** `crawl.pages`' answer: the rows asked for, from `offset`, and how many pages the filter selects (`total`). */
+/**
+ * All of a run's recorded pages, whatever the filter: how many answered each status (`null`: no answer),
+ * and how many have each pair of robots.txt verdicts. Counts of what the rows hold, each group once.
+ */
+export const CrawlPagesSummarySchema = z.strictObject({
+  statuses: z.array(z.strictObject({ status: CrawlPageRowSchema.shape.status, pages: count })).max(1_000),
+  robots: z.array(z.strictObject({ crawl: z.enum(CRAWL_ROBOTS_VERDICTS), googlebot: z.enum(CRAWL_ROBOTS_VERDICTS), pages: count })).max(CRAWL_ROBOTS_VERDICTS.length ** 2),
+});
+export type CrawlPagesSummary = z.infer<typeof CrawlPagesSummarySchema>;
+
+/** `crawl.pages`' answer: the rows asked for, from `offset`, how many pages the filter selects (`total`), and the whole run's `summary`. */
 export const CrawlPagesAnswerSchema = z.discriminatedUnion('status', [
-  z.strictObject({ status: z.literal('ok'), total: count, offset: count, rows: z.array(CrawlPageListRowSchema).max(CRAWL_PAGES_LIMITS.maxPageSize) }),
+  z.strictObject({ status: z.literal('ok'), summary: CrawlPagesSummarySchema, total: count, offset: count, rows: z.array(CrawlPageListRowSchema).max(CRAWL_PAGES_LIMITS.maxPageSize) }),
   readRefused,
 ]);
 export type CrawlPagesAnswer = z.infer<typeof CrawlPagesAnswerSchema>;

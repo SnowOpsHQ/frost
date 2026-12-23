@@ -91,8 +91,9 @@ async function startSeoServer() {
   const inertPage = `<!doctype html><html lang="en"><head><title>&lt;img src=x onerror="top.__pwned=1"&gt; ‮evil</title></head>
 <body><h1>&lt;script&gt;top.__pwned=2&lt;/script&gt; heading</h1>
 <img src="/a.png" alt="<img src=x onerror=top.__pwned=3>"><a href="javascript:top.__pwned=4">&lt;a href=javascript:alert(1)&gt;click</a></body></html>`;
+  // Busy as soon as its load event is over, well before the audit asks (`AUDIT_LOAD_DELAY_MS` after the load).
   const busyPage = `<!doctype html><html lang="en"><head><title>A page that keeps its main thread busy</title>
-<script>addEventListener('load', () => setTimeout(() => { const end = Date.now() + ${EXTRACT_TIMEOUT_MS + 2_000}; while (Date.now() < end) {} }, 50));</script></head><body><h1>Busy</h1></body></html>`;
+<script>addEventListener('load', () => setTimeout(() => { const end = Date.now() + ${EXTRACT_TIMEOUT_MS + 2_000}; while (Date.now() < end) {} }, 0));</script></head><body><h1>Busy</h1></body></html>`;
   let hostile: string | null = null;
   const hostilePage = () => {
     hostile ??= [

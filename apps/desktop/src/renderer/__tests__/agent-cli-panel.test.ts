@@ -48,7 +48,7 @@ const pick = (el: HTMLElement | null, value: string) =>
     select.value = value;
     select.dispatchEvent(new Event('change', { bubbles: true }));
   });
-const settings = (s: ReturnType<typeof setup>) => createElement(AgentSettings, { setup: s, grantsCount: 0, readToolsAllowed: true, chatRetention: '30d', onOpen: () => undefined });
+const settings = (s: ReturnType<typeof setup>, page: 'route' | 'keys' | 'settings' = 'route') => createElement(AgentSettings, { page, setup: s, grantsCount: 0, readToolsAllowed: true, chatRetention: '30d', onOpen: () => undefined });
 /** What main reports for a CLI route: one default model, Auto only, `ready` = the executable was found. */
 const onCli = (route: CliRoute, ready: boolean) => setup({ route, modelId: cliModelId(route), allowedModels: [cliModelId(route)], reasoning: { effort: 'auto', levels: ['auto'] }, ready });
 
@@ -262,8 +262,8 @@ describe('AI checks', () => {
 describe('switching routes', () => {
   test('cli-route-switching', () => {
     render(settings(setup({ route: 'gateway' })));
-    expect(allByTestId('agent-key').length).toBe(3);
     expect(byTestId('agent-cli')).toBeNull();
+    expect(byTestId('agent-chatgpt')).toBeNull();
 
     render(settings(onCli('pi', true)));
     expect(allByTestId('agent-key')).toEqual([]);
@@ -272,7 +272,15 @@ describe('switching routes', () => {
 
     render(settings(setup({ route: 'chatgpt', modelId: 'chatgpt/gpt-5.5', allowedModels: ['chatgpt/gpt-5.5'], chatgpt: { account: { state: 'signed-out', acknowledged: false }, models: [{ id: 'chatgpt/gpt-5.5', label: 'GPT-5.5' }] } })));
     expect(byTestId('agent-cli')).toBeNull();
+    expect(byTestId('agent-chatgpt')).not.toBeNull();
     expect(host.textContent).toContain(CHATGPT_UI.routeLabel);
-    expect(allByTestId('agent-key').length).toBe(3);
+    expect(allByTestId('agent-key')).toEqual([]);
+
+    // The Keys page is every route's: its three fields and what protects them.
+    for (const s of [setup({ route: 'gateway' }), onCli('pi', true)]) {
+      render(settings(s, 'keys'));
+      expect(allByTestId('agent-key').length).toBe(3);
+      expect(byTestId('agent-protection')).not.toBeNull();
+    }
   });
 });

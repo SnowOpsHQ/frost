@@ -7,7 +7,7 @@ import { act, createElement, createRef } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AGENT_ATTACH_MESSAGES, AGENT_ATTACH_WORDS, AGENT_ATTACHMENT_STATE_LABELS } from '@app/specs/agent-panel.spec';
-import { AGENT_APPROVAL_BUTTONS, AGENT_REASONING_HINT, AGENT_REASONING_LABELS, AGENT_REASONING_UNAVAILABLE, AGENT_SET_KEY_MESSAGES } from '@app/specs/agent-panel.spec';
+import { AGENT_APPROVAL_BUTTONS, AGENT_APPROVAL_WORDS, AGENT_POLISH_TEST_IDS, AGENT_REASONING_HINT, AGENT_REASONING_LABELS, AGENT_REASONING_UNAVAILABLE, AGENT_SET_KEY_MESSAGES } from '@app/specs/agent-panel.spec';
 import { APPROVAL_ENABLE_DELAY_MS, EXECUTE_JS_APPROVAL_NOTE } from '@app/specs/agent-session.spec';
 import { modelOptionGroups } from '../agent-view';
 import { approval, card, jsApproval, setup, SKILLS } from './agent-fixtures';
@@ -28,6 +28,9 @@ const calls = vi.hoisted(() => ({
   detachTab: vi.fn(async (..._args: unknown[]) => true),
 }));
 vi.mock('../agent-actions', () => ({ agentActions: calls }));
+// jsdom trusts no event: here the test says whether the browser made them.
+const seam = vi.hoisted(() => ({ trusted: true }));
+vi.mock('../trusted-event', () => ({ isTrustedEvent: () => seam.trusted }));
 
 const { AgentApprovalCard } = await import('../components/agent/AgentApprovalCard');
 const { AgentToolCard } = await import('../components/agent/AgentToolCard');
@@ -53,7 +56,12 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.useRealTimers();
+  seam.trusted = true;
 });
+
+/** What the panel's one Escape handler calls (agent-panel.test.ts, agent-held-escape-denies-one-request, has the key itself). */
+const denyRef: { current: (() => void) | null } = { current: null };
+const escape = () => act(() => denyRef.current!());
 
 describe('agent panel components', () => {
   test('tool-output-renders-as-text', () => {
@@ -74,7 +82,7 @@ describe('agent panel components', () => {
     render(createElement(AgentApprovalCard, { approval: { request: approval(), queued: 1 }, covered: false }));
     const allow = byTestId('agent-allow-once') as HTMLButtonElement;
     const always = byTestId('agent-allow-always') as HTMLButtonElement;
-    expect(byTestId('agent-approval-title')!.textContent).toBe('Allow navigation to https://next.example.com?');
+    expect(byTestId('agent-approval-title')!.textContent).toBe(AGENT_APPROVAL_WORDS.openAddressElsewhere);
     expect(byTestId('agent-approval-queued')!.textContent).toBe('1 more waiting');
     expect(always.textContent).toBe(AGENT_APPROVAL_BUTTONS.allowAlways);
     expect(allow.disabled).toBe(true);
@@ -99,17 +107,469 @@ describe('agent panel components', () => {
   });
 
   test('approval-escape-denies-and-no-always-unless-grantable', async () => {
-    render(createElement(AgentApprovalCard, { approval: { request: jsApproval('let a = 1;\na + 1'), queued: 0 }, covered: false }));
+    render(createElement(AgentApprovalCard, { denyRef, approval: { request: jsApproval('let a = 1;\na + 1'), queued: 0 }, covered: false }));
     expect(byTestId('agent-allow-always')).toBeNull();
     expect(byTestId('agent-approval-code')!.textContent).toBe('let a = 1;\na + 1');
     expect(byTestId('agent-approval-note')!.textContent).toBe(EXECUTE_JS_APPROVAL_NOTE);
     expect(byTestId('agent-approval-title')!.textContent).toBe('Run this JavaScript on https://www.example.com/a?');
-    // Deny is live at once; Escape in the card is Deny.
+    // Deny is live at once; Escape is Deny.
     expect((byTestId('agent-deny') as HTMLButtonElement).disabled).toBe(false);
-    const cardEl = byTestId('agent-approval')!;
-    act(() => cardEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    escape();
     await flush();
     expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'deny');
+  });
+
+  /** jsdom has no layout: where everything stands, and the ResizeObservers, are the test's. */
+  function layoutOf(sizes: (el: HTMLElement) => { client?: number; scroll?: number; offset?: number } = () => ({})) {
+    const at = { y: 0 };
+    const observers: { observed: Set<Element>; run: () => void }[] = [];
+    const spies = [
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, at.y, 100, 40)),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return sizes(this).client ?? 0; }),
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) { return sizes(this).scroll ?? 0; }),
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return sizes(this).offset ?? 0; }),
+    ];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        readonly observed = new Set<Element>();
+        constructor(readonly run: () => void) { observers.push(this); }
+        observe(el: Element) { this.observed.add(el); }
+        unobserve(el: Element) { this.observed.delete(el); }
+        disconnect() { this.observed.clear(); }
+      },
+    );
+    return {
+      at,
+      /** What the browser does when `el` changes size: only an observer of it hears. */
+      resized: (el: Element) => act(() => { for (const observer of observers) if (observer.observed.has(el)) observer.run(); }),
+      /** The frames after a change: every observer hears of what it caused (and, once made, of what it observes). */
+      settle: () => { for (let frame = 0; frame < 2; frame += 1) act(() => { for (const observer of observers) if (observer.observed.size > 0) observer.run(); }); },
+      restore: () => { for (const spy of spies) spy.mockRestore(); vi.unstubAllGlobals(); },
+    };
+  }
+  const allowOnce = () => byTestId('agent-allow-once') as HTMLButtonElement;
+  const arm = () => act(() => vi.advanceTimersByTime(APPROVAL_ENABLE_DELAY_MS));
+  const press = (el: HTMLElement, type: string, init: KeyboardEventInit | MouseEventInit) =>
+    act(() => void el.dispatchEvent(type.startsWith('key') ? new KeyboardEvent(type, { bubbles: true, ...init }) : new MouseEvent(type, { bubbles: true, ...init })));
+
+  test('approval-allows-only-where-its-answers-armed', async () => {
+    vi.useFakeTimers();
+    const layout = layoutOf();
+    try {
+      const show = (key: string) => {
+        render(createElement(AgentApprovalCard, { key, approval: { request: approval(), queued: 0 }, covered: false }));
+        layout.settle();
+        arm();
+        expect(allowOnce().disabled, key).toBe(false);
+      };
+      const refused = (name: string) => {
+        expect(calls.answerApproval, name).not.toHaveBeenCalled();
+        expect(allowOnce().disabled, name).toBe(true);
+        act(() => vi.advanceTimersByTime(APPROVAL_ENABLE_DELAY_MS - 1));
+        expect(allowOnce().disabled, name).toBe(true);
+        act(() => vi.advanceTimersByTime(1));
+        expect(allowOnce().disabled, name).toBe(false);
+      };
+      // The answers moved, and nothing has told the card yet: a key, a pointer, and a press begun before the move.
+      show('key');
+      layout.at.y += 47;
+      press(allowOnce(), 'keydown', { key: 'Enter' });
+      press(allowOnce(), 'click', { detail: 0 });
+      press(allowOnce(), 'keyup', { key: 'Enter' });
+      refused('key');
+      layout.at.y += 47;
+      press(allowOnce(), 'pointerdown', {});
+      press(allowOnce(), 'pointerup', {});
+      press(allowOnce(), 'click', { detail: 1 });
+      refused('pointer');
+      press(allowOnce(), 'pointerdown', {});
+      layout.at.y += 47;
+      press(allowOnce(), 'pointerup', {});
+      press(allowOnce(), 'click', { detail: 1 });
+      refused('pressed before the move');
+      // The same press held until the card has armed again, where it now stands: still the press of before.
+      for (const [down, init, detail] of [['pointerdown', {}, 1], ['keydown', { key: ' ' }, 0], ['keydown', { key: 'Enter' }, 0]] as const) {
+        press(allowOnce(), down, init);
+        act(() => void window.dispatchEvent(new Event('focus')));
+        arm();
+        if (down === 'keydown') press(allowOnce(), down, { ...init, repeat: true });
+        // (Enter clicks while it is down, the others once they are up.)
+        const enter = down === 'keydown' && init.key === 'Enter';
+        if (!enter) press(allowOnce(), down === 'pointerdown' ? 'pointerup' : 'keyup', init);
+        press(allowOnce(), 'click', { detail });
+        if (enter) press(allowOnce(), 'keyup', init);
+        refused(`held: ${down}`);
+      }
+      // A pointer's click whose press nobody saw (it began on another card).
+      press(allowOnce(), 'click', { detail: 1 });
+      refused('no press');
+      // The display's scale changed, and every position reads the same.
+      vi.stubGlobal('devicePixelRatio', 1.25);
+      press(allowOnce(), 'click', { detail: 0 });
+      refused('scale');
+      // The whole press where the answers armed.
+      press(allowOnce(), 'pointerdown', {});
+      press(allowOnce(), 'pointerup', {});
+      press(allowOnce(), 'click', { detail: 1 });
+      await flush();
+      expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'allow-once');
+      // Deny never waits for any of it.
+      calls.answerApproval.mockClear();
+      show('deny');
+      layout.at.y += 47;
+      press(byTestId('agent-deny')!, 'click', { detail: 1 });
+      await flush();
+      expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'deny');
+    } finally {
+      layout.restore();
+    }
+  });
+
+  /** An armed card, its answers' place and the window's the test's. */
+  async function withArmedCard(run: (layout: ReturnType<typeof layoutOf>) => Promise<void> | void) {
+    vi.useFakeTimers();
+    const layout = layoutOf();
+    try {
+      render(createElement(AgentApprovalCard, { denyRef, approval: { request: approval(), queued: 0 }, covered: false }));
+      layout.settle();
+      arm();
+      expect(allowOnce().disabled).toBe(false);
+      await run(layout);
+    } finally {
+      layout.restore();
+    }
+  }
+
+  test('approval-takes-no-scripted-click', () =>
+    withArmedCard(() => {
+      seam.trusted = false;
+      press(allowOnce(), 'click', { detail: 0 });
+      press(allowOnce(), 'pointerdown', {});
+      press(allowOnce(), 'pointerup', {});
+      press(allowOnce(), 'click', { detail: 1 });
+      press(allowOnce(), 'keydown', { key: 'Enter' });
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+      // Nor does a scripted Space begin a press for a real release.
+      press(allowOnce(), 'keydown', { key: ' ' });
+      seam.trusted = true;
+      press(allowOnce(), 'keyup', { key: ' ' });
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+      arm();
+      // And it changes nothing: an assistive technology's activation, trusted with no press before it, answers.
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'allow-once');
+    }));
+
+  test('approval-forgets-a-press-let-go-elsewhere', () =>
+    withArmedCard(() => {
+      press(allowOnce(), 'pointerdown', {});
+      press(byTestId('agent-approval')!, 'pointerup', {});
+      // A key held since before focus came to Allow.
+      press(byTestId('agent-approval')!, 'keydown', { key: 'Enter' });
+      act(() => allowOnce().focus());
+      press(allowOnce(), 'keydown', { key: 'Enter', repeat: true });
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+      press(allowOnce(), 'keyup', { key: 'Enter' });
+      arm();
+      // Down on one Allow button, up on the other.
+      press(byTestId('agent-allow-always')!, 'pointerdown', {});
+      press(allowOnce(), 'pointerup', {});
+      press(allowOnce(), 'click', { detail: 1 });
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+    }));
+
+  test('approval-disarms-when-the-window-moves', () =>
+    withArmedCard(() => {
+      vi.stubGlobal('screenX', 40);
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+      expect(allowOnce().disabled).toBe(true);
+      arm();
+      expect(allowOnce().disabled).toBe(false);
+      // Seen too, with no click: no event tells a page that its window moved.
+      vi.stubGlobal('screenY', 30);
+      act(() => vi.advanceTimersByTime(100));
+      expect(allowOnce().disabled).toBe(true);
+    }));
+
+  const enter = { key: 'Enter' };
+  const space = { key: ' ' };
+  const cardEl = () => byTestId('agent-approval')!;
+  const taskOver = () => act(() => vi.advanceTimersByTime(0));
+  const allowedOnce = (name: string) => expect(calls.answerApproval.mock.calls, name).toEqual([['approval-1', 'allow-once']]);
+  const mousePress = () => {
+    press(allowOnce(), 'pointerdown', {});
+    press(allowOnce(), 'pointerup', {});
+    press(allowOnce(), 'click', { detail: 1 });
+  };
+
+  test.each(['ctrlKey', 'altKey', 'metaKey'])('approval-refuses-a-repeat-after-a-modified-enter: %s', (modifier) =>
+    withArmedCard(() => {
+      // Chromium makes no click of the first; the modifier is let go, and the repeat's keydown makes one.
+      press(allowOnce(), 'keydown', { ...enter, [modifier]: true });
+      taskOver();
+      press(allowOnce(), 'keydown', { ...enter, repeat: true });
+      press(allowOnce(), 'click', { detail: 0 });
+      taskOver();
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+      expect(allowOnce().disabled).toBe(true);
+      // Let go or not, a press of its own answers once they are armed again.
+      arm();
+      press(allowOnce(), 'keydown', enter);
+      press(allowOnce(), 'click', { detail: 0 });
+      allowedOnce('a new Enter');
+    }));
+
+  test('approval-refuses-an-enter-whose-click-comes-late', () =>
+    withArmedCard(() => {
+      // Its keydown's task is over: what makes the click says so itself, and it isn't taken for an assistive one.
+      press(cardEl(), 'keydown', enter);
+      taskOver();
+      press(allowOnce(), 'keypress', enter);
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+    }));
+
+  test("approval-refuses-a-press-with-the-mouse's-other-button", () =>
+    withArmedCard(() => {
+      // The browser tells of a second button by a move, and of no `pointerdown`. A move alone ends nothing.
+      const chord = (button: number) => {
+        press(allowOnce(), 'pointerdown', {});
+        press(allowOnce(), 'pointermove', { button, buttons: 1 });
+        press(allowOnce(), 'pointerup', {});
+        press(allowOnce(), 'click', { detail: 1 });
+      };
+      chord(2);
+      refused('the right button in it');
+      chord(-1);
+      allowedOnce('moved within it');
+    }));
+
+  /** What was down, or lost, before a press that is whole by itself: none of it matters. */
+  const BEFORE: [string, () => void][] = [
+    ['a mouse button held since the last request', () => press(allowOnce(), 'pointermove', { buttons: 1 })],
+    ['a key held on the card', () => press(cardEl(), 'keydown', space)],
+    ['a key that goes on repeating', () => (press(cardEl(), 'keydown', { key: 'a' }), press(cardEl(), 'keydown', { key: 'a', repeat: true }))],
+    ['a finger that scrolls', () => (press(cardEl(), 'pointerdown', {}), press(cardEl(), 'pointercancel', {}), press(cardEl(), 'lostpointercapture', {}))],
+    ['the other Enter', () => (press(cardEl(), 'keydown', enter), taskOver())],
+    ['a finger whose release was lost', () => press(cardEl(), 'pointerdown', {})],
+  ];
+  test.each(BEFORE)('approval-judges-a-press-by-itself: %s', async (name, before) => {
+    for (const whole of [
+      mousePress,
+      () => press(allowOnce(), 'click', { detail: 0 }),
+      () => (press(allowOnce(), 'keydown', enter), press(allowOnce(), 'click', { detail: 0 })),
+      () => (press(allowOnce(), 'keydown', space), press(allowOnce(), 'keydown', { key: 'a' }), press(allowOnce(), 'keyup', { key: 'a' }), press(allowOnce(), 'keyup', space), press(allowOnce(), 'click', { detail: 0 })),
+    ]) {
+      calls.answerApproval.mockClear();
+      render(createElement('div'));
+      await withArmedCard(() => {
+        before();
+        whole();
+        allowedOnce(name);
+      });
+    }
+  });
+
+  test('approval-scripted-focus-only-delays', () =>
+    withArmedCard(() => {
+      const scripted = () => {
+        act(() => void window.dispatchEvent(new Event('focus')));
+        arm();
+      };
+      // It keeps no press good, and makes none good, whenever it comes.
+      press(allowOnce(), 'pointerdown', {});
+      scripted();
+      press(allowOnce(), 'pointerup', {});
+      press(allowOnce(), 'click', { detail: 1 });
+      refused('during a press');
+      press(allowOnce(), 'keydown', space);
+      scripted();
+      press(allowOnce(), 'keydown', { ...space, repeat: true });
+      press(allowOnce(), 'keyup', space);
+      press(allowOnce(), 'click', { detail: 0 });
+      refused('during Space');
+      scripted();
+      mousePress();
+      allowedOnce('a press after it');
+    }));
+
+  const refused = (name: string) => {
+    expect(calls.answerApproval, name).not.toHaveBeenCalled();
+    arm();
+    expect(allowOnce().disabled, name).toBe(false);
+  };
+
+  test('approval-gone-hears-nothing', () => {
+    vi.useFakeTimers();
+    const failures: unknown[] = [];
+    const onError = (event: ErrorEvent) => {
+      event.preventDefault();
+      failures.push(event.error);
+    };
+    window.addEventListener('error', onError);
+    try {
+      // What Chromium does when the element with focus is removed: `focusout`, in the middle of React's removal.
+      const leaving = (el: HTMLElement | null) => {
+        if (el === null) window.dispatchEvent(new FocusEvent('focusout'));
+      };
+      render(createElement('div', null, createElement(AgentApprovalCard, { approval: { request: approval(), queued: 0 }, covered: false }), createElement('i', { ref: leaving })));
+      // Space let go just before it goes: what waits for its click is left behind.
+      press(allowOnce(), 'keyup', { key: ' ', code: 'Space' });
+      render(createElement('div'));
+      expect(byTestId('agent-approval')).toBeNull();
+      expect(() => vi.runAllTimers()).not.toThrow();
+      expect(failures).toEqual([]);
+    } finally {
+      window.removeEventListener('error', onError);
+    }
+  });
+
+  test('approval-denies-in-every-state', async () => {
+    const states: [string, (layout: ReturnType<typeof layoutOf>) => void][] = [
+      ['armed', () => undefined],
+      ['disarmed', () => act(() => void window.dispatchEvent(new Event('focus')))],
+      ['a pointer down on Allow', () => press(allowOnce(), 'pointerdown', {})],
+      ['Space down on Allow', () => press(allowOnce(), 'keydown', { key: ' ' })],
+      ['moved', (layout) => (layout.at.y += 47)],
+      ['Allow in flight', () => press(allowOnce(), 'click', { detail: 0 })],
+    ];
+    for (const [name, enter] of states)
+      for (const how of ['Deny', 'Escape'] as const) {
+        calls.answerApproval.mockClear();
+        // (Never answers: it stays in flight.)
+        calls.answerApproval.mockImplementationOnce(() => new Promise(() => undefined));
+        render(createElement('div'));
+        await withArmedCard((layout) => {
+          enter(layout);
+          if (how === 'Deny') press(byTestId('agent-deny')!, 'click', { detail: 1 });
+          else escape();
+          expect(calls.answerApproval.mock.calls.filter(([, decision]) => decision === 'deny'), `${name}: ${how}`).toEqual([['approval-1', 'deny']]);
+          // The press going on ends on Allow: denied already.
+          const before = calls.answerApproval.mock.calls.length;
+          press(allowOnce(), 'pointerup', {});
+          press(allowOnce(), 'keyup', { key: ' ' });
+          press(allowOnce(), 'click', { detail: 1 });
+          press(allowOnce(), 'click', { detail: 0 });
+          expect(calls.answerApproval, `${name}: ${how}, then Allow`).toHaveBeenCalledTimes(before);
+        });
+        vi.useRealTimers();
+      }
+  });
+
+  test('approval-disarms-when-a-neighbour-moves-it', () => {
+    vi.useFakeTimers();
+    const layout = layoutOf();
+    try {
+      render(createElement('div', null, createElement(AgentApprovalCard, { approval: { request: approval(), queued: 0 }, covered: false }), createElement('footer')));
+      layout.settle();
+      arm();
+      expect(allowOnce().disabled).toBe(false);
+      // The message box under it goes (Agent settings opened): the card moves, neither it nor a box around it changes size.
+      layout.at.y += 90;
+      layout.resized(host.querySelector('footer')!);
+      expect(allowOnce().disabled).toBe(true);
+      // Moved while the delay runs, unheard: the whole delay again from there.
+      layout.at.y += 90;
+      arm();
+      expect(allowOnce().disabled).toBe(true);
+      arm();
+      expect(allowOnce().disabled).toBe(false);
+      // A neighbour that changes size and moves nothing changes nothing.
+      layout.resized(host.querySelector('footer')!);
+      expect(allowOnce().disabled).toBe(false);
+    } finally {
+      layout.restore();
+    }
+  });
+
+  test('approval-disarmed-keeps-focus-in-the-card', async () => {
+    vi.useFakeTimers();
+    render(createElement(AgentApprovalCard, { denyRef, approval: { request: approval(), queued: 0 }, covered: false }));
+    const cardEl = byTestId('agent-approval')!;
+    for (const id of ['agent-allow-once', 'agent-allow-always']) {
+      arm();
+      act(() => byTestId(id)!.focus());
+      act(() => void window.dispatchEvent(new Event('focus')));
+      expect(document.activeElement, id).toBe(cardEl);
+    }
+    // A page that keeps moving it, sooner than the delay: never live, focus taken once and then left alone.
+    arm();
+    act(() => allowOnce().focus());
+    const taken = vi.spyOn(cardEl, 'focus');
+    for (let move = 0; move < 10; move += 1) {
+      act(() => void window.dispatchEvent(new Event('focus')));
+      if (move === 0) act(() => byTestId('agent-deny')!.focus());
+      act(() => vi.advanceTimersByTime(APPROVAL_ENABLE_DELAY_MS - 1));
+      expect(allowOnce().disabled).toBe(true);
+      expect(document.activeElement).toBe(byTestId('agent-deny'));
+    }
+    expect(taken).toHaveBeenCalledOnce();
+    // Only from an Allow button: focus anywhere else stays.
+    arm();
+    act(() => byTestId('agent-deny')!.focus());
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(document.activeElement).toBe(byTestId('agent-deny'));
+    act(() => cardEl.focus());
+    expect(document.activeElement).toBe(cardEl);
+    escape();
+    await flush();
+    expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'deny');
+  });
+
+  test('approval-needs-room-to-read', async () => {
+    vi.useFakeTimers();
+    const room = { panel: 164, card: 60 };
+    const layout = layoutOf((el) => {
+      if (el.dataset.testid === 'agent-approval') return { client: room.card, scroll: 400 };
+      if (el.classList.contains('agent-approval-answers')) return { offset: 48 };
+      return el.tagName === 'MAIN' ? { client: room.panel } : {};
+    });
+    const reason = () => byTestId(AGENT_POLISH_TEST_IDS.noRoom);
+    try {
+      render(createElement('main', null, createElement(AgentApprovalCard, { denyRef, approval: { request: approval(), queued: 0 }, covered: false }), createElement('footer')));
+      const cardEl = byTestId('agent-approval')!;
+      const gives = () => cardEl.dataset.givesWay ?? '';
+      expect(gives()).toBe('notice usage foot');
+      layout.settle();
+      arm();
+      arm();
+      expect(allowOnce().disabled).toBe(true);
+      expect((byTestId('agent-allow-always') as HTMLButtonElement).disabled).toBe(true);
+      expect(reason()!.textContent).toBe(AGENT_APPROVAL_WORDS.noRoom);
+      expect((byTestId('agent-deny') as HTMLButtonElement).disabled).toBe(false);
+      // Room again: the reason goes, and the whole delay starts from there.
+      Object.assign(room, { panel: 300, card: 200 });
+      layout.settle();
+      expect(gives()).toBe('notice usage');
+      expect(reason()).toBeNull();
+      act(() => vi.advanceTimersByTime(APPROVAL_ENABLE_DELAY_MS - 1));
+      expect(allowOnce().disabled).toBe(true);
+      act(() => vi.advanceTimersByTime(1));
+      expect(allowOnce().disabled).toBe(false);
+      // Gone again, and nothing has told the card yet: the press reads it.
+      room.card = 60;
+      press(allowOnce(), 'click', { detail: 0 });
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+      Object.assign(room, { panel: 500, card: 200 });
+      layout.settle();
+      expect(gives()).toBe('notice');
+      room.panel = 700;
+      layout.settle();
+      expect(gives()).toBe('');
+      // No room, and Escape still denies.
+      room.card = 60;
+      layout.settle();
+      escape();
+      await flush();
+      expect(calls.answerApproval).toHaveBeenCalledExactlyOnceWith('approval-1', 'deny');
+    } finally {
+      layout.restore();
+    }
   });
 
   test('approval-code-hint-and-destination', () => {
@@ -128,16 +588,53 @@ describe('agent panel components', () => {
       heights.mockRestore();
       client.mockRestore();
     }
-    render(createElement(AgentApprovalCard, { key: 'nav', approval: { request: approval(), queued: 0 }, covered: false, context: { activeChatId: 'other', chats: [{ id: approval().chatId, title: 'Shop audit' }] } }));
+    render(createElement(AgentApprovalCard, { key: 'nav', approval: { request: approval(), queued: 0 }, covered: false, context: { activeChatId: 'other', chats: [{ id: approval().chatId, title: 'Shop audit', tabId: 1 }], tab: { id: 1, url: 'https://www.example.com/a' } } }));
     expect(byTestId('agent-approval-destination')!.textContent).toBe('https://next.example.com/b');
     expect(byTestId('agent-approval-destination')!.tagName).toBe('BDI');
     expect(byTestId('agent-approval-chat')!.textContent).toContain('Shop audit');
     expect(byTestId('agent-approval-code-more')).toBeNull();
+    // The site emphasised, then its parts one per row; the page the tab shows is still named.
+    expect(byTestId('agent-approval-destination')!.querySelector('strong')!.textContent).toBe('next.example.com');
+    expect(byTestId(AGENT_POLISH_TEST_IDS.site)!.textContent).toBe(`${AGENT_APPROVAL_WORDS.site}next.example.com${AGENT_APPROVAL_WORDS.otherSite}`);
+    expect(byTestId(AGENT_POLISH_TEST_IDS.path)!.textContent).toBe('/b');
+    // The question and the site stand in the part that never scrolls away; the address and the page's details scroll on their own.
+    const head = byTestId('agent-approval')!.querySelector('.agent-approval-head')!;
+    expect(head.contains(byTestId('agent-approval-title'))).toBe(true);
+    expect(head.contains(byTestId(AGENT_POLISH_TEST_IDS.site))).toBe(true);
+    for (const id of ['agent-approval-destination', 'agent-approval-page']) {
+      const area = byTestId(id)!.closest<HTMLElement>('[role="group"]')!;
+      expect(head.contains(area)).toBe(false);
+      expect(area.tabIndex).toBe(0);
+      expect(area.getAttribute('aria-label')).toBeTruthy();
+    }
+    expect(byTestId(AGENT_POLISH_TEST_IDS.data)!.textContent).toBe(AGENT_APPROVAL_WORDS.noData);
+    expect(byTestId('agent-approval-page')!.textContent).toBe('https://www.example.com/a');
+    // The exact input is one press away, whole.
+    const exact = byTestId(AGENT_POLISH_TEST_IDS.exactInput) as HTMLDetailsElement;
+    expect(exact.open).toBe(false);
+    expect(exact.querySelector('summary')!.textContent).toBe(AGENT_APPROVAL_WORDS.exactInput);
+    expect(exact.querySelector('[data-testid="agent-approval-input"]')!.textContent).toBe(approval().input);
+    // Deny stands first, both answers draw alike, and focus is on the card: Enter answers nothing.
+    const buttons = [...byTestId('agent-approval')!.querySelectorAll('button')].map((button) => button.dataset['testid']);
+    expect(buttons).toEqual(['agent-deny', 'agent-allow-once', 'agent-allow-always']);
+    expect(byTestId('agent-allow-once')!.className).toBe(byTestId('agent-deny')!.className);
+    expect(document.activeElement).toBe(byTestId('agent-approval'));
+    // What the page or the model can change stands above the answers: nothing under them can push them.
+    render(createElement(AgentApprovalCard, { key: 'same', approval: { request: approval({ input: '{"url":"https://例え.jp/b"}' }), queued: 2 }, covered: false, context: { activeChatId: null, chats: [{ id: approval().chatId, title: 'Shop', tabId: 1 }], tab: { id: 1, url: 'https://例え.jp/a' } } }));
+    expect(byTestId('agent-approval')!.lastElementChild!.contains(byTestId('agent-allow-once'))).toBe(true);
+    expect(byTestId('agent-approval-queued')!.textContent).toBe('2 more waiting');
+    // The same site is still named, as the browser reads it.
+    expect(byTestId(AGENT_POLISH_TEST_IDS.site)!.textContent).toBe(`${AGENT_APPROVAL_WORDS.site}xn--r8jz45g.jp${AGENT_APPROVAL_WORDS.sameSite}`);
+    // An input with more than the address stays in the open.
+    render(createElement(AgentApprovalCard, { key: 'more', approval: { request: approval({ input: '{"url":"https://next.example.com/b","wait":true}' }), queued: 0 }, covered: false }));
+    expect(byTestId(AGENT_POLISH_TEST_IDS.exactInput)).toBeNull();
+    expect(byTestId('agent-approval-input')!.textContent).toBe('{"url":"https://next.example.com/b","wait":true}');
   });
 
   test('settings-key-field-never-keeps-the-key', async () => {
+    const settingsPage = (page: 'keys' | 'process' | 'route') => createElement(AgentSettings, { page, setup: setup({ protection: 'weak' }), grantsCount: 0, readToolsAllowed: true, chatRetention: '30d', onOpen: () => undefined });
     const secret = 'sk-test-0123456789abcdef';
-    render(createElement(AgentSettings, { setup: setup({ protection: 'weak' }), grantsCount: 0, readToolsAllowed: true, chatRetention: '30d', onOpen: () => undefined }));
+    render(settingsPage('keys'));
     const field = host.querySelector<HTMLInputElement>('[data-slot="gateway"] [data-testid="agent-key-input"]')!;
     expect(field.type).toBe('password');
     expect(field.autocomplete).toBe('off');
@@ -149,8 +646,11 @@ describe('agent panel components', () => {
     expect(host.querySelector('[data-slot="gateway"] [data-testid="agent-key-message"]')!.textContent).toBe(AGENT_SET_KEY_MESSAGES['no-keychain']);
     expect(host.innerHTML).not.toContain(secret);
     expect(byTestId('agent-protection')!.textContent).toBe("No system keychain is available, so frost can't store a key here");
+    render(settingsPage('process'));
     expect(byTestId('agent-isolation')!.textContent).toBe('Agent process: network functions removed. File sandbox: not in effect');
     // The model list is exactly the route's.
+    render(settingsPage('route'));
+    expect(host.innerHTML).not.toContain(secret);
     const models = [...host.querySelectorAll<HTMLOptionElement>('[data-testid="agent-model"] option')].map((o) => o.value);
     expect(models).toEqual(setup().allowedModels);
     // Grouped by provider (Phase 8 Task 7, model-options-grouped-by-provider).
@@ -159,7 +659,7 @@ describe('agent panel components', () => {
   });
 
   test('reasoning-select-sends-set-reasoning-effort', async () => {
-    const props = (changes: Parameters<typeof setup>[0]) => ({ setup: setup(changes), grantsCount: 0, readToolsAllowed: true, chatRetention: '30d' as const, onOpen: () => undefined });
+    const props = (changes: Parameters<typeof setup>[0]) => ({ page: 'route' as const, setup: setup(changes), grantsCount: 0, readToolsAllowed: true, chatRetention: '30d' as const, onOpen: () => undefined });
     render(createElement(AgentSettings, props({ modelId: 'openai/gpt-5', reasoning: { effort: 'auto', levels: ['auto', 'off', 'low', 'medium', 'high'] } })));
     const select = byTestId('agent-reasoning') as HTMLSelectElement;
     // Under the Model select, named by a label, with the cost hint.
@@ -204,7 +704,7 @@ describe('agent panel components', () => {
   });
 
   test('reasoning-auto-only-explained', () => {
-    const props = { grantsCount: 0, readToolsAllowed: true, chatRetention: '30d' as const, onOpen: () => undefined };
+    const props = { page: 'route' as const, grantsCount: 0, readToolsAllowed: true, chatRetention: '30d' as const, onOpen: () => undefined };
     render(createElement(AgentSettings, { ...props, setup: setup({ modelId: 'spacexai/grok-4.7', reasoning: { effort: 'auto', levels: ['auto'] } }) }));
     const select = byTestId('agent-reasoning') as HTMLSelectElement;
     expect(select.disabled).toBe(true);

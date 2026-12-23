@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
 import { MAX_STORED_URL_LENGTH } from '@app/specs/browser-session-db.spec';
 import { MAX_SEARCH_PARAMS_JSON_BYTES } from '@app/specs/capture-db.spec';
+import { isDateTime } from '@app/specs/date-range.spec';
 import {
   MAX_READING_BYTES_PER_READ,
   MAX_READINGS_PER_READ,
@@ -12,7 +13,7 @@ import {
   type SerpReadingStatus,
 } from '@app/specs/workspace-db.spec';
 import type { SessionDatabase } from '../client';
-import { batch, capped, chunks, insertWhere, isCount, isHash, isId, isJson, isOneOf, isStoredUrl, isTime, liveProject, pageKey, utf8Bytes } from './checks';
+import { batch, capped, chunks, dated, insertWhere, isCount, isHash, isId, isJson, isOneOf, isStoredUrl, isTime, liveProject, pageKey, utf8Bytes } from './checks';
 import { ciSerpReadings } from './workspace-schema';
 
 // The SERP readings (Phase 10 Task 1; spec `workspace-db.spec.ts`; acceptance `workspace-db.feature.md`,
@@ -181,7 +182,7 @@ function readingOf(row: ReadingRow): StoredReading | null {
   const { id, projectId, captureId, source, searchKey, searchKeyVersion, searchParams, filters, pageUrl, status, packVersion, reading, readingBytes, observedAt, createdAt } = row;
   if (!isId(id) || !isId(projectId) || !isOneOf(SERP_READING_SOURCES, source) || !(source === 'capture' ? isId(captureId) : captureId === null)) return null;
   const valid = { id, searchKey, searchKeyVersion, searchParamsJson: searchParams, filtersJson: filters, status, packVersion, readingJson: reading };
-  if (!isCaptureReading(valid) || !(pageUrl === null || isStoredUrl(pageUrl)) || readingBytes !== utf8Bytes(valid.readingJson) || !isTime(observedAt) || !isTime(createdAt)) return null;
+  if (!isCaptureReading(valid) || !(pageUrl === null || isStoredUrl(pageUrl)) || readingBytes !== utf8Bytes(valid.readingJson) || !isDateTime(observedAt) || !isTime(createdAt)) return null;
   return { ...valid, projectId, captureId: captureId as string | null, source, pageUrl, readingBytes, observedAt, createdAt };
 }
 
@@ -193,6 +194,7 @@ function readingsWhere({ projectId, searchKey, from, to }: ReadingsCountFilter):
   if (!isId(projectId) || (searchKey !== undefined && !isHash(searchKey)) || (from !== undefined && !isTime(from)) || (to !== undefined && !isTime(to))) return null;
   return and(
     eq(ciSerpReadings.projectId, projectId),
+    dated(ciSerpReadings.observedAt),
     searchKey === undefined ? undefined : eq(ciSerpReadings.searchKey, searchKey),
     from === undefined ? undefined : gte(ciSerpReadings.observedAt, from),
     to === undefined ? undefined : lte(ciSerpReadings.observedAt, to),
@@ -260,7 +262,7 @@ export function createReadingOperations(db: SessionDatabase): ReadingOperations 
         .where(where)
         .orderBy(desc(ciSerpReadings.observedAt), desc(ciSerpReadings.id))
         .limit(readLimit(filter.limit));
-      return rows.flatMap(({ id, observedAt, status }) => (isId(id) && isTime(observedAt) && isOneOf(SERP_READING_STATUSES, status) ? [{ id, observedAt, status }] : []));
+      return rows.flatMap(({ id, observedAt, status }) => (isId(id) && isDateTime(observedAt) && isOneOf(SERP_READING_STATUSES, status) ? [{ id, observedAt, status }] : []));
     },
 
     async readingSearches(projectId) {
@@ -269,11 +271,11 @@ export function createReadingOperations(db: SessionDatabase): ReadingOperations 
       // in the reads' own order (`observed_at`, then `id`, newest first): SQLite leaves a bare column of a
       // grouped query to any row of a tie, so the parameters and filters are read from that row.
       const last = sql<unknown>`max(${ciSerpReadings.observedAt})`;
-      const newest = sql<unknown>`(SELECT n.id FROM ci_serp_readings n WHERE n.project_id = ${projectId} AND n.search_key = ci_serp_readings.search_key AND n.search_key_version = ci_serp_readings.search_key_version AND (n.source <> 'capture' OR EXISTS (SELECT 1 FROM ci_captures c WHERE c.id = n.capture_id)) ORDER BY n.observed_at DESC, n.id DESC LIMIT 1)`;
+      const newest = sql<unknown>`(SELECT n.id FROM ci_serp_readings n WHERE n.project_id = ${projectId} AND n.search_key = ci_serp_readings.search_key AND n.search_key_version = ci_serp_readings.search_key_version AND ${dated(sql.raw('n.observed_at'))} AND (n.source <> 'capture' OR EXISTS (SELECT 1 FROM ci_captures c WHERE c.id = n.capture_id)) ORDER BY n.observed_at DESC, n.id DESC LIMIT 1)`;
       const groups = await db
         .select({ searchKey: capped(ciSerpReadings.searchKey, 64), searchKeyVersion: ciSerpReadings.searchKeyVersion, newestId: newest, readings: count(), lastObservedAt: last })
         .from(ciSerpReadings)
-        .where(and(eq(ciSerpReadings.projectId, projectId), notOrphan))
+        .where(and(eq(ciSerpReadings.projectId, projectId), dated(ciSerpReadings.observedAt), notOrphan))
         .groupBy(ciSerpReadings.searchKey, ciSerpReadings.searchKeyVersion)
         .orderBy(desc(last), asc(ciSerpReadings.searchKey), asc(ciSerpReadings.searchKeyVersion))
         .limit(MAX_READINGS_PER_READ);
@@ -290,7 +292,7 @@ export function createReadingOperations(db: SessionDatabase): ReadingOperations 
         const row = typeof newestId === 'string' ? newestRows.get(newestId) : undefined;
         const searchParams = row?.searchParams;
         const filters = row?.filters;
-        return isHash(searchKey) && isCount(searchKeyVersion, 1) && isJson(searchParams, MAX_SEARCH_PARAMS_JSON_BYTES) && isJson(filters, MAX_SERP_FILTERS_JSON_BYTES) && isCount(readings, 1) && isTime(lastObservedAt)
+        return isHash(searchKey) && isCount(searchKeyVersion, 1) && isJson(searchParams, MAX_SEARCH_PARAMS_JSON_BYTES) && isJson(filters, MAX_SERP_FILTERS_JSON_BYTES) && isCount(readings, 1) && isDateTime(lastObservedAt)
           ? [{ searchKey, searchKeyVersion, searchParamsJson: searchParams, filtersJson: filters, readings, lastObservedAt }]
           : [];
       });

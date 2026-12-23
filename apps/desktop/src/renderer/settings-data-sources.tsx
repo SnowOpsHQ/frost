@@ -6,7 +6,7 @@ import { dataSourcesSection, saveMessage, setKeyInput, setSerpProviderMessage, t
 import './settings-data-sources.css';
 
 // The Settings view's Data sources section (Phase 12 Task 2; acceptance `data-sources.feature.md`,
-// Settings › Data sources): one card per provider, grouped "Search results" and "AI search", each a
+// Settings › Data sources): one row per provider, a card per group, "Search results" and "AI search", each a
 // text label only, with whether a key is set, a password field (DataForSEO: login and password) and
 // Save, Clear (asked first), and this month's and last month's request counts; the cost note; and
 // which vendor "Check via API" uses. Everything comes from main's views (`dataSources.status`,
@@ -83,12 +83,14 @@ function DataSourceRow({ row, onChanged }: { readonly row: DataSourceRowView; re
     void dataSourcesActions.setKey(input).then(async (result) => {
       const status = await onChanged();
       setBusy(false);
-      setMessage(saveMessage(input, result, status?.providers[row.provider].hasKey ?? row.hasKey));
+      // Not read again: only that it was stored is known.
+      setMessage(saveMessage(input, result, status?.providers[row.provider].hasKey ?? true));
     });
   };
   const clear = () => {
     if (busy) return;
     setAsking(false);
+    clearButton.current?.focus();
     setBusy(true);
     setMessage(null);
     void dataSourcesActions.clearKey(row.provider).then(async (cleared) => {
@@ -127,7 +129,7 @@ function DataSourceRow({ row, onChanged }: { readonly row: DataSourceRowView; re
 
   return (
     <li
-      className={row.available ? 'settings-toggle' : 'settings-toggle settings-data-source-unavailable'}
+      className={row.available ? 'row-card-row' : 'row-card-row settings-data-source-unavailable'}
       data-testid="data-source"
       data-provider={row.provider}
       data-has-key={row.hasKey}
@@ -236,7 +238,7 @@ export function DataSourcesSettings() {
   /**
    * Main's three views, read again; answers the keys' view (`null`: failed or overtaken). Only the
    * newest read is applied: an older one that answers late is dropped. A failed read keeps what is
-   * shown (or, first time, says so).
+   * shown, and says so.
    */
   const read = useCallback(async (): Promise<DataSourcesView | null> => {
     const mine = (seq.current += 1);
@@ -254,18 +256,23 @@ export function DataSourcesSettings() {
     void read();
   }, [read]);
 
+  const failure = readFailed ? (
+    <>
+      <p className="settings-muted" role="status" data-testid="data-sources-read-failed">
+        {views === null ? TEXT.readFailed : TEXT.stale}
+      </p>
+      <div className="settings-actions">
+        <button type="button" className="settings-button" data-testid="data-sources-retry" onClick={() => void read()}>
+          {TEXT.retry}
+        </button>
+      </div>
+    </>
+  ) : null;
   if (views === null) {
-    if (!readFailed) return <p className="settings-muted">{TEXT.loading}</p>;
+    if (failure === null) return <p className="settings-muted">{TEXT.loading}</p>;
     return (
       <div className="settings-data-sources" data-testid="data-sources-section" data-state="read-failed">
-        <p className="settings-muted" role="status" data-testid="data-sources-read-failed">
-          {TEXT.readFailed}
-        </p>
-        <div className="settings-actions">
-          <button type="button" className="settings-button" data-testid="data-sources-retry" onClick={() => void read()}>
-            {TEXT.retry}
-          </button>
-        </div>
+        {failure}
       </div>
     );
   }
@@ -288,12 +295,13 @@ export function DataSourcesSettings() {
       <p className="settings-text" data-testid="data-sources-spend-note">
         {section.spendNote}
       </p>
+      {failure}
       {section.groups.map((group) => (
         <div key={group.purpose} data-testid="data-sources-group" data-purpose={group.purpose}>
           <h3 className="settings-data-sources-group" id={`data-sources-group-${group.purpose}`}>
             {group.label}
           </h3>
-          <ul className="settings-toggles" aria-labelledby={`data-sources-group-${group.purpose}`}>
+          <ul className="row-card" aria-labelledby={`data-sources-group-${group.purpose}`}>
             {group.rows.map((row) => (
               <DataSourceRow key={row.provider} row={row} onChanged={read} />
             ))}
@@ -310,7 +318,8 @@ export function DataSourcesSettings() {
           className="settings-data-source-select"
           data-testid="data-sources-serp-provider"
           value={section.serp.value}
-          disabled={section.serp.disabled || serpBusy}
+          disabled={section.serp.disabled}
+          aria-disabled={serpBusy || undefined}
           aria-describedby={section.serp.note !== null ? 'data-sources-serp-note' : undefined}
           onChange={(event) => chooseSerp(event.target.value)}
         >

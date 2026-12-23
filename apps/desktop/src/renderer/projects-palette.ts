@@ -117,8 +117,8 @@ export function projectsPaletteSources(api: ProjectsPaletteApi, options: Project
 }
 
 export interface RetentionPaletteApi {
-  /** Opens the Projects sheet on a project. */
-  open(request: { readonly projectId: string }): void;
+  /** Opens the Projects sheet on a project's Settings (where its retention is). */
+  open(request: { readonly projectId: string; readonly view: 'settings' }): void;
   /** The project last opened in the sheet (`undefined`: none this session). */
   lastProject(): string | undefined;
   /** `projects.purgeNow` (main asks first); `null` on an IPC failure. */
@@ -143,7 +143,7 @@ export function retentionPaletteSources(api: RetentionPaletteApi): PaletteSource
       run: async () => {
         const projectId = api.lastProject();
         if (projectId === undefined) return null;
-        api.open({ projectId });
+        api.open({ projectId, view: 'settings' });
         return purgeNowText(await api.purgeNow(projectId));
       },
     },

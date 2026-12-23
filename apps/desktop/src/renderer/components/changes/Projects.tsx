@@ -1,88 +1,71 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
-import { PROJECT_NAME_MAX_CHARS, PROJECT_QUERY_MAX_CHARS } from '@app/specs/capture-db.spec';
+import { PROJECT_NAME_MAX_CHARS } from '@app/specs/capture-db.spec';
 import {
-  CAPTURE_RUN_NOTE,
   DEFAULT_PROJECT_SORT,
   DELETED_NOT_PURGED,
   DUE_TEXT,
   PROJECTS_TITLE,
+  PROJECTS_UNREAD_TEXT,
   PROJECT_VIEWS,
   PROJECT_VIEW_LABELS,
-  SAVED_SEARCH_TEXT,
-  QUERY_FIELD_MAX_CHARS,
   RUN_TARGET_OUTCOME_LABELS,
-  queryLabel,
-  TAG_EDITOR_TEXT,
   type ProjectDetail,
   type ProjectSort,
   type ProjectSummary,
   type ProjectViewId,
   type RunState,
 } from '@app/specs/projects.spec';
-import type { EntryKind } from '@app/specs/workspace-db.spec';
-import { SERP_DEVICE_LABELS, SERP_DEVICES } from '@app/specs/serp.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
-import { CloseIcon, PlusIcon } from '../../icons';
+import { focusHeld } from '../../focus-held';
+import { useDraft } from '../../hooks/useDraft';
+import { EscLayers, closeTopLayer, useEscLayer, type EscLayer } from '../../hooks/useEscLayer';
+import { useKeptFocus } from '../../hooks/useKeptFocus';
+import { CloseIcon, PencilIcon, PlusIcon } from '../../icons';
 import { actions, ipc, projectsActions } from '../../ipc';
 import { registerPaletteActions } from '../../palette/registry';
 import { projectsPaletteSources, retentionPaletteSources } from '../../projects-palette';
 import {
-  EMPTY_QUERY_FORM,
-  PROJECT_PROFILE_CHOICES,
   PROJECT_SORT_OPTIONS,
-  QUERY_ENGINES,
-  TAGS_TEXT_MAX_CHARS,
   addPageText,
   blockedRunNote,
   changeCountText,
-  checkRankingsButton,
   dueLabel,
   favoriteButton,
   favoriteText,
-  lastCaptureText,
   listedProjects,
-  pageUrlFromInput,
-  profileChoiceOf,
-  profileOfChoice,
+  projectCountsText,
   projectSortOf,
-  queryFromForm,
   rankCheckShown,
   refusalText,
   runActive,
   runProgressText,
-  setTagsText,
-  startRunText,
-  tagEditorLabel,
-  tagsFromText,
-  tagsTextOf,
-  type QueryForm,
+  withKept,
+  type KeptChange,
 } from '../../projects-view';
-import { isolatedTooltip } from '../../seo-view';
 import { tablistFocusTarget } from '../../tablist-keys';
-import { BulkAdd } from './BulkAdd';
 import { Compare } from './Compare';
+import { ProjectOverview } from './ProjectOverview';
 import { ProjectSettings } from './ProjectSettings';
 import { lastOpenedProject, notifyProjectsChanged, openProjects, setLastOpenedProject, useProjectsRequest } from './projects-sheet';
 import { Rankings } from './Rankings';
 import { Retention } from './Retention';
+import { projectWritten, sayOfProject, useProjectWritten, useSaidOfProject, useWriting } from './project-writes';
 import { SiteCrawlButton } from '../crawl/SiteCrawlButton';
+import { WaitButton } from '../WaitButton';
+import '../../projects.css';
 
 // The Projects sheet (acceptance `projects.feature.md`, The sheet): over the page column like
-// History, it lists the projects (Unfiled first) with create, inline rename and delete (main asks
-// first), and shows one project: its pages and saved searches with each one's last capture and change count
-// (a click opens it in the active tab), its render profile, and "Capture now" with its progress and
-// Cancel, and its retention and disk usage (`Retention.tsx`). While a run is under way the sheet
-// shrinks to a band (`data-running`), so the run's tab is shown (a viewport screenshot captures what
-// is on screen). Everything from the user or a page is React text in a `<bdi>`; no inline styles
-// (strict CSP). A project shows in one of its views (`PROJECT_VIEWS`, a tablist under its name):
-// Overview (all of the above), Rankings (`Rankings.tsx`) and Compare (`Compare.tsx`), Phase 10 Task 6,
-// and Settings (`ProjectSettings.tsx`: site and competitors), Task 7. Task 7 also adds the list's star
-// and sort menu (view state, not kept), the tags of pages and saved searches (an inline editor on each
-// row) and Bulk add (`BulkAdd.tsx`, in place of the query form). Task 8 adds "Due" in the list, Check
-// rankings beside Capture now (a run of the saved searches; main asks the disclosure first when it
-// must), a blocked run's note under its progress, and the cadence in Settings; "Due" and Check rankings
-// show only when `rankCheckShown()` (`RANK_CHECK_AVAILABLE`, legal gate L1: not until the owner's note).
+// History, it lists the projects (Unfiled first, each with how much it holds) with star, sort (view
+// state, not kept), create and inline rename, and shows one project in one of its views
+// (`PROJECT_VIEWS`, a tablist under its name): Overview (`ProjectOverview.tsx`), Rankings
+// (`Rankings.tsx`), Compare (`Compare.tsx`) and Settings (`ProjectSettings.tsx`: site, competitors,
+// `Retention.tsx` and Delete project…, which main asks about first). A run's progress and Cancel show
+// above whichever view is shown, with a blocked run's note. While a run is under way the sheet shrinks to
+// a band (`data-running`), so the run's tab is shown (a viewport screenshot captures what is on screen).
+// "Due" in the list shows only when `rankCheckShown()` (`RANK_CHECK_AVAILABLE`, legal gate L1: not until
+// the owner's note). Everything from the user or a page is React text in a `<bdi>`; no inline styles
+// (strict CSP).
 
 // The palette's Projects and retention actions (`projects-palette.ts`), once per module instance.
 const unregisterPaletteActions = registerPaletteActions(
@@ -168,19 +151,42 @@ function ProjectItem({
   const due = rankCheckShown() ? dueLabel(project) : null;
   const dueId = useId();
   const [renaming, setRenaming] = useState(false);
-  const [name, setName] = useState(project.name);
+  const [saving, whileSaving] = useWriting(project.id, 'name');
+  const { value: name, edit: setName, set: showName, sent: sentName } = useDraft(project.name);
+  /** Whether the open form was left alone since it opened. */
+  const unedited = useRef<() => boolean>(() => false);
+  const renameButton = useRef<HTMLButtonElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  /** The form closes: focus goes back to Rename. */
+  const refocus = useRef(false);
+  const open = () => {
+    setName(project.name);
+    unedited.current = sentName();
+    setRenaming(true);
+  };
+  // Not edited: it shows the name as it is stored now, before Save is free again.
+  useLayoutEffect(() => {
+    if (unedited.current()) showName(project.name);
+  }, [project.name, showName]);
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (await onRename(name)) setRenaming(false);
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== 'Escape') return;
-    // Esc ends the rename here, not the sheet.
-    event.preventDefault();
-    event.stopPropagation();
+    const sent = form.current;
+    const untouched = sentName();
+    // Closed (and maybe opened again) or typed on meanwhile: what is open now stays.
+    if (!(await whileSaving(() => onRename(name))) || form.current !== sent || !untouched()) return;
+    refocus.current = sent?.contains(document.activeElement) === true;
     setRenaming(false);
-    setName(project.name);
   };
+  const cancel = () => {
+    refocus.current = true;
+    setRenaming(false);
+  };
+  useEscLayer(form, renaming, cancel);
+  useEffect(() => {
+    if (renaming || !refocus.current) return;
+    refocus.current = false;
+    renameButton.current?.focus();
+  }, [renaming]);
   return (
     <li className="projects-item" data-testid="projects-item" data-project={project.id} data-selected={selected} data-unfiled={project.unfiled} data-favorite={project.favorite}>
       {/* Unfiled is always first, so it has no star: an empty space keeps the names aligned. */}
@@ -192,7 +198,7 @@ function ProjectItem({
         </button>
       )}
       {renaming ? (
-        <form className="projects-rename" onSubmit={(event) => void save(event)}>
+        <form ref={form} className="projects-rename" onSubmit={(event) => void save(event)}>
           <input
             className="projects-input"
             data-testid="projects-rename-input"
@@ -201,15 +207,19 @@ function ProjectItem({
             value={name}
             autoFocus
             onChange={(event) => setName(event.target.value)}
-            onKeyDown={onKeyDown}
           />
-          <button type="submit" className="projects-small-button" data-testid="projects-rename-save">
+          <WaitButton type="submit" className="projects-small-button" data-testid="projects-rename-save" waiting={saving}>
             Save
-          </button>
+          </WaitButton>
         </form>
       ) : (
         <button type="button" className="projects-item-open" data-testid="projects-item-open" aria-current={selected ? 'true' : undefined} aria-describedby={due !== null ? dueId : undefined} onClick={onSelect}>
-          <Text value={project.name} className="projects-item-name" />
+          <span className="projects-item-text">
+            <Text value={project.name} className="projects-item-name" />
+            <span className="projects-item-count" data-testid="projects-item-count">
+              {projectCountsText(project)}
+            </span>
+          </span>
           {due !== null ? (
             <span className="projects-due" data-testid="projects-due" title={DUE_TEXT.note}>
               {due}
@@ -223,12 +233,12 @@ function ProjectItem({
         </span>
       ) : null}
       {!project.unfiled && !renaming ? (
-        <button type="button" className="projects-small-button" data-testid="projects-rename" aria-label={`Rename ${project.name}`} onClick={() => setRenaming(true)}>
-          Rename
+        <button ref={renameButton} type="button" className="projects-icon-button" data-testid="projects-rename" aria-label={`Rename ${project.name}`} title="Rename" onClick={open}>
+          <PencilIcon />
         </button>
       ) : null}
       {addUrl !== null ? (
-        <button type="button" className="projects-small-button projects-add-here" data-testid="projects-add-here" aria-label={`Add this page to ${project.name}`} onClick={onAddHere}>
+        <button key={addUrl} type="button" className="projects-small-button projects-add-here" data-testid="projects-add-here" aria-label={`Add this page to ${project.name}`} onClick={onAddHere}>
           Add here
         </button>
       ) : null}
@@ -237,129 +247,6 @@ function ProjectItem({
 }
 
 // ---- One project ---------------------------------------------------------------------------------
-
-/** An entry's tags, edited inline: comma-separated, read as main reads them (`normalizeTags`). */
-function TagEditor({ label, tags, onSave, onDone }: { readonly label: string; readonly tags: readonly string[]; readonly onSave: (tags: string[]) => Promise<boolean>; readonly onDone: () => void }) {
-  const [text, setText] = useState(tagsTextOf(tags));
-  const [problem, setProblem] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const noteId = useId();
-  const save = async (event: FormEvent) => {
-    event.preventDefault();
-    const parsed = tagsFromText(text);
-    if ('problem' in parsed) return setProblem(parsed.problem);
-    setProblem(null);
-    setSaving(true);
-    try {
-      if (await onSave(parsed.tags)) onDone();
-    } finally {
-      setSaving(false);
-    }
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
-    if (event.key !== 'Escape') return;
-    // Esc ends the edit here, not the sheet.
-    event.preventDefault();
-    event.stopPropagation();
-    onDone();
-  };
-  return (
-    <form className="projects-tags-editor" data-testid="projects-tags-editor" onSubmit={(event) => void save(event)} onKeyDown={onKeyDown}>
-      <input
-        className="projects-input"
-        data-testid="projects-tags-input"
-        type="text"
-        spellCheck={false}
-        autoComplete="off"
-        autoFocus
-        aria-label={tagEditorLabel(label)}
-        aria-describedby={noteId}
-        aria-invalid={problem !== null ? 'true' : undefined}
-        maxLength={TAGS_TEXT_MAX_CHARS}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
-      <button type="submit" className="projects-small-button" data-testid="projects-tags-save" disabled={saving}>
-        Save
-      </button>
-      <button type="button" className="projects-small-button" data-testid="projects-tags-cancel" onClick={onDone}>
-        Cancel
-      </button>
-      <span className="projects-note" id={noteId} role={problem !== null ? 'alert' : undefined}>
-        {problem ?? TAG_EDITOR_TEXT.note}
-      </span>
-    </form>
-  );
-}
-
-/** A page or query: a click opens it in the active tab (not while a run is under way: the run's tab is in front); its tags, with an editor. */
-function EntryRow({
-  testId,
-  url,
-  label,
-  lastCapturedAt,
-  changeCount,
-  tags,
-  running,
-  onOpen,
-  onRemove,
-  onSaveTags,
-}: {
-  readonly testId: string;
-  readonly url: string;
-  readonly label: string;
-  readonly lastCapturedAt: number | null;
-  readonly changeCount: number | null;
-  readonly tags: readonly string[];
-  readonly running: boolean;
-  readonly onOpen: () => void;
-  readonly onRemove: () => void;
-  readonly onSaveTags: (tags: string[]) => Promise<boolean>;
-}) {
-  const [editing, setEditing] = useState(false);
-  const editButton = useRef<HTMLButtonElement>(null);
-  // Its accessible name starts with its visible text.
-  const tagsButtonText = tags.length === 0 ? 'Add tags' : 'Edit tags';
-  const returnFocus = useRef(false);
-  // Focus goes back to the button the editor was opened from, once it is shown again.
-  useEffect(() => {
-    if (editing || !returnFocus.current) return;
-    returnFocus.current = false;
-    editButton.current?.focus();
-  }, [editing]);
-  const done = () => {
-    returnFocus.current = true;
-    setEditing(false);
-  };
-  return (
-    <li className="projects-entry" data-testid={testId} data-url={url} data-captured={lastCapturedAt !== null}>
-      <div className="projects-entry-main">
-        <button type="button" className="projects-entry-open" data-testid={`${testId}-open`} title={isolatedTooltip(url)} disabled={running} onClick={onOpen}>
-          <Text value={label} className="projects-entry-label" />
-          <span className="projects-entry-meta">
-            <span data-testid={`${testId}-last`}>{lastCaptureText(lastCapturedAt)}</span>
-            {lastCapturedAt !== null ? <span data-testid={`${testId}-changes`}>{changeCountText(changeCount, true)}</span> : null}
-          </span>
-        </button>
-        {editing ? (
-          <TagEditor label={label} tags={tags} onSave={onSaveTags} onDone={done} />
-        ) : (
-          <div className="projects-entry-tags" data-testid={`${testId}-tags`}>
-            {tags.map((tag) => (
-              <Text key={tag} value={tag} className="projects-tag" testId="projects-tag" />
-            ))}
-            <button ref={editButton} type="button" className="projects-link-button" data-testid={`${testId}-tags-edit`} aria-label={`${tagsButtonText} for ${label}`} onClick={() => setEditing(true)}>
-              {tagsButtonText}
-            </button>
-          </div>
-        )}
-      </div>
-      <button type="button" className="projects-icon-button" data-testid={`${testId}-remove`} aria-label={`Remove ${label}`} title="Remove" onClick={onRemove}>
-        <CloseIcon />
-      </button>
-    </li>
-  );
-}
 
 function RunProgress({ run, onCancel }: { readonly run: RunState; readonly onCancel: () => void }) {
   const active = runActive(run.state);
@@ -371,7 +258,7 @@ function RunProgress({ run, onCancel }: { readonly run: RunState; readonly onCan
           {runProgressText(run)}
         </p>
         {active ? (
-          <button type="button" className="projects-small-button" data-testid="projects-run-cancel" onClick={onCancel}>
+          <button key={run.runId} type="button" className="projects-small-button" data-testid="projects-run-cancel" onClick={onCancel}>
             Cancel
           </button>
         ) : null}
@@ -436,6 +323,7 @@ function ViewSwitch({ view, panelId, onView }: { readonly view: ProjectViewId; r
 
 function ProjectView({
   detail,
+  readKey,
   run,
   tab,
   view,
@@ -446,99 +334,32 @@ function ProjectView({
   say,
 }: {
   readonly detail: NonNullable<ProjectDetail>;
+  /** Changes with each read of the project that ended, read or not: the views read theirs again. */
+  readonly readKey: unknown;
   readonly view: ProjectViewId;
   readonly onView: (view: ProjectViewId) => void;
   readonly run: RunState | null;
   readonly tab: TabState | undefined;
-  readonly onChanged: () => void;
+  /** Something changed: shows what main kept (if it said), and reads the project again. */
+  readonly onChanged: (kept?: KeptChange) => void;
   readonly onDeleted: () => void;
   readonly onOpenUrl: (url: string) => void;
   readonly say: (text: string) => void;
 }) {
-  const { project, pages, queries, competitors } = detail;
+  const { project, competitors } = detail;
   const projectId = project.id;
-  const [pageInput, setPageInput] = useState('');
-  const [form, setForm] = useState<QueryForm>(EMPTY_QUERY_FORM);
   const [screenshots, setScreenshots] = useState(false);
-  const [bulkOpen, setBulkOpen] = useState(false);
-  const bulkButton = useRef<HTMLButtonElement>(null);
-  const bulkReturnFocus = useRef(false);
-  // Focus goes back to "Bulk add…" once the dialog closed and it is shown again.
-  useEffect(() => {
-    if (bulkOpen || !bulkReturnFocus.current) return;
-    bulkReturnFocus.current = false;
-    bulkButton.current?.focus();
-  }, [bulkOpen]);
   const busy = run !== null && runActive(run.state);
   const mine = run !== null && run.projectId === projectId && run.state !== 'idle';
-  const field = (key: keyof QueryForm) => ({ value: form[key], onChange: (event: { target: { value: string } }) => setForm((current) => ({ ...current, [key]: event.target.value })) });
-
-  /** Runs a change, says its refusal (if any), and reads the project again. */
-  const change = async (answer: Promise<{ readonly status: string } | null>, done?: string) => {
-    const problem = refusalText(await answer);
-    if (problem !== null) say(problem);
-    else if (done) say(done);
-    notifyProjectsChanged();
-    onChanged();
-    return problem === null;
-  };
-
-  const addPage = async (event: FormEvent) => {
-    event.preventDefault();
-    const url = pageUrlFromInput(pageInput);
-    if (url === null) return say('Enter an http or https address.');
-    const answer = await ipc.projects.addPage.mutate({ projectId, url }).catch(() => null);
-    say(addPageText(answer));
-    if (answer?.status === 'added') setPageInput('');
-    notifyProjectsChanged();
-    onChanged();
-  };
-  const addCurrent = async () => {
-    const answer = await ipc.projects.addCurrentPage.mutate({ projectId }).catch(() => null);
-    say(addPageText(answer));
-    notifyProjectsChanged();
-    onChanged();
-  };
-  const addQuery = async (event: FormEvent) => {
-    event.preventDefault();
-    const parsed = queryFromForm(form);
-    if ('problem' in parsed) return say(parsed.problem);
-    if (await change(ipc.projects.addSearch.mutate({ projectId, search: parsed.search }).catch(() => null), SAVED_SEARCH_TEXT.added)) setForm((current) => ({ ...EMPTY_QUERY_FORM, engine: current.engine }));
-  };
-  const setProfile = (choice: string) => {
-    const profile = profileOfChoice(choice);
-    if (profile !== undefined) void change(ipc.projects.setRenderProfile.mutate({ projectId, profile }).catch(() => null));
-  };
-  const remove = async () => {
-    const answer = await ipc.projects.remove.mutate({ projectId }).catch(() => null);
-    if (answer?.status === 'deleted') {
-      say(answer.purged === null ? DELETED_NOT_PURGED : `Project deleted, with ${answer.purged.captures} captures and ${answer.purged.screenshots} screenshots.`);
-      onDeleted();
-    } else say(refusalText(answer) ?? '');
-  };
-  const capture = async () => {
-    const answer = await ipc.projects.startRun.mutate({ projectId, screenshot: screenshots }).catch(() => null);
-    const problem = startRunText(answer);
-    if (problem !== null) say(problem);
-  };
-  // Check rankings (Phase 10 Task 8): the saved searches only; main asks the disclosure first when it must.
-  const checkRankings = async () => {
-    const problem = startRunText(await projectsActions.checkRankings(projectId));
-    if (problem !== null) say(problem);
-  };
-  const check = checkRankingsButton(queries.length, busy);
-  const saveTags = async (entryKind: EntryKind, entryId: string, tags: string[]): Promise<boolean> => {
-    const answer = await projectsActions.setTags(projectId, entryKind, entryId, tags);
-    say(setTagsText(answer));
-    onChanged();
-    return answer?.status === 'ok';
-  };
-  const closeBulk = () => {
-    bulkReturnFocus.current = true;
-    setBulkOpen(false);
-  };
-  const choice = profileChoiceOf(project.renderProfile);
-  const canAddCurrent = tab !== undefined && isWebUrl(tab.url);
+  const [deleting, whileDeleting] = useWriting(projectId, 'delete');
+  const remove = () =>
+    whileDeleting(async () => {
+      const answer = await ipc.projects.remove.mutate({ projectId }).catch(() => null);
+      if (answer?.status === 'deleted') {
+        say(answer.purged === null ? DELETED_NOT_PURGED : `Project deleted, with ${answer.purged.captures} captures and ${answer.purged.screenshots} screenshots.`);
+        onDeleted();
+      } else say(refusalText(answer) ?? '');
+    });
   const panelId = useId();
   const detailRef = useRef<HTMLDivElement>(null);
   const focusSettings = useRef(false);
@@ -561,11 +382,6 @@ function ProjectView({
           <Text value={project.name} />
         </h2>
         <SiteCrawlButton project={project} />
-        {!project.unfiled ? (
-          <button type="button" className="projects-small-button projects-danger" data-testid="projects-delete" disabled={mine && busy} onClick={() => void remove()}>
-            Delete project…
-          </button>
-        ) : null}
       </header>
 
       <ViewSwitch view={view} panelId={panelId} onView={onView} />
@@ -574,158 +390,23 @@ function ProjectView({
       {mine && run ? <RunProgress run={run} onCancel={() => void ipc.projects.cancelRun.mutate().catch(() => false)} /> : null}
 
       <div className="projects-view-panel" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${view}`} data-testid="projects-view-panel">
-        {view === 'rankings' ? <Rankings projectId={projectId} refreshKey={detail} busy={busy} onOpenUrl={onOpenUrl} say={say} onOpenSettings={project.unfiled ? undefined : openSettings} /> : null}
-        {view === 'compare' ? <Compare projectId={projectId} refreshKey={detail} /> : null}
+        {view === 'rankings' ? <Rankings projectId={projectId} refreshKey={readKey} busy={busy} onOpenUrl={onOpenUrl} say={say} onChecked={onChanged} onOpenSettings={project.unfiled ? undefined : openSettings} /> : null}
+        {view === 'compare' ? <Compare projectId={projectId} refreshKey={readKey} /> : null}
         {view === 'settings' ? (
           <ProjectSettings
             project={project}
             competitors={competitors}
-            onChanged={() => {
+            onChanged={(kept) => {
               notifyProjectsChanged();
-              onChanged();
+              onChanged(kept);
             }}
             say={say}
+            keep={<Retention projectId={projectId} retention={project.retention} refreshKey={readKey} busy={busy} say={say} onChanged={onChanged} />}
+            deleteDisabled={deleting || (mine && busy)}
+            onDelete={() => void remove()}
           />
         ) : null}
-        {view === 'overview' ? (
-          <>
-            <section className="projects-section projects-capture" aria-label="Capture now">
-              <div className="projects-capture-row">
-                <button type="button" className="panel-button panel-button-primary" data-testid="projects-capture" disabled={busy || pages.length + queries.length === 0} onClick={() => void capture()}>
-                  <span>{mine && busy ? 'Capturing…' : 'Capture now'}</span>
-                </button>
-                {rankCheckShown() ? (
-                  <button type="button" className="panel-button" data-testid="projects-check-rankings" disabled={check.disabled} title={check.title} onClick={() => void checkRankings()}>
-                    <span>{check.label}</span>
-                  </button>
-                ) : null}
-                <label className="projects-check">
-                  <input type="checkbox" data-testid="projects-capture-screenshots" checked={screenshots} onChange={(event) => setScreenshots(event.target.checked)} />
-                  <span>with viewport screenshots</span>
-                </label>
-                <label className="projects-field projects-profile">
-                  <span>Render profile</span>
-                  <select className="projects-select" data-testid="projects-profile" value={choice} onChange={(event) => setProfile(event.target.value)}>
-                    {choice === 'custom' ? <option value="custom">Custom (set elsewhere)</option> : null}
-                    {PROJECT_PROFILE_CHOICES.map((option) => (
-                      <option key={option.id} value={option.id}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <p className="projects-note" data-testid="projects-run-note">
-                {CAPTURE_RUN_NOTE}
-              </p>
-            </section>
-
-            <section className="projects-section" aria-labelledby="projects-pages-title">
-              <h3 className="projects-section-title" id="projects-pages-title">
-                Pages <span className="projects-count">{pages.length}</span>
-              </h3>
-              {pages.length === 0 ? <p className="projects-empty">No pages yet.</p> : null}
-              <ul className="projects-entries">
-                {pages.map((page) => (
-                  <EntryRow
-                    key={page.id}
-                    testId="projects-page"
-                    url={page.url}
-                    label={page.url}
-                    lastCapturedAt={page.lastCapturedAt}
-                    changeCount={page.changeCount}
-                    tags={page.tags}
-                    running={busy}
-                    onOpen={() => onOpenUrl(page.url)}
-                    onRemove={() => void change(ipc.projects.removePage.mutate({ projectId, pageId: page.id }).catch(() => null))}
-                    onSaveTags={(tags) => saveTags('page', page.id, tags)}
-                  />
-                ))}
-              </ul>
-              <form className="projects-add" onSubmit={(event) => void addPage(event)}>
-                <input className="projects-input" data-testid="projects-page-url" type="text" spellCheck={false} autoComplete="off" placeholder="https://example.com/page" aria-label="Page address" value={pageInput} onChange={(event) => setPageInput(event.target.value)} />
-                <button type="submit" className="projects-small-button" data-testid="projects-page-add">
-                  <PlusIcon />
-                  <span>Add page</span>
-                </button>
-                <button type="button" className="projects-small-button" data-testid="projects-page-add-current" disabled={!canAddCurrent} onClick={() => void addCurrent()}>
-                  Add the current page
-                </button>
-              </form>
-            </section>
-
-            <section className="projects-section" aria-labelledby="projects-queries-title">
-              <h3 className="projects-section-title" id="projects-queries-title">
-                {SAVED_SEARCH_TEXT.heading} <span className="projects-count">{queries.length}</span>
-              </h3>
-              {queries.length === 0 ? <p className="projects-empty">{SAVED_SEARCH_TEXT.empty}</p> : null}
-              <ul className="projects-entries">
-                {queries.map((query) => (
-                  <EntryRow
-                    key={query.id}
-                    testId="projects-query"
-                    url={query.url}
-                    label={queryLabel(query.params)}
-                    lastCapturedAt={query.lastCapturedAt}
-                    changeCount={query.changeCount}
-                    tags={query.tags}
-                    running={busy}
-                    onOpen={() => onOpenUrl(query.url)}
-                    onRemove={() => void change(ipc.projects.removeSearch.mutate({ projectId, queryId: query.id }).catch(() => null))}
-                    onSaveTags={(tags) => saveTags('search', query.id, tags)}
-                  />
-                ))}
-              </ul>
-              {bulkOpen ? (
-                <BulkAdd projectId={projectId} savedSearches={queries.length} onClose={closeBulk} onChanged={onChanged} say={say} />
-              ) : (
-                <form className="projects-query-form" onSubmit={(event) => void addQuery(event)}>
-                  <label className="projects-field projects-field-wide">
-                    <span>Query</span>
-                    <input className="projects-input" data-testid="projects-query-text" type="text" spellCheck={false} autoComplete="off" maxLength={PROJECT_QUERY_MAX_CHARS} {...field('query')} />
-                  </label>
-                  <label className="projects-field">
-                    <span>Engine</span>
-                    <select className="projects-select" data-testid="projects-query-engine" {...field('engine')}>
-                      {QUERY_ENGINES.map((engine) => (
-                        <option key={engine.id} value={engine.id}>
-                          {engine.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="projects-field projects-field-short">
-                    <span>Country</span>
-                    <input className="projects-input" data-testid="projects-query-country" type="text" spellCheck={false} autoComplete="off" placeholder="de" maxLength={2} {...field('country')} />
-                  </label>
-                  <label className="projects-field projects-field-short">
-                    <span>Language</span>
-                    <input className="projects-input" data-testid="projects-query-language" type="text" spellCheck={false} autoComplete="off" placeholder="en" maxLength={QUERY_FIELD_MAX_CHARS.language} {...field('language')} />
-                  </label>
-                  <label className="projects-field">
-                    <span>Device</span>
-                    <select className="projects-select" data-testid="projects-query-device" {...field('device')}>
-                      {SERP_DEVICES.map((device) => (
-                        <option key={device} value={device}>
-                          {SERP_DEVICE_LABELS[device]}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button type="submit" className="projects-small-button" data-testid="projects-query-add">
-                    <PlusIcon />
-                    <span>{SAVED_SEARCH_TEXT.add}</span>
-                  </button>
-                  <button ref={bulkButton} type="button" className="projects-small-button" data-testid="projects-bulk-open" aria-haspopup="dialog" onClick={() => setBulkOpen(true)}>
-                    Bulk add…
-                  </button>
-                </form>
-              )}
-            </section>
-
-            <Retention projectId={projectId} retention={project.retention} refreshKey={detail} busy={busy} say={say} onChanged={onChanged} />
-          </>
-        ) : null}
+        {view === 'overview' ? <ProjectOverview detail={detail} canAddCurrent={tab !== undefined && isWebUrl(tab.url)} busy={busy} capturing={mine && busy} screenshots={screenshots} onScreenshots={setScreenshots} onChanged={onChanged} onOpenUrl={onOpenUrl} say={say} /> : null}
       </div>
     </div>
   );
@@ -733,30 +414,81 @@ function ProjectView({
 
 // ---- The sheet -----------------------------------------------------------------------------------
 
-export function Projects({ tab, onClose }: { readonly tab: TabState | undefined; readonly onClose: () => void }) {
+interface ProjectsProps {
+  readonly tab: TabState | undefined;
+  readonly onClose: () => void;
+}
+
+export function Projects(props: ProjectsProps) {
+  const layers = useRef<EscLayer[]>([]);
+  return (
+    <EscLayers value={layers}>
+      <ProjectsSheet {...props} layers={layers} />
+    </EscLayers>
+  );
+}
+
+function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly layers: RefObject<EscLayer[]> }) {
   const request = useProjectsRequest();
   const run = useRunState();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [selected, setSelected] = useState<string | null>(request?.projectId ?? lastOpenedProject() ?? null);
-  const [detail, setDetail] = useState<ProjectDetail | undefined>(undefined);
+  /** The list's last read failed: `projects` is an earlier read's, or none. */
+  const [listUnread, setListUnread] = useState(false);
+  /** There are more projects than the list holds: one it does not have may still exist. */
+  const [listCut, setListCut] = useState(false);
+  const [detail, setDetail] = useState<NonNullable<ProjectDetail> | undefined>(undefined);
+  /** The project whose last read answered none: it is gone, or could not be read (the list says which). */
+  const [missingId, setMissingId] = useState<string | null>(null);
   const [addUrl, setAddUrl] = useState<string | null>(request?.addUrl ?? null);
   const [view, setView] = useState<ProjectViewId>(request?.view ?? 'overview');
-  const [newName, setNewName] = useState('');
+  const { value: newName, edit: setNewName, set: resetNewName, sent: sentNewName } = useDraft('');
   const [status, setStatus] = useState('');
   // View state only: never sent to main or kept.
   const [sort, setSort] = useState<ProjectSort>(DEFAULT_PROJECT_SORT);
   const sheet = useRef<HTMLElement>(null);
-  /** The project whose star was just pressed: its star gets focus back once the list (maybe reordered) shows. */
-  const focusStar = useRef<string | null>(null);
+  /** The project shown now, for an answer that arrives after another was chosen. */
+  const shown = useRef(selected);
+  shown.current = selected;
+  useKeptFocus(sheet);
 
+  /** The list reads begun: an answer to an older one says what was, maybe with a project deleted since. */
+  const listReads = useRef(0);
   const loadList = useCallback(() => {
+    const mine = ++listReads.current;
     void ipc.projects.list
       .query()
-      .then((answer) => setProjects(answer.projects))
-      .catch(() => setProjects([]));
+      .catch(() => null)
+      .then((answer) => {
+        if (listReads.current !== mine) return;
+        const unread = answer === null || answer.unread === true;
+        setListUnread(unread);
+        // Not read is not "no projects": the ones shown stay.
+        if (unread) return;
+        setProjects(answer.projects);
+        setListCut(answer.truncated === true);
+      });
   }, []);
   const [generation, setGeneration] = useState(0);
-  const reload = useCallback(() => setGeneration((n) => n + 1), []);
+  /** The reads of the project begun, and how many ended (read or not). */
+  const detailReads = useRef(0);
+  const [readKey, setReadKey] = useState(0);
+  const reload = useCallback(() => {
+    // The reads under way were begun before what changed: they say what was.
+    listReads.current += 1;
+    detailReads.current += 1;
+    setGeneration((n) => n + 1);
+  }, []);
+  // Shows what main kept as stored, at once (the refresh may be late, or fail), and reads again.
+  useProjectWritten((projectId, kept) => {
+    if (kept) {
+      setDetail((current) => (current?.project.id === projectId ? withKept(current, kept) : current));
+      setProjects((listed) => listed?.map((project) => (project.id === projectId ? { ...project, ...kept.project } : project)) ?? null);
+    }
+    reload();
+  });
+  // A line about a project: by its name once another one is shown.
+  useSaidOfProject((project, text) => setStatus(shown.current === project.id || text === '' ? text : `${project.name}: ${text}`));
 
   useEffect(() => {
     loadList();
@@ -764,7 +496,11 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
   // A new request (the palette, the Changes panel) shows what it asked for.
   useEffect(() => {
     if (!request) return;
-    if (request.projectId !== null) setSelected(request.projectId);
+    if (request.projectId !== null) {
+      // A line about one project does not stay over another.
+      if (request.projectId !== shown.current) setStatus('');
+      setSelected(request.projectId);
+    }
     if (request.view !== null) setView(request.view);
     setAddUrl(request.addUrl);
   }, [request]);
@@ -775,17 +511,19 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
   useEffect(() => {
     if (selected === null) return;
     setLastOpenedProject(selected);
-    let live = true;
+    const mine = ++detailReads.current;
     void ipc.projects.get
       .query({ projectId: selected })
+      .catch(() => null)
       .then((answer) => {
-        if (live) setDetail(answer);
-      })
-      .catch(() => {
-        if (live) setDetail(null);
+        if (detailReads.current !== mine) return;
+        setReadKey((n) => n + 1);
+        setMissingId(answer === null ? selected : null);
+        // Not read again: this project's earlier answer stays, never another's.
+        setDetail((current) => answer ?? (current?.project.id === selected ? current : undefined));
       });
     return () => {
-      live = false;
+      detailReads.current += 1;
     };
   }, [selected, generation]);
   // A run of the shown project that ends (or captures a target): read the project again, once per
@@ -811,49 +549,61 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     event.preventDefault();
-    close();
+    if (!closeTopLayer(layers.current, event.target)) close();
   };
   const create = async (event: FormEvent) => {
     event.preventDefault();
+    const from = shown.current;
+    const held = focusHeld();
+    const untouched = sentNewName();
     const answer = await ipc.projects.create.mutate({ name: newName }).catch(() => null);
     if (answer?.status === 'created') {
-      setNewName('');
-      setSelected(answer.project.id);
+      // What was typed, or chosen, meanwhile stays.
+      if (untouched()) resetNewName('');
+      if (shown.current === from && held()) setSelected(answer.project.id);
       setStatus(`Created ${answer.project.name}.`);
       notifyProjectsChanged();
-      reload();
+      projectWritten(answer.project.id);
     } else setStatus(refusalText(answer) ?? '');
   };
-  const rename = async (projectId: string, name: string): Promise<boolean> => {
-    const answer = await ipc.projects.rename.mutate({ projectId, name }).catch(() => null);
+  const sayOf = (project: Pick<ProjectSummary, 'id' | 'name'>) => (text: string) => sayOfProject(project, text);
+  const rename = async (project: ProjectSummary, name: string): Promise<boolean> => {
+    const answer = await ipc.projects.rename.mutate({ projectId: project.id, name }).catch(() => null);
     const problem = refusalText(answer);
-    setStatus(problem ?? 'Renamed.');
+    sayOf(project)(problem ?? 'Renamed.');
     notifyProjectsChanged();
-    reload();
+    // As main keeps it: trimmed.
+    projectWritten(project.id, problem === null ? { project: { name: name.trim() } } : undefined);
     return problem === null;
   };
-  const addHere = async (projectId: string) => {
+  const addHere = async (project: ProjectSummary) => {
     if (addUrl === null) return;
-    const answer = await ipc.projects.addPage.mutate({ projectId, url: addUrl }).catch(() => null);
-    setStatus(addPageText(answer));
+    const from = shown.current;
+    const held = focusHeld();
+    const answer = await ipc.projects.addPage.mutate({ projectId: project.id, url: addUrl }).catch(() => null);
     notifyProjectsChanged();
-    if (answer?.status === 'added') {
-      setAddUrl(null);
-      setSelected(projectId);
-    }
-    reload();
+    // The project added to is shown next, unless another was chosen or something else is being done by now.
+    const show = answer?.status === 'added' && shown.current === from && held();
+    if (show) setStatus(addPageText(answer));
+    else sayOf(project)(addPageText(answer));
+    if (answer?.status === 'added') setAddUrl((current) => (current === addUrl ? null : current));
+    if (show) setSelected(project.id);
+    projectWritten(project.id);
   };
-  useEffect(() => {
-    const projectId = focusStar.current;
-    if (projectId === null || projects === null) return;
-    focusStar.current = null;
-    const item = [...(sheet.current?.querySelectorAll<HTMLElement>('[data-testid="projects-item"]') ?? [])].find((element) => element.dataset.project === projectId);
-    item?.querySelector<HTMLElement>('[data-testid="projects-star"]')?.focus();
-  }, [projects]);
-  const favorite = async (projectId: string, next: boolean) => {
-    focusStar.current = projectId;
-    setStatus(favoriteText(await projectsActions.setFavorite(projectId, next), next));
-    reload();
+  const favorite = async (project: ProjectSummary, next: boolean) => {
+    const answer = await projectsActions.setFavorite(project.id, next);
+    sayOf(project)(favoriteText(answer, next));
+    projectWritten(project.id, answer?.status === 'ok' ? { project: { favorite: next } } : undefined);
+  };
+  const choose = (projectId: string) => {
+    // A line about one project does not stay over another.
+    if (projectId !== selected) setStatus('');
+    // Its read failed: choosing it again reads it again, and the list.
+    else if (missingId === projectId) {
+      setMissingId(null);
+      reload();
+    }
+    setSelected(projectId);
   };
   const openUrl = (url: string) => {
     onClose();
@@ -861,6 +611,12 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
   };
 
   const running = run !== null && runActive(run.state);
+  // Only the chosen project's: until it is read, nothing of the one before it, whose controls would change that one.
+  const current = detail?.project.id === selected ? detail : undefined;
+  const missing = missingId !== null && missingId === selected;
+  /** The chosen project is not in a list that was read, and is whole: it is gone. */
+  const gone = missing && !listUnread && !listCut && projects !== null && !projects.some((project) => project.id === selected);
+  const detailNote = !missing || (projects === null && !listUnread) ? null : gone ? PROJECTS_UNREAD_TEXT.gone : current ? PROJECTS_UNREAD_TEXT.projectOld : PROJECTS_UNREAD_TEXT.project;
   return (
     <section ref={sheet} tabIndex={-1} className="projects-sheet" data-testid="projects-view" data-running={running ? 'true' : undefined} aria-labelledby="projects-title" onKeyDown={onKeyDown}>
       <div className="projects">
@@ -885,7 +641,7 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
         ) : null}
         <div className="projects-body">
           <nav className="projects-list" aria-label="Projects">
-            <label className="projects-field projects-sort">
+            <label className="projects-field projects-profile projects-sort">
               <span>Sort by</span>
               <select className="projects-select" data-testid="projects-sort" value={sort} onChange={(event) => setSort(projectSortOf(event.target.value))}>
                 {PROJECT_SORT_OPTIONS.map((option) => (
@@ -895,20 +651,30 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
                 ))}
               </select>
             </label>
+            {listUnread ? (
+              <p className="projects-empty" data-testid="projects-list-unread">
+                {projects === null ? PROJECTS_UNREAD_TEXT.list : PROJECTS_UNREAD_TEXT.listOld}
+              </p>
+            ) : null}
             <ul className="projects-items">
               {listedProjects(projects ?? [], sort).map((project) => (
                 <ProjectItem
-                  key={`${project.id} ${project.name}`}
+                  key={project.id}
                   project={project}
                   selected={project.id === selected}
                   addUrl={addUrl}
-                  onSelect={() => setSelected(project.id)}
-                  onRename={(name) => rename(project.id, name)}
-                  onAddHere={() => void addHere(project.id)}
-                  onFavorite={(next) => void favorite(project.id, next)}
+                  onSelect={() => choose(project.id)}
+                  onRename={(name) => rename(project, name)}
+                  onAddHere={() => void addHere(project)}
+                  onFavorite={(next) => void favorite(project, next)}
                 />
               ))}
             </ul>
+            {listCut ? (
+              <p className="projects-note" data-testid="projects-list-cut">
+                {PROJECTS_UNREAD_TEXT.cut}
+              </p>
+            ) : null}
             <form className="projects-create" onSubmit={(event) => void create(event)}>
               <input className="projects-input" data-testid="projects-create-name" type="text" autoComplete="off" placeholder="New project" aria-label="New project name" maxLength={PROJECT_NAME_MAX_CHARS} value={newName} onChange={(event) => setNewName(event.target.value)} />
               <button type="submit" className="projects-small-button" data-testid="projects-create">
@@ -918,28 +684,41 @@ export function Projects({ tab, onClose }: { readonly tab: TabState | undefined;
             </form>
           </nav>
           <div className="projects-main">
-            {detail ? (
+            {detailNote !== null ? (
+              <p className="projects-empty" data-testid="projects-detail-unread">
+                {detailNote}
+              </p>
+            ) : null}
+            {selected !== null && !current && !missing ? (
+              <p className="projects-empty" role="status" data-testid="projects-detail-reading">
+                {PROJECTS_UNREAD_TEXT.reading}
+              </p>
+            ) : null}
+            {current && !gone ? (
               <ProjectView
-                key={detail.project.id}
-                detail={detail}
+                key={current.project.id}
+                detail={current}
+                readKey={readKey}
                 run={run}
                 tab={tab}
                 view={view}
                 onView={setView}
-                onChanged={reload}
+                onChanged={(kept) => projectWritten(current.project.id, kept)}
                 onDeleted={() => {
                   // "Capture project now" no longer offers it.
-                  if (lastOpenedProject() === detail.project.id) setLastOpenedProject(undefined);
+                  if (lastOpenedProject() === current.project.id) setLastOpenedProject(undefined);
                   notifyProjectsChanged();
-                  setSelected(null);
-                  setDetail(undefined);
-                  reload();
+                  setProjects((listed) => listed?.filter((project) => project.id !== current.project.id) ?? null);
+                  // Another project was chosen meanwhile: it stays.
+                  if (shown.current === current.project.id) {
+                    setSelected(null);
+                    setDetail(undefined);
+                  }
+                  projectWritten(current.project.id);
                 }}
                 onOpenUrl={openUrl}
-                say={setStatus}
+                say={sayOf(current.project)}
               />
-            ) : detail === null ? (
-              <p className="projects-empty">That project no longer exists.</p>
             ) : null}
           </div>
         </div>

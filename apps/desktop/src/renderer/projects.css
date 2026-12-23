@@ -1,0 +1,313 @@
+/* A project's Overview and Settings (specs/projects.feature.md, The sheet; specs/retention.feature.md, The
+   project view): the figures, the one table of pages and saved searches, the ways to add and the run bar;
+   Settings' rows and what "Purge and compact…" opens. The sheet, its fields and its buttons are
+   styles.css's; the views, the star, tags and Bulk add rankings.css's. */
+
+/* The list's count under each name. */
+.projects-item-text {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.projects-item-count {
+  display: block;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+/* The view fills its column, so the run bar rests at the foot of a short project. */
+.projects-main:has(> .projects-detail[data-view='overview']) {
+  display: flex;
+  flex-direction: column;
+}
+
+.projects-detail[data-view='overview'],
+.projects-detail[data-view='overview'] > .projects-view-panel {
+  flex: 1 0 auto;
+}
+
+.project-overview {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Three figures: the number over what it counts, ruled apart. */
+.project-overview-figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+
+.project-overview-figures > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  min-width: 0;
+  padding-inline: var(--space-5);
+  border-inline-start: 1px solid var(--divider);
+}
+
+.project-overview-figures > div:first-child {
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+
+.project-overview-figures dt {
+  color: var(--text-muted);
+  font: var(--text-small);
+  overflow-wrap: anywhere;
+}
+
+.project-overview-figures dd {
+  margin: 0;
+  font: var(--text-title);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.project-overview-table {
+  width: 100%;
+  border-spacing: 0;
+}
+
+.project-overview-table :is(th, td) {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  border-bottom: 1px solid var(--divider);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.project-overview-table :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+
+.project-overview-table thead th {
+  color: var(--text-muted);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+/* The page or search takes what the figures leave, and ellipsises (its address is the title). */
+.project-overview-table .project-overview-entry {
+  width: 100%;
+  max-width: 0;
+  font-weight: 500;
+}
+
+.project-overview-entry .projects-entry-open {
+  width: 100%;
+  padding-inline: var(--space-1);
+  margin-inline-start: calc(-1 * var(--space-1));
+}
+
+.project-overview-when {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.project-overview-changes {
+  display: block;
+  color: var(--text-muted);
+  font: var(--text-small);
+}
+
+.project-overview-versions {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A stacked row has no heading over its versions, so the number says its word. */
+.project-overview-word {
+  display: none;
+}
+
+.project-overview-tags {
+  min-width: 96px;
+  max-width: 180px;
+}
+
+.project-overview-adders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+}
+
+.project-overview-add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* The run bar: at the foot of the view and always in sight, over the rows that scroll under it. */
+.project-overview-bar {
+  position: sticky;
+  bottom: calc(-1 * var(--space-1));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: auto;
+  padding: var(--space-4) 0 var(--space-1);
+  border-top: 1px solid var(--divider);
+  background: var(--bg-surface);
+}
+
+/* A focused row is scrolled clear of the bar. */
+.projects-main:has(.project-overview-bar) {
+  scroll-padding-block-end: 160px;
+}
+
+.project-overview-plan,
+.project-overview-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+
+.project-overview-plan > p {
+  flex: 1 1 14em;
+  min-width: 0;
+  margin: 0;
+}
+
+.project-overview-plan strong {
+  font-weight: 600;
+}
+
+/* Where the bar would cover the rows it is about (the list stacked above, the run's band),
+   it scrolls with them. */
+@container projects (max-width: 640px) {
+  .project-overview-bar {
+    position: static;
+  }
+}
+
+.projects-sheet[data-running='true'] .project-overview-bar {
+  position: static;
+}
+
+/* A narrow sheet (beside its list or stacked under it): each row's name and Remove, then its capture,
+   versions and tags under them. */
+@container projects (max-width: 760px) {
+  .project-overview-table,
+  .project-overview-table tbody {
+    display: block;
+  }
+
+  .project-overview-table thead {
+    display: none;
+  }
+
+  .project-overview-row {
+    display: grid;
+    grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
+    align-items: center;
+    gap: 0 var(--space-4);
+    padding-block: var(--space-2);
+    border-bottom: 1px solid var(--divider);
+  }
+
+  .project-overview-table .project-overview-row > * {
+    max-width: none;
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  .project-overview-entry {
+    grid-column: 1 / 4;
+  }
+
+  .project-overview-remove {
+    grid-row: 1;
+    grid-column: 4;
+  }
+
+  .project-overview-tags {
+    grid-column: 3 / 5;
+    min-width: 0;
+  }
+
+  .project-overview-word {
+    display: inline;
+  }
+
+  .project-overview-editor,
+  .project-overview-editor > td {
+    display: block;
+  }
+
+  .project-overview-figures > div {
+    padding-inline: var(--space-3);
+  }
+}
+
+/* Settings: rows with a label and its help left, the control right (surfaces.css's .row-card). */
+.project-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+}
+
+/* The help keeps a readable measure: a control that leaves it less goes under it. */
+.project-settings .row-card-text {
+  flex: 1 1 200px;
+}
+
+.project-settings .row-card-help {
+  overflow-wrap: anywhere;
+}
+
+.project-settings-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.project-settings-control :is(.projects-input, .projects-select) {
+  flex: 0 1 180px;
+}
+
+.project-settings-control .projects-select {
+  flex-basis: 220px;
+}
+
+.project-settings-control .retention-value {
+  flex-basis: 80px;
+}
+
+/* A row's competitors, and what "Purge and compact…" opens: under it, the row's whole width. */
+.project-settings-competitors,
+.retention-more {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+
+.project-settings-competitors .projects-entry {
+  min-height: var(--h-control);
+}
+
+.project-settings-competitors .projects-entry:last-child {
+  border-bottom: 0;
+}
+
+.project-settings-competitors .projects-entry-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.retention-more {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
