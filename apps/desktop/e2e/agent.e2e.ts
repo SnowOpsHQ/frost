@@ -1009,6 +1009,8 @@ test('agent-approval-needs-room-to-read', async () => {
       await page.setViewportSize({ width, height });
       // The message box gave way: there is room to read above the answers, so the card arms.
       await expect(page.getByTestId('agent-waiting')).toBeHidden();
+      // Once the panel has taken the new size: the card is still armed from the one before.
+      await expect.poll(async () => (await fit()).above, { message: `${width}x${height}` }).toBeGreaterThanOrEqual(56);
       await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
       const at = await fit();
       expect(at.above, `${width}x${height}`).toBeGreaterThanOrEqual(56);
