@@ -566,7 +566,8 @@ function PanelBody({
     case 'on-page':
       return <OnPage shortcut={shortcut} audit={response.audit} tab={tab} />;
     case 'content':
-      return <Content audit={response.audit} tab={tab} destination={destination ?? (position && SNIPPET_FINDINGS.test(position.ruleId) ? 'seo-content-snippet' : undefined)} notesGeneration={notesGeneration} />;
+      // On-Page's button is about the cut on mobile; the findings' rules measure the desktop result.
+      return <Content audit={response.audit} tab={tab} device={destination ? 'mobile' : 'desktop'} destination={destination ?? (position && SNIPPET_FINDINGS.test(position.ruleId) ? 'seo-content-snippet' : undefined)} notesGeneration={notesGeneration} />;
     case 'links':
       return <Links audit={response.audit} tab={tab} />;
     case 'images':

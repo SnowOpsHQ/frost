@@ -26,7 +26,7 @@ import { ContentGscTargets } from './ContentGscTargets';
 import { AbsentGlyph, BarsIcon, BookIcon, PartialGlyph, PresentGlyph, TargetIcon, TrashIcon, UnknownGlyph } from './content-icons';
 import { PageText, Section } from './parts';
 import { KeptDetails, useKept } from './SheetSection';
-import { SnippetEditor } from './SnippetEditor';
+import { SnippetEditor, type Device } from './SnippetEditor';
 
 // Content (spec `seo-content.spec.ts`; acceptance `seo-content.feature.md`, Panel), in four views: the snippet
 // preview and drafts, the target query checklist, the page's n-grams and its readability (the
@@ -390,8 +390,9 @@ type ContentView = (typeof VIEWS)[number]['id'];
 /**
  * `notesGeneration`: main's notes generation (`BrowserState.contentNotesGeneration`); a change resets the
  * notes. `destination`: the section (its test id) another panel's button leads to: its view shows first.
+ * `device`: the one the button spoke of, for Preview.
  */
-export function Content({ audit, tab, notesGeneration, destination }: { readonly audit: SeoAudit; readonly tab: TabState; readonly notesGeneration?: number; readonly destination?: string }) {
+export function Content({ audit, tab, notesGeneration, destination, device }: { readonly device?: Device; readonly audit: SeoAudit; readonly tab: TabState; readonly notesGeneration?: number; readonly destination?: string }) {
   const [message, flash] = useFlash();
   const notes = useContentNotes(audit.url, notesGeneration);
   const [view, setView] = useKept<ContentView>('content-view', 'snippet', VIEWS.find(({ id }) => destination === `seo-content-${id}`)?.id);
@@ -417,7 +418,7 @@ export function Content({ audit, tab, notesGeneration, destination }: { readonly
         ))}
       </div>
       {/* Keyed by the page: a draft selected on one page is never shown against another. */}
-      <SnippetEditor key={audit.url} hidden={view !== 'snippet'} audit={audit} tab={tab} notes={notes} flash={flash} />
+      <SnippetEditor key={audit.url} lead={destination === 'seo-content-snippet' ? device : undefined} hidden={view !== 'snippet'} audit={audit} tab={tab} notes={notes} flash={flash} />
       <Section title="Target query" testId="seo-content-query" hidden={view !== 'query'}>
         <TargetQuery audit={audit} tab={tab} query={notes.query} loaded={notes.loaded} onChange={notes.setQuery} flush={notes.flush} onAsked={() => setView('query')} />
         {/* Search Console's queries and the query→page check: nothing at all unless connected. */}
