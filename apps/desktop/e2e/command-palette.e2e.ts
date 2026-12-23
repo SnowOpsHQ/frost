@@ -240,6 +240,8 @@ test('palette-narrow-says-what-a-command-sends', async () => {
     await chrome(cssWidth / 700);
     await expect.poll(() => page.evaluate(() => innerWidth)).toBeLessThanOrEqual(702);
     await press('chrome', 'K', ['mod']);
+    // Measured once its opening animation (6px up, slightly scaled) is over.
+    await palette().evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
     await input().fill('audit this page');
     const skill = page.locator('[data-testid="command-palette-option"][data-action="agent.skill.audit-this-page"]');
     await expect(skill).toBeVisible();
