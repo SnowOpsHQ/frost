@@ -75,8 +75,10 @@ export const COMPLIANCE_CHECKS = {
   'nosniff-missing': (s) => {
     const f = analyseSecurity(s);
     if (!f.headersKnown || f.nosniff) return null;
-    const value = headerValues(s, 'x-content-type-options')[0];
-    if (value === undefined && f.headersCut.includes('x-content-type-options')) return null;
+    const first = s.response!.headers.find((header) => header.name === 'x-content-type-options');
+    // Its first word counts: one left out, or cut, may be nosniff.
+    if (first ? first.truncated && !first.value.includes(',') : f.headersCut.includes('x-content-type-options')) return null;
+    const value = first?.value;
     return details([fact('X-Content-Type-Options', value ?? 'Not sent')]);
   },
   'clickjacking-unprotected': (s) => {

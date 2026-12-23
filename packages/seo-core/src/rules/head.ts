@@ -1,7 +1,7 @@
 import { DESCRIPTION_MAX_CHARS, DESCRIPTION_MIN_CHARS, TITLE_MAX_CHARS, TITLE_MIN_CHARS } from '@app/specs/seo-rules.spec';
 import type { CappedText, FindingDetails, PageSnapshot } from '../types';
 import { inScope, type NoindexScope } from '../indexability/scope';
-import { characters, details, fact, formatCount, parseUrl, siteHost, tokens, withoutFragment } from '../util';
+import { characters, details, fact, formatCount, isCut, parseUrl, siteHost, tokens, withoutFragment } from '../util';
 import { formatPx, minSnippetWidth, snippetText, textWidth } from '../content/widths';
 
 // Checks on the document's head: title, meta description, canonical, meta robots, lang and
@@ -27,9 +27,10 @@ function lengthFacts(label: string, value: CappedText, min: number, max: number)
 
 /**
  * Facts for a text narrower than its minimum (Phase 2.5 Task 3 review, `seo-content.spec.ts`): the
- * length facts and its width against `minSnippetWidth`; `null` when it is wide enough.
+ * length facts and its width against `minSnippetWidth`; `null` when it is wide enough, or not read to its end.
  */
 function tooNarrow(label: string, value: CappedText, kind: 'title' | 'description', min: number, max: number): FindingDetails | null {
+  if (isCut(value)) return null;
   const width = textWidth(snippetText(value.text), kind);
   const least = minSnippetWidth(kind);
   return width < least ? details([...lengthFacts(label, value, min, max), fact('Width', formatPx(width)), fact('At least', `about ${formatPx(least)}`)]) : null;

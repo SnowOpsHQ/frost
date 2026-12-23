@@ -1,8 +1,8 @@
 import { CONTENT_LIMITS, type NgramPlace, type TargetQueryPlace } from '@app/specs/seo-content.spec';
 import { headingsReading, type Reading } from '../coverage';
-import type { CappedText, PageHeading, PageSnapshot } from '../types';
+import type { PageHeading, PageSnapshot } from '../types';
 import { described } from '../rules/head';
-import { parseUrl } from '../util';
+import { isCut, parseUrl } from '../util';
 import { ngramTables, type NgramTables } from './ngrams';
 import { readability, sentenceTerms, type Readability } from './readability';
 import { sentenceReport, type SentenceReport } from './sentences';
@@ -75,8 +75,6 @@ function fieldsRead(s: PageSnapshot, fields: ContentFields): ContentReport['fiel
   const read = (id: FieldId): Reading['read'] => (whole[id] && (id === 'first-words' || count(id) < CONTENT_LIMITS.maxFieldWords) ? 'full' : count(id) === 0 ? 'none' : 'part');
   return { title: read('title'), h1: read('h1'), description: read('description'), url: read('url'), 'first-words': read('first-words'), headings: read('headings') };
 }
-
-const isCut = (value: CappedText): boolean => value.length > value.text.length;
 
 /** A URL's words: its host (without `www.`), then each decoded path segment, as runs; words split at `- _ . + ~ = &`. */
 export function urlTerms(url: string, lang: string | null): string[][] {
