@@ -818,7 +818,7 @@ describe('capture run and tab overrides (Phase 11 Task 6, Decision 8)', () => {
       return { ...base, tabs: base.tabs.map((tab) => ({ ...tab, ...overridesOf(tab.id) })) };
     };
     // The live half of the capture's guard, as `changesTabs` fills it from the browser state.
-    const tabs = changesTabs({ getState: state, seo: { getAudit: () => ({ status: 'pending', url: '' }) } }, () => null, { loadedAt: () => null, watch: () => undefined });
+    const tabs = changesTabs({ getState: state, seo: { getAudit: () => ({ status: 'pending', url: '' }) } }, () => null);
     expect(tabs.overridesOn!(1)).toBe(true);
     const capture = vi.fn(async (tabId: number): Promise<CaptureAnswer> => (tabs.overridesOn!(tabId) ? { status: 'refused', reason: 'tab-emulation-on' } : CAPTURED));
     const screenshot = vi.fn(async (): Promise<TakeScreenshotAnswer> => ({ status: 'saved', id: ID, kind: 'viewport', width: 800, height: 600, bytes: 10, truncated: false }));

@@ -19,8 +19,9 @@ import type { AnalysisResult } from './analysis';
 // The audit never waits for a slow input: while one is still on its way the page is analysed with a
 // stand-in for it (robots.txt `pending`, no measurement), and analysed again once every input has
 // settled (within `CONTEXT_TIMEOUT_MS`), if that run is still the tab's latest and the tab still
-// shows its URL. That first, provisional audit is shown only when no ready audit of the URL is (a
-// reload or a re-score keeps the one on screen until the final one, so the score does not flicker).
+// shows its URL. That first, provisional audit is shown only when no ready audit of the document is (a
+// re-score keeps the one on screen until the final one, so the score does not flicker; a new document,
+// a reload too, has none until its own).
 // The analysis answers the audit or why there is none: `did-finish-load` and
 // main-frame `did-navigate-in-page` (SPA routes; a fragment-only change is ignored) schedule a run
 // after a short load delay or `AUDIT_DEBOUNCE_MS` of route quiet, at most `AUDIT_MAX_WAIT_MS` into a
@@ -75,7 +76,7 @@ export type PageEventKind = 'load' | 'in-page';
 export interface TabAudits {
   /** A page event of `tab`: audit it soon if it is the active tab (an `in-page` change of the fragment only: not). */
   schedule(tab: Tab, kind: PageEventKind): void;
-  /** `tab` committed a new document (`did-navigate`): an extraction in its old one no longer holds later runs back. */
+  /** `tab` committed a new document (`did-navigate`, a reload too): its old one's audit is not this one's, and an extraction in it no longer holds later runs back. */
   navigated(tab: Tab): void;
   /** `tab` became the active tab: audit it if it has no audit of its current URL, or that audit is stale. */
   activated(tab: Tab): void;
@@ -281,7 +282,7 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
     entry.deadline = undefined;
     const first = known(source);
     const later = first.final ? null : (source?.later ?? null);
-    // A ready audit of this URL is on screen (a reload, a re-score): a provisional answer does not replace it.
+    // A ready audit of this page is on screen (a re-score): a provisional answer does not replace it.
     const holding = later !== null && entry.state.status === 'ready';
     void analyseWith(result, first.context).then((answer) => {
       // A newer run, a closed tab or a page that moved on: dropped.
@@ -437,6 +438,11 @@ export function createTabAudits(options: TabAuditsOptions | undefined, ctx: TabA
       entry.queued = false;
       clearTimeout(entry.deadline);
       entry.deadline = undefined;
+      // So is its audit, and one still being analysed: the new document has none until its own.
+      entry.run += 1;
+      if (entry.state.status === 'pending') return;
+      entry.state = { status: 'pending' };
+      bump(entry);
     },
 
     lost(tab) {

@@ -1,4 +1,4 @@
-import { auditCoverage, formatPx, minSnippetWidth, type Reading, type SeoAudit, type SnippetCut } from '@app/seo-core';
+import { auditCoverage, formatPx, isCut, minSnippetWidth, relFlags, type Reading, type SeoAudit, type SnippetCut } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SNIPPET_ELLIPSIS } from '@app/specs/seo-content.spec';
 import { DESCRIPTION_MAX_CHARS, DESCRIPTION_MIN_CHARS, TITLE_MAX_CHARS, TITLE_MIN_CHARS } from '@app/specs/seo-rules.spec';
@@ -49,8 +49,8 @@ function Measured({ label, kind, unread, value, total, min, max, cut, mobile, te
         </span>
       ) : (
         <bdi className="seo-page-text sheet-field-value" data-kind={kind} dir="auto" title={isolatedTooltip(text)} data-testid={`${testId}-value`}>
-          {/* A text past the snapshot's cap ends in an ellipsis: more words follow the ones marked. */}
-          {dropped ? <CutText kept={dropped.kept} lost={dropped.lost + (value!.length > text.length ? SNIPPET_ELLIPSIS : '')} /> : text}
+          {/* A text not read to its end ends in an ellipsis: more words follow the ones marked. */}
+          {dropped ? <CutText kept={dropped.kept} lost={dropped.lost + (isCut(value!) ? SNIPPET_ELLIPSIS : '')} /> : text}
         </bdi>
       )}
       {unread ? null : (
@@ -133,6 +133,8 @@ export function OnPage({
   const { inputs } = auditCoverage(audit);
   const answers = onPageAnswers(audit);
   const levels = [1, 2, 3, 4, 5, 6].map((level) => ({ level, count: page.headings.filter((h) => h.level === level).length })).filter(({ count }) => count > 0);
+  // A rel that was cut may go on to say it.
+  const moreNofollow = page.linkList.some((link) => link.relTruncated && !relFlags(link).nofollow);
   const [message, flash] = useFlash();
   return (
     <div className="seo-onpage" data-testid="seo-onpage">
@@ -190,7 +192,7 @@ export function OnPage({
                       H{heading.level}
                     </span>
                     {heading.imageOnly && <span className="seo-tag">{heading.text ? 'Image alt' : 'Image'}</span>}
-                    {heading.text === '' ? <span className="seo-missing">Empty heading</span> : <PageText value={heading.text} />}
+                    {heading.text === '' ? <span className="seo-missing">{heading.truncated ? 'Text not read' : 'Empty heading'}</span> : <PageText value={heading.text} />}
                   </li>
                 ))}
               </ol>
@@ -202,7 +204,7 @@ export function OnPage({
         <SheetSection title="URL and indexing" answer={answers.url} testId="seo-url-section">
           <dl className="seo-rows">
             <Addresses url={page.url} canonical={page.canonical} unread={inputs.canonical.read === 'none'} cut={inputs.url.read !== 'full' || inputs.canonicalUrl.read !== 'full'} />
-            <FactRow label="Meta robots" value={page.robots} testId="seo-fact-robots" unread={inputs.robotsMeta.read === 'none'} note={inputs.robotsMeta.read === 'part' ? (page.robotsTotal === null ? 'Not all of them read' : `${formatCount(audit.indexability.robotsMeta.length)} of ${formatCount(page.robotsTotal)} read`) : null} />
+            <FactRow label="Meta robots" value={page.robots} testId="seo-fact-robots" unread={inputs.robotsMeta.read !== 'full' && !page.robots} note={inputs.robotsMeta.read === 'part' ? (audit.indexability.robotsMeta.length === page.robotsTotal ? 'Not read to its end' : page.robotsTotal === null ? 'Not all of them read' : `${formatCount(audit.indexability.robotsMeta.length)} of ${formatCount(page.robotsTotal)} read`) : null} />
             <FactRow label="Language" value={page.lang} testId="seo-fact-lang" />
             <FactRow label="Viewport" value={page.viewport} testId="seo-fact-viewport" />
           </dl>
@@ -236,7 +238,8 @@ export function OnPage({
             ) : (
               <span>
                 <strong data-testid="seo-links-internal">{formatCount(page.links.internal)}</strong> internal · <strong data-testid="seo-links-external">{formatCount(page.links.external)}</strong> external ·{' '}
-                <strong data-testid="seo-links-nofollow">{formatCount(page.links.nofollow)}</strong> nofollow · <strong data-testid="seo-links-other">{formatCount(page.links.other)}</strong> other
+                <strong data-testid="seo-links-nofollow">{formatCount(page.links.nofollow)}</strong>
+                {moreNofollow && '+'} nofollow · <strong data-testid="seo-links-other">{formatCount(page.links.other)}</strong> other
               </span>
             )}
             <button type="button" className="panel-button" data-testid="seo-jump-links" onClick={(e) => shortcut('links', e.currentTarget, 'seo-links-search')}>

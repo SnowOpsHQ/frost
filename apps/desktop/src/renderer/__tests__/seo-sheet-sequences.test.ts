@@ -13,14 +13,18 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { runAudit, type SeoAuditResponse } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import type { SeoPanelId } from '@app/specs/seo-sidebar.spec';
-import { okRobots } from '../../../../../packages/seo-core/src/__tests__/fixtures';
+import { jsonLd, okRobots } from '../../../../../packages/seo-core/src/__tests__/fixtures';
 import { BUSY_PAGE, collectedSnapshot } from '../../../../../packages/seo-core/src/__tests__/coverage-cases';
 
 const rerunAudit = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
+/** The page's stored notes; none come unless a test has some. */
+const notes = vi.hoisted(() => ({ answer: () => new Promise<unknown>(() => undefined) }));
 vi.mock('../ipc', () => {
   const never = () => new Promise<never>(() => undefined);
   const procedure: unknown = new Proxy(() => undefined, { get: (_target, key) => (key === 'then' ? undefined : key === 'query' || key === 'mutate' ? never : procedure) });
-  return { ipc: procedure, actions: new Proxy({ rerunAudit }, { get: (target, key) => (key === 'then' ? undefined : key === 'rerunAudit' ? target.rerunAudit : never) }) };
+  const content = new Proxy({}, { get: (_target, key) => (key === 'getNotes' ? { query: () => notes.answer() } : (procedure as Record<PropertyKey, unknown>)[key]) });
+  const ipc = new Proxy({}, { get: (_target, key) => (key === 'then' ? undefined : key === 'content' ? content : (procedure as Record<PropertyKey, unknown>)[key]) });
+  return { ipc, actions: new Proxy({ rerunAudit }, { get: (target, key) => (key === 'then' ? undefined : key === 'rerunAudit' ? target.rerunAudit : never) }) };
 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 Element.prototype.scrollIntoView = () => undefined;
@@ -391,6 +395,60 @@ test('a-title-finding-opens-the-preview', async () => {
   await show(audited(2), 'overview');
   await click(find('[data-testid="seo-rail-item"][data-panel="content"]'));
   expect(pressed()).toBe('Readability');
+});
+
+describe('a-preview-jump-shows-the-page-itself', () => {
+  // A title and a description too wide for any device, on a page with a video.
+  const text = 'Mountain water makes the mildest teas, '.repeat(8).trim();
+  const wide = runAudit(collectedSnapshot({ title: text, titles: [{ text, length: text.length }], titleTotal: 1, metaDescriptions: [{ text, length: text.length }], metaDescriptionTotal: 1, jsonLd: [jsonLd({ '@context': 'https://schema.org', '@type': 'VideoObject', name: 'Tea' })], jsonLdTotal: 1 } as never));
+  const at = (takenAt = 1): SeoAuditResponse => ({ status: 'ready', url: wide.url, audit: { ...wide, takenAt } });
+  const preview = () => ({
+    source: find('[data-testid="seo-snippet-source"][aria-pressed="true"]').textContent!.trim(),
+    format: find('[data-testid="seo-serp-variant"][aria-pressed="true"]').dataset.variant,
+  });
+  const device = () => find('[data-testid="seo-serp-device"][aria-pressed="true"]').dataset.device;
+  const rail = () => click(find('[data-testid="seo-rail-item"][data-panel="content"]'));
+  /** A draft, the video's card and `saved` chosen by the reader. */
+  const choose = async (saved: string) => {
+    notes.answer = () => Promise.resolve({ query: '', variants: [{ slot: 1, title: 'My draft', description: 'Mine' }], generation: 0 });
+    await show(at(), 'content');
+    await click(find(`[data-testid="seo-serp-device"][data-device="${saved}"]`));
+    await click(find('[data-testid="seo-snippet-source"][data-source="draft"]'));
+    await click(find('[data-testid="seo-serp-variant"][data-variant="video"]'));
+    expect(preview()).toEqual({ source: 'Draft 1', format: 'video' });
+  };
+  /** The rail has the reader's own choices again. */
+  const kept = async (saved: string) => {
+    await show(at(), 'overview');
+    await rail();
+    expect(preview()).toEqual({ source: 'Draft 1', format: 'video' });
+    await click(find('[data-testid="seo-serp-variant"][data-variant="standard"]'));
+    expect(device()).toBe(saved);
+  };
+  afterEach(() => {
+    notes.answer = () => new Promise(() => undefined);
+  });
+
+  test('from On-Page, on mobile', async () => {
+    await choose('desktop');
+    await show(at(), 'on-page');
+    await click(one('seo-mobile-cut'));
+    expect(preview()).toEqual({ source: 'This page', format: 'standard' });
+    expect(device()).toBe('mobile');
+    await kept('desktop');
+  });
+
+  test.each(['title-too-wide', 'meta-description-too-wide'])('from the finding %s, on desktop', async (rule) => {
+    await choose('mobile');
+    await show(at(), 'overview');
+    if (!find(`[data-testid="seo-issue"][data-rule-id="${rule}"]`)) await click(one('seo-count-info'));
+    const issue = find(`[data-testid="seo-issue"][data-rule-id="${rule}"]`);
+    if (issue.dataset.open !== 'true') await click(issue.querySelector<HTMLElement>('[data-testid="seo-issue-toggle"]')!);
+    await click([...issue.querySelectorAll('button')].find((button) => button.textContent === 'Open in Content')!);
+    expect(preview()).toEqual({ source: 'This page', format: 'standard' });
+    expect(device()).toBe('desktop');
+    await kept('mobile');
+  });
 });
 
 test('a-late-first-finding-starts-open', async () => {

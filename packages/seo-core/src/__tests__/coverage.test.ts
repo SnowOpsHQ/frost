@@ -104,7 +104,11 @@ describe('what was read', () => {
     const { inputs } = auditCoverage(runAudit(collectedSnapshot({ headings: [heading], headingTotal: 1, links: [link], linkTotal: 1 })));
     expect([inputs.headingText.read, inputs.linkText.read]).toEqual(['part', 'part']);
     // A robots meta cut in the middle of a word: what stands before that is known.
-    expect(found({ metaRobots: [{ name: 'robots', content: 'nofollow, noindex', truncated: true }], metaRobotsTotal: 1 }).filter((id) => id.startsWith('robots-'))).toEqual(['robots-nofollow']);
+    expect(found({ metaRobots: [{ name: 'robots', content: 'nofollow, noinde', truncated: true }], metaRobotsTotal: 1 }).filter((id) => id.startsWith('robots-'))).toEqual(['robots-nofollow']);
+    // Nor is it listed as an empty one among the others.
+    const samples = (id: SeoRuleId) => runAudit(collectedSnapshot({ headings: [{ level: 1, text: '' }, heading, { level: 4, text: '', truncated: true }, { level: 1, text: 'Tea' }, { level: 3, text: '' }], headingTotal: 5 })).findings.find((finding) => finding.ruleId === id)!.details.samples;
+    expect(samples('h1-multiple')).toEqual(['(empty)', '(text not read)', 'Tea']);
+    expect(samples('heading-level-skipped')).toEqual(['H1 → H4: (text not read)', 'H1 → H3: (empty)']);
     // Every meta description read, and every one empty.
     expect(found({ metaDescriptions: [{ text: '', length: 0 }], metaDescriptionTotal: 1, partial: true })).toEqual(['meta-description-missing']);
     // An item read in part may have what it seems to lack; one read to its end does not, however many others there are.

@@ -14,7 +14,7 @@ import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 // Types only: the served snapshot's Zod schema stays in main (it is the page's server's data).
 import type { ServedFetch, ServedSnapshot } from '@app/specs/seo-javascript.schema';
 import type { PageSnapshot } from '../types';
-import { isBlockCut, isCut, mayMatch, part, type Part } from '../util';
+import { HAS_SCHEME, isBlockCut, isCut, mayMatch, part, type Part } from '../util';
 
 // Served HTML vs the rendered DOM (spec `seo-javascript.spec.ts`; acceptance
 // `seo-javascript.feature.md`, Comparison): built by `runAudit`, so in the analysis worker, from the
@@ -108,6 +108,8 @@ type Lists = Pick<ServedSnapshot, 'titles' | 'titleTotal' | 'metaDescriptions' |
 interface Side extends Lists {
   /** The document ended early (a parse cap, the body cut): what a list lacks, and more than was counted, may follow. */
   readonly stopped: boolean;
+  /** It ended before anything of the body: a base element may follow, so where a relative address leads is not known. */
+  readonly baseUnknown: boolean;
   /** Every word was counted. */
   readonly wordsWhole: boolean;
 }
@@ -130,6 +132,11 @@ const headingPart = (heading: Side['headings'][number]): Part => part(`${heading
 const textParts = (texts: Side['titles']): Part[] => texts.map((value) => part(value.text, isCut(value)));
 
 function valuesOf(side: Side, id: JsFieldId): Values {
+  /** An address, after `before`: any one, as far as is known, where a base may still move it. */
+  const address = ({ href, resolved }: { readonly href: string; readonly resolved: string | null }, cut?: boolean, before = ''): Part => {
+    const key = `${before}${resolved ?? href}`;
+    return side.baseUnknown && !HAS_SCHEME.test(href.trim()) ? { key, starts: before } : part(key, cut);
+  };
   const list = (parts: readonly Part[], whole: boolean, set = false): Values => ({ kind: 'list', parts, set, whole });
   const one = (field: 'ogUrl' | 'lang' | 'viewport'): Values => {
     const value = side[field];
@@ -150,7 +157,7 @@ function valuesOf(side: Side, id: JsFieldId): Values {
       );
     case 'canonical':
       return list(
-        side.canonicals.map((c) => part(c.resolved ?? c.href, c.truncated)),
+        side.canonicals.map((c) => address(c, c.truncated)),
         listed(side, side.canonicals.length, side.canonicalTotal),
         true,
       );
@@ -168,7 +175,7 @@ function valuesOf(side: Side, id: JsFieldId): Values {
       );
     case 'hreflang':
       return list(
-        side.hreflang.map((h) => (h.hreflangTruncated ? part(h.hreflang, true) : part(`${h.hreflang} → ${h.resolved ?? h.href}`, h.hrefTruncated))),
+        side.hreflang.map((h) => (h.hreflangTruncated ? part(h.hreflang, true) : address(h, h.hrefTruncated, `${h.hreflang} → `))),
         listed(side, side.hreflang.length, side.hreflangTotal),
         true,
       );
@@ -299,7 +306,7 @@ function linkEntries(side: Side): Entry[] {
 }
 
 function headingEntries(side: Side): Entry[] {
-  return side.headings.map((h) => ({ ...headingPart(h), label: h.text === '' ? '(empty heading)' : h.text, detail: `H${h.level}`, url: null }));
+  return side.headings.map((h) => ({ ...headingPart(h), label: h.text !== '' ? h.text : h.truncated ? '(heading text not read)' : '(empty heading)', detail: `H${h.level}`, url: null }));
 }
 
 /** The `@type` values of a parsed JSON-LD value (top level and its `@graph`), at most 8. */
@@ -361,11 +368,12 @@ function jsVerdict(metrics: JsMetrics, fields: readonly JsFieldDiff[], structure
 /** The comparison of a served snapshot with the rendered page. */
 function compareServed(snapshot: ServedSnapshot, fetch: ServedFetch, page: PageSnapshot): JavascriptComparison {
   const stopped = snapshot.partial || fetch.truncated;
-  const served: Side = { ...snapshot, stopped, wordsWhole: !stopped && !snapshot.textTruncated };
+  const bodyRead = snapshot.wordCount + snapshot.headingTotal + snapshot.linkTotal + snapshot.imageTotal > 0;
+  const served: Side = { ...snapshot, stopped, baseUnknown: stopped && !bodyRead, wordsWhole: !stopped && !snapshot.textTruncated };
   // The served HTML has no layout: its headings are compared with the rendered page's shown and
   // hidden ones together (`hiddenHeadings`, the extractor's first few). The rendered page's totals
   // count all of it, however little time there was to read its lists.
-  const rendered: Side = { ...page, headings: [...page.headings, ...(page.hiddenHeadings ?? [])], stopped: false, wordsWhole: !page.textTruncated };
+  const rendered: Side = { ...page, headings: [...page.headings, ...(page.hiddenHeadings ?? [])], stopped: false, baseUnknown: false, wordsWhole: !page.textTruncated };
   const fields = compareFields(served, rendered);
   const links = diffEntries(linkEntries(served), linkEntries(rendered), { served: listed(served, served.links.length, served.linkTotal), rendered: listed(rendered, rendered.links.length, rendered.linkTotal) }, true);
   const headings = diffEntries(headingEntries(served), headingEntries(rendered), { served: headingsListed(served), rendered: headingsListed(rendered) });

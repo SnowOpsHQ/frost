@@ -7,7 +7,7 @@ import { DIFF_REGIONS, DIFF_REGION_LABELS, type Change, type ChangeCounts, type 
 // Type-only: the schema file holds Zod, which must stay out of the chrome's bundle (strict Trusted Types).
 import type { SearchParams } from '@app/specs/serp-search-params.schema';
 import { MAX_HISTORY_PAGE, type ScreenshotKind } from '@app/specs/capture-db.spec';
-import { CAPTURE_REFUSAL_MESSAGES, type CaptureAnswer, type CaptureInput, type DiffSummary, type HistoryVersion } from '@app/specs/changes.spec';
+import { auditedSinceLoad, CAPTURE_REFUSAL_MESSAGES, type CaptureAnswer, type CaptureInput, type DiffSummary, type HistoryVersion } from '@app/specs/changes.spec';
 import { isWebUrl } from '@app/specs/web-url.spec';
 import { QUICK_RENDER_PROFILES, isDefaultRenderProfile, renderProfileSummary, sameRenderProfile, type RenderProfile } from '@app/specs/render-profile.spec';
 import { SCREENSHOT_KIND_LABELS, SCREENSHOT_REFUSAL_MESSAGES, type ScreenshotEntry, type TakeScreenshotAnswer, type TakeScreenshotInput } from '@app/specs/screenshot.spec';
@@ -31,13 +31,13 @@ export function captureCountText(n: number): string {
 
 /**
  * Whether Capture now is offered: the tab shows a web page that has finished loading, and its audit
- * is ready and settled (robots.txt no longer `pending`: that audit is provisional). Main's refusal
+ * is ready, taken since that load and settled (robots.txt no longer `pending`: that audit is provisional). Main's refusal
  * stays the authority (`changes-capture.feature.md`); this only keeps the button from promising a
  * capture main would refuse.
  */
-export function canCapture(tab: Pick<TabState, 'url' | 'loading' | 'error' | 'crashed'> | undefined, response: SeoAuditResponse | null): boolean {
+export function canCapture(tab: Pick<TabState, 'url' | 'loading' | 'error' | 'crashed' | 'loadedAt'> | undefined, response: SeoAuditResponse | null): boolean {
   if (!tab || !isWebUrl(tab.url) || tab.error !== null || tab.crashed || tab.loading) return false;
-  return response?.status === 'ready' && response.audit.indexability.robots?.outcome !== 'pending';
+  return response?.status === 'ready' && auditedSinceLoad(response.audit.takenAt, tab.loadedAt) && response.audit.indexability.robots?.outcome !== 'pending';
 }
 
 /** The page a URL is the history of: the URL without its `#fragment` (main stores pages without one). */

@@ -82,7 +82,7 @@ describe('indexability view helpers', () => {
       xRobotsTag: [],
       canonical: { html: 'https://a.example/', header: null, effective: 'https://a.example/', elsewhere: false, unsure: false, conflict: false, headerDecided: true },
       robots: robots(),
-      hreflang: { entries: [], total: 0, hasXDefault: false, hasSelf: false, selfUnsure: false },
+      hreflang: { entries: [], total: 0, hasXDefault: false, hasSelf: false, selfUnsure: false, codesCut: false },
       ...changes,
     });
     const values = (r: IndexabilityReport) => verdictSignals(r).map((signal) => [signal.id, signal.value, signal.tone]);

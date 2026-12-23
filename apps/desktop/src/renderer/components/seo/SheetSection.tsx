@@ -33,7 +33,7 @@ export function useKept<T>(id: string, start: T, lead?: T): [T, (value: T) => vo
   };
   const [held, setHeld] = useState(() => {
     if (lead !== undefined) kept?.led.set(id, lead);
-    return { kept, id, value: lead ?? read() };
+    return { kept, id, value: lead !== undefined ? lead : read() };
   });
   let { value } = held;
   if (held.kept !== kept || held.id !== id) {

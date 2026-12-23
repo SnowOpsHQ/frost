@@ -73,6 +73,17 @@ describe('one-line answers', () => {
     });
     expect(Object.values(onPageAnswers(audit())).every((answer) => answer.status === null)).toBe(true);
 
+    // Fit is said of both texts, so of both read to their end; one that is too long already is.
+    const half = (name: 'title' | 'description', text = 'Kitchen') => ({ page: { [name]: { text, length: text.length, truncated: true } } });
+    expect(onPageAnswers(audit(half('title'))).search).toEqual({ text: 'Title read in part', status: null });
+    expect(onPageAnswers(audit(half('description'))).search).toEqual({ text: 'Description read in part', status: null });
+    expect(onPageAnswers(audit({ page: { ...half('title').page, ...half('description').page } })).search.text).toBe('Title and description read in part');
+    expect(onPageAnswers(audit({ page: { ...half('title').page, description: null, descriptionTotal: 0 } })).search.text).toBe('No description, title read in part');
+    expect(onPageAnswers(audit({ ...half('description'), description: MOBILE_CUT })).search).toEqual({ text: 'Description is cut off on mobile', status: 'warning' });
+    // Nothing read of one is not one with nothing in it.
+    expect(onPageAnswers(audit(half('title', ''))).search.text).toBe('Title not read');
+    expect(onPageAnswers(audit({ page: { title: null, truncatedFields: ['titles'] } })).search.text).toBe('Title not read');
+
     expect(onPageAnswers(audit({ description: MOBILE_CUT })).search).toEqual({ text: 'Description is cut off on mobile', status: 'warning' });
     expect(onPageAnswers(audit({ description: MOBILE_CUT, findings: ['title-multiple'] })).search).toEqual({ text: 'More than one title and 1 more', status: 'warning' });
 

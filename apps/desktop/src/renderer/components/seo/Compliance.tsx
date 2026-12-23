@@ -31,7 +31,7 @@ import { KeptDetails, useKept } from './SheetSection';
 // expandable to its elements). Every page- or server-derived value is React text (`PageText`); help
 // URLs open only through "Open in new tab" (`browser.openBackgroundTab`, http(s) only).
 
-const VERDICT_ICON: Readonly<Record<SecurityVerdict, typeof ShieldCheckIcon>> = { secure: ShieldCheckIcon, attention: ShieldWarnIcon, insecure: ShieldOffIcon, local: LocalHostIcon };
+const VERDICT_ICON: Readonly<Record<SecurityVerdict, typeof ShieldCheckIcon>> = { secure: ShieldCheckIcon, attention: ShieldWarnIcon, insecure: ShieldOffIcon, unknown: ShieldWarnIcon, local: LocalHostIcon };
 
 function Card({ title, icon, aside, children, testId }: { readonly title: string; readonly icon: ReactNode; readonly aside?: ReactNode; readonly children: ReactNode; readonly testId?: string }) {
   return (
@@ -176,12 +176,12 @@ function HeadersCard({ security }: { readonly security: SecurityReport }) {
   );
 }
 
-function ResourceList({ resources, active = false, upgraded = false }: { readonly resources: readonly InsecureResource[]; readonly active?: boolean; readonly upgraded?: boolean }) {
+function ResourceList({ resources, active = false, upgraded = false, unknown = false }: { readonly resources: readonly InsecureResource[]; readonly active?: boolean; readonly upgraded?: boolean; readonly unknown?: boolean }) {
   return (
     <ul className="seo-mixed-list">
       {resources.map((resource, index) => (
         <li key={index} className="seo-mixed-row" data-testid="seo-mixed-row" data-kind={resource.kind} data-active={active} data-upgraded={upgraded}>
-          <span className="seo-flag-chip" data-tone={upgraded ? 'muted' : active ? 'error' : 'warn'}>
+          <span className="seo-flag-chip" data-tone={upgraded || unknown ? 'muted' : active ? 'error' : 'warn'}>
             {INSECURE_RESOURCE_LABELS[resource.kind]}
           </span>
           <PageText value={resource.url} className="seo-mono" testId="seo-mixed-url" />
@@ -215,13 +215,19 @@ function MixedCard({ security }: { readonly security: SecurityReport }) {
         </p>
       ) : (
         <>
-          {mixed.active.length > 0 ? (
+          {mixed.upgradeUnknown ? (
+            <>
+              <p className="seo-row-label seo-index-sub">What browsers do with these is not known</p>
+              <ResourceList resources={[...mixed.active, ...mixed.passive]} unknown />
+            </>
+          ) : null}
+          {!mixed.upgradeUnknown && mixed.active.length > 0 ? (
             <>
               <p className="seo-row-label seo-index-sub">Blocked by browsers (scripts, styles, frames)</p>
               <ResourceList resources={mixed.active} active />
             </>
           ) : null}
-          {mixed.passive.length > 0 ? (
+          {!mixed.upgradeUnknown && mixed.passive.length > 0 ? (
             <>
               <p className="seo-row-label seo-index-sub">Upgraded or blocked (images, media)</p>
               <ResourceList resources={mixed.passive} />

@@ -52,7 +52,8 @@ export function onPageAnswers(audit: SeoAudit): Readonly<Record<OnPageSection, S
   const texts = [['title', page.title], ['description', page.description]] as const;
   const unread = texts.filter(([name]) => inputs[name].read === 'none').map(([name]) => name);
   const absent = texts.filter(([name, value]) => inputs[name].read !== 'none' && !value?.text).map(([name]) => name);
-  const search = [absent.length > 0 ? `No ${absent.join(' or ')}` : null, unread.length > 0 ? `${unread.join(' and ')} not read` : null].filter((part) => part !== null).join(', ');
+  const inPart = texts.filter(([name, value]) => inputs[name].read === 'part' && value?.text).map(([name]) => name);
+  const search = [absent.length > 0 ? `No ${absent.join(' or ')}` : null, unread.length > 0 ? `${unread.join(' and ')} not read` : null, inPart.length > 0 ? `${inPart.join(' and ')} read in part` : null].filter((part) => part !== null).join(', ');
   // Mobile's cut breaks no rule, and desktop's (which mobile, the shorter, has too) is only a notice: say
   // either here, as worth fixing. A cut title is a warning of its own.
   const cut = descriptionDesktop?.truncated ? 'Description is cut off on desktop and mobile' : descriptionMobile?.truncated ? 'Description is cut off on mobile' : undefined;

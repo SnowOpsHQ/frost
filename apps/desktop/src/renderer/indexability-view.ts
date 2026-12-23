@@ -128,7 +128,7 @@ const NOINDEX = ['noindex', 'none'];
 /** The verdict card's five signals: status, robots meta, X-Robots-Tag, robots.txt for Googlebot, canonical. `read`: a tag or header not read is not "None", and a part of them not "index". */
 export function verdictSignals(report: IndexabilityReport, read?: Pick<AuditCoverage['inputs'], 'robotsMeta' | 'canonical'>): Signal[] {
   const http = report.http;
-  const metaNoindex = report.robotsMeta.some((meta) => meta.content.split(/[\s,]+/).slice(0, meta.truncated ? -1 : undefined).some((token) => NOINDEX.includes(token)));
+  const metaNoindex = report.robotsMeta.some((meta) => meta.content.split(/[\s,]+/).some((token) => NOINDEX.includes(token)));
   const headerNoindex = report.xRobotsTag.some((tag) => tag.directives.some((d) => NOINDEX.includes(d)));
   const googlebot = report.robots?.agents.find((agent) => agent.agent === 'Googlebot');
   const canonical = report.canonical;

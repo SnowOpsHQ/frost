@@ -46,7 +46,8 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
   never "the same", and the verdict is what is proven: `null` when nothing is, and only `identical` or
   `independent` when all it reads was read (`verdictWhole`). Whether a value was cut is the capture's own mark on
   it (`seo-rules.feature.md`, What was read), never its length: served HTML that ends inside `<title>Halfway</title>`
-  has an unfinished title, which is not another one.
+  has an unfinished title, which is not another one. Served HTML that ends before anything of its body may lack a
+  `<base href>`, so a relative canonical or alternate there is no proven difference; one with a scheme is.
 - **A rail panel, "JavaScript"** (last), with its own `javascript` category, so On-Page does not
   repeat its rules. "Fetch again" is `javascript.refetchServed` (`enforceSender`-first); the palette
   gets "Open JavaScript panel" and "Fetch served HTML again".
@@ -192,6 +193,9 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
 - **Scenario: js-a-match-needs-every-heading** — the first 300 of 301 headings alike: not `identical`, and no pass.
 - **Scenario: js-values-cut-at-their-limit-may-differ**, **js-block-counts-prove-a-block-was-added** — equal texts
   that were cut are `unknown`; more blocks than the other side has in all prove one was added.
+- **Scenario: an address that a base could still move is not another one** (`capture-boundaries.test.ts`) — cut in the head:
+  a relative canonical is not another one, an absolute one is; cut in the body both are.
+- **Scenario: js-a-heading-not-read-is-not-an-empty-one** — "(heading text not read)", not "(empty heading)".
 - **Scenario: javascript-panel-of-a-page-read-in-part** (`coverage-surfaces.test.ts`) — "Not read" for the side
   that was not, "Not known" for a verdict nothing proves, and never "Identical".
 

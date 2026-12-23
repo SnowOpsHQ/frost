@@ -52,7 +52,7 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   shows: over a new audit, whether its skeleton takes the panel away or not, over an audit that fails, and over a
   visit to another panel, also one that ends while an audit is on. Another document starts anew, also when it is
   the same address loaded again and the panel never went away. Where a finding or another panel's button leads (a
-  filter, a view) shows for that visit, also over an audit, and does not replace the reader's own choice. A choice a new audit no longer has (a finding that
+  filter, a view, a preview's source, device and format) shows for that visit, also over an audit, and does not replace the reader's own choice. A choice a new audit no longer has (a finding that
   is fixed, a block that is gone, "Broken only" without results) gives way to where the panel starts. Kept
   nowhere: menus (Search Console's dates), forms that take the focus as they open ("Edit search", "Track this
   search"), text typed to ask something, and the Inspector's tree and view, which read the live page afresh. The
@@ -69,7 +69,8 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
 - **A check that could not run says so.** The answer never says a thing is fine, or missing, that frost did
   not look at (`auditCoverage`, `seo-rules.feature.md`, What was read): words counted up to a limit are "440+
   words", a list cut at its limit is "in the first 2,000", and a page read in part "in the part read"
-  (`readScope`). Things the page has and frost read none of are counted as such: "20 images · alt text not
+  (`readScope`). A title, description or heading cut before its text says "… read in part" or "Text not read", never
+  "fit" or "Empty heading"; robots metas with one cut say "Not read to its end", and a count of links with an unread `rel` ends in "+". Things the page has and frost read none of are counted as such: "20 images · alt text not
   checked", "40 links · not read", "5 headings · not read", "Words not counted"; a tag is "Title not read",
   "Canonical not read", "robots not read", and its open row says "Not read" with no length. A total of none is
   "No images" however little time was left. Hidden headings are in the page's total and never in the outline:

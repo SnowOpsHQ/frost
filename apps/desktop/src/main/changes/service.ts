@@ -9,11 +9,10 @@ import { SearchParamsSchema, type SearchParams } from '@app/specs/serp-search-pa
 import { SerpSnapshotSchema, type SerpSnapshot } from '@app/specs/serp-snapshot.schema';
 import { MAX_SERP_FILTERS_JSON_BYTES, MAX_SERP_READING_JSON_BYTES, SEARCH_KEY_VERSION } from '@app/specs/workspace-db.spec';
 import type { SearchParamsOf, SerpReadingOf } from './serp-params';
-import { CAPTURE_BUSY, CAPTURE_STALE_RETRIES, DiffSummarySchema, type CaptureAnswer, type DiffAnswer, type CaptureRefusal, type HistoryAnswer, type HistoryVersion, type PagesAnswer, type PagesInput, type VersionAnswer, type VersionInput } from '@app/specs/changes.schema';
+import { auditedSinceLoad, CAPTURE_BUSY, CAPTURE_STALE_RETRIES, DiffSummarySchema, type CaptureAnswer, type DiffAnswer, type CaptureRefusal, type HistoryAnswer, type HistoryVersion, type PagesAnswer, type PagesInput, type VersionAnswer, type VersionInput } from '@app/specs/changes.schema';
 import { RenderProfileSchema } from '@app/specs/render-profile.schema.spec';
 import { isDefaultTabOverrides, type TabOverrides } from '@app/specs/render-profile.spec';
 import type { z } from 'zod';
-import type { LoadTimes } from './loads';
 import { recordedProfile } from './profile-in-effect';
 import { searchKeyOf } from './search-key';
 import { parseRegionAnswer, type RegionTarget } from './regions';
@@ -37,7 +36,7 @@ export interface ChangesTabs {
   /** The tab's live page WebContents, `null` for an id that names no open tab. */
   contentsOf(tabId: number): RegionTarget | null;
   getAudit(tabId: number): SeoAuditResponse;
-  /** When the tab last loaded (`LoadTimes`, `loads.ts`); `null`: not since it was watched. */
+  /** When the tab last loaded (`TabState.loadedAt`); `null`: not yet. */
   loadedAt(tabId: number): number | null;
   /**
    * Whether the tab's overrides are on now **or** its document was loaded under overrides (Phase 11
@@ -202,7 +201,7 @@ export function createChangesService(deps: ChangesServiceDeps): MainChangesServi
     if (page !== null && page.length > CAPTURE_LIMITS.maxUrlChars) return 'invalid-page';
     if (response.status !== 'ready' || page === null || storedPageUrl(response.audit.url) !== page) return 'no-audit';
     const loadedAt = tabs.loadedAt(tabId);
-    if (response.audit.indexability.robots?.outcome === 'pending' || (loadedAt !== null && response.audit.takenAt <= loadedAt)) return 'no-audit';
+    if (response.audit.indexability.robots?.outcome === 'pending' || !auditedSinceLoad(response.audit.takenAt, loadedAt)) return 'no-audit';
     // The audit ran under overrides (its stamp), even if they are off now: reloading re-audits.
     if (stampedOn(response.tabOverrides)) return 'tab-emulation-on';
     return { contents, response, page };
@@ -518,13 +517,13 @@ interface OverridesOfTab {
   readonly tabOverrides?: TabOverrides;
   readonly loadedUnderOverrides?: boolean;
   readonly overridesRevision?: number;
+  readonly loadedAt?: number;
 }
 
-/** `ChangesTabs` over the browser controller, main's map of tab WebContents (`contentsOf`) and the tabs' load times. */
+/** `ChangesTabs` over the browser controller, main's map of tab WebContents (`contentsOf`). */
 export function changesTabs(
   browser: { getState(): { readonly activeTabId: number | null; readonly tabs?: readonly OverridesOfTab[] }; readonly seo: { getAudit(tabId: number): SeoAuditResponse } },
   contentsOf: (tabId: number) => RegionTarget | null,
-  loads: LoadTimes,
 ): ChangesTabs {
   const tabOf = (tabId: number): OverridesOfTab | undefined => browser.getState().tabs?.find((tab) => tab.id === tabId);
   return {
@@ -539,9 +538,6 @@ export function changesTabs(
     activeTabId: () => browser.getState().activeTabId,
     contentsOf,
     getAudit: (tabId) => browser.seo.getAudit(tabId),
-    loadedAt: (tabId) => {
-      const contents = contentsOf(tabId);
-      return contents ? loads.loadedAt(contents) : null;
-    },
+    loadedAt: (tabId) => tabOf(tabId)?.loadedAt ?? null,
   };
 }

@@ -2,7 +2,7 @@ import { ROBOTS_AGENTS, ROBOTS_PARSE_LIMITS, ROBOTS_UNKNOWN_OUTCOMES, type Respo
 import { NOT_INDEXABLE_RULES, type SeoRuleId } from '@app/specs/seo-rules.spec';
 import { ROBOTS_META_NAMES, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import type { PageSnapshot, RobotsFetch } from '@app/specs/seo-snapshot.spec';
-import { mayMatch, parseUrl, part, withoutFragment, type Part } from '../util';
+import { HAS_SCHEME, mayMatch, parseUrl, part, withoutFragment, type Part } from '../util';
 import { parseLinkHeader, parseXRobotsTag, type LinkValue, type XRobotsTag } from './headers';
 import { isValidHreflang } from './hreflang';
 import type { CanonicalReport, HreflangEntry, HreflangReport, HttpReport, IndexabilityReport, RobotsAgentVerdict, RobotsReport } from './model';
@@ -22,7 +22,6 @@ const facts = new WeakMap<PageSnapshot, IndexabilityFacts>();
 const X_ROBOTS_AGENTS: ReadonlySet<string> = new Set(ROBOTS_META_NAMES.filter((name) => name !== 'robots'));
 
 const UNKNOWN: ReadonlySet<RobotsFetchOutcome> = new Set(ROBOTS_UNKNOWN_OUTCOMES);
-const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
 
 /** `url` (resolved against `base`) without its fragment, to compare it by (`cut`: it went on), or `null`. */
 function key(url: string | null, base?: string, cut?: boolean): Part | null {
@@ -99,7 +98,8 @@ function canonicalReport(s: PageSnapshot, { links, inOrder }: LinkValues): Canon
   const first = s.canonicals[0];
   const html = first ? (first.resolved ?? (first.href || null)) : null;
   const headerIndex = links.findIndex((link) => link.rel.includes('canonical'));
-  const headerLink = links[headerIndex];
+  // (After a header that was cut another one is not known to be the first, so it is not taken.)
+  const headerLink = headerIndex < inOrder ? links[headerIndex] : undefined;
   const header = headerLink ? (parseUrl(headerLink.target, s.url)?.href ?? headerLink.target) : null;
   // One the page has and frost did not read may be any: the header's is not the one in effect then.
   const effective = html ?? (first || s.canonicalTotal === 0 ? header : null);
@@ -115,7 +115,7 @@ function canonicalReport(s: PageSnapshot, { links, inOrder }: LinkValues): Canon
     elsewhere,
     unsure: !elsewhere && effectiveKey !== null && page !== null && !same(effectiveKey, page),
     conflict: differs(htmlKey, headerKey),
-    headerDecided: headerIndex >= 0 && headerIndex < inOrder,
+    headerDecided: header !== null,
   };
 }
 
@@ -202,15 +202,14 @@ function hreflangReport(s: PageSnapshot, links: readonly LinkValue[], canonical:
   const raw: Omit<HreflangEntry, 'duplicate'>[] = [];
   const counts = new Map<string, number>();
   let maybeSelf = false;
-  const add = (value: string, href: string, resolved: string | null, source: HreflangEntry['source'], cut = false, hrefCut = false) => {
-    // (Two that were cut are not known to be the same.)
+  const add = (value: string, href: string, resolved: string | null, source: HreflangEntry['source'], hrefCut = false) => {
     const code = value.trim().toLowerCase();
-    if (!cut) counts.set(code, (counts.get(code) ?? 0) + 1);
+    counts.set(code, (counts.get(code) ?? 0) + 1);
     const target = key(resolved, undefined, hrefCut);
     maybeSelf ||= target !== null && selves.some((self) => self !== null && mayMatch(self, target));
     raw.push({ value, href, resolved, source, valid: isValidHreflang(value), self: selves.some((self) => same(self, target)), relative: !HAS_SCHEME.test(href.trim()) });
   };
-  for (const link of s.hreflang) add(link.hreflang, link.href, link.resolved, 'html', link.hreflangTruncated, link.hrefTruncated);
+  for (const link of s.hreflang) add(link.hreflang, link.href, link.resolved, 'html', link.hrefTruncated);
   let headerTotal = 0;
   for (const link of links) {
     if (link.hreflang === null || !link.rel.includes('alternate')) continue;
@@ -224,6 +223,7 @@ function hreflangReport(s: PageSnapshot, links: readonly LinkValue[], canonical:
     total: s.hreflangTotal + headerTotal,
     hasXDefault: entries.some((entry) => entry.value.trim().toLowerCase() === 'x-default'),
     hasSelf,
+    codesCut: s.hreflang.some((link) => link.hreflangTruncated),
     // (One that was cut, or the page's canonical that was not read, may be it.)
     selfUnsure: !hasSelf && entries.length > 0 && (maybeSelf || (s.canonicals.length === 0 && s.canonicalTotal > 0)),
   };

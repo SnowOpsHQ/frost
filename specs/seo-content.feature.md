@@ -213,7 +213,9 @@ heuristic does, not what a linguist would count. No rule, finding or score depen
   at a time, picked in a segmented control at the top (group "Writing tools"), so each opens without
   scrolling. All four stay mounted, so a draft, a device or a phrase length outlives a switch. The panel
   opens on Preview; On-Page's "Open Content" opens it on Phrases, "Set target query…" on Query, and
-  "Open in Content" on a finding about the title or the description on Preview. The view
+  "Open in Content" on a finding about the title or the description on Preview. That button, and On-Page's "Preview in Content", show
+  the page's own result in the standard format on the device they spoke of (the findings' rules measure desktop, On-Page's
+  line mobile) for that visit; the draft, device and format the reader chose are back the next time. The view
   the reader picked stays while the page shows, also after an audit or a visit to another panel, and the rail
   opens it again. The AI checks' row and "Local notes and drafts" stay under every view.
 - **The words a result drops stay in the preview**, struck through on `--warn-soft` and said to assistive
@@ -249,6 +251,8 @@ heuristic does, not what a linguist would count. No rule, finding or score depen
 - **Scenario: a-title-finding-opens-the-preview** (`seo-sheet-sequences.test.ts`) — with Readability picked last,
   the rail opens Readability and a title finding's "Open in Content" opens Preview, also after an audit; the
   next visit by the rail has Readability again.
+- **Scenario: a-preview-jump-shows-the-page-itself** (`seo-sheet-sequences.test.ts`) — with a draft, a device and the
+  video card chosen, both buttons show "This page", standard, on their device; the rail then has the reader's choices.
 - **Scenario: drafts-keep-the-focus** (`content-panel.test.ts`) — to the last free slot and back to none.
 - **Scenario: clearing-the-query-keeps-the-focus** (`content-panel.test.ts`) — the field has it, empty.
 - **Scenario: preview-options** (`content-panel.test.ts`) — the closed row names the format; a format

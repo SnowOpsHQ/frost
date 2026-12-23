@@ -111,11 +111,11 @@ the tab's result page, `null` for any other page (`changes-diff.feature.md`, Sea
    `maxUrlChars` in its stored form; else `invalid-page`, since the audit holds it cut). It must have
    a **settled** ready audit of its current URL, fragment aside, taken after its latest load
    (`no-audit`):
-   - **after its latest load**: main keeps each tab's load times (`changes/loads.ts`): a new
+   - **after its latest load**: main keeps each tab's load time (`changes/loads.ts`; `TabState.loadedAt`): a new
      document (`did-navigate`), the end of a load (`did-finish-load`), or a main-frame move to another
-     URL in the page (`did-navigate-in-page`; not a fragment-only move). The auditor keeps the last
-     load's audit on screen through a same-URL reload, so an audit taken at or before the latest load
-     is that one;
+     URL in the page (`did-navigate-in-page`; not a fragment-only move). An audit taken before
+     the page finished loading stays on screen until the next one, and is not of all of the page. The panel's button asks the same (`auditedSinceLoad`;
+     `capture-is-offered-as-main-takes-it`, `auditor.test.ts`);
    - **settled**: not the provisional first audit, analysed while robots.txt was still on its way
      (its `robots` outcome `pending`).
 
