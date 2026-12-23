@@ -113,10 +113,11 @@ export const SERP_ANALYSIS_TIMEOUT_MS = 2_000;
 export const SERP_ANALYSIS_MAX_QUEUED = 8;
 
 /**
- * What the panel says when a reader cap cut organic results (`ownership.complete` is `false`):
+ * What the panel says when a reader cap cut organic results (`ownership.complete` is `false`; the cap may
+ * have been reached on empty containers or duplicates, so it is not said that there are more):
  * composition and ownership cover only what was read.
  */
-export const SERP_TRUNCATED_NOTE = 'This page has more results than frost reads. Composition and ownership cover only the results read.';
+export const SERP_TRUNCATED_NOTE = 'This page was read only in part. Composition and ownership cover only the results read.';
 
 /**
  * Shared-hosting domains whose subdomains are separate sites (frost's own short list, applied

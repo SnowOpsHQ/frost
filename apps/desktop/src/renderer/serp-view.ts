@@ -115,10 +115,10 @@ export function compositionSegments(composition: SerpComposition): CompositionSe
 /** How many results were read; `cut`: a cap left some out, in the middle of the page as well as at its end, so they are never "the first". */
 const resultsRead = (count: number, cut: boolean): string => `${formatCount(count)} ${count === 1 ? 'result' : 'results'}${cut ? ' read · partial' : ''}`;
 
-/** Under a cut page's results: what is not there. */
-export const truncatedNote = (snapshot: SerpReady): string => `${resultsRead(snapshot.results.length, true)}. This page has more results than frost reads.`;
+/** Under a cut page's results: a cap was reached, maybe on containers with nothing in them, so never that there are more. */
+export const truncatedNote = (snapshot: SerpReady): string => `${resultsRead(snapshot.results.length, true)}. This page was read only in part.`;
 
-/** The counts' list by name: the total, then each type's count (`cut`: the page has more than was read). */
+/** The counts' list by name: the total, then each type's count (`cut`: the page was read only in part). */
 export function compositionSummary(composition: SerpComposition, cut = false): string {
   const segments = compositionSegments(composition);
   const total = segments.reduce((sum, segment) => sum + segment.count, 0);
