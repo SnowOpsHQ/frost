@@ -262,6 +262,7 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   plural, "in the first 500" for a cut list; an image with no size to judge by is "not measured", and a check
   has its pass mark only when every image of the page was read and measured. What the extractor marks `unread` is
   not measured, for the checks that ask for it.
+  A check's heading claims no more than its line: "…, 1 not measured", or only "1 image not measured".
 - **Scenario: image-row-says-what-was-not-measured** (`page-panels.test.ts`) — "Size not read" and "not read", apart
   from "No layout size" and "not loaded".
 - **Scenario: images-keep-findings-no-check-has** (also `page-panels.test.ts`) — an image finding no check line is

@@ -127,7 +127,11 @@ export function imagesHeading(page: Facts, check: ImageCheck | null, reading: Re
   }
   const count = imageCounts(images)[check];
   const { found, none } = WORDS[check];
-  if (count === 0) return `${none}${scope}`;
+  if (count === 0) {
+    const skipped = unmeasured(images, check);
+    if (skipped === images.length) return `${all} not measured`;
+    return `${none}${scope}${skipped > 0 ? `, ${formatCount(skipped)} not measured` : ''}`;
+  }
   return `${formatCount(count)} of ${all} ${found[count === 1 ? 0 : 1]}${scope}`;
 }
 

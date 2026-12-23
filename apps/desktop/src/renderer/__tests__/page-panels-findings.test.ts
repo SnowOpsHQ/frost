@@ -242,13 +242,19 @@ const SETTLED: Readonly<Record<Panel, readonly (readonly [RegExp, string])[]>> =
     [/^All g$/, 'the page’s own text'],
   ],
 };
-/** Every claim of `panel` on `page`, and what each mark of "in order" is on. */
-const claims = (panel: Panel, page: PageSnapshot): Set<string> => {
+/** The shapes of the icons: most of the markup, and no words. */
+const SHAPES = /<(path|circle|rect|line|polyline|polygon|ellipse)\b[^>]*>(?:<\/\1>)?/g;
+/** Every claim of `panel` on `page`, and what each mark of "in order" is on. `read`: those of the markup read before, as many pages draw the same. */
+const claims = (panel: Panel, page: PageSnapshot, read: Map<string, ReadonlySet<string>>): ReadonlySet<string> => {
+  const markup = renderToStaticMarkup(VIEW[panel](runAudit(page))).replace(SHAPES, '');
+  const known = read.get(markup);
+  if (known) return known;
   const box = document.createElement('div');
-  box.innerHTML = renderToStaticMarkup(VIEW[panel](runAudit(page)));
+  box.innerHTML = markup;
   const texts = (el: Element): string[] => [...el.childNodes].flatMap((node) => (node.nodeType === Node.TEXT_NODE ? [node.textContent!.trim()] : node instanceof Element ? texts(node) : [])).filter(Boolean);
   const said = new Set(texts(box).filter((text) => CLAIM.test(text)));
   for (const mark of box.querySelectorAll('.seo-pass-check')) said.add(`✓ ${texts(mark.closest('li, tr, button, h3') ?? mark.closest('.status-mark')?.parentElement ?? mark.parentElement!).slice(0, 4).join(' ')}`);
+  read.set(markup, said);
   return said;
 };
 
@@ -257,6 +263,7 @@ test.each(Object.keys(VIEW) as Panel[])('panel-claims-of-a-page-read-in-part: %s
   const plain = CASES[0]!.page;
   const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
   const wrong = new Map<string, string>();
+  const read = new Map<string, ReadonlySet<string>>();
   let cuts = 0;
   for (const { name, page, problem } of CASES) {
     if (problem && !mine.has(problem.rule)) continue;
@@ -264,14 +271,14 @@ test.each(Object.keys(VIEW) as Panel[])('panel-claims-of-a-page-read-in-part: %s
     if (other.length === 0) continue;
     // Where there are hundreds of cuts, those of what it has as the plain page does are left to that one.
     const own = MANY.has(panel) ? other : SHOWS[panel];
-    const whole = claims(panel, page);
+    const whole = claims(panel, page, read);
     for (const cut of cutsOf(page)) {
       // Its reader has not used it: nothing was left out.
       if (cut.name === 'no inp') continue;
       if (!changed(panel, page, cut.page, Object.is).some((key) => own.includes(key))) continue;
       cuts += 1;
-      const truth = cut.truth ? claims(panel, cut.truth) : whole;
-      for (const claim of claims(panel, cut.page)) if (!whole.has(claim) && !truth.has(claim) && !SCOPED.test(claim) && !SETTLED[panel].some(([says]) => says.test(claim)) && !wrong.has(claim)) wrong.set(claim, `${name} / ${cut.name}`);
+      const truth = cut.truth ? claims(panel, cut.truth, read) : whole;
+      for (const claim of claims(panel, cut.page, read)) if (!whole.has(claim) && !truth.has(claim) && !SCOPED.test(claim) && !SETTLED[panel].some(([says]) => says.test(claim)) && !wrong.has(claim)) wrong.set(claim, `${name} / ${cut.name}`);
     }
   }
   expect(cuts).toBeGreaterThan(0);

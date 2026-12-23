@@ -49,6 +49,14 @@ describe('images view', () => {
     expect(imageCheckResult(cut, 'missing-alt', PART)).toBe('None in the first 2');
     expect(imageCheckStatus(cut.imageList, 'missing-alt', PART)).toBe('unchecked');
     expect(imagesHeading(page([image(), unread]), null, FULL)).toBe('No problems found in 2 images, 1 not measured');
+    // A check's own heading claims no more than its line: none among those judged, and nothing at all with none judged.
+    const noCss = image({ width: null, unread: ['cssSized'] });
+    const lazyUnread = image({ loading: 'lazy', rendered: null, inFirstViewport: false, unread: ['rendered'] });
+    expect(imagesHeading(page([image(), noCss]), 'no-dimensions', FULL)).toBe('No image shown lacks a width and height, 1 not measured');
+    expect(imagesHeading(page([noCss]), 'no-dimensions', FULL)).toBe('1 image not measured');
+    expect(imagesHeading(page([image(), lazyUnread]), 'lazy-first-viewport', FULL)).toBe('No image loads lazily on the first screen, 1 not measured');
+    expect(imagesHeading(page([lazyUnread, lazyUnread]), 'lazy-first-viewport', FULL)).toBe('2 images not measured');
+    expect(imagesHeading(page([image(), unread], { images: { total: 900 } }), 'oversized', PART)).toBe('No image measured is over 2× the size shown in the first 2, 1 not measured');
     const decorative = image({ alt: { text: '', length: 0 } });
     expect(imageRestTitle([image()], 'missing-alt')).toBe('Has alt text');
     expect(imageRestTitle([image(), decorative], 'missing-alt')).toBe('Has alt text or is decorative');
