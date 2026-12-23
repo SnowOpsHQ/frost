@@ -111,6 +111,8 @@ The renderer imports only these plain values and the schema module's types.
   (the fragment dropped) and both cards show the answer.
 - `inspect-again-labels-the-earlier-answer` — while Google is asked again the answer below is said to be the earlier one and
   its pill has no pass or fail tone; the button that was pressed stays, `aria-disabled`, and keeps the focus.
+- `inspect-keeps-the-focus` — when Google's answer takes away the button that asked (`no-property`), the card's heading
+  has the focus: the card hears the answer itself, whatever panel it is in.
 - `inspect-again-sends-fresh` — "Inspect again" sends `{ url, fresh: true }`.
 - `open-in-search-console-uses-main` — "Open in Search Console" calls `gsc.openInspectionLink({ url })`
   with the page URL; the link never appears in the DOM (no `href`, no text, no attribute) and the chrome

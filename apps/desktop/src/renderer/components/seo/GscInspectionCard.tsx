@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { GSC_INSPECTION_COPY, type GscCanonicalMatch, type GscInspectionAction, type GscInspectionCardKind } from '@app/specs/gsc-inspection.spec';
 import { gscInspectPaletteSources } from '../../gsc-palette';
 import { gscInspectionView, type GscCanonicalRow, type GscCodeView, type GscInspectionView, type GscRichView, type GscIndexView } from '../../gsc-inspection-view';
 import { gscInspectPaletteApi, useGscInspection } from '../../hooks/useGscInspection';
+import { useFocusFallback } from '../../hooks/usePanelParts';
 import { OpenTabIcon, ReloadIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { isolatedTooltip } from '../../seo-view';
@@ -219,6 +220,10 @@ export function GscInspectionCard({
   const { status, entry, inspect, openLink } = useGscInspection(url);
   const [message, flash] = useFlash();
   const view = gscInspectionView({ gsc: status, url, entry, now: Date.now(), ...(kind === 'index' && auditCanonical !== undefined ? { auditCanonical } : {}) });
+  // The card hears Google's answer itself, so the panel round it may not render with it: a button the answer takes away hands on its own focus.
+  const card = useRef<HTMLElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  useFocusFallback(card, () => heading.current);
   if (view === null) return null;
   const verdict = verdictOf(kind, view);
   const act = (action: GscInspectionAction) => {
@@ -229,9 +234,11 @@ export function GscInspectionCard({
   // The button that was pressed stays while Google is asked: it has the focus.
   const { action, actionLabel } = asking ? GSC_INSPECTION_COPY.states[view.pending ? 'ok' : 'idle'] : view.copy;
   return (
-    <section className="seo-section gsc-inspect" data-testid="gsc-inspection" data-kind={kind} data-state={view.state} data-pending={view.pending} aria-busy={asking}>
+    <section ref={card} className="seo-section gsc-inspect" data-testid="gsc-inspection" data-kind={kind} data-state={view.state} data-pending={view.pending} aria-busy={asking}>
       <header className="seo-section-head">
-        <h3 className="seo-section-title">{GSC_INSPECTION_COPY.titles[kind]}</h3>
+        <h3 ref={heading} tabIndex={-1} className="seo-section-title">
+          {GSC_INSPECTION_COPY.titles[kind]}
+        </h3>
         {verdict?.known ? (
           <Pill tone={view.pending ? 'muted' : (VERDICT_TONE[verdict.label] ?? 'muted')} testId="gsc-inspection-verdict-pill">
             {verdict.label}

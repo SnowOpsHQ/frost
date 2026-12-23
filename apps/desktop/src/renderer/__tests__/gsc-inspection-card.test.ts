@@ -168,6 +168,23 @@ describe('Search Console inspection card', () => {
     expect(inspectCalls()).toHaveLength(sent);
   });
 
+  test.each([
+    ['no property', { status: 'unavailable', reason: 'no-property' }, true],
+    ['no longer configured', { status: 'unavailable', reason: 'unconfigured' }, false],
+    ['an answer', OK, true],
+  ] as const)('inspect-keeps-the-focus: %s', async (_, answer, stays) => {
+    await mount(gsc());
+    fake.answer = answer;
+    // The second card, as in Schema: nothing round it renders with it.
+    const card = cards()[1]!;
+    const inspect = card.querySelector<HTMLButtonElement>('[data-action="inspect"]')!;
+    inspect.focus();
+    await click(inspect);
+    if (!stays) return expect(cards()).toEqual([]);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(card.contains(document.activeElement)).toBe(true);
+  }, 30_000);
+
   test('inspect-again-sends-fresh', async () => {
     await mount(gsc());
     await click(button('inspect'));
