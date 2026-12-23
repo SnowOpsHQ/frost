@@ -280,6 +280,9 @@ describe('probe agents and reading', () => {
     expect(cutAt({})).toEqual(['html-vs-header']);
     expect(cutAt({ bodyCut: true })).toEqual([]);
     expect(cutAt({ bodyCut: true }, 2)).toEqual(['several-html']);
+    // A body cut in the title's end tag: what was read of that tag is not the title's text.
+    const titleAt = (extra: Record<string, unknown>) => answerOf(runProbeJob(job(enc('<html><head><title>Best running shoes</tit'), extra))).title;
+    expect(titleAt({ bodyCut: true })).toBe('Best running shoes');
     // No canonical in the HTML: the Link header's.
     const linked = answerOf(runProbeJob(job(enc('<html><body>hi</body></html>'), { link: '<https://www.example.com/canonical>; rel="canonical"' })));
     expect(linked.canonical).toBe('https://www.example.com/canonical');

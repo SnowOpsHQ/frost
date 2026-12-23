@@ -281,7 +281,7 @@ function readPage(job: ProbePageJob): ProbePageAnswer | null {
     // Not a page to parse: its headers still count (a PDF's `Link: rel=canonical`, its `X-Robots-Tag`).
     return { kind: 'page', ...facts(agentDirectives(agent, null, tags, tagsCut), canonicalsOf([], fromHeader.canonical), fromHeader.cut), title: null, wordCount: null, textHash: null, textSignature: null, textTruncated: false, partial: false };
   }
-  const served = parseServedHtml({ url: job.url, contentType: job.contentType, body: job.body, scriptingEnabled: true });
+  const served = parseServedHtml({ url: job.url, contentType: job.contentType, body: job.body, truncated: job.bodyCut === true, scriptingEnabled: true });
   if (!served.ok) return null;
   const visible = readVisible(decodeServed(job.body, job.contentType, SERVED_PARSE_LIMITS.prescanBytes));
   const snapshot = served.snapshot;
