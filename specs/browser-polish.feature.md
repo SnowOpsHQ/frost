@@ -55,6 +55,8 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   bar says `FIND_QUOTES_UNAVAILABLE`, with count and steps working as ever. So: matches in frames and closed shadow roots
   (Chromium counts them, the reader can't see them), a page changing under the search, and very long pages give no list
   rather than a wrong one. (`quotes-need-the-same-count-and-place`, `quotes-settle-or-say-so`)
+  While a new search runs, the old count and its list stay together; once Chromium has answered it, no sentence or
+  place read for another search or count stays under the new one. (`old-sentences-go-with-their-count`)
 - The list has at most `FIND_LIST_MAX` rows, a window that holds the active match, and says which
   (`findListLabel`). The match is in bold, the active one marked (`aria-current`; under forced colours by a second line, not by hue alone). Page text is drawn as text,
   bidi-isolated. (`find-panel-lists-sentences`)

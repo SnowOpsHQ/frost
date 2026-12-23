@@ -352,6 +352,7 @@ test('find-lists-sentences-and-goes-to-them', async () => {
   // Page text is text: it draws no markup of its own.
   await findInput().fill('onerror');
   await expect(findCount()).toHaveText('1 of 1');
+  await expect(sentences()).toHaveCount(1);
   await expect(sentences()).toContainText('<img src=x onerror=alert(1)>');
   expect(await view.locator('img').count()).toBe(0);
 

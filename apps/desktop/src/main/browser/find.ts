@@ -74,6 +74,8 @@ interface Entry {
   /** The reading `list` came from. */
   listed: number;
   places: FloatingFind['places'];
+  /** The search and count `list` and `places` were read for (`searchOf`). */
+  readFor: string;
   settling: ReturnType<typeof setTimeout> | undefined;
 }
 
@@ -104,6 +106,9 @@ function samePlace(area: unknown, match: FindReading['matches'][number], zoom: n
   return near(x, left) && near(y, top) && near(width, wide) && near(height, high);
 }
 
+/** What a list belongs to: the search, and how many matches Chromium counted for it. */
+const searchOf = (entry: Entry): string => JSON.stringify([entry.text, entry.matchCase, entry.matches]);
+
 /** A count from an answer, or `previous` where it carries none (Chromium reports `-1` for "unchanged"). */
 const count = (value: unknown, previous: number): number => (Number.isInteger(value) && (value as number) >= 0 ? (value as number) : previous);
 
@@ -117,7 +122,7 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
   const entryOf = (tab: Tab): Entry => {
     let entry = entries.get(tab);
     if (!entry) {
-      entry = { open: false, text: '', matchCase: false, matches: 0, active: 0, focusSeq: 0, request: -1, reading: 0, read: null, again: false, answer: null, route: '', quotes: 'none', list: null, listed: 0, places: null, settling: undefined };
+      entry = { open: false, text: '', matchCase: false, matches: 0, active: 0, focusSeq: 0, request: -1, reading: 0, read: null, again: false, answer: null, route: '', quotes: 'none', list: null, listed: 0, places: null, readFor: '', settling: undefined };
       entries.set(tab, entry);
     }
     return entry;
@@ -169,6 +174,7 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
       entry.list = list;
       entry.listed = list ? entry.reading : 0;
       entry.places = places;
+      entry.readFor = searchOf(entry);
       ctx.changed();
     };
     if (agrees && read.total === 0) return finish('none', null, read.places);
@@ -190,7 +196,7 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
 
   /**
    * Runs the entry's text in the page (a new session, or a follow-up step); clears it for `''`. The
-   * count and the list on screen stay until the answer replaces them (no flash of "No results").
+   * count and the list on screen stay together until Chromium answers (no flash of "No results").
    */
   const run = (tab: Tab, entry: Entry, options: { readonly findNext: boolean; readonly forward: boolean }, around: number): void => {
     const contents = ctx.pageContents(tab);
@@ -326,8 +332,16 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
         const same = matches === entry.matches && active === entry.active;
         entry.matches = matches;
         entry.active = active;
-        if (!same) ctx.changed();
         settle(tab, entry);
+        // Not settled yet, and what is on screen was read for another search or count: it doesn't stand under this one.
+        const outdated = (entry.list !== null || entry.places !== null) && entry.readFor !== searchOf(entry);
+        if (outdated) {
+          entry.quotes = 'pending';
+          entry.list = null;
+          entry.listed = 0;
+          entry.places = null;
+        }
+        if (!same || outdated) ctx.changed();
       };
       emitter.on('found-in-page', listener);
       return () => emitter.off('found-in-page', listener);

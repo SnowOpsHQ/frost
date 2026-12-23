@@ -878,6 +878,36 @@ describe('matches in their sentences', () => {
     expect(findOf()).toMatchObject({ list: null });
   });
 
+  test('old-sentences-go-with-their-count', async () => {
+    vi.useFakeTimers();
+    controller.find.open();
+    answers = [reading(9)];
+    search();
+    await vi.advanceTimersByTimeAsync(0);
+    found(9, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(findOf()).toMatchObject({ quotes: 'shown', matches: 9 });
+    // Until Chromium answers a new search, the old count and its list stand together.
+    let late!: (value: unknown) => void;
+    answers = [new Promise((resolve) => (late = resolve))];
+    search('teas');
+    expect(findOf()).toMatchObject({ matches: 9, list: { from: 1 } });
+    // Once it has, no sentence or place of the search before stands under the new count, even an equal one.
+    found(9, 1);
+    expect(findOf()).toMatchObject({ quotes: 'pending', matches: 9, list: null, places: null });
+    late(reading(9));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(findOf()).toMatchObject({ quotes: 'shown', list: { from: 1 } });
+    // A step in the same search keeps its list while the page is read.
+    answers = [new Promise(() => {})];
+    controller.floating.step(activeId(), true);
+    found(9, 2);
+    expect(findOf()).toMatchObject({ active: 2, list: { from: 1 } });
+    // But not once Chromium counts otherwise.
+    found(8, 2);
+    expect(findOf()).toMatchObject({ quotes: 'pending', matches: 8, list: null, places: null });
+  });
+
   test('quotes-read-again-once-the-page-scrolled', async () => {
     vi.useFakeTimers();
     const scrolled = (ordinal: number) => [10, ordinal * 20 - 300, 30, 16];
