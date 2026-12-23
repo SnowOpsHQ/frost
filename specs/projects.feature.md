@@ -587,6 +587,11 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   is never overridden by the default arriving late; a chosen project that is deleted falls back to the
   default; when the sheet changes the projects or their pages the picker reads them again (and the
   default with them, unless the user chose). "Projects" opens the sheet on the chosen project.
+- The projects and the page's own are two answers, and one can be `unread` alone. Without the page's, the projects are still all
+  offered and the choice stays; the picker says that the page's own project could not be worked out. Without the list, those known and the page's
+  own are offered, and it says that the projects could not be read. Either way it says where saves go, with Retry.
+- **Scenario: picker-takes-each-answer-for-itself** — the list read and the page's not, the other way round, and one
+  of the two calls failing: what was read is offered, an explicit choice stays, and what was not read is said.
 - **Scenario: picker-refresh-never-outlives-the-picker** — a refresh (on focus, or after the sheet
   changed the projects) that answers after the picker left its page or the panel closed changes
   nothing: the capture destination stays as the picker gave it back. Test:
