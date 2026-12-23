@@ -2,8 +2,8 @@
 // Acceptance: specs/seo-checks.feature.md (Panels and palette)
 import { describe, expect, test } from 'vitest';
 import type { PageLink } from '@app/seo-core';
-import { IDLE_HREFLANG_RUN, IDLE_LINK_RUN, IDLE_SITEMAP_RUN, type LinkCheckResult, type LinkRunState, type SitemapFileReport, type SitemapRunState } from '@app/specs/seo-checks.spec';
-import { checksFor, earlierFindings, forgetChecks, hreflangLine, knownChecks, linkKindCounts, linkResultIndex, linkRunSummary, linkStatusText, linkTone, noBrokenNote, reciprocityText, reciprocityTone, rememberChecks, runSummary, sitemapFacts } from '../checks-view';
+import { IDLE_HREFLANG_RUN, IDLE_LINK_RUN, IDLE_SITEMAP_RUN, type LinkCheckResult, type LinkRunState, type ReciprocityStatus, type SitemapFileReport, type SitemapRunState } from '@app/specs/seo-checks.spec';
+import { checksFor, earlierFindings, forgetChecks, hreflangLine, knownChecks, linkKindCounts, linkResultIndex, linkRunSummary, linkStatusText, linkTone, noBrokenNote, reciprocityText, reciprocityTone, rememberChecks, runSummary, sitemapAnswer, sitemapFacts, sitemapRunSaid } from '../checks-view';
 
 const result = (url: string, changes: Partial<LinkCheckResult> = {}): LinkCheckResult => ({ url, kind: 'ok', status: 200, finalUrl: null, redirects: 0, reason: null, method: 'HEAD', cached: false, ...changes });
 const link = (href: string): PageLink => ({ href, scheme: '', rel: '', text: '', kind: 'internal', target: null });
@@ -58,10 +58,36 @@ describe('checks view', () => {
     expect(of({ status: 'failed', source: null })).toEqual(['None', 'No file read', 'No file read', 'The check could not run.']);
     expect(of({ status: 'cancelled', source: null })).toEqual(['None', 'No file read', 'No file read', 'Cancelled: the page changed.']);
     // What it looked for, and why.
-    expect(of({ status: 'done', source: 'fallback', files: [file()], urlCount: 4 })[0]).toBe('1 (no Sitemap line: tried /sitemap.xml)');
+    expect(of({ status: 'done', source: 'fallback', files: [file()], urlCount: 4 })[0]).toBe('1 (no usable Sitemap line: tried /sitemap.xml)');
     expect(of({ status: 'done', source: 'fallback', files: [file()], urlCount: 4, robotsRead: false, complete: false })).toEqual(['1 (tried /sitemap.xml)', '4 in what was read', 'No problems in what was read', 'robots.txt was not read whole: it may name other sitemaps.']);
     expect(of({ status: 'done', files: [file()], urlCount: 4, complete: false, omitted: 1 }).at(-1)).toBe('1 more sitemap was named and not read.');
     expect(of({ status: 'done', files: [file()], urlCount: 4, complete: false, omitted: 1_200 }).at(-1)).toBe('1,200 more sitemaps were named and not read.');
+  });
+
+  test('sitemap-check-is-said-as-it-shows', () => {
+    const of = (run: Partial<SitemapRunState>) => [sitemapAnswer({ ...IDLE_SITEMAP_RUN, source: 'robots', ...run }).value, sitemapRunSaid({ ...IDLE_SITEMAP_RUN, source: 'robots', ...run })];
+    const missing: SitemapFileReport = { url: 'https://example.com/sitemap.xml', depth: 0, type: null, status: 404, gzip: false, entries: 0, error: 'not-found' };
+    expect(of({})).toEqual(['Not checked', '']);
+    expect(of({ status: 'running' })).toEqual(['Checking…', 'Reading sitemaps…']);
+    expect(of({ status: 'done', listed: true, complete: false, omitted: 2 })).toEqual(['Page is listed', 'Page is listed. 2 more sitemaps were named and not read.']);
+    expect(of({ status: 'done', listed: false })).toEqual(['Page is not listed', 'Page is not listed.']);
+    expect(of({ status: 'done', listed: null, complete: false })).toEqual(['Couldn’t check every sitemap', 'Couldn’t check every sitemap.']);
+    expect(of({ status: 'stopped', listed: null, complete: false })).toEqual(['Couldn’t check every sitemap', 'Couldn’t check every sitemap. Stopped before every sitemap was read.']);
+    expect(of({ status: 'done', source: 'fallback', listed: null, files: [missing] })).toEqual(['No sitemap found', 'No sitemap found.']);
+    expect(of({ status: 'done', listed: null })[0]).toBe('Unknown');
+    expect(of({ status: 'failed' })).toEqual(['The check could not run', 'The check could not run.']);
+    expect(of({ status: 'cancelled' })).toEqual(['Not checked', 'Not checked. Cancelled: the page changed.']);
+  });
+
+  test('return-links-say-each-outcome', () => {
+    const of = (...statuses: ReciprocityStatus[]) => hreflangLine({ ...IDLE_HREFLANG_RUN, status: 'done', alternates: statuses.map((status, i) => ({ lang: 'de', url: `https://example.com/${i}`, status, httpStatus: null, returnLangs: [] })) }, true);
+    expect(of('reciprocal')).toBe('The alternate links back.');
+    expect(of('wrong-language')).toBe('The alternate links back with another language.');
+    expect(of('missing-return')).toBe('The alternate does not link back.');
+    expect(of('unreachable')).toBe('The alternate could not be read.');
+    expect(of('skipped')).toBe('The alternate was not checked.');
+    expect(of('reciprocal', 'reciprocal')).toBe('Of 2 alternates, 2 link back.');
+    expect(of('reciprocal', 'wrong-language', 'missing-return', 'missing-return', 'unreachable', 'skipped')).toBe('Of 6 alternates, 1 links back, 1 links back with another language, 2 do not link back, 1 could not be read, 1 was not checked.');
   });
 
   test('return-links-line-says-why-none', () => {
@@ -69,11 +95,14 @@ describe('checks view', () => {
     const answered = { lang: 'de', url: 'https://example.com/de', status: 'reciprocal' as const, httpStatus: 200, returnLangs: ['en'] };
     expect(of({ status: 'done' })).toBe('No alternate other than this page to check.');
     expect(of({ status: 'done' }, false)).toBe('No alternate other than this page to check in the part read.');
-    expect(of({ status: 'done', alternates: [answered] })).toBeNull();
+    expect(of({ status: 'done', alternates: [answered] })).toBe('The alternate links back.');
+    expect(of({ status: 'done', alternates: [answered], over: 3 })).toBe('The alternate links back. 3 more were not checked.');
     expect(of({ status: 'running' })).toBe('Checking return links…');
-    expect(of({ status: 'running', alternates: [answered] })).toBe('Checking return links… 1 answered');
-    expect(of({ status: 'stopped' })).toBe('Stopped before any alternate answered.');
-    expect(of({ status: 'stopped', alternates: [answered] })).toBe('Stopped. Alternates not in this list were not checked.');
+    expect(of({ status: 'running', alternates: [answered] })).toBe('Checking return links… 1 checked');
+    // One frost would not ask was not checked.
+    expect(of({ status: 'running', alternates: [answered, { ...answered, status: 'skipped' }] })).toBe('Checking return links… 1 checked');
+    expect(of({ status: 'stopped' })).toBe('Stopped before any alternate was checked.');
+    expect(of({ status: 'stopped', alternates: [answered] })).toBe('Stopped. The alternate links back. Those not in this list were not checked.');
     expect(of({ status: 'failed' })).toBe('The check could not run.');
     expect(of({ status: 'cancelled' })).toBe('Cancelled: the page changed.');
     expect(of({})).toBeNull();

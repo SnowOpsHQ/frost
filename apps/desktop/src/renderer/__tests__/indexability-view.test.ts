@@ -149,6 +149,12 @@ describe('indexability view helpers', () => {
     const cut = report({ robots: robots({ truncated: true }) });
     expect(step(cut, 'sitemap', { ...READ, robotsTxt: PART }).note).toMatch(/no Sitemap line in the part read/);
     expect(step(cut, 'robots', { ...READ, robotsTxt: PART })).toMatchObject({ title: 'Crawling allowed in the part read', tone: 'muted' });
+    // Sitemap lines frost cannot follow are not "no Sitemap line", and nothing it reads.
+    const named = (...raws: string[]) => step(report({ robots: robots({ sitemaps: raws.map((raw, i) => ({ raw, url: raw.startsWith('http') ? raw : null, line: i + 1 })), sitemapTotal: raws.length }) }), 'sitemap').note;
+    expect(named('ftp://example.com/a.xml')).toBe('robots.txt names a sitemap, but not at an address frost can read, so the check tries /sitemap.xml and follows sitemap indexes.');
+    expect(named('ftp://example.com/a.xml', 'ftp://example.com/b.xml')).toBe('robots.txt names 2 sitemaps, none at an address frost can read, so the check tries /sitemap.xml and follows sitemap indexes.');
+    expect(named('ftp://example.com/a.xml', 'https://example.com/b.xml')).toBe('robots.txt names 2 sitemaps, 1 of them not at an address frost can read. The check reads the rest and follows sitemap indexes.');
+    expect(named('https://example.com/a.xml')).toBe('robots.txt names a sitemap. The check reads it and follows sitemap indexes.');
     expect(step(report({ robots: robots({ sitemapTotal: 11 }) }), 'sitemap').note).toMatch(/names 11 sitemaps\. The check reads the first 10/);
     // Another crawler's noindex says nothing of the header that was not seen, nor of a tag not read.
     const bing = report({ robotsMeta: [{ name: 'bingbot', content: 'noindex' }] });

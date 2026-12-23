@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import { SITEMAP_ERROR_LABELS, type HreflangRunState, type SitemapFileReport, type SitemapRunState } from '@app/specs/seo-checks.spec';
-import { hreflangLine, hreflangRunSaid, reciprocityText, reciprocityTone, sitemapFacts, sitemapRunSaid } from '../../checks-view';
+import { hreflangLine, reciprocityText, reciprocityTone, sitemapFacts, sitemapRunSaid } from '../../checks-view';
 import { checksActions } from '../../hooks/useChecks';
 import { useSaid } from '../../hooks/usePanelParts';
 import { GlobeIcon, SitemapIcon, StopIcon } from '../../icons';
@@ -131,7 +131,7 @@ export function HreflangChecks({ tab, run, whole }: { readonly tab: TabState; re
       <div className="seo-panel-tools">
         <StartStop running={running} done={checked} start={() => void checksActions.checkHreflang(tab.id)} stop={() => void checksActions.stop(tab.id, 'hreflang')} label="Check return links" Icon={GlobeIcon} testId="seo-hreflang-checks" />
       </div>
-      <Said status={run.status} text={hreflangRunSaid(run, whole)} />
+      <Said status={run.status} text={line ?? ''} />
       {line === null ? null : (
         <p className="seo-checks-summary" data-testid="seo-hreflang-check-line">
           {line}
@@ -158,7 +158,6 @@ export function HreflangChecks({ tab, run, whole }: { readonly tab: TabState; re
           ))}
         </ul>
       ) : null}
-      {run.over > 0 ? <p className="seo-note">and {formatCount(run.over)} more alternates, not checked.</p> : null}
     </div>
   );
 }

@@ -127,6 +127,16 @@ function sitemapFetchError(answer: CheckFetchResult): SitemapErrorKind | null {
   }
 }
 
+/**
+ * A guessed /sitemap.xml (robots.txt names none) that is not there, or is another page in its place: there is
+ * none, not a broken one. One that failed to answer, or broke off, says nothing of the kind.
+ */
+function notASitemap(answer: CheckFetchResult, type: SitemapFileReport['type'], error: SitemapErrorKind): boolean {
+  if (answer.outcome !== 'response') return false;
+  if (!is2xx(answer.status)) return answer.status === 404 || answer.status === 410;
+  return type === null && (error === 'not-sitemap' || (answer.headers.contentType ?? '').toLowerCase().includes('html'));
+}
+
 export function createChecks(options: ChecksOptions): Checks {
   const now = options.now ?? Date.now;
   const linkLimits: LinkLimits = { ...LINK_CHECK_LIMITS, ...options.linkLimits };
@@ -378,8 +388,7 @@ export function createChecks(options: ChecksOptions): Checks {
           }
         }
       }
-      // A guessed /sitemap.xml (robots.txt declares none) that is not a sitemap: there is none, not a broken one.
-      if (error !== null && source === 'fallback' && depth === 0) error = 'not-found';
+      if (error !== null && source === 'fallback' && depth === 0 && notASitemap(answer, file.type, error)) error = 'not-found';
       file.error = error;
       files.push(file);
       if (error !== null) addError(url, error);

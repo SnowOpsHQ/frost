@@ -407,6 +407,37 @@ describe('sitemap review fixes', () => {
     }
   });
 
+  test('sitemap-guessed-and-not-read-whole', async () => {
+    const guess = 'https://example.com/sitemap.xml';
+    const html = { contentType: 'text/html; charset=utf-8', link: null };
+    const start = `<urlset xmlns="${SITEMAP_NAMESPACE}">${loc('https://example.com/other')}`;
+    const of = async (answer: () => CheckFetchResult, sitemapLimits = {}) => {
+      const { checks } = setup(audit([]), { fetch: fakeFetch({ [guess]: answer }).fetch, sitemapLimits }, robotsTxt('User-agent: *\nAllow: /\n'));
+      checks.checkSitemaps(1);
+      await vi.runAllTimersAsync();
+      return { run: checks.state(1).sitemaps, scored: ChecksContextSchema.parse(checks.contextFor(11, PAGE)).sitemaps! };
+    };
+    // It breaks off, or the budget ends in it: there is a sitemap, and the page may be in the rest of it.
+    const broken = await of(() => response(200, { body: encode(`${start}<url>`) }));
+    expect(broken.run).toMatchObject({ source: 'fallback', listed: null, complete: false, urlCount: 1, errors: [{ url: guess, kind: 'malformed' }] });
+    const spent = await of(xml(loc('https://example.com/other') + loc(PAGE)), { maxUrls: 1 });
+    expect(spent.run).toMatchObject({ listed: null, complete: false, errors: [{ url: guess, kind: 'too-many-urls' }] });
+    // The page seen before it broke off is listed all the same.
+    expect((await of(() => response(200, { body: encode(`<urlset xmlns="${SITEMAP_NAMESPACE}">${loc(PAGE)}<url>`) }))).run).toMatchObject({ listed: true, complete: false });
+    // No answer is not "no sitemap".
+    for (const [answer, kind] of [
+      [response(0, { outcome: 'timeout', status: null }), 'timeout'],
+      [response(0, { outcome: 'unreachable', status: null }), 'unreachable'],
+      [response(503), 'http-error'],
+    ] as const) expect((await of(() => answer)).run).toMatchObject({ listed: null, complete: false, errors: [{ url: guess, kind }] });
+    // Another page in its place is, and so is one that is gone.
+    for (const answer of [response(404), response(410), response(200, { headers: html, body: encode('<!DOCTYPE html><html></html>') }), response(200, { body: encode('<html xmlns="http://www.w3.org/1999/xhtml"/>') })]) {
+      expect((await of(() => answer)).run).toMatchObject({ listed: null, complete: true, errors: [{ url: guess, kind: 'not-found' }] });
+    }
+    // Only a sitemap the site names is scored as unreachable or invalid.
+    expect(broken.scored).toMatchObject({ listed: null, errors: [{ url: guess, kind: 'not-found' }] });
+  });
+
   test('sitemap-url-cap-publishes-incomplete', async () => {
     // a.xml spends the whole one-URL budget (the page is not in it); b.xml stays unread.
     const net = fakeFetch({ 'https://example.com/a.xml': xml(loc('https://example.com/other')), 'https://example.com/b.xml': xml(loc(PAGE)) });

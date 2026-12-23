@@ -145,6 +145,11 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - `sitemap-run-follows-index` — robots.txt's sitemaps, an index to depth 2, listed or not, too deep reported.
 - `sitemap-run-fallback-and-errors` — no Sitemap line: `/sitemap.xml`; when it is not there it is
   `not-found` (information, not `sitemap-unreachable`).
+- `sitemap-guessed-and-not-read-whole` — a guessed `/sitemap.xml` that breaks off, or in which the budget ends, is a
+  sitemap not read whole: its error stays, the run is incomplete and "listed" unknown (or listed, when the page was
+  seen). One that times out, cannot be reached or answers an error other than 404 and 410 is not known to be missing.
+  "No sitemap" is for one that is gone, or has another page in its place. None of it fails `sitemap-unreachable`,
+  which is for sitemaps the site names.
 - `hreflang-run-statuses` — reciprocal, missing return, unreachable, private skipped.
 - `checks-context-and-broken` — `contextFor` only for the same document and URL; the broken highlight's targets.
 
@@ -164,12 +169,18 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
   known ("No broken links so far", "among the 3 checked").
 - Sitemaps and return links say what was read: files read of those tried; URLs and `lastmod` "so far" or "in
   what was read" until every sitemap was read whole, and nothing counted while none was; how many sitemaps were
-  left out; robots.txt not read. A run that failed, was stopped or was cancelled says so.
+  left out; robots.txt not read. A run that failed, was stopped or was cancelled says so. A `Sitemap:` line frost
+  cannot follow (`ftp:`) is a line, not none: the step says robots.txt names one but not at an address frost can
+  read, and the files read say "no usable Sitemap line: tried /sitemap.xml".
+- Return links are counted by outcome ("Of 3 alternates, 1 links back, 1 links back with another language, 1 was
+  not checked."): only a link back in the page's own language is one, and what was not asked is never "checked".
 - **Whose answer it is.** A check's findings come from the run the audit scored (`checkRuns`). While another
   run shows (running, failed, or not scored yet) they are under "From the check before this one", and the closed
   Language alternatives row leaves them out.
 - **Said once.** Each check has one live line: that it began, then its result. Progress and rows that come
   and go while it runs are not announced; what a filter leaves is, when the reader changes the filter.
+- **One text.** What a live line says of a run's state or result is what the panel shows of it, from the same
+  function.
 - A link's destination is in its row: the status and why in words with a mark, "Checking…" while its
   run goes on, else "Not checked" (after a stop, for the ones not reached, too).
 - The sitemap check is a step on Indexability's path (`seo-indexability.feature.md`, Panel): what it will
@@ -180,6 +191,8 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - `checks-view-labels` — status chips, tones and run summaries.
 - `check-summaries-count-what-was-asked` — skipped and blocked links are not "checked"; the broken-only reason per state.
 - `sitemap-facts-say-what-was-read` — per state: files read of those tried, URLs, `lastmod`, what was left out, robots.txt unread.
+- `sitemap-check-is-said-as-it-shows`, `checks-are-said-as-they-show` (`page-panels.test.ts`) — the live line has the words on the path and under it, in every state.
+- `return-links-say-each-outcome` — each of the five outcomes, alone and counted.
 - `return-links-line-says-why-none` — "No alternate other than this page to check" only when the run ended and the page's annotations were all read.
 - `findings-know-their-check` (also `page-panels.test.ts`, `checks-findings-from-the-run-before`) — a finding of a run other than the one shown is labelled.
 - `checks-say-their-result-once` (`page-panels.test.ts`) — start and result are announced, progress is not.

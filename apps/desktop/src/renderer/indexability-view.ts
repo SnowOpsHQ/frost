@@ -1,6 +1,7 @@
 import { formatBytes, urlMayBeCut, type AuditCoverage, type CanonicalReport, type HreflangEntry, type HttpReport, type IndexabilityReport, type Reading, type RobotsAgentVerdict, type RobotsReport, type SeoAudit } from '@app/seo-core';
 import { SITEMAP_LIMITS, type SitemapRunState } from '@app/specs/seo-checks.spec';
 import { NOINDEX_VERDICT_NAMES, ROBOTS_ALLOW_ALL_OUTCOMES, ROBOTS_OUTCOME_LABELS, type IndexabilityVerdict, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
+import { sitemapAnswer } from './checks-view';
 import { formatCount } from './seo-view';
 import { sectionAnswer, type SectionAnswer } from './sheet-view';
 
@@ -220,17 +221,16 @@ function canonicalStep(canonical: CanonicalReport, read: PathReadings): Omit<Pat
 }
 
 function sitemapStep(robots: RobotsReport | null, run: SitemapRunState, read: PathReadings): Omit<PathStep, 'id'> {
+  // Named, but not at an http(s) address: the check has nothing there to read.
+  const unread = robots?.sitemaps.filter((sitemap) => sitemap.url === null).length ?? 0;
   const note = !robots || robots.outcome === 'pending' ? 'No sitemap declaration read yet. The check tries /sitemap.xml and follows sitemap indexes.'
     : read.robotsTxt.read === 'none' ? 'robots.txt could not be read, so frost does not know which sitemaps it names. The check tries /sitemap.xml and follows sitemap indexes.'
+    : unread > 0 && unread === robots.sitemapTotal ? `robots.txt names ${unread === 1 ? 'a sitemap, but not' : `${formatCount(unread)} sitemaps, none`} at an address frost can read, so the check tries /sitemap.xml and follows sitemap indexes.`
+    : unread > 0 && robots.sitemapTotal <= SITEMAP_LIMITS.maxSources ? `robots.txt names ${formatCount(robots.sitemapTotal)} sitemaps, ${formatCount(unread)} of them not at an address frost can read. The check reads the rest and follows sitemap indexes.`
     : robots.sitemapTotal > SITEMAP_LIMITS.maxSources ? `robots.txt names ${formatCount(robots.sitemapTotal)} sitemaps. The check reads the first ${formatCount(SITEMAP_LIMITS.maxSources)} and follows sitemap indexes.`
     : robots.sitemapTotal > 0 ? `robots.txt names ${robots.sitemapTotal === 1 ? 'a sitemap' : `${formatCount(robots.sitemapTotal)} sitemaps`}. The check reads ${robots.sitemapTotal === 1 ? 'it' : 'them'} and follows sitemap indexes.`
     : `${robots.outcome !== 'ok' ? 'No sitemap is declared' : robots.truncated ? 'robots.txt has no Sitemap line in the part read' : 'robots.txt has no Sitemap line'}, so the check tries /sitemap.xml and follows sitemap indexes.`;
-  if (run.status === 'idle') return { title: 'Listed in a sitemap', value: 'Not checked', note, tone: 'muted' };
-  if (run.status === 'running') return { title: 'Listed in a sitemap', value: 'Checking…', note, tone: 'muted' };
-  if (run.status === 'failed') return { title: 'Listed in a sitemap', value: 'The check could not run', note, tone: 'muted' };
-  if (run.status === 'cancelled') return { title: 'Listed in a sitemap', value: 'Not checked', note, tone: 'muted' };
-  if (run.listed === null) return { title: 'Listed in a sitemap', value: run.complete ? 'Unknown' : 'Couldn’t check every sitemap', note, tone: 'muted' };
-  return run.listed ? { title: 'Listed in a sitemap', value: 'Page is listed', note, tone: 'ok' } : { title: 'Not in a sitemap', value: 'Page is not listed', note, tone: 'warn' };
+  return { ...sitemapAnswer(run), note };
 }
 
 /**
