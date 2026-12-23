@@ -299,6 +299,31 @@ test('inspector-another-page-is-read-anew', async () => {
   expect(all('[data-testid="inspector-row"]')).toHaveLength(0);
 });
 
+test('inspector-another-element-in-its-place', async () => {
+  const MAIN = rowOf(0, 'main', { childElementCount: 1 });
+  await opened([MAIN, rowOf(1, 'footer', { childElementCount: 1 })]);
+  await twist('1.0');
+  await say(children.at(-1)!, kids([1, 0], MAIN, [rowOf(0, 'h1')]));
+  await pressRow('1.0.0');
+  await say(nodes.at(-1)!, nodeOf('h1', 'old'));
+  const reads = nodes.length;
+  // `<main>` is gone: `<footer>` has its place, and is not a parent of what had the focus.
+  await show(`${PAGE}/next`);
+  await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY]));
+  await say(children.at(-1)!, kids([1], BODY, [rowOf(0, 'footer', { childElementCount: 1 })]));
+  expect(focused()).toBe(row('1'));
+  expect(row('1')!.tabIndex).toBe(0);
+  // The chosen row's own place taken: its details are not another element's.
+  await pressRow('1.0');
+  await say(nodes.at(-1)!, nodeOf('footer', 'foot'));
+  await show(`${PAGE}/last`);
+  await say(children.at(-1)!, kids([], HTML, [rowOf(0, 'head'), BODY]));
+  await say(children.at(-1)!, kids([1], BODY, [rowOf(0, 'aside')]));
+  expect(focused()).toBe(row('1'));
+  expect(nodes).toHaveLength(reads + 1);
+  expect(all('[aria-selected="true"]')).toHaveLength(0);
+});
+
 test('inspector-changed-row-shows-one-reading', async () => {
   // A row whose element changed on the same page: never the new row's text beside the last node's attributes.
   await opened([rowOf(0, 'main', { childElementCount: 9, textPreview: 'before' })]);

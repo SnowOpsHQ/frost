@@ -32,6 +32,7 @@ import {
   setExpanded,
   sourceRows,
   summaryRows,
+  sameUpTo,
   tabStop,
   treeKeyAction,
   visibleRows,
@@ -113,6 +114,23 @@ describe('inspector view', () => {
     expect(tabStop(visibleRows(tree), '1.1.7.3')).toBe('1.1');
     expect(tabStop(visibleRows(tree), moreKey('1.1'))).toBe('1.1');
     expect(tabStop(visibleRows(tree), '9')).toBe(ROOT_KEY);
+  });
+
+  test('inspector-same-row', () => {
+    const was = sampleTree();
+    expect(sameUpTo(was, sampleTree(), '1.1.0')).toBe('1.1.0');
+    expect(sameUpTo(was, sampleTree(), moreKey('1.1'))).toBe(moreKey('1.1'));
+    const now = new Map(was);
+    now.set('1.1', { ...was.get('1.1')!, row: { ...was.get('1.1')!.row, tag: 'footer' } });
+    expect(sameUpTo(was, now, '1.1.0')).toBe('1');
+    expect(sameUpTo(was, now, '1.1')).toBe('1');
+    expect(sameUpTo(was, now, moreKey('1.1'))).toBe('1');
+    expect(sameUpTo(was, now, '1.0')).toBe('1.0');
+    // An id is not the element: the page may have changed it.
+    now.set('1', { ...was.get('1')!, row: { ...was.get('1')!.row, id: 'other' } });
+    expect(sameUpTo(was, now, '1.0')).toBe('1.0');
+    now.delete('1');
+    expect(sameUpTo(was, now, '1.0')).toBe(ROOT_KEY);
   });
 
   test('inspector-tree-model', () => {

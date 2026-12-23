@@ -187,7 +187,9 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
   document the panel then opens again what was open, reading each open row's children anew (as many as were
   listed, at most 100 pages in all), and last the row that was chosen, whose details are read again; a row whose
   element is another one (tag or id) stays closed. Whatever the user does in the tree meanwhile stops it. A focus
-  that was in the tree waits on it and goes back to its row. Another document starts afresh, with a note; so does
+  that was in the tree waits on it and goes back to its row. A row is the same one only while its element, and each
+  one around it, still has its tag (an id may be what the page changed): where another element has its place, the
+  focus goes to the nearest parent that is the same, and the row is no longer chosen. Another document starts afresh, with a note; so does
   one that answers `stale`. Another tab starts afresh.
 - **Views**: Tree, Rendered and Served (a toggle of pressed buttons). The Tree view has a search
   form (the query, mode Text or CSS selector, Search); its matches are a list of rows
@@ -300,6 +302,7 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
 ### Panel helpers (`apps/desktop/src/renderer/__tests__/inspector-view.test.ts`)
 - `inspector-row-marks` (what a row's facts say, one phrase for each), `inspector-path-steps`,
   `inspector-tab-stop` (the row that keeps the tree's tab stop when its own goes away),
+  `inspector-same-row` (how far down to a row the elements of two readings are the same),
   `inspector-row-labels`, `inspector-tree-model`, `inspector-tree-keys`, `inspector-details-text`,
   `inspector-palette-actions`, `source-lines-are-text` (a source's rows are plain strings, numbered
   and wrapped, capped, found case-insensitively; the line list renders markup as text, only its
@@ -315,6 +318,8 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
 - `inspector-another-page-is-read-anew`: at another address in the same document no row, text or detail of the last
   page stays; what was open and the chosen row are read again in order, once more after a second move, and stop at
   the user's own choice; the focus comes back to its row; another document's rows never stand beside the last one's.
+- `inspector-another-element-in-its-place`: where another element has the place of the row that was chosen and had the
+  focus, or of one around it, the focus goes to the nearest parent that is the same, and nothing is chosen.
 - `inspector-changed-row-shows-one-reading`: a row read again differently takes its details away until they are read.
 - `inspector-pick-leaves-a-focus-moved-while-picking`: focus moved during a pick stays; else it goes to the row, the
   second time too.

@@ -144,6 +144,8 @@ export function mergeChildren(tree: Tree, answer: Extract<InspectorChildrenAnswe
 export interface TreePlan {
   readonly open: readonly { readonly key: string; readonly row: InspectorChild; readonly kids: number; readonly expanded: boolean }[];
   readonly chosen: string | null;
+  /** The tree as it was, to tell whether the element at a path is still the same one (`sameUpTo`). */
+  readonly was: Tree;
 }
 
 /** What `tree` has open, with what leads to the row `chosen`. */
@@ -158,7 +160,7 @@ export function treePlan(tree: Tree, chosen: string | null): TreePlan {
     for (const kid of entry.kids) walk(kid, expanded);
   };
   walk(ROOT_KEY, true);
-  return { open, chosen };
+  return { open, chosen, was: tree };
 }
 
 /** `tree` with the node at `key` opened or closed (its loaded children kept). */
@@ -238,6 +240,23 @@ export function tabStop(rows: readonly VisibleRow[], current: string): string {
   let key = current;
   if (!listed.has(key)) key = key.replace(/:more$/, '');
   while (!listed.has(key) && key !== ROOT_KEY) key = key.slice(0, Math.max(0, key.lastIndexOf('.')));
+  return key;
+}
+
+/**
+ * `key`, if each element of `was` from the top down to it is still in its place in `now`; else the last that is.
+ * (A path alone does not say: when an element goes, the next one has its place. The tag tells them apart; an id,
+ * classes and children may be what the page changed on the same one.)
+ */
+export function sameUpTo(was: Tree, now: Tree, key: string): string {
+  const steps = key.replace(/:more$/, '').split('.');
+  let same = ROOT_KEY;
+  for (let i = 1; i <= steps.length; i += 1) {
+    const at = steps.slice(0, i).join('.');
+    const [old, current] = [was.get(at), now.get(at)];
+    if (old && !(current && old.row.tag === current.row.tag)) return same;
+    same = at;
+  }
   return key;
 }
 

@@ -44,6 +44,7 @@ import {
   firstWindow,
   sourceRows,
   summaryRows,
+  sameUpTo,
   tabStop,
   treeKeyAction,
   visibleRows,
@@ -374,11 +375,11 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
         // Something was done in the tree meanwhile: that decides what is chosen, and what has the focus.
         if (reveals !== revealRun.current) return;
         if (document.activeElement === treeList.current) {
-          const key = tabStop(visibleRows(treeRef.current), focusKeyRef.current);
+          const key = tabStop(visibleRows(treeRef.current), sameUpTo(planned.was, treeRef.current, focusKeyRef.current));
           focusRow(key);
           setFocusKey(key);
         }
-        if (planned.chosen !== null && treeRef.current.has(planned.chosen)) readChosen.current(planned.chosen);
+        if (planned.chosen !== null && treeRef.current.has(planned.chosen) && sameUpTo(planned.was, treeRef.current, planned.chosen) === planned.chosen) readChosen.current(planned.chosen);
         return;
       }
       tokenRef.current = answer.docToken;
