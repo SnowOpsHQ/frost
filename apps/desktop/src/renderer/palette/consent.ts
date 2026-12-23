@@ -1,19 +1,20 @@
 import { OPEN_IN_CONSENT_MAX, OPEN_IN_CONSENT_STORAGE_KEY, OPEN_IN_OLD_CONSENT_STORAGE_KEY, OPEN_IN_SITE_MAX_CHARS, OPEN_IN_TEMPLATE_IDS, type OpenInGrant, type OpenInTemplateId } from '@app/specs/command-palette.spec';
+import { openInSite } from './open-in';
 
 // The "Open in" tools the user agreed to send page addresses to, each for one site (spec
 // `command-palette.spec.ts`, `OpenInGrant`), in the chrome's own `localStorage`. A preference, not
 // browsing data: Clear Browsing Data (the browse partition) leaves it. Reading and writing never throw;
-// with no usable storage the answers last for this session.
+// with no usable storage the list is kept here for this session. There is one list, never both.
 
-/** A host as `URL.host` gives it (lowercase name or IP literal, optional port). */
-const HOST = /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])(?::\d{1,5})?$/;
+/** Whether `site` is written as `openInSite` writes it: every site the palette can ask about, and nothing else. */
+const isSite = (site: string): boolean => site !== '' && ['https', 'http'].some((scheme) => openInSite(`${scheme}://${site}`) === site);
 
 /** `value` as a grant, if it is one. */
 function grantOf(value: unknown): OpenInGrant | null {
   if (typeof value !== 'object' || value === null) return null;
   const { tool, site } = value as { readonly tool?: unknown; readonly site?: unknown };
   const known = OPEN_IN_TEMPLATE_IDS.find((id) => id === tool);
-  return known !== undefined && typeof site === 'string' && site.length <= OPEN_IN_SITE_MAX_CHARS && HOST.test(site) ? { tool: known, site } : null;
+  return known !== undefined && typeof site === 'string' && site.length <= OPEN_IN_SITE_MAX_CHARS && isSite(site) ? { tool: known, site } : null;
 }
 const sameGrant = (a: OpenInGrant, b: OpenInGrant): boolean => a.tool === b.tool && a.site === b.site;
 
@@ -43,34 +44,38 @@ export interface ConsentStore {
 }
 
 export function createConsentStore(storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null): ConsentStore {
-  const session: OpenInGrant[] = [];
+  /** The list, once it could not be stored. */
+  let unstored: readonly OpenInGrant[] | null = null;
   // Answers kept for a whole host say neither which tool nor which site: asked again.
   try {
     storage?.removeItem(OPEN_IN_OLD_CONSENT_STORAGE_KEY);
   } catch {
     // Never read either way.
   }
-  const stored = (): OpenInGrant[] => {
+  const grants = (): readonly OpenInGrant[] => {
+    if (unstored !== null) return unstored;
     try {
       return parseConsents(storage?.getItem(OPEN_IN_CONSENT_STORAGE_KEY) ?? null);
     } catch {
       return [];
     }
   };
-  const store = (grants: readonly OpenInGrant[]) => {
+  const keep = (next: readonly OpenInGrant[]) => {
+    unstored = next;
+    if (storage === null) return;
     try {
-      storage?.setItem(OPEN_IN_CONSENT_STORAGE_KEY, JSON.stringify(grants));
+      storage.setItem(OPEN_IN_CONSENT_STORAGE_KEY, JSON.stringify(next));
+      unstored = null;
     } catch {
       // Remembered for this session only.
     }
   };
   return {
-    has: (tool, site) => [...session, ...stored()].some((known) => sameGrant(known, { tool, site })),
+    has: (tool, site) => grants().some((known) => sameGrant(known, { tool, site })),
     grant(tool, site) {
       const grant = grantOf({ tool, site });
       if (grant === null) return;
-      session.push(grant);
-      store([...stored().filter((known) => !sameGrant(known, grant)), grant].slice(-OPEN_IN_CONSENT_MAX));
+      keep([...grants().filter((known) => !sameGrant(known, grant)), grant].slice(-OPEN_IN_CONSENT_MAX));
     },
   };
 }

@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { OPEN_IN_CONSENT_MAX, OPEN_IN_CONSENT_STORAGE_KEY, OPEN_IN_OLD_CONSENT_STORAGE_KEY } from '@app/specs/command-palette.spec';
 import { createConsentStore, parseConsents } from '../consent';
+import { openInSite, pageUrlToSend } from '../open-in';
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
@@ -51,6 +52,40 @@ describe('open in consent', () => {
       fallback.grant('archive', SITE);
       expect(fallback.has('archive', SITE)).toBe(true);
       expect(fallback.has('archive', 'two.example.com')).toBe(false);
+    }
+  });
+
+  test('consent-forgets-the-oldest-past-the-cap-at-once', () => {
+    // The store that is asked is the one that granted: a site pushed out is asked about again now, not after a restart.
+    for (const storage of [memoryStorage(), null]) {
+      const store = createConsentStore(storage);
+      const site = (i: number) => `h${i}.example.com`;
+      for (let i = 0; i < OPEN_IN_CONSENT_MAX; i += 1) store.grant('archive', site(i));
+      // Granted again: the newest, and no second entry that would push another out.
+      store.grant('archive', site(0));
+      expect(store.has('archive', site(1))).toBe(true);
+      store.grant('archive', site(OPEN_IN_CONSENT_MAX));
+      expect(store.has('archive', site(1))).toBe(false);
+      for (const kept of [0, 2, OPEN_IN_CONSENT_MAX]) expect(store.has('archive', site(kept)), site(kept)).toBe(true);
+      if (storage !== null) expect(JSON.parse(storage.data.get(OPEN_IN_CONSENT_STORAGE_KEY)!)).toHaveLength(OPEN_IN_CONSENT_MAX);
+    }
+  });
+
+  test('consent-keeps-every-site-that-can-be-asked-about', () => {
+    // One form of a site for the check, the question, the agreement and the stored grant: a trailing dot is no other site.
+    for (const [url, site] of [
+      ['https://example.com./a', 'example.com'],
+      ['https://example.com..:8443/a', 'example.com:8443'],
+      ['http://example.com:443/a', 'example.com:443'],
+      ['https://my_shop.example.com/', 'my_shop.example.com'],
+      ['https://[2606:4700::1111]:8443/', '[2606:4700::1111]:8443'],
+    ] as const) {
+      expect(pageUrlToSend(url), url).not.toBeNull();
+      expect(openInSite(url), url).toBe(site);
+      const storage = memoryStorage();
+      const store = createConsentStore(storage);
+      store.grant('archive', openInSite(url));
+      for (const known of [store, createConsentStore(storage)]) expect(known.has('archive', openInSite(url)), url).toBe(true);
     }
   });
 
