@@ -67,6 +67,7 @@ import {
   bulkSummaryText,
   canAddLocale,
   changeCountText,
+  runChangesText,
   competitorFromInput,
   competitorRoom,
   favoriteButton,
@@ -170,6 +171,9 @@ describe('projects view', () => {
     expect(changeCountText(0, true)).toBe('No changes');
     expect(changeCountText(1, true)).toBe('1 change');
     expect(changeCountText(4, true)).toBe('4 changes');
+    // A run's target read only in part says so, whatever was counted.
+    expect([null, 0, 2].map((changeCount) => runChangesText({ changeCount, partial: true }))).toEqual(['No earlier version, read only in part', 'No changes, read only in part', '2 changes, read only in part']);
+    expect(runChangesText({ changeCount: 2 })).toBe('2 changes');
     expect(runActive('running')).toBe(true);
     expect(runActive('waiting-for-tab')).toBe(true);
     expect(runActive('waiting-for-start-tab')).toBe(true);

@@ -29,7 +29,7 @@ import {
   PROJECT_SORT_OPTIONS,
   addPageText,
   blockedRunNote,
-  changeCountText,
+  runChangesText,
   dueLabel,
   favoriteButton,
   favoriteText,
@@ -269,7 +269,7 @@ function RunProgress({ run, onCancel }: { readonly run: RunState; readonly onCan
             <Text value={target.label} className="projects-entry-label" />
             <span className="projects-run-outcome">
               {RUN_TARGET_OUTCOME_LABELS[target.outcome]}
-              {target.outcome === 'captured' ? ` · ${changeCountText(target.changeCount, true)}` : ''}
+              {target.outcome === 'captured' ? ` · ${runChangesText(target)}` : ''}
               {target.screenshot === 'saved' ? ' · screenshot' : target.screenshot === 'failed' ? ' · no screenshot' : ''}
             </span>
           </li>

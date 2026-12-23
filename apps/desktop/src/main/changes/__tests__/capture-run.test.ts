@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { SearchParams } from '@app/specs/serp-search-params.schema';
 import type { CaptureAnswer } from '@app/specs/changes.spec';
 import { MOBILE_QUERY_PROFILE, PROJECT_RUN_LIMITS, RANK_RUN_QUERY_SPACING_MS, SERP_SETTLE_WAIT_MS, TABLET_QUERY_PROFILE, type RunBlockReason, type RunState } from '@app/specs/projects.spec';
+import { RunStateSchema } from '@app/specs/projects.schema';
 import type { SerpRunVerdict } from '@app/specs/rankings.spec';
 import { DEFAULT_RENDER_PROFILE, isDefaultRenderProfile, type RenderProfile } from '@app/specs/render-profile.spec';
 import type { TakeScreenshotAnswer } from '@app/specs/screenshot.spec';
@@ -126,6 +127,18 @@ const run = (ms = RETRY * 4) => vi.advanceTimersByTimeAsync(ms);
 const outcomes = (state: RunState) => state.targets.map((target) => target.outcome);
 
 describe('capture run', () => {
+  test('capture-run-says-a-capture-was-partial', async () => {
+    for (const screenshot of [false, true]) {
+      const { runs, capture } = setup();
+      capture.mockResolvedValueOnce({ ...CAPTURED, partial: true } as CaptureAnswer);
+      await runs.start(plan(pages(A, B), { screenshot }));
+      await run();
+      const { targets } = runs.state();
+      expect(targets.map((target) => target.partial)).toEqual([true, undefined]);
+      expect(RunStateSchema.parse(runs.state()).targets).toEqual(targets);
+    }
+  });
+
   test('capture-run-visits-each-target-in-its-own-tab', async () => {
     const { runs, browser, state, seen, tabs } = setup();
     expect(runs.state()).toMatchObject({ state: 'idle', runId: null, targets: [] });

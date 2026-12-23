@@ -659,7 +659,8 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   `start-run-passes-its-scope`.
 - **Scenario: projects-never-reject** — Test: `projects.test.ts` `projects-never-reject`.
 - **Scenario: capture run** — Tests in `apps/desktop/src/main/changes/__tests__/capture-run.test.ts`:
-  `capture-run-visits-each-target-in-its-own-tab`, `capture-run-waits-for-active-tab`,
+  `capture-run-visits-each-target-in-its-own-tab`, `capture-run-says-a-capture-was-partial` (its target reads "read only
+  in part"; the project's own list of captures does not say it), `capture-run-waits-for-active-tab`,
   `capture-run-retries-until-settled`, `capture-run-waits-for-its-navigation`,
   `capture-run-refuses-a-moved-tab`, `capture-run-fails-fast-on-a-load-error`,
   `capture-run-records-query-params` (a search target is captured with the run tab's parameters
