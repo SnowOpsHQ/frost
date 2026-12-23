@@ -166,6 +166,14 @@ export const ROBOTS_OUTCOME_LABELS: Readonly<Record<RobotsFetchOutcome, string>>
   'no-location': 'Redirect without a Location',
 };
 
+/** The statuses that say there is no robots.txt; any other 4xx only refuses to give one. */
+export const ROBOTS_ABSENT_STATUSES: readonly number[] = [404, 410];
+
+/** How a robots.txt fetch ended, in words: "Not found" only for a file the server says is not there. */
+export function robotsOutcomeLabel({ outcome, status }: { readonly outcome: RobotsFetchOutcome; readonly status: number | null }): string {
+  return outcome === 'unavailable' && status !== null && !ROBOTS_ABSENT_STATUSES.includes(status) ? 'Request refused (no restrictions)' : ROBOTS_OUTCOME_LABELS[outcome];
+}
+
 // ---- robots.txt parsing (frost's own, from RFC 9309) ------------------------------------------
 
 /**

@@ -21,7 +21,10 @@ export function AgentGrants({ grantsVersion, readToolsAllowed }: { readonly gran
   useEffect(() => {
     let live = true;
     void agentActions.listGrants().then((list) => {
-      if (live) setGrants(list ?? []);
+      if (!live) return;
+      setGrants(list ?? []);
+      // Nothing left to revoke: the question goes too, or the next grant would bring it back.
+      if ((list ?? []).length === 0) setConfirming(false);
     });
     return () => {
       live = false;

@@ -134,7 +134,7 @@ Manual recovery reveals a file. Restart is offered only after successful staging
   `prerelease-ignored`).
 - **Scenario: skip-version** — `skip()` on an offer stores `skippedVersion` and shows `up-to-date`;
   the next check of that version is `up-to-date` (`lastCheck()`: `skipped`); a later version is
-  offered again.
+  offered again. Both carry `skipped`, that version, so no surface claims frost is the newest.
 - **Scenario: required-cannot-be-skipped** — a manifest whose `minimumVersion` is above the running
   one: `available` with `required: true`, even at 0 % rollout or with that version skipped; `skip()`
   changes nothing.
@@ -284,7 +284,8 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
   by the state version the error came with, so the same error after a new check shows again, even
   when the chrome never saw the states in between.
 - **Scenario: update-palette** — with a feed: "Check for Updates" (answers what the check found:
-  `updateAvailableText`, `UPDATE_PALETTE_MESSAGES.upToDate`, or the error's message) and "Turn
+  `updateAvailableText`, `UPDATE_PALETTE_MESSAGES.upToDate`, `updateSkippedText` for a version the user
+  skipped, as About frost says too, or the error's message) and "Turn
   Automatic Update Checks Off" while on, "…On" while off. Without a feed (`disabled`), or before the
   first state, omit these update commands.
 - **Scenario: update-palette-says-what-a-check-does-now** — "Check for Updates" says that nothing new is asked while an

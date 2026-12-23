@@ -113,10 +113,12 @@ test('about-updates-keep-focus', async () => {
     const skip = button('Skip this version');
     skip.focus();
     update.skip.mockImplementation(async () => {
-      update.status = { kind: 'up-to-date' };
+      update.status = { kind: 'up-to-date', skipped: '1.3.0' };
       return {};
     });
     await act(async () => skip.click());
+    await show();
+    expect(host.querySelector('.about-updates [role="status"]')?.textContent).toBe('You skipped frost 1.3.0. The next version will be offered.');
     expect(button('Skip this version')).toBeUndefined();
     expect(document.activeElement).toBe(primary);
     // So it does when nothing here was pressed: a scheduled check takes the offer away.

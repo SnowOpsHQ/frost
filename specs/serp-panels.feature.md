@@ -197,7 +197,7 @@ named test.
   differ is in the summary.
 - **Scenario: probe-notes** — `PROBE_TRUNCATED_NOTE` when a diff compared cut content,
   `PROBE_MODELLED_DIRECTIVES_NOTE` whenever there are rows, and each robots.txt with
-  how its request ended (`ROBOTS_OUTCOME_LABELS`; "read" only for a file that came) and
+  how its request ended (`robotsOutcomeLabel`; "read" only for a file that came) and
   `PROBE_ROBOTS_SERVED_NOTE`.
 - **Scenario: probes-known-state** — the palette reads the last probes a panel saw for the tab; they
   are forgotten when the Visibility panel unmounts or moves to another tab, so a run that ended

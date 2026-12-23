@@ -274,7 +274,8 @@ Scenarios (`apps/desktop/src/main/agent/__tests__/skill-files.test.ts` unless no
 - **Scenario: grant-items** · **retention-and-export-words** · **skill-list-items** ·
   **skill-editor-draft-helpers** · **skill-save-answers** — the view model.
 - **Scenario: grants-page-lists-revokes-and-confirms** — revoke one; revoke all asks in the panel; the
-  read tools' switch; a new grants version reads the list again.
+  read tools' switch; a new grants version reads the list again. A list that empties while the question is open
+  takes the question with it: the next grant doesn't bring it back.
 - **Scenario: grants-page-answers-will-it-ask** — a row per kind of tool with its answer; a site with two
   permissions shows its address once.
 - **Scenario: grants-page-origin-is-text** — origins and labels are React text only.

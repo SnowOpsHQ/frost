@@ -266,7 +266,7 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
         offer = null;
         // Nothing newer than what runs: no earlier download is of use any more.
         if (decision.kind === 'up-to-date') await pruneDownloads(deps.userData, null);
-        set({ kind: 'up-to-date' });
+        set(decision.kind === 'skipped' ? { kind: 'up-to-date', skipped: decision.version } : { kind: 'up-to-date' });
       }
       return snapshot();
     } catch (error) {
@@ -433,7 +433,7 @@ export async function createUpdateClient(deps: UpdateClientDeps): Promise<Update
       }
       offer = null;
       outcome = { kind: 'decided', decision: 'skipped', version: held.manifest.version };
-      set({ kind: 'up-to-date' });
+      set({ kind: 'up-to-date', skipped: held.manifest.version });
       return snapshot();
     },
 

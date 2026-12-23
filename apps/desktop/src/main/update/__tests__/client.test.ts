@@ -363,9 +363,9 @@ describe('update client', () => {
     const { client } = await makeClient();
     serve(manifest('1.3.0'));
     await client.checkNow();
-    expect((await client.skip()).status).toEqual({ kind: 'up-to-date' });
+    expect((await client.skip()).status).toEqual({ kind: 'up-to-date', skipped: '1.3.0' });
     expect((await prefsOnDisk()).skippedVersion).toBe('1.3.0');
-    expect((await checkAgain(client)).status).toEqual({ kind: 'up-to-date' });
+    expect((await checkAgain(client)).status).toEqual({ kind: 'up-to-date', skipped: '1.3.0' });
     expect(client.lastCheck()).toEqual({ kind: 'decided', decision: 'skipped', version: '1.3.0' });
     // skip() outside `available` changes nothing.
     const before = client.state();

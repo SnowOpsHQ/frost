@@ -121,6 +121,8 @@ describe('projects spec', () => {
     expect(dialog.defaultId).toBe(DELETE_PROJECT.dialog.cancelId);
     expect(dialog.buttons[DELETE_PROJECT.confirmIndex]).toBe('Delete Project');
     expect(dialog.detail).toContain('“⁨Tea ‮gnp.exe⁩”');
+    // All that goes for good, as the settings' own note says.
+    expect(dialog.detail).toContain('every capture, screenshot and API reading filed in it');
   });
 
   test('projects-workspace-values', () => {

@@ -2,7 +2,7 @@ import { SITEMAP_LIMITS } from '@app/specs/seo-checks.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { parseUrl } from '../util';
 import { linkTargetKey } from './links';
-import type { RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
+import { ROBOTS_ABSENT_STATUSES, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 
 /**
  * How much of a site's robots.txt was read, so what is known of the lines it has: another question than
@@ -11,7 +11,7 @@ import type { RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 export function robotsFileState({ outcome, status, truncated }: { readonly outcome: RobotsFetchOutcome; readonly status: number | null; readonly truncated: boolean }): 'pending' | 'full' | 'part' | 'absent' | 'unread' {
   if (outcome === 'pending') return 'pending';
   if (outcome === 'ok') return truncated ? 'part' : 'full';
-  return outcome === 'unavailable' && (status === 404 || status === 410) ? 'absent' : 'unread';
+  return outcome === 'unavailable' && status !== null && ROBOTS_ABSENT_STATUSES.includes(status) ? 'absent' : 'unread';
 }
 
 /** Which of robots.txt's sitemaps a check starts from. */

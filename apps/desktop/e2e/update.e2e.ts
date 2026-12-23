@@ -18,6 +18,7 @@ import {
   UPDATE_REQUIRED_TEXT,
   UPDATE_TEST_CERT_SWITCH,
   updateErrorText,
+  updateSkippedText,
   updateReadyManualText,
   updateUserAgent,
 } from '@app/specs/update-client.spec';
@@ -332,6 +333,8 @@ test('no-silent-install', async () => {
   await page.getByTestId('update-skip').click();
   await expect(trigger()).toHaveCount(0);
   await expect(slot()).toHaveAttribute('data-update-status', 'up-to-date');
+  // Not "No updates available": there is one, and it was skipped.
+  await expect(page.getByTestId('about-view').getByText(updateSkippedText(VERSION))).toBeVisible();
   await page.waitForTimeout(1_000);
   expect(paths()).toEqual(['/feed.json']);
   expect(await filesInUpdates()).toEqual([]);

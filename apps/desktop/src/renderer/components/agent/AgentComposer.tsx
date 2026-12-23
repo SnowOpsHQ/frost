@@ -44,7 +44,8 @@ import { SkillTarget, type SkillTab } from './SkillTarget';
 // and Send (Run for a skill; Stop while a turn runs), all on one row. Model and Effort say their short names
 // ("Sonnet 5.5", "Auto"); the whole ones are in their menus, titles and accessible names. The context meter sits
 // on the hint line below. Enter sends, Shift+Enter is a new line. While a request waits for an answer the box is
-// one line with Stop (`waiting`): what was typed or picked stays in this component's state.
+// one line with Stop (`waiting`): what was typed or picked stays in this component's state,
+// a draft for each chat (`null`: the new one), so no chat shows or sends another's.
 // While a turn runs (one at a time, app-wide) the field and the menus are disabled. A refused send keeps the text
 // (main raises the notice); a started one clears it.
 //
@@ -74,6 +75,17 @@ interface AttachMenu {
   /** The caret just after the typed `@` (dropped when a tab is picked); `null` from the button. */
   readonly at: number | null;
 }
+
+/** What is typed and picked in one chat, and not sent. */
+interface Draft {
+  readonly text: string;
+  readonly skillId: string;
+  /** The page the skill was picked for: kept here, as the form goes while a request waits. */
+  readonly pickedPage: PageRef | null;
+  readonly fields: SkillFieldValues;
+}
+
+const EMPTY_DRAFT: Draft = { text: '', skillId: '', pickedPage: null, fields: {} };
 
 const SAVE_FAILED = 'That choice could not be saved.';
 
@@ -324,13 +336,16 @@ export function AgentComposer({
   /** That page's tab (`skillTab` in `agent-view.ts`). */
   readonly skillTab?: SkillTab | null;
 }) {
-  const [text, setText] = useState('');
+  const [drafts, setDrafts] = useState<ReadonlyMap<string | null, Draft>>(new Map());
+  const { text, skillId, pickedPage, fields } = drafts.get(chatId) ?? EMPTY_DRAFT;
+  // Of the chat this render shows: an answer that comes after a switch still changes the draft it is about.
+  const edit = (change: (draft: Draft) => Partial<Draft>) =>
+    setDrafts((all) => {
+      const draft = all.get(chatId) ?? EMPTY_DRAFT;
+      return new Map(all).set(chatId, { ...draft, ...change(draft) });
+    });
   const [sending, setSending] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const [skillId, setSkillId] = useState('');
-  // The page the skill was picked for: kept here, as the form goes while a request waits.
-  const [pickedPage, setPickedPage] = useState<PageRef | null>(null);
-  const [fields, setFields] = useState<SkillFieldValues>({});
   const [menu, setMenu] = useState<AttachMenu | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   // Counts menu openings (and chat switches): a list or attach answer for an earlier one (another chat's) is dropped.
@@ -358,7 +373,7 @@ export function AgentComposer({
     setSending(true);
     void agentActions.send(chatId, text).then((result) => {
       setSending(false);
-      if (result === 'started') setText('');
+      if (result === 'started') edit(() => ({ text: '' }));
     });
   };
   const runSkill = () => {
@@ -366,10 +381,7 @@ export function AgentComposer({
     setSending(true);
     void agentActions.send(chatId, skillRequest(skill, fields, skillPage)).then((result) => {
       setSending(false);
-      if (result === 'started') {
-        setSkillId('');
-        setFields({});
-      }
+      if (result === 'started') edit(() => ({ skillId: '', fields: {} }));
     });
   };
   const stop = () => {
@@ -433,7 +445,7 @@ export function AgentComposer({
       if (opening !== menuOpenings.current) return;
       setMenu(null);
       // The `@` that opened the menu is replaced by the chip.
-      if (at !== null) setText((current) => withoutAtTrigger(current, at).text);
+      if (at !== null) edit((draft) => ({ text: withoutAtTrigger(draft.text, at).text }));
       inputRef.current?.focus();
     });
   };
@@ -511,7 +523,7 @@ export function AgentComposer({
                     maxLength={SKILL_SLOT_MAX_CHARS[input.slot]}
                     value={fields[input.slot] ?? ''}
                     disabled={busy}
-                    onChange={(event) => setFields({ ...fields, [input.slot]: event.target.value })}
+                    onChange={(event) => edit(() => ({ fields: { ...fields, [input.slot]: event.target.value } }))}
                   />
                 ))}
                 {/* Last, next to Run: in a low panel the foot scrolls, and what Run is about shows with it. */}
@@ -532,7 +544,7 @@ export function AgentComposer({
             disabled={busy}
             onChange={(event) => {
               const value = event.target.value;
-              setText(value);
+              edit(() => ({ text: value }));
               // `@` typed at the start of a word opens the attach menu (it stays in the text unless a tab is picked).
               const caret = event.target.selectionStart ?? value.length;
               if (value.length > text.length && atMenuTrigger(value, caret)) openMenu(caret);
@@ -578,11 +590,7 @@ export function AgentComposer({
                 skillId={skill === null ? '' : skill.id}
                 disabled={busy}
                 pickerRef={pickerRef}
-                onPick={(id) => {
-                  setSkillId(id);
-                  setPickedPage(skillPage);
-                  setFields({});
-                }}
+                onPick={(id) => edit(() => ({ skillId: id, pickedPage: skillPage, fields: {} }))}
               />
             ) : null}
             {setup !== undefined ? <ModelMenus setup={setup} disabled={busy} onFailed={setSaveFailed} /> : null}

@@ -170,6 +170,7 @@ describe('update palette', () => {
       return offered()[0]!.run(ctx);
     };
     expect(await run(state({ kind: 'up-to-date' }))).toBe(UPDATE_PALETTE_MESSAGES.upToDate);
+    expect(await run(state({ kind: 'up-to-date', skipped: '1.3.0' }))).toBe('You skipped frost 1.3.0. The next version will be offered.');
     expect(await run(state(AVAILABLE))).toBe('frost 1.3.0 is available');
     expect(await run(state({ kind: 'error', reason: 'bad-envelope' }))).toBe(UPDATE_ERROR_MESSAGES['bad-envelope']);
     expect(await run(state({ kind: 'ready', version: '1.3.0', install: 'manual', fileName: 'f' }))).toBe(UPDATE_PALETTE_MESSAGES.busy);
