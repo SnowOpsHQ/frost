@@ -144,10 +144,10 @@ describe('SERP panel view model', () => {
     expect(segments.map((segment) => segment.count)).toEqual([3, 1, 1, 1]);
     expect(segments.map((segment) => segment.color)).toEqual(segments.map((segment) => SERP_OUTLINE_STYLES[segment.type].color));
     expect(compositionSummary(SNAPSHOT.composition)).toBe('6 results: Organic result 3, Ad 1, Featured snippet 1, Related questions 1');
-    expect(compositionSummary(SNAPSHOT.composition, true)).toBe('The first 6 results read: Organic result 3, Ad 1, Featured snippet 1, Related questions 1');
+    expect(compositionSummary(SNAPSHOT.composition, true)).toBe('6 results read · partial: Organic result 3, Ad 1, Featured snippet 1, Related questions 1');
     const ready = { status: 'ready', tabId: 1, documentSeq: 1, url: PARAMS.url, readAt: 1, snapshot: SNAPSHOT } as const;
     expect(serpFooter(ready)).toBe('6 results on page');
-    expect(serpFooter({ ...ready, snapshot: { ...SNAPSHOT, truncated: true } })).toBe('First 6 results read');
+    expect(serpFooter({ ...ready, snapshot: { ...SNAPSHOT, truncated: true } })).toBe('6 results read · partial');
     expect(serpFooter({ status: 'not-serp', tabId: 1, url: '' })).toBe('No results read');
     expect(serpFooter(null)).toBe('Reading results…');
     const empty: SerpComposition = { counts: counts({}), features: [] };

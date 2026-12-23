@@ -112,12 +112,18 @@ export function compositionSegments(composition: SerpComposition): CompositionSe
   }));
 }
 
+/** How many results were read; `cut`: a cap left some out, in the middle of the page as well as at its end, so they are never "the first". */
+const resultsRead = (count: number, cut: boolean): string => `${formatCount(count)} ${count === 1 ? 'result' : 'results'}${cut ? ' read · partial' : ''}`;
+
+/** Under a cut page's results: what is not there. */
+export const truncatedNote = (snapshot: SerpReady): string => `${resultsRead(snapshot.results.length, true)}. This page has more results than frost reads.`;
+
 /** The counts' list by name: the total, then each type's count (`cut`: the page has more than was read). */
 export function compositionSummary(composition: SerpComposition, cut = false): string {
   const segments = compositionSegments(composition);
   const total = segments.reduce((sum, segment) => sum + segment.count, 0);
   if (total === 0) return 'No results read';
-  return `${cut ? 'The first ' : ''}${total} ${total === 1 ? 'result' : 'results'}${cut ? ' read' : ''}: ${segments.map((segment) => `${segment.label} ${segment.count}`).join(', ')}`;
+  return `${resultsRead(total, cut)}: ${segments.map((segment) => `${segment.label} ${segment.count}`).join(', ')}`;
 }
 
 export interface OwnershipRow {
@@ -263,13 +269,12 @@ export interface SerpStateView {
   readonly offerUpdate: boolean;
 }
 
-/** The sheet's footer: what was read (a cut page's results are the first ones only). */
+/** The sheet's footer: what was read (`partial`: a cap left results out). */
 export function serpFooter(state: SerpState | null): string {
   if (state === null) return 'Reading results…';
   if (state.status !== 'ready') return 'No results read';
   const { results, truncated } = state.snapshot;
-  const count = `${formatCount(results.length)} ${results.length === 1 ? 'result' : 'results'}`;
-  return truncated ? `First ${count} read` : `${count} on page`;
+  return `${resultsRead(results.length, truncated)}${truncated ? '' : ' on page'}`;
 }
 
 /** What the panel says for a state (the `ready` reading itself is drawn by the panel). */

@@ -36,6 +36,7 @@ import {
   resultRows,
   searchContext,
   serpFooter,
+  truncatedNote,
   serpIsCurrent,
   serpParams,
   serpStateView,
@@ -282,7 +283,7 @@ function PageMap({ snapshot, picked, onPick }: { readonly snapshot: SerpReady; r
           </li>
         ))}
       </ol>
-      {snapshot.truncated ? <p className="seo-note serp-none">This page has more results than frost reads; the first ones are shown.</p> : null}
+      {snapshot.truncated ? <p className="seo-note serp-none" data-testid="serp-cut">{truncatedNote(snapshot)}</p> : null}
     </>
   );
 }

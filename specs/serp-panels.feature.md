@@ -125,7 +125,8 @@ named test.
   (a fragment, or a sign-in in the address, is no other page); the search "Open in" stands for.
 - **Scenario: serp-composition-segments** — one entry per type with results, in `SERP_RESULT_TYPES`
   order, each with its count and its `SERP_OUTLINE_STYLES` colour; a summary sentence names the list. Of a cut
-  page the sentence and the sheet's footer say "the first N results read".
+  page the sentence, the sheet's footer and the note under the results say "N results read · partial": never "the first N", as a cap in one
+  block leaves out results above others that were read (50 of 120 products, then all 10 organic results).
 - **Scenario: serp-domain-switch** — the first four domains and how many more; all of them once
   expanded; a picked domain past the fourth stays in the short list; a pick is only for its tab and
   query, and one without an organic result in the reading keeps a button that says so ("among those read"

@@ -49,7 +49,9 @@ panelCases('serp', {
     expect(one('serp-ownership')!.getAttribute('aria-label')).toBe('Who owns page 1, the organic results read only');
     expect(domain('a.example')!.textContent).toContain('67% of organic read · 2 results read at');
     expect(one('serp-owner-count')!.textContent).toBe('2 organic domains among the results read');
-    expect(one('serp-composition')!.getAttribute('aria-label')).toMatch(/^The first 4 results read: /);
+    expect(one('serp-composition')!.getAttribute('aria-label')).toMatch(/^4 results read · partial: /);
+    expect(one('serp-cut')!.textContent).toMatch(/^4 results read · partial\./);
+    expect(text()).not.toMatch(/first/i);
     // A domain picked where it had an organic result: here it is only in the snippet, of the results read.
     await press(domain('b.example'));
     await say(readingOf(snapshotOf('tea', ['a.example'], true, 'b.example'), 2));

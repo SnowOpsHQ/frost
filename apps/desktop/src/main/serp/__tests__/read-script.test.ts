@@ -15,6 +15,7 @@ import { matchSerp, redirectRules } from '../engines';
 import { verifyPack } from '../pack-verify';
 import { readSerp, runSerpRead, serpReadScript, type SerpDocument } from '../read-script';
 import { analyseSerp } from '../serp-analyse';
+import { compositionSummary, ownershipNote, serpFooter, truncatedNote } from '../../../renderer/serp-view';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const fixture = (name: string): string => readFileSync(path.join(HERE, 'fixtures', name), 'utf8');
@@ -193,6 +194,13 @@ describe('reading synthetic result pages', () => {
       ['organic', 10],
     ]);
     expect(answer.stats).toMatchObject({ truncated: true, organicCut: false });
+    // What was read is no "first 60": 70 products above the organic results were left out. Nothing the panel says of it says so.
+    const { params, engine } = matchSerp(URLS.google, PACK, 'desktop')!;
+    const snapshot = analyseSerp(answer, { params, packVersion: 1, redirects: redirectRules(engine) });
+    if (snapshot.status !== 'ready') throw new Error('not ready');
+    const says = [serpFooter({ status: 'ready', tabId: 1, documentSeq: 1, url: URLS.google, readAt: 1, snapshot }), compositionSummary(snapshot.composition, snapshot.truncated), truncatedNote(snapshot), ownershipNote(snapshot.ownership) ?? ''];
+    expect(says.slice(0, 3)).toEqual(['60 results read · partial', '60 results read · partial: Organic result 10, Shopping 50', expect.stringMatching(/^60 results read · partial\. /)]);
+    expect(says.join(' ')).not.toMatch(/first/i);
     // Past `maxResults`, the bottom of the page is cut: here organic results, so `organicCut`.
     const cut = read(page.window.document, layout, { maxResults: SERP_READ_LIMITS.maxItemsPerBlock + 4 });
     expect(titles(cut).map(([type, items]) => [type, items.length])).toEqual([
