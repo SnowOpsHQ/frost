@@ -3,12 +3,15 @@
 // Acceptance: specs/seo-content.feature.md (Panel: the four views, the lost words, Preview options)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { measureSnippet, type SeoAudit } from '@app/seo-core';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { measureSnippet, runAudit, type PageSnapshot, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { MAX_SNIPPET_VARIANTS, SERP_PREVIEW_NOTE, SERP_PREVIEW_VARIANT_MISSING } from '@app/specs/seo-content.spec';
+import { collectedSnapshot } from '../../../../../packages/seo-core/src/__tests__/coverage-cases';
 import { audit as cleanAudit } from './ai-readiness-fixtures';
 
+/** The stored notes' answer; held back when a test wants it late. */
+const notes = vi.hoisted(() => ({ answer: () => Promise.resolve({ query: '', variants: [], generation: 0 }) }));
 vi.mock('../ipc', () => {
   const never = { query: () => new Promise<never>(() => undefined) };
   return {
@@ -19,7 +22,7 @@ vi.mock('../ipc', () => {
       aiChecks: { watch: never },
       agent: { watch: never },
       content: {
-        getNotes: { query: () => Promise.resolve({ query: '', variants: [], generation: 0 }) },
+        getNotes: { query: () => notes.answer() },
         setTarget: { mutate: () => Promise.resolve(true) },
         saveVariant: { mutate: () => Promise.resolve(true) },
         deleteVariant: { mutate: () => Promise.resolve(true) },
@@ -28,7 +31,7 @@ vi.mock('../ipc', () => {
   };
 });
 const { Content } = await import('../components/seo/Content');
-const { requestTargetQueryFocus } = await import('../content-palette');
+const { documentKey, requestTargetQueryFocus } = await import('../content-palette');
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const URL_ = 'https://kitchen.example/guide';
@@ -48,6 +51,7 @@ const audit = (description = DESCRIPTION, page: object = {}): SeoAudit =>
       words: 3,
       language: { code: 'en', source: 'declared', stopWords: true },
       fields: { title: [], h1: [], url: [], 'first-words': [], headings: [] },
+      fieldsRead: { title: 'full', h1: 'full', description: 'full', url: 'full', 'first-words': 'full', headings: 'full' },
       ngrams: { 1: [], 2: [], 3: [] },
       readability: { status: 'not-available', reason: 'too-short' },
       sentences: { status: 'not-available' },
@@ -57,8 +61,8 @@ const audit = (description = DESCRIPTION, page: object = {}): SeoAudit =>
 
 let host: HTMLDivElement;
 let root: Root;
-const render = (props: { audit: SeoAudit; destination?: string }) =>
-  act(async () => root.render(createElement(Content, { tab: { id: 1, highlight: 'off' } as TabState, ...props })));
+const TAB = { id: 1, documentSeq: 1, url: URL_, highlight: 'off' } as TabState;
+const render = (props: { audit: SeoAudit; destination?: string; tab?: TabState }) => act(async () => root.render(createElement(Content, { tab: TAB, ...props })));
 const one = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 const all = (selector: string) => [...host.querySelectorAll<HTMLElement>(selector)];
 const click = (selector: string) => act(async () => host.querySelector<HTMLElement>(selector)!.click());
@@ -103,9 +107,13 @@ test('lost-words-stay-in-the-preview', async () => {
 
 // Words not found in what frost did not read, or not whole, may be there.
 test('query-says-what-was-not-read', async () => {
-  const places = () => Object.fromEntries(all('[data-testid="seo-query-place"]').map((row) => [row.dataset.place, row.querySelector('[data-testid="seo-query-unread"]')?.textContent ?? null]));
-  const ask = async (page: object) => {
-    await render({ audit: audit('', page), destination: 'seo-content-query' });
+  const rows = () => all('[data-testid="seo-query-place"]');
+  const places = () => Object.fromEntries(rows().map((row) => [row.dataset.place, row.querySelector('[data-testid="seo-query-unread"]')?.textContent ?? null]));
+  /** Every place marked as without a word, by its glyph or a term. */
+  const absent = () => rows().filter((row) => row.dataset.presence === 'none' || row.querySelector('[data-present="false"], [title="No terms"], [title="Not present"]')).map((row) => row.dataset.place);
+  const ask = async (change: Partial<PageSnapshot>) => {
+    const read = { url: 'https://example.com/tea', titles: [{ text: 'A guide', length: 7 }], headings: [{ level: 1, text: 'A guide' }, { level: 2, text: 'More' }], headingTotal: 2, visibleText: { text: 'A guide to tea.', truncated: false } };
+    await render({ audit: runAudit(collectedSnapshot({ ...read, ...change })), destination: 'seo-content-query' });
     const field = one('seo-query-input') as HTMLInputElement;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'cold brew');
@@ -114,8 +122,54 @@ test('query-says-what-was-not-read', async () => {
   };
   await ask({});
   expect(places()).toEqual({ title: null, h1: null, url: null, 'first-words': null, headings: null });
-  await ask({ partial: true, title: null, titleTotal: 1, headings: [{ level: 2, text: 'More', imageOnly: false }], headingTotal: 5 });
-  expect(places()).toEqual({ title: 'not read', h1: 'read in part', url: null, 'first-words': null, headings: 'read in part' });
+  expect(absent()).toEqual(['title', 'h1', 'url', 'first-words', 'headings']);
+  await ask({ partial: true, titles: [], titleTotal: 1, headings: [{ level: 2, text: 'More' }], headingTotal: 5 });
+  expect(places()).toEqual({ title: 'not read', h1: 'not read', url: null, 'first-words': null, headings: 'read in part' });
+  expect(absent()).toEqual(['url', 'first-words']);
+  // No word of the text read before the time ran out; then some, and a hundred.
+  await ask({ partial: true, textTruncated: true, wordCount: 0, visibleText: { text: '', truncated: true } });
+  expect(places()['first-words']).toBe('not read');
+  expect(absent()).not.toContain('first-words');
+  await ask({ textTruncated: true, visibleText: { text: 'Cold drinks for summer', truncated: true } });
+  expect(places()['first-words']).toBe('read in part');
+  const first = rows().find((row) => row.dataset.place === 'first-words')!;
+  // What was found is said.
+  expect(first.dataset.presence).toBe('some');
+  expect([...first.querySelectorAll<HTMLElement>('.seo-query-term')].map((term) => [term.dataset.present, term.title])).toEqual([['true', 'Present'], ['unknown', 'Not found in the part read']]);
+  await ask({ textTruncated: true, visibleText: { text: 'tea '.repeat(100), truncated: true } });
+  expect(places()['first-words']).toBeNull();
+  expect(absent()).toContain('first-words');
+  // An older snapshot without the text.
+  await ask({ visibleText: undefined });
+  expect(places()['first-words']).toBe('not read');
+});
+
+test('phrases-of-a-part-claim-nothing-of-the-rest', async () => {
+  const say = async (change: Partial<PageSnapshot>, size = '1') => {
+    await render({ audit: runAudit(collectedSnapshot(change)), destination: 'seo-content-ngrams' });
+    await click(`[data-testid="seo-ngram-size"][data-size="${size}"]`);
+    return one('seo-content-ngrams')!.textContent!;
+  };
+  expect(await say({ visibleText: { text: 'Tea leaves', truncated: false } }, '2')).toContain('No 2 words phrase appears twice.');
+  expect(await say({ textTruncated: true, visibleText: { text: 'Tea leaves', truncated: true } }, '2')).toContain('No 2 words phrase appears twice in the part read.');
+  expect(await say({ textTruncated: true, visibleText: { text: '', truncated: true } })).toContain('Words not counted.');
+  expect(one('seo-content-ngrams')!.textContent).not.toMatch(/No words/);
+  // Whether a word is in a title that was not read is not known.
+  const marks = () => Object.fromEntries(all('[data-testid="seo-ngram"] [data-place]').map((mark) => [mark.dataset.place, [mark.dataset.present, mark.title]]));
+  await say({ partial: true, titles: [], titleTotal: 1, headings: [], headingTotal: 3, visibleText: { text: 'Zebra', truncated: false } });
+  expect(marks()).toEqual({ title: ['unknown', 'Title not read'], h1: ['unknown', 'H1 not read'], description: ['false', 'Not in the Meta description'], url: ['false', 'Not in the URL'] });
+  expect(one('seo-ngram')!.querySelector('[aria-label^="In:"]')!.getAttribute('aria-label')).toBe('In: none of Meta description, URL; not known: Title, H1');
+});
+
+test('readability-of-a-part-says-so', async () => {
+  const say = async (truncated: boolean) => {
+    await render({ audit: runAudit(collectedSnapshot({ textTruncated: truncated, visibleText: { text: 'Tea is a drink. It is hot.', truncated } })), destination: 'seo-content-readability' });
+    return one('seo-content-readability')!.textContent!;
+  };
+  expect(await say(false)).toContain('No difficult sentences.');
+  expect(await say(false)).not.toMatch(/part/);
+  expect(await say(true)).toContain('No difficult sentences in the part read.');
+  expect(await say(true)).toContain('Not available: too little text was read to score.');
 });
 
 test('four-views', async () => {
@@ -125,7 +179,7 @@ test('four-views', async () => {
   await click('[data-testid="seo-content-view"][data-view="readability"]');
   expect(shown()).toEqual({ sections: ['readability'], pressed: ['Readability'] });
   // The palette's "Set target query…": the view, then the field.
-  await act(async () => requestTargetQueryFocus());
+  await act(async () => requestTargetQueryFocus(documentKey(TAB)));
   expect(shown()).toEqual({ sections: ['query'], pressed: ['Query'] });
   expect(document.activeElement).toBe(one('seo-query-input'));
   // What belongs to no view stays under each.
@@ -134,6 +188,46 @@ test('four-views', async () => {
   root = createRoot(host);
   await render({ audit: audit(), destination: 'seo-content-ngrams' });
   expect(shown()).toEqual({ sections: ['ngrams'], pressed: ['Phrases'] });
+});
+
+describe('a-late-target-query-field-asks-nothing-of-a-reader-who-moved-on', () => {
+  /** The palette's "Set target query…" while the notes are still read; `meanwhile`, then their answer. */
+  const late = async (meanwhile: () => unknown, tab = TAB) => {
+    let answer = (): void => undefined;
+    notes.answer = () => new Promise((resolve) => (answer = () => resolve({ query: '', variants: [], generation: 0 })));
+    await render({ audit: audit() });
+    await act(async () => requestTargetQueryFocus(documentKey(TAB)));
+    expect(shown().pressed).toEqual(['Preview']);
+    await act(async () => void (await meanwhile()));
+    await render({ audit: audit(), tab });
+    await act(async () => answer());
+    notes.answer = () => Promise.resolve({ query: '', variants: [], generation: 0 });
+    return { pressed: shown().pressed, focused: document.activeElement === one('seo-query-input') };
+  };
+  test('it opens for one who waits', async () => {
+    expect(await late(() => undefined)).toEqual({ pressed: ['Query'], focused: true });
+  });
+  test('not after another view', async () => {
+    expect(await late(() => click('[data-testid="seo-content-view"][data-view="readability"]'))).toEqual({ pressed: ['Readability'], focused: false });
+  });
+  test('nor after the focus went elsewhere, though it has left there since', async () => {
+    expect(
+      await late(() => {
+        const button = all('[data-testid="seo-content-view"]')[0]!;
+        button.focus();
+        button.blur();
+      }),
+    ).toEqual({ pressed: ['Preview'], focused: false });
+  });
+  test('nor after a press on something that takes no focus', async () => {
+    expect(await late(() => one('seo-content')!.dispatchEvent(new Event('pointerdown', { bubbles: true })))).toEqual({ pressed: ['Preview'], focused: false });
+  });
+  test('nor on another tab, or another page of this one', async () => {
+    expect(await late(() => undefined, { ...TAB, id: 2 })).toEqual({ pressed: ['Preview'], focused: false });
+    act(() => root.unmount());
+    root = createRoot(host);
+    expect(await late(() => undefined, { ...TAB, documentSeq: 2 })).toEqual({ pressed: ['Preview'], focused: false });
+  });
 });
 
 test('preview-options', async () => {

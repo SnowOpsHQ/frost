@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { auditCoverage, queryChecklist, type NgramRow, type ReadInput, type SeoAudit } from '@app/seo-core';
+import { queryChecklist, type ContentReport, type NgramRow, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import {
   CONTENT_LIMITS,
@@ -10,12 +10,11 @@ import {
   STOP_WORD_LANGUAGES,
   TARGET_QUERY_MAX_CHARS,
   TARGET_QUERY_PLACE_LABELS,
-  type TargetQueryPlace,
   type NgramPlace,
   type NgramSize,
   type QueryPresence,
 } from '@app/specs/seo-content.spec';
-import { contentPaletteSources, onTargetQueryFocus, takeTargetQueryFocus } from '../../content-palette';
+import { cancelTargetQueryFocus, contentPaletteSources, documentKey, onTargetQueryFocus, takeTargetQueryFocus } from '../../content-palette';
 import { capQuery, countLabel, difficultSentenceItems, keyphraseToggle, ngramBar, ratio, readabilityView, sentenceStatsView } from '../../content-view';
 import { clearAllContentNotes, copySnippetHtml, useContentNotes } from '../../hooks/useContentNotes';
 import { registerPaletteActions } from '../../palette/registry';
@@ -24,7 +23,7 @@ import { actions } from '../../ipc';
 import { Flash, HighlightToggle, useFlash } from './actions';
 import { AiChecksQuality } from './AiChecksCard';
 import { ContentGscTargets } from './ContentGscTargets';
-import { AbsentGlyph, BarsIcon, BookIcon, PartialGlyph, PresentGlyph, TargetIcon, TrashIcon } from './content-icons';
+import { AbsentGlyph, BarsIcon, BookIcon, PartialGlyph, PresentGlyph, TargetIcon, TrashIcon, UnknownGlyph } from './content-icons';
 import { PageText, Section } from './parts';
 import { KeptDetails, useKept } from './SheetSection';
 import { SnippetEditor } from './SnippetEditor';
@@ -50,10 +49,12 @@ const PLACE_SHORT: Readonly<Record<NgramPlace, [string, string]>> = {
   url: ['U', 'URL'],
 };
 const SIZE_LABEL: Readonly<Record<NgramSize, string>> = { 1: '1 word', 2: '2 words', 3: '3 words' };
-const PRESENCE_LABEL: Readonly<Record<QueryPresence, string>> = { all: 'All terms', some: 'Some terms', none: 'No terms' };
-/** What each place's words were read from; the first words are the text's start, which is read first. */
-const PLACE_READS: Readonly<Partial<Record<TargetQueryPlace, ReadInput>>> = { title: 'title', h1: 'headings', headings: 'headings' };
-const PRESENCE_GLYPH = { all: PresentGlyph, some: PartialGlyph, none: AbsentGlyph } as const;
+/** `unknown`: none of the terms, in a place that was not read to its end. */
+type Presence = QueryPresence | 'unknown';
+const PRESENCE_LABEL: Readonly<Record<Presence, string>> = { all: 'All terms', some: 'Some terms', none: 'No terms', unknown: 'Not known' };
+const PRESENCE_GLYPH = { all: PresentGlyph, some: PartialGlyph, none: AbsentGlyph, unknown: UnknownGlyph } as const;
+/** What a place says of itself, when a word that is not in it may only not have been read. */
+const READ_LABEL = { none: 'not read', part: 'read in part' } as const;
 
 function SectionTitle({ icon: Icon, text }: { readonly icon: typeof BookIcon; readonly text: string }) {
   return (
@@ -95,20 +96,20 @@ function KeyphraseToggle({ tab, phrase, label, testId, compact = false, before }
 
 function TargetQuery({ audit, tab, query, loaded, onChange, flush, onAsked }: { /** The palette asked for the field: the Query view shows. */ readonly onAsked: () => void; readonly audit: SeoAudit; readonly tab: TabState; readonly query: string; readonly loaded: boolean; readonly onChange: (query: string) => void; readonly flush: () => Promise<void> }) {
   const checks = queryChecklist(query, audit.content.fields, audit.content.language.code);
-  const { inputs } = auditCoverage(audit);
   // The palette's "Set target query…": focus the field once it takes input (now, or when it is ready).
   const field = useRef<HTMLInputElement>(null);
   const [asked, setAsked] = useState(0);
+  const page = documentKey(tab);
   useEffect(() => {
     if (!loaded) return;
     const focus = () => {
-      if (!takeTargetQueryFocus()) return;
+      if (!takeTargetQueryFocus(page)) return;
       onAsked();
       setAsked((n) => n + 1);
     };
     focus();
     return onTargetQueryFocus(focus);
-  }, [loaded]);
+  }, [loaded, page]);
   // Once the view that holds it shows: a hidden field takes no focus.
   useLayoutEffect(() => {
     if (asked > 0) field.current?.focus();
@@ -158,22 +159,25 @@ function TargetQuery({ audit, tab, query, loaded, onChange, flush, onAsked }: { 
         <>
           <ul className="seo-query-list" data-testid="seo-query-checklist">
             {checks.map((check) => {
-              const Glyph = PRESENCE_GLYPH[check.presence];
+              const read = audit.content.fieldsRead[check.place];
+              const presence: Presence = check.presence === 'none' && read !== 'full' ? 'unknown' : check.presence;
+              const Glyph = PRESENCE_GLYPH[presence];
+              const absent = read === 'full' ? 'Not present' : read === 'none' ? 'Not read' : 'Not found in the part read';
               return (
-                <li key={check.place} className="seo-query-row" data-testid="seo-query-place" data-place={check.place} data-presence={check.presence} data-phrase={check.phrase}>
-                  <span className="seo-query-glyph" data-presence={check.presence} title={PRESENCE_LABEL[check.presence]}>
+                <li key={check.place} className="seo-query-row" data-testid="seo-query-place" data-place={check.place} data-presence={presence} data-phrase={check.phrase}>
+                  <span className="seo-query-glyph" data-presence={presence} title={PRESENCE_LABEL[presence]}>
                     <Glyph />
                   </span>
                   <span className="seo-query-place">{TARGET_QUERY_PLACE_LABELS[check.place]}</span>
                   <span className="seo-query-terms">
                     {check.terms.map((term) => (
-                      <span key={term.term} className="seo-query-term" data-present={term.present} title={term.present ? 'Present' : 'Not present'}>
+                      <span key={term.term} className="seo-query-term" data-present={term.present || (read === 'full' ? false : 'unknown')} title={term.present ? 'Present' : absent}>
                         <bdi dir="auto">{term.term}</bdi>
                       </span>
                     ))}
-                    {check.presence !== 'all' && PLACE_READS[check.place] && inputs[PLACE_READS[check.place]!].read !== 'full' ? (
+                    {check.presence !== 'all' && read !== 'full' ? (
                       <span className="seo-query-phrase" data-testid="seo-query-unread">
-                        {inputs[PLACE_READS[check.place]!].read === 'none' ? 'not read' : 'read in part'}
+                        {READ_LABEL[read]}
                       </span>
                     ) : null}
                     {check.phrase && check.terms.length > 1 ? <span className="seo-query-phrase">exact phrase</span> : null}
@@ -189,8 +193,21 @@ function TargetQuery({ audit, tab, query, loaded, onChange, flush, onAsked }: { 
   );
 }
 
-function NgramTable({ rows, size, tab, unread }: { /** The page has words and frost counted none. */ readonly unread: boolean; readonly rows: readonly NgramRow[]; readonly size: NgramSize; readonly tab: TabState }) {
-  if (rows.length === 0) return <p className="seo-empty-line">{unread ? 'Words not counted.' : size === 1 ? 'No words to count on this page.' : `No ${SIZE_LABEL[size]} phrase appears twice.`}</p>;
+/** The places a phrase is in; of the others, those it is not in, and those that were not read to their end. */
+function phrasePlaces(row: NgramRow, read: ContentReport['fieldsRead']): string {
+  const names = (places: readonly NgramPlace[]) => places.map((place) => PLACE_SHORT[place][1]).join(', ');
+  const unknown = NGRAM_PLACES.filter((place) => !row.in[place] && read[place] !== 'full');
+  const found = names(NGRAM_PLACES.filter((place) => row.in[place])) || `none of ${names(NGRAM_PLACES.filter((place) => !unknown.includes(place)))}`;
+  return `In: ${found}${unknown.length > 0 ? `; not known: ${names(unknown)}` : ''}`;
+}
+
+function NgramTable({ content, size, tab }: { readonly content: ContentReport; readonly size: NgramSize; readonly tab: TabState }) {
+  const rows = content.ngrams[size];
+  const read = content.fieldsRead;
+  if (rows.length === 0) {
+    const where = content.truncated ? ' in the part read' : '';
+    return <p className="seo-empty-line">{content.truncated && content.words === 0 ? 'Words not counted.' : size === 1 ? `No words to count ${where === '' ? 'on this page' : 'in the part read'}.` : `No ${SIZE_LABEL[size]} phrase appears twice${where}.`}</p>;
+  }
   const max = rows[0]!.count;
   return (
     <ol className="seo-ngrams" data-testid="seo-ngrams" data-size={size}>
@@ -204,9 +221,9 @@ function NgramTable({ rows, size, tab, unread }: { /** The page has words and fr
             <rect className="seo-ngram-track" x="0" y="0" width="100" height="4" rx="2" />
             <rect className="seo-ngram-fill" x="0" y="0" width={ngramBar(row.count, max)} height="4" rx="2" />
           </svg>
-          <span className="seo-ngram-places" aria-label={`In: ${NGRAM_PLACES.filter((p) => row.in[p]).map((p) => PLACE_SHORT[p][1]).join(', ') || 'none of title, H1, description, URL'}`}>
+          <span className="seo-ngram-places" aria-label={phrasePlaces(row, read)}>
             {NGRAM_PLACES.map((place) => (
-              <span key={place} className="seo-ngram-place" data-place={place} data-present={row.in[place]} title={`${row.in[place] ? 'In' : 'Not in'} the ${PLACE_SHORT[place][1]}`} aria-hidden="true">
+              <span key={place} className="seo-ngram-place" data-place={place} data-present={row.in[place] || (read[place] === 'full' ? false : 'unknown')} title={!row.in[place] && read[place] !== 'full' ? `${PLACE_SHORT[place][1]} ${READ_LABEL[read[place]]}` : `${row.in[place] ? 'In' : 'Not in'} the ${PLACE_SHORT[place][1]}`} aria-hidden="true">
                 {PLACE_SHORT[place][0]}
               </span>
             ))}
@@ -232,7 +249,8 @@ function Ngrams({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabSta
         {NGRAM_SIZES.map((n) => (
           <button key={n} type="button" className="seo-segment" data-testid="seo-ngram-size" data-size={n} aria-pressed={size === n} onClick={() => setSize(n)}>
             {SIZE_LABEL[n]}
-            <span className="seo-segment-count">{content.ngrams[n].length}</span>
+            {/* None found in a part is not none. */}
+            <span className="seo-segment-count">{content.truncated && content.ngrams[n].length === 0 ? '–' : content.ngrams[n].length}</span>
           </button>
         ))}
       </div>
@@ -246,7 +264,7 @@ function Ngrams({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabSta
           </span>
         ))}
       </div>
-      <NgramTable rows={content.ngrams[size]} size={size} tab={tab} unread={auditCoverage(audit).inputs.text.read === 'none'} />
+      <NgramTable content={content} size={size} tab={tab} />
       <p className="seo-note" data-testid="seo-ngram-language">
         {languageLine}
       </p>
@@ -262,7 +280,7 @@ function Readability({ audit }: { readonly audit: SeoAudit }) {
   if (r.status !== 'ok') {
     return (
       <p className="seo-empty-line seo-readability-na" data-testid="seo-readability" data-status="not-available" data-reason={r.reason}>
-        {READABILITY_UNAVAILABLE_MESSAGES[r.reason]}
+        {r.reason === 'too-short' && audit.content.truncated ? 'Not available: too little text was read to score.' : READABILITY_UNAVAILABLE_MESSAGES[r.reason]}
       </p>
     );
   }
@@ -303,7 +321,7 @@ function Readability({ audit }: { readonly audit: SeoAudit }) {
           <dd>{ratio(r.syllables, r.words)}</dd>
         </div>
       </dl>
-      <p className="seo-note">{view.formula}, the published formula for the page’s language. Syllables are estimated by rule, so treat the score as a guide.</p>
+      <p className="seo-note">{view.formula}, the published formula for the page’s language. Syllables are estimated by rule, so treat the score as a guide.{audit.content.truncated ? ' The page’s text was longer: the score is of the part read.' : ''}</p>
     </div>
   );
 }
@@ -326,7 +344,7 @@ function Sentences({ audit, tab }: { readonly audit: SeoAudit; readonly tab: Tab
       </dl>
       {difficult === null ? (
         <p className="seo-note" data-testid="seo-difficult-none">
-          No difficult sentences.
+          No difficult sentences{audit.content.truncated ? ' in the part read' : ''}.
         </p>
       ) : (
         <div className="seo-difficult" data-testid="seo-difficult-sentences">
@@ -382,7 +400,18 @@ export function Content({ audit, tab, notesGeneration, destination }: { readonly
       {/* Every view stays mounted: a draft, a device or a phrase length outlives a switch. */}
       <div className="seo-segmented sheet-segments" role="group" aria-label="Writing tools">
         {VIEWS.map(({ id, label }) => (
-          <button key={id} type="button" className="seo-segment" data-testid="seo-content-view" data-view={id} aria-pressed={view === id} onClick={() => setView(id)}>
+          <button
+            key={id}
+            type="button"
+            className="seo-segment"
+            data-testid="seo-content-view"
+            data-view={id}
+            aria-pressed={view === id}
+            onClick={() => {
+              cancelTargetQueryFocus();
+              setView(id);
+            }}
+          >
             {label}
           </button>
         ))}

@@ -505,6 +505,30 @@ describe('target query', () => {
     expect(queryChecklist('oolong', r.fields, 'en').find((c) => c.place === 'first-words')).toMatchObject({ presence: 'none' });
     expect(queryChecklist('', r.fields, 'en')).toEqual([]);
   });
+
+  // `seo-rules.feature.md`, What was read: a word is absent only from a place read to its end.
+  test('content-fields-say-how-far-they-were-read', () => {
+    const whole = { title: 'full', h1: 'full', description: 'full', url: 'full', 'first-words': 'full', headings: 'full' };
+    const read = (changes: Parameters<typeof page>[0]) => report('Green tea', changes).fieldsRead;
+    expect(read({})).toEqual(whole);
+    // None on the page is a full answer.
+    expect(read({ titles: [], titleTotal: 0, metaDescriptions: [], metaDescriptionTotal: 0, headings: [], headingTotal: 0, partial: true })).toEqual(whole);
+    expect(read({ titles: [], titleTotal: 1 })).toEqual({ ...whole, title: 'none' });
+    expect(read({ metaDescriptions: [], metaDescriptionTotal: 1 })).toEqual({ ...whole, description: 'none' });
+    expect(read({ partial: true, headings: [{ level: 1, text: 'Tea' }], headingTotal: 3 })).toEqual({ ...whole, h1: 'part', headings: 'none' });
+    expect(read({ headings: [{ level: 1, text: 'Tea' }, { level: 2, text: 'How to bre', truncated: true }], headingTotal: 2 })).toEqual({ ...whole, headings: 'part' });
+    const text = (body: string, truncated: boolean) => read({ visibleText: { text: body, truncated } })['first-words'];
+    expect([text('', true), text('green tea', true), text('tea '.repeat(99), true), text('tea '.repeat(100), true), text('', false)]).toEqual(['none', 'part', 'part', 'full', 'full']);
+    expect(read({ visibleText: undefined })['first-words']).toBe('none');
+    // More words than are kept.
+    const long = 'tea '.repeat(CONTENT_LIMITS.maxFieldWords + 1).trim();
+    expect(read({ titles: [{ text: long, length: long.length }] }).title).toBe('part');
+    // The word a text was cut in is not one it has; the ones before it are.
+    const cut = report('Green tea', { titles: [{ text: 'Green tea for begin', length: 400 }], headings: [{ level: 1, text: 'All about tea', truncated: true }], headingTotal: 1 });
+    expect(cut.fields.title).toEqual([['green', 'tea', 'for']]);
+    expect(cut.fields.h1).toEqual([['all', 'about']]);
+    expect(cut.fieldsRead).toEqual({ ...whole, title: 'part', h1: 'part' });
+  });
 });
 
 // Efficiency (issue #25): the report segments the page text once per granularity, not once per consumer.

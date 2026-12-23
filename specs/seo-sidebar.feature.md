@@ -283,6 +283,9 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
 - **Scenario: strip-jumps-to-the-check** — a mark moves focus to its row in the Checks list.
 - **Scenario: first-finding-starts-open** — the worst finding is open on its fix, and a click closes it; with
   nothing to fix, or only notices, none is.
+- **Scenario: a-late-first-finding-starts-open** (`seo-sheet-sequences.test.ts`) — the page is clean until robots.txt
+  answers for the same extraction: its finding is open. A worse one after it leaves the open one open, and one the
+  reader closed stays closed.
 - **Scenario: on-page-sections-answer** — the six rows in order, the first two open, each with its answer;
   a description cut on mobile has the dropped words marked and the verdict "Cut off on mobile".
 - **Scenario: on-page-evidence-says-what-was-not-read** — under the answers too: hidden headings are said to be

@@ -1,5 +1,6 @@
 import { CONTENT_LIMITS, type NgramPlace, type TargetQueryPlace } from '@app/specs/seo-content.spec';
-import type { PageSnapshot } from '../types';
+import { headingsReading, type Reading } from '../coverage';
+import type { CappedText, PageHeading, PageSnapshot } from '../types';
 import { described } from '../rules/head';
 import { parseUrl } from '../util';
 import { ngramTables, type NgramTables } from './ngrams';
@@ -16,6 +17,8 @@ import { cappedRuns, contentLanguage, fieldRuns, primaryLanguage, stopWordsFor, 
  * elements, so a phrase never spans two of them), each field at most `maxFieldWords` words.
  */
 export type ContentFields = Readonly<Record<TargetQueryPlace | NgramPlace, readonly (readonly string[])[]>>;
+
+type FieldId = keyof ContentFields;
 
 export interface ContentReport {
   /** The snapshot carried visible text (an older extractor's did not). */
@@ -36,7 +39,44 @@ export interface ContentReport {
     readonly descriptionMobile: SnippetCut | null;
   };
   readonly fields: ContentFields;
+  /** How far each field was read: a word that is not in it is absent only from one read in `full`; `none`: no word of it was. */
+  readonly fieldsRead: Readonly<Record<FieldId, Reading['read']>>;
 }
+
+/** A text's words; one that was cut may have lost part of its last word, which is then not one the page has. */
+function textRuns(text: string, cut: boolean, lang: string | null): string[][] {
+  const runs = fieldRuns(text, lang);
+  return cut && /[\p{L}\p{N}]$/u.test(text) ? [...runs.slice(0, -1), ...runs.slice(-1).map((run) => run.slice(0, -1)).filter((run) => run.length > 0)] : runs;
+}
+
+/** Headings' words, each a run of its own, at most `maxFieldWords` in all. */
+function headingRuns(headings: readonly PageHeading[], lang: string | null): string[][] {
+  return headings.some((heading) => heading.truncated)
+    ? headings.flatMap((heading) => textRuns(heading.text, heading.truncated === true, lang))
+    : fieldRuns(headings.map((heading) => heading.text), lang);
+}
+
+/** How far each of `fields` was read. */
+function fieldsRead(s: PageSnapshot, fields: ContentFields): ContentReport['fieldsRead'] {
+  const headings = headingsReading(s.partial, s.headings.length, s.headingTotal).read === 'full';
+  const uncut = (list: readonly PageHeading[]) => headings && list.every((heading) => !heading.truncated);
+  const text = s.visibleText;
+  const description = described(s);
+  const count = (id: FieldId) => fields[id].reduce((sum, run) => sum + run.length, 0);
+  const whole: Record<FieldId, boolean> = {
+    title: s.titleTotal === 0 || (s.titles[0] !== undefined && !isCut(s.titles[0])),
+    h1: uncut(s.headings.filter((h) => h.level === 1)),
+    description: description ? !isCut(description) : s.metaDescriptions.length >= s.metaDescriptionTotal,
+    url: true,
+    // The first words are the text's start, which is read first.
+    'first-words': text !== undefined && (!text.truncated || count('first-words') >= CONTENT_LIMITS.firstWords),
+    headings: uncut(s.headings.filter((h) => h.level > 1)),
+  };
+  const read = (id: FieldId): Reading['read'] => (whole[id] && (id === 'first-words' || count(id) < CONTENT_LIMITS.maxFieldWords) ? 'full' : count(id) === 0 ? 'none' : 'part');
+  return { title: read('title'), h1: read('h1'), description: read('description'), url: read('url'), 'first-words': read('first-words'), headings: read('headings') };
+}
+
+const isCut = (value: CappedText): boolean => value.length > value.text.length;
 
 /** A URL's words: its host (without `www.`), then each decoded path segment, as runs; words split at `- _ . + ~ = &`. */
 export function urlTerms(url: string, lang: string | null): string[][] {
@@ -63,15 +103,16 @@ export function contentReport(s: PageSnapshot): ContentReport {
   const runs = stop ? unfiltered.map((run) => run.map((word) => (word.weak || !stop.has(word.term) ? word : { term: word.term, weak: true }))) : unfiltered;
   const lang = language.code;
   const title = s.titles[0]?.text ?? '';
-  const description = described(s)?.text ?? '';
+  const describedBy = described(s);
+  const description = describedBy?.text ?? '';
   const fields: ContentFields = {
-    title: fieldRuns(title, lang),
-    h1: fieldRuns(s.headings.filter((h) => h.level === 1).map((h) => h.text), lang),
-    description: fieldRuns(description, lang),
+    title: textRuns(title, s.titles[0] !== undefined && isCut(s.titles[0]), lang),
+    h1: headingRuns(s.headings.filter((h) => h.level === 1), lang),
+    description: textRuns(description, describedBy !== null && isCut(describedBy), lang),
     url: urlTerms(s.url, lang),
     // The words already read, when they were read for the same language.
     'first-words': lang === declared ? cappedRuns(unfiltered, CONTENT_LIMITS.firstWords) : fieldRuns(text, lang, CONTENT_LIMITS.firstWords),
-    headings: fieldRuns(s.headings.filter((h) => h.level > 1).map((h) => h.text), lang),
+    headings: headingRuns(s.headings.filter((h) => h.level > 1), lang),
   };
   const parts = sentenceTerms(text, lang);
   const measured = measureSnippet(title, description);
@@ -89,5 +130,6 @@ export function contentReport(s: PageSnapshot): ContentReport {
       descriptionMobile: snippetText(description) === '' ? null : measured.descriptionMobile,
     },
     fields,
+    fieldsRead: fieldsRead(s, fields),
   };
 }

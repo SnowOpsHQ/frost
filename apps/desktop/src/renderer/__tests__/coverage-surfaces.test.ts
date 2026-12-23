@@ -137,31 +137,28 @@ describe('what was read, on every surface', () => {
   });
 
   // The other panels: what each says of an area it calls clean, or of something the page lacks, only where all of it was read.
-  test('coverage-panels-claim-only-what-was-read', () => {
-    const none = () => undefined;
-    const panels = [
-      { element: (audit: SeoAudit) => createElement(Links, { audit, tab: TAB }), claims: [['links', /This page has no links/]] },
-      { element: (audit: SeoAudit) => createElement(Images, { audit, tab: TAB }), claims: [['images', /This page has no images|No image issues found\./]] },
-      { element: (audit: SeoAudit) => createElement(Schema, { audit, tab: TAB } as never), claims: [['schema', /looks valid|No structured data issues found\./]] },
-      { element: (audit: SeoAudit) => createElement(Speed, { audit, tab: TAB } as never), claims: [['performance', /No speed issues on this visit/]] },
-      { element: (audit: SeoAudit) => createElement(Compliance, { audit, tab: TAB, run: IDLE_A11Y_RUN }), claims: [['security', /No security errors or warnings(?! in)|no mixed content or risky settings\./]] },
-      { element: (audit: SeoAudit) => createElement(Indexability, { audit, tab: TAB, shortcut: none } as never), claims: [['indexing', /No robots meta tag|Meta robots None/], ['canonical', /Canonical None(?! in HTML)/], ['hreflang', /Does not list itself|No x-default|No hreflang annotations/]] },
-      { element: (audit: SeoAudit) => createElement(SnippetEditor, { audit, tab: TAB, notes: { drafts: [] }, flash: none, hidden: false } as never), claims: [['title', /No title/], ['meta-description', /No description/]] },
-    ] as const;
+  // `said`: how many of those claims the page read whole, or one of the cuts, does make.
+  const none = () => undefined;
+  test.each([
+    { panel: 'Links', said: 0, element: (audit: SeoAudit) => createElement(Links, { audit, tab: TAB }), claims: [['links', /This page has no links/]] },
+    { panel: 'Images', said: 1, element: (audit: SeoAudit) => createElement(Images, { audit, tab: TAB }), claims: [['images', /This page has no images|No image issues found\./]] },
+    { panel: 'Schema', said: 1, element: (audit: SeoAudit) => createElement(Schema, { audit, tab: TAB } as never), claims: [['schema', /looks valid|No structured data issues found\./]] },
+    { panel: 'Speed', said: 1, element: (audit: SeoAudit) => createElement(Speed, { audit, tab: TAB } as never), claims: [['performance', /No speed issues on this visit/]] },
+    { panel: 'Compliance', said: 1, element: (audit: SeoAudit) => createElement(Compliance, { audit, tab: TAB, run: IDLE_A11Y_RUN }), claims: [['security', /No security errors or warnings(?! in)|no mixed content or risky settings\./]] },
+    { panel: 'Indexability', said: 0, element: (audit: SeoAudit) => createElement(Indexability, { audit, tab: TAB, shortcut: none } as never), claims: [['indexing', /No robots meta tag|Meta robots None/], ['canonical', /Canonical None(?! in HTML)/], ['hreflang', /Does not list itself|No x-default|No hreflang annotations/]] },
+    { panel: 'Preview', said: 0, element: (audit: SeoAudit) => createElement(SnippetEditor, { audit, tab: TAB, notes: { drafts: [] }, flash: none, hidden: false } as never), claims: [['title', /No title/], ['meta-description', /No description/]] },
+  ] as const)('coverage-panels-claim-only-what-was-read: $panel', ({ element, claims, said: times }) => {
     const said = new Set<RegExp>();
     for (const { what, change, areas } of [{ what: 'read whole', change: {}, areas: [] as readonly string[] }, ...COVERAGE_CASES]) {
-      const audit = runAudit(collectedSnapshot(change));
-      for (const { element, claims } of panels) {
-        act(() => root.render(element(audit)));
-        for (const [area, claim] of claims) {
-          const claimed = claim.test(host.textContent!);
-          if (claimed) said.add(claim);
-          if (areas.includes(area)) expect(claimed, `${area}: ${what}`).toBe(false);
-        }
+      act(() => root.render(element(runAudit(collectedSnapshot(change)))));
+      for (const [area, claim] of claims) {
+        const claimed = claim.test(host.textContent!);
+        if (claimed) said.add(claim);
+        if (areas.includes(area)) expect(claimed, `${area}: ${what}`).toBe(false);
       }
     }
     // The clean words are still said where all was read.
-    expect(said.size).toBe(4);
+    expect(said.size).toBe(times);
   });
 
   // Review round 3: one German alternate, no canonical in the HTML, and headers frost never saw, or saw a part of.
