@@ -124,6 +124,9 @@ heuristic does, not what a linguist would count. No rule, finding or score depen
 - **Scenario: content-fields-say-how-far-they-were-read** — each place (`fieldsRead`): in full, in part or not at
   all. The first 100 words are read in full once 100 were; a title, description or heading cut at its limit is read
   in part, without the word it was cut in.
+- **Scenario: query-place-budgets** — the word a cut text ends in goes first, then each place has one budget of
+  `maxFieldWords` for all its texts: a title's 400th word is kept though its text was cut later, 300 headings give 400
+  words, not 400 each, and a place whose budget left words out is read in part.
 - **Scenario: phrases-stay-within-a-run** — "Foo | Bar" does not hold the phrase "foo bar"; a phrase
   does not span two H1s or two URL path segments; an n-gram row is marked present the same way.
 - **Scenario: case-folding-follows-the-language** — with the page's language, Turkish `İ`/`I` fold

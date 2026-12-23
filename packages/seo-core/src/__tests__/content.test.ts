@@ -515,7 +515,8 @@ describe('target query', () => {
     expect(read({ titles: [], titleTotal: 0, metaDescriptions: [], metaDescriptionTotal: 0, headings: [], headingTotal: 0, partial: true })).toEqual(whole);
     expect(read({ titles: [], titleTotal: 1 })).toEqual({ ...whole, title: 'none' });
     expect(read({ metaDescriptions: [], metaDescriptionTotal: 1 })).toEqual({ ...whole, description: 'none' });
-    expect(read({ partial: true, headings: [{ level: 1, text: 'Tea' }], headingTotal: 3 })).toEqual({ ...whole, h1: 'part', headings: 'none' });
+    expect(read({ partial: true, headings: [{ level: 1, text: 'Tea' }], headingTotal: 3 }).headings).toBe('full'); // Two are hidden.
+    expect(read({ partial: true, headingsTruncated: true, headings: [{ level: 1, text: 'Tea' }], headingTotal: 3 })).toEqual({ ...whole, h1: 'part', headings: 'none' });
     expect(read({ headings: [{ level: 1, text: 'Tea' }, { level: 2, text: 'How to bre', truncated: true }], headingTotal: 2 })).toEqual({ ...whole, headings: 'part' });
     const text = (body: string, truncated: boolean) => read({ visibleText: { text: body, truncated } })['first-words'];
     expect([text('', true), text('green tea', true), text('tea '.repeat(99), true), text('tea '.repeat(100), true), text('', false)]).toEqual(['none', 'part', 'part', 'full', 'full']);
@@ -528,6 +529,44 @@ describe('target query', () => {
     expect(cut.fields.title).toEqual([['green', 'tea', 'for']]);
     expect(cut.fields.h1).toEqual([['all', 'about']]);
     expect(cut.fieldsRead).toEqual({ ...whole, title: 'part', h1: 'part' });
+  });
+
+  // `seo-content.feature.md`, query-place-budgets.
+  test('query-place-budgets', () => {
+    const max = CONTENT_LIMITS.maxFieldWords;
+    const title = (body: string, more = 0) => {
+      const { fields, fieldsRead } = report('Green tea', { titles: [{ text: body, length: body.length + more }] });
+      return { words: fields.title.flat(), read: fieldsRead.title };
+    };
+    // The budget is spent on the words that were read whole: the one before the cut is not the one it was cut in.
+    const long = `${'a '.repeat(max - 1)}needle ${'b'.repeat(200)}`;
+    expect(title(long, 80).words).toHaveLength(max);
+    expect(title(long, 80).words.at(-1)).toBe('needle');
+    expect(title(long, 80).read).toBe('part');
+    // As many words as the budget are all of them; one more is not.
+    expect(title('a '.repeat(max)).read).toBe('full');
+    expect(title('a '.repeat(max + 1))).toMatchObject({ read: 'part', words: { length: max } });
+    // Cut after a space, the word before it is whole; in or right after one (`don’` of `don’t`), it may go on.
+    expect(title('green tea ', 9).words).toEqual(['green', 'tea']);
+    for (const start of ['tea do', 'tea don’', 'tea don\u0301']) expect(title(start, 9).words, start).toEqual(['tea']);
+    // Headings share one budget, whether one of them was cut or not.
+    const headings = (truncated: boolean) => Array.from({ length: 300 }, (_, i) => ({ level: 2, text: 'tea '.repeat(100).trim(), ...(truncated && i === 0 ? { truncated: true as const } : {}) }));
+    for (const truncated of [false, true]) {
+      const { fields, fieldsRead } = report('Green tea', { headings: headings(truncated), headingTotal: 300 });
+      expect(fields.headings.flat()).toHaveLength(max);
+      expect(fieldsRead.headings).toBe('part');
+    }
+    // The first words of a text that was cut in the hundredth: 99 are known.
+    const first = report('Green tea', { visibleText: { text: `${'tea '.repeat(CONTENT_LIMITS.firstWords - 1)}lea`, truncated: true } });
+    expect(first.fields['first-words'].flat()).toHaveLength(CONTENT_LIMITS.firstWords - 1);
+    expect(first.fieldsRead['first-words']).toBe('part');
+    // An address cut in its path, in the middle of an escape.
+    const path = (url: string, cut: boolean) => {
+      const { fields, fieldsRead } = report('Green tea', { url, ...(cut ? { truncatedFields: ['url'] } : {}) });
+      return [fields.url.flat(), fieldsRead.url];
+    };
+    expect(path('https://example.com/green-tea/caf%C3', true)).toEqual([['example', 'com', 'green', 'tea'], 'part']);
+    expect(path('https://example.com/green-tea?q=caf%C3', true)).toEqual([['example', 'com', 'green', 'tea'], 'full']);
   });
 });
 
