@@ -120,7 +120,7 @@ test('js-part-claims-no-match', async () => {
     expect(host.querySelector('[data-testid="seo-js-links-added"]')).toBeNull();
     expect(host.querySelector('[data-testid="seo-js-links-part"]')!.textContent).toBe('No difference is known. Not every link was read in full on both sides, so there may be some.');
     expect(host.querySelector('[data-testid="seo-js-partial"]')).not.toBeNull();
-    expect(host.querySelector('.js-bar-note')!.textContent).toBe('No difference in what was read');
+    expect(host.querySelector('.js-bar-note')!.textContent).toBe('No field differs in what was read');
     await act(async () => host.querySelector<HTMLButtonElement>('[data-filter="different"]')!.click());
     expect(host.textContent).not.toMatch(words);
     expect(host.textContent).toContain('No field differs in what was read.');
@@ -133,6 +133,24 @@ test('js-part-claims-no-match', async () => {
   expect(field('h1').querySelector('.js-field-note')!.textContent).toBe('Read in part');
   expect(field('title').querySelector('.seo-pass-check')).not.toBeNull();
   expect(marks()).toBe(host.querySelectorAll('.js-field').length - 1);
+});
+
+test('js-same-only-when-identical', async () => {
+  const bar = () => host.querySelector('.js-bar-note')?.textContent;
+  const state = () => host.querySelector<HTMLElement>('[data-testid="seo-js-state"]')!.dataset.state;
+  await compare({});
+  expect([state(), bar()]).toEqual(['identical', 'Same on both sides']);
+  // As many links, and others: every field matches, the pages do not.
+  const other = PAGE.links.map((link, i) => ({ ...link, href: `https://example.com/other-${i}` }));
+  await compare({}, { links: other });
+  expect(host.querySelector('[data-testid="seo-js-links-added"]')).not.toBeNull();
+  expect(host.querySelector('[data-testid="seo-js-links-removed"]')).not.toBeNull();
+  expect(marks()).toBe(host.querySelectorAll('.js-field').length);
+  expect([state(), bar()]).toEqual(['ready', 'Every field matches']);
+  // As many again, and not all of them listed: whether the rest are the same is not known.
+  const past = { links: Array.from({ length: SNAPSHOT_LIMITS.maxLinks }, (_, i) => ({ ...PAGE.links[0]!, href: `https://example.com/${i}` })), linkTotal: SNAPSHOT_LIMITS.maxLinks + 1 };
+  await compare(past, past);
+  expect([state(), bar()]).toEqual(['ready', 'Every field matches']);
 });
 
 // Review round 2: values and addresses past a limit, with nothing seen to differ.

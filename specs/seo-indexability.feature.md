@@ -117,7 +117,9 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   4. canonical (HTML and header);
   5. the sitemaps robots.txt names and the check, with its notice above its button
      (a declared sitemap is known by its address: `open-sitemap-is-known-by-its-address`, `page-panels.test.ts`)
-     (`seo-checks.feature.md`): "Not checked" until it ran;
+     (`seo-checks.feature.md`): "Not checked" until it ran. What it says the check will read is the check's own plan
+     (`sitemapPlan`): lines with no usable address, or with one named before, are not among them, with none usable it
+     tries /sitemap.xml, and the count is of "the part read" for a robots.txt that was cut (`index-path-sitemap-plan`);
   6. Google's index: "Not known", since only Google can confirm it; once the user asked for a URL
      Inspection, Google's verdict, named as Google's.
   A step's mark is a check, a warning, an error, or an empty ring for what is not known or not checked. A
@@ -218,9 +220,11 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
 - **Scenario: extractor-reads-head-hreflang**, **extractor-caps-hreflang**.
 
 ## Renderer helpers (`apps/desktop/src/renderer/__tests__/indexability-view.test.ts`)
+- A crawler with no group or rule in a robots.txt that was cut has none "in the part read"; with the file not read,
+  "Groups not read" (`robots-labels`).
 - **Scenario: status-labels-and-tones**, **source-notes**, **robots-labels**, **hreflang-flag-labels**,
   **index-path**, **index-path-says-what-was-not-read**, **index-path-names-whose-rule-it-is**,
-  **index-path-sitemap-check**, **index-path-google-asked-again** (the earlier verdict, called earlier, without its tone), **index-path-canonical-states**, **languages-answer-keeps-the-count**.
+  **index-path-sitemap-check**, **index-path-sitemap-plan**, **index-path-google-asked-again** (the earlier verdict, called earlier, without its tone), **index-path-canonical-states**, **languages-answer-keeps-the-count**.
 - **Google's view** (Phase 9 Task 4; `gsc-inspection.feature.md`, Card): a card with Google's URL
   Inspection of the page, read only when the user clicks "Inspect in Search Console" (never on load),
   hidden when Search Console is unconfigured. It changes no rule, score or verdict here.

@@ -68,7 +68,7 @@ export function runSummary(status: CheckRunStatus, settled: number, total: numbe
     case 'running':
       return `Checking… ${formatCount(asked)} of ${formatCount(total - unasked)}`;
     case 'done':
-      if (asked === 0) return total === 0 ? 'No links to check' : 'No links checked';
+      if (asked === 0) return 'No links checked';
       return `Checked ${unasked === 0 ? '' : `${formatCount(asked)} of `}${formatCount(total)} ${total === 1 ? 'link' : 'links'}`;
     case 'stopped':
       return `Stopped after ${formatCount(asked)} of ${formatCount(total - unasked)}`;
@@ -98,6 +98,12 @@ export function noBrokenNote(run: LinkRunState): string {
   if (run.status === 'failed' || run.status === 'cancelled') return runSummary(run.status, run.settled, run.total);
   if (asked === 0) return 'No links were checked';
   return run.status === 'done' && asked === run.total ? 'No broken links found' : `No broken links among the ${formatCount(asked)} checked`;
+}
+
+/** Why the list under "Broken only" is empty: none was found broken, or the other filters leave out the ones that were. */
+export function noBrokenShown(run: LinkRunState): string {
+  if (linkKindCounts(run).broken === 0) return noBrokenNote(run);
+  return `No broken links match these filters${run.status === 'running' ? ' so far' : ''}`;
 }
 
 /** A link run's start and result, for its live line. */

@@ -1,10 +1,10 @@
 import { useRef } from 'react';
-import { socialPreview, urlMayBeCut, type SeoAudit, type SocialCard, type SocialImage, type SocialSource } from '@app/seo-core';
+import { auditCoverage, socialPreview, urlMayBeCut, type SeoAudit, type SocialCard, type SocialImage, type SocialSource } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SOCIAL_TAGS, type SocialTag } from '@app/specs/seo-limits.spec';
 import { ImagePlaceholderArt } from '../../icons';
 import { useFocusFallback } from '../../hooks/usePanelParts';
-import { borrowedLine, imageWarning, tagsSet } from '../../social-view';
+import { borrowedLine, imageWarning, tagsSet, type PageWords } from '../../social-view';
 import { PreviewImage } from '../PreviewImage';
 import { StatusMark } from '../StatusMark';
 import { auditRef, CutNote, Flash, PanelIssues, UrlActions, useFlash } from './actions';
@@ -40,11 +40,11 @@ function TagRows({ tags, values, ogUrl }: { readonly tags: readonly SocialTag[];
 }
 
 /** Where a card's title, description and image came from (`SOURCE_LABEL`), as one line. */
-function Sources({ card, testId }: { readonly card: SocialCard; readonly testId: string }) {
-  const part = (label: string, value: SocialCard['title']) => `${label} ${value.source === 'none' ? 'missing' : SOURCE_LABEL[value.source]}`;
+function Sources({ card, read, testId }: { readonly card: SocialCard; readonly read: PageWords; readonly testId: string }) {
+  const part = (label: string, value: SocialCard['title'], known: boolean) => `${label} ${value.source === 'none' && !known ? 'not read' : SOURCE_LABEL[value.source]}`;
   return (
     <p className="social-sources" data-testid={testId}>
-      {part('Title', card.title)} · {part('description', card.description)} · image {card.image ? SOURCE_LABEL[card.image.source] : 'missing'}
+      {part('Title', card.title, read.title)} · {part('description', card.description, read.description)} · image {card.image ? SOURCE_LABEL[card.image.source] : 'missing'}
     </p>
   );
 }
@@ -111,12 +111,16 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
   const [mode, setMode] = useKept<(typeof MODES)[number]>('social-card', 'Open Graph');
   const { social, ogUrl } = audit.page;
   const insecure = audit.findings.find((f) => f.ruleId === 'og-image-not-https');
-  const sameImage = !!large.image?.resolved && summary.image?.source === 'twitter' && large.image.resolved === summary.image.resolved;
+  const sameImage = !!large.image?.resolved && summary.image?.source === 'twitter' && large.image.resolved === summary.image.resolved && !imageCut(large.image) && !imageCut(summary.image);
   const warning = insecure ? <ImageWarning why={insecure.why} raw={social['og:image'] ?? ''} image={large.image} tab={tab} audit={audit} flash={flash} /> : null;
   // The warning is about og:image. The summary card shows that one too when it has no image of its own, or its tag names the same; with both cards out, the large one says it.
   const summaryWarned = warning !== null && (summary.image?.source === 'og' || sameImage);
   const joined = warning !== null && (mode !== 'Twitter' || summaryWarned) ? insecure!.ruleId : undefined;
-  const lines = [borrowedLine('Open Graph', large, 'og'), borrowedLine('Twitter', summary, 'twitter'), sameImage ? 'Both cards share the same image.' : null].filter((line) => line !== null);
+  // The page's title and description, that a card without its own takes.
+  const { inputs } = auditCoverage(audit);
+  const read: PageWords = { title: inputs.title.read === 'full', description: inputs.description.read === 'full' };
+  const noTitle = read.title ? 'No title' : 'Title not read';
+  const lines = [borrowedLine('Open Graph', large, 'og', read), borrowedLine('Twitter', summary, 'twitter', read), sameImage ? 'Both cards share the same image.' : null].filter((line) => line !== null);
   return (
     <div ref={panel} className="seo-social" data-testid="seo-social">
       <section className="seo-section" data-testid="seo-social-preview" aria-label="Share preview">
@@ -141,7 +145,7 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
               </div>
               <figcaption className="seo-card-body">
                 <PageText value={preview.domain.toUpperCase()} className="seo-card-domain" />
-                <PageText value={large.title.value || 'No title'} className="seo-card-title" lines={2} testId="seo-social-card-title" />
+                <PageText value={large.title.value || noTitle} className="seo-card-title" lines={2} testId="seo-social-card-title" />
                 {large.description.value ? <PageText value={large.description.value} className="seo-card-description" lines={2} testId="seo-social-card-description" /> : null}
               </figcaption>
             </figure>
@@ -161,7 +165,7 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
                 )}
               </div>
               <figcaption className="seo-card-body">
-                <PageText value={summary.title.value || 'No title'} className="seo-card-title" lines={2} testId="seo-social-summary-title" />
+                <PageText value={summary.title.value || noTitle} className="seo-card-title" lines={2} testId="seo-social-summary-title" />
                 {summary.description.value ? <PageText value={summary.description.value} className="seo-card-description" lines={2} /> : null}
                 <PageText value={site} className="seo-card-domain" />
               </figcaption>
@@ -184,11 +188,11 @@ export function Social({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
       <SheetCard>
         <SheetSection title="Open Graph tags" answer={{ text: tagsSet([...OG_TAGS.map((tag) => social[tag]), ogUrl]), status: null }} inline testId="seo-social-og">
           <TagRows tags={OG_TAGS} values={social} ogUrl={ogUrl} />
-          <Sources card={large} testId="seo-social-large-sources" />
+          <Sources card={large} read={read} testId="seo-social-large-sources" />
         </SheetSection>
         <SheetSection title="Twitter card tags" answer={{ text: tagsSet(TWITTER_TAGS.map((tag) => social[tag])), status: null }} inline testId="seo-social-twitter">
           <TagRows tags={TWITTER_TAGS} values={social} />
-          <Sources card={summary} testId="seo-social-summary-sources" />
+          <Sources card={summary} read={read} testId="seo-social-summary-sources" />
         </SheetSection>
       </SheetCard>
       <Flash message={message} testId="seo-social-flash" />

@@ -156,7 +156,8 @@ many visits on many devices), which can be very different. The panel says so und
 - **Counts and sizes say what was measured** (`speed-sizes-say-what-is-known`, `speed-view.test.ts`;
   `speed-rows-say-what-was-measured`, `page-panels.test.ts`): requests of which none reported a size have
   "size unavailable", never `0 B`; a size some of its requests are missing from ends in "+", and so does a
-  count of requests from a log that was full or started late. A request past the itemised ones that reported no size
+  count of requests from a log that was full or started late, of each type and host too, where the ones not itemised are
+  missing as well. A request past the itemised ones that reported no size
   counts as one missing (`overflow.unavailable`); the largest files are the largest of the itemised ones, and say so
   when there are more ("No sizes in the first 1,000 requests"). That goes for the closed rows as for the lists in
   them. The third parties' share of the bytes is of the itemised requests' bytes (the rest have no host) and

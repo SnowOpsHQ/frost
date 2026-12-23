@@ -53,9 +53,16 @@ describe('indexability view helpers', () => {
     expect(robotsRuleText(agent({ groupAgents: [] }), robots())).toMatch(/No group applies/);
     expect(robotsRuleText(agent({ groupAgents: [] }), robots({ outcome: 'unavailable' }))).toMatch(/No robots.txt/);
     expect(robotsRuleText(agent({ allowed: null, groupAgents: [] }), robots({ outcome: 'timeout' }))).toMatch(/could not be read/);
-    expect(robotsGroupText(agent())).toBe('User-agent: * (fallback)');
-    expect(robotsGroupText(agent({ groupAgents: ['a', 'b', 'c', 'd', 'e'], fallback: false }))).toBe('User-agent: a, b, c, +2');
-    expect(robotsGroupText(agent({ groupAgents: [] }))).toBe('No group');
+    expect(robotsGroupText(agent(), robots())).toBe('User-agent: * (fallback)');
+    expect(robotsGroupText(agent({ groupAgents: ['a', 'b', 'c', 'd', 'e'], fallback: false }), robots())).toBe('User-agent: a, b, c, +2');
+    expect(robotsGroupText(agent({ groupAgents: [] }), robots())).toBe('No group');
+    // Of a file that was cut, what is not in it is not in the part read; of one not read, nothing is known.
+    expect(robotsRuleText(agent(), robots({ truncated: true }))).toBe('No rule matches this URL in the part read');
+    expect(robotsRuleText(agent({ groupAgents: [] }), robots({ truncated: true }))).toBe('No group applies in the part read');
+    expect(robotsGroupText(agent({ groupAgents: [] }), robots({ truncated: true }))).toBe('No group in the part read');
+    expect(robotsGroupText(agent({ allowed: null, groupAgents: [] }), robots({ outcome: 'timeout' }))).toBe('Groups not read');
+    expect(robotsGroupText(agent({ allowed: null, groupAgents: [] }), robots({ outcome: 'pending' }))).toBe('Groups not read');
+    expect(robotsGroupText(agent({ groupAgents: [] }), robots({ outcome: 'unavailable' }))).toBe('No group');
     expect(robotsFetchText(robots({ redirects: 1 }))).toBe('Fetched · 200 · 1.3 kB · 1 redirect');
     expect(robotsFetchText(robots({ bytes: 512_000, truncated: true }))).toBe('Fetched · 200 · 512.0 kB (cut at the limit)');
     expect(robotsFetchText(robots({ outcome: 'forbidden', status: 403 }))).toBe('Access denied (no restrictions) · 403');
@@ -155,7 +162,6 @@ describe('indexability view helpers', () => {
     expect(named('ftp://example.com/a.xml', 'ftp://example.com/b.xml')).toBe('robots.txt names 2 sitemaps, none at an address frost can read, so the check tries /sitemap.xml and follows sitemap indexes.');
     expect(named('ftp://example.com/a.xml', 'https://example.com/b.xml')).toBe('robots.txt names 2 sitemaps, 1 of them not at an address frost can read. The check reads the rest and follows sitemap indexes.');
     expect(named('https://example.com/a.xml')).toBe('robots.txt names a sitemap. The check reads it and follows sitemap indexes.');
-    expect(step(report({ robots: robots({ sitemapTotal: 11 }) }), 'sitemap').note).toMatch(/names 11 sitemaps\. The check reads the first 10/);
     // Another crawler's noindex says nothing of the header that was not seen, nor of a tag not read.
     const bing = report({ robotsMeta: [{ name: 'bingbot', content: 'noindex' }] });
     expect(step(bing, 'indexing', unseen)).toMatchObject({ title: 'Indexing not fully known', note: 'noindex for bingbot, but the X-Robots-Tag header was not seen', tone: 'warn' });
@@ -211,6 +217,26 @@ describe('indexability view helpers', () => {
     expect(google(false)).toMatchObject({ value: 'Passed', tone: 'ok' });
     expect(google(true)).toMatchObject({ value: 'Passed before', note: 'Google’s earlier answer. It is being asked again.', tone: 'muted' });
     expect(google(true, null)).toMatchObject({ value: 'Not known', tone: 'muted' });
+  });
+
+  test('index-path-sitemap-plan', () => {
+    const many = (n: number, at = 'https://example.com/') => Array.from({ length: n }, (_, i) => `${at}${i}.xml`);
+    const says = (raws: readonly string[], changes: Partial<RobotsReport> = {}) =>
+      step(report({ robots: robots({ sitemaps: raws.map((raw, i) => ({ raw, url: raw.startsWith('ftp:') ? null : raw, line: i + 1 })), sitemapTotal: raws.length, ...changes }) }), 'sitemap', changes.truncated ? { ...READ, robotsTxt: PART } : READ).note.replace(' and follows sitemap indexes.', '');
+    expect(says(many(10))).toBe('robots.txt names 10 sitemaps. The check reads them');
+    expect(says(many(11))).toBe('robots.txt names 11 sitemaps. The check reads the first 10');
+    expect(says(many(50), { sitemapTotal: 60 })).toBe('robots.txt names 60 sitemaps. The check reads the first 10');
+    // One it passes over first: the ten it reads are not the first ten.
+    expect(says(['ftp://example.com/a.xml', ...many(10)])).toBe('robots.txt names 11 sitemaps, 1 of them not at an address frost can read. The check reads the rest');
+    expect(says(['ftp://example.com/a.xml', ...many(11)])).toBe('robots.txt names 12 sitemaps, 1 of them not at an address frost can read. The check reads 10 of them');
+    // An address past the limit is one it cannot use either.
+    const long = `https://example.com/${'a'.repeat(2_048)}`;
+    expect(says([long])).toBe('robots.txt names a sitemap, but not at an address frost can read, so the check tries /sitemap.xml');
+    // One address named twice is read once.
+    expect(says(['https://example.com/a.xml', 'https://example.com/a.xml#top'])).toBe('robots.txt names 2 sitemaps. The check reads 1 of them, each address once,');
+    // Of a robots.txt that was cut, and of a list longer than is kept, only what was read is known.
+    expect(says(many(2), { truncated: true })).toBe('robots.txt names 2 sitemaps in the part read. The check reads them');
+    expect(says(many(50, 'ftp://example.com/'), { sitemapTotal: 60 })).toBe('robots.txt names 60 sitemaps, none of the first 50 at an address frost can read, so the check tries /sitemap.xml');
   });
 
   test('index-path-sitemap-check', () => {

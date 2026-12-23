@@ -262,7 +262,7 @@ function Fields({ report }: { readonly report: JavascriptComparison }) {
             Different
           </Chip>
         </ChipGroup>
-        {different.length === 0 ? <span className="js-bar-note">{unknown.length === 0 ? 'Same on both sides' : 'No difference in what was read'}</span> : null}
+        {different.length === 0 ? <span className="js-bar-note">{report.status === 'identical' ? 'Same on both sides' : unknown.length === 0 ? 'Every field matches' : 'No field differs in what was read'}</span> : null}
       </div>
       {shown.length === 0 ? (
         <p className="seo-empty-line">{unknown.length === 0 ? 'No field differs.' : 'No field differs in what was read.'}</p>

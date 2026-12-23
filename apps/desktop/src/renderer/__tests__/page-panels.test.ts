@@ -87,6 +87,26 @@ test('images-total-of-a-cut-list', async () => {
   expect(one('seo-images-count-missing-alt').textContent).toBe('None in the first 2');
 });
 
+test('lazy-highlight-reaches-past-the-list', async () => {
+  const eager = { ...IMAGE, loading: null, inFirstViewport: false };
+  const toggles = async (change: Partial<PageSnapshot>, highlight = 'off') => {
+    await show(createElement(Images, { audit: audited(change), tab: { ...TAB, highlight } as TabState }));
+    return all('seo-highlight-lazy-images').length;
+  };
+  // Five hundred eager images, and one more that was not read.
+  const past = { images: Array.from({ length: SNAPSHOT_LIMITS.maxImages }, () => eager), imageTotal: SNAPSHOT_LIMITS.maxImages + 1 };
+  expect(await toggles(past)).toBe(1);
+  expect(one('seo-images-lazy-count').textContent).toBe('0 in the first 500');
+  // None read at all, and with the highlight on.
+  expect(await toggles({ partial: true, images: [], imageTotal: 9 })).toBe(1);
+  expect(one('seo-images-lazy-count').textContent).toBe('Not read');
+  expect(await toggles({ images: [], imageTotal: 0 }, 'lazy-images')).toBe(1);
+  expect(await toggles({ images: [eager], imageTotal: 1 }, 'lazy-images')).toBe(1);
+  // All read, none lazy: nothing to highlight.
+  expect(await toggles({ images: [eager], imageTotal: 1 })).toBe(0);
+  expect(await toggles({ images: [], imageTotal: 0 })).toBe(0);
+});
+
 test('open-image-is-known-by-its-address', async () => {
   const images = ['a', 'b', 'a'].map((name) => ({ ...IMAGE, src: `https://example.com/${name}.png` }));
   const opened = () => host.querySelector('.images-row[data-open="true"] [data-testid="seo-image-src"]')?.textContent;
@@ -214,6 +234,36 @@ test('cut-address-is-not-opened-or-copied: links', async () => {
   // What the check asked for was that start, not the link's address.
   expect(one('seo-link-status').textContent).toBe('404 Broken, for a cut address');
   expect(one('seo-link-status').dataset.tone).toBe('muted');
+});
+
+test('link-markup-not-read-whole', async () => {
+  const cut = { ...LINK, href: 'https://example.com/a', text: '', truncated: true as const };
+  const whole = { ...LINK, href: 'https://example.com/a', text: '' };
+  const audit = audited({ links: [cut, whole], linkTotal: 2 });
+  await showLinks(audit);
+  const rows = () => all('seo-link-row').map((row) => [row.querySelector('.links-text')!.textContent, row.querySelector('[data-testid="seo-link-markup"]')!.textContent]);
+  expect(rows()).toEqual([['No anchor text read', 'Not read whole'], ['No anchor text', 'No text']]);
+  // The one that was opened is still the one, turned round.
+  await click(host.querySelectorAll<HTMLElement>('.links-open')[0]!);
+  await showLinks(audited({ links: [whole, cut], linkTotal: 2 }, 2));
+  expect(host.querySelector('.links-row[data-open="true"]')!.textContent).toContain('Not read whole');
+});
+
+test('empty-filter-is-not-an-empty-page', async () => {
+  const audit = audited({ links: [LINK, { ...LINK, href: 'https://other.example/gone', kind: 'external' }], linkTotal: 2 });
+  const gone = { ...answer(''), url: 'https://other.example/gone', kind: 'broken' as const, status: 404 };
+  for (const [status, words] of [['running', 'No broken links match these filters so far.'], ['done', 'No broken links match these filters.']]) {
+    ran([gone], { status, total: 2 });
+    await showLinks(audit);
+    if (one('seo-links-broken-only').getAttribute('aria-pressed') === 'false') await click(one('seo-links-broken-only'));
+    await click(host.querySelector<HTMLElement>('[data-testid="seo-links-type"][data-type="internal"]')!);
+    expect(one('seo-link-checks-count').textContent).toBe('Broken 1');
+    expect(host.textContent).toContain(words);
+  }
+  // Links the page has and frost read none of are not "no links to check".
+  ran([]);
+  await showLinks(audited({ partial: true, links: [], linkTotal: 40 }));
+  expect(one('seo-link-checks-summary').textContent).toBe('No links checked');
 });
 
 test('broken-highlight-can-be-turned-off', async () => {
@@ -394,6 +444,16 @@ test('cut-address-is-not-opened-or-copied: social', async () => {
   expect(warning.querySelector('[data-testid="seo-url-cut"]')).not.toBeNull();
 });
 
+test('social-cut-images-are-not-the-same', async () => {
+  const same = 'Both cards share the same image.';
+  const both = async (og: string, twitter: string) => {
+    await show(createElement(Social, { audit: social({ 'og:image': og, 'twitter:image': twitter }), tab: TAB }));
+    return host.textContent!.includes(same);
+  };
+  expect(await both('https://example.com/a.png', 'https://example.com/a.png')).toBe(true);
+  expect(await both(CUT, CUT)).toBe(false);
+});
+
 // ---- Schema ----
 
 const structured = (...values: object[]) => values.map((value) => JSON.stringify(value)).map((text) => ({ text, length: text.length }));
@@ -417,6 +477,34 @@ test('schema-words-for-a-part', async () => {
 test('schema-node-without-a-name', async () => {
   await show(schema([{ ...THING, image: { '@type': 'ImageObject' } }]));
   expect(all('seo-entity-name').map((name) => name.textContent)).toEqual(['No name', '']);
+});
+
+test('schema-items-read', async () => {
+  // A list of 1,002 nodes, more than frost reads: what it holds is what was read of it.
+  const list = { '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: Array.from({ length: 1_002 }, (_, i) => ({ '@type': 'ListItem', name: `Tea ${i}` })) };
+  const names = () => all('seo-entity-name').map((name) => name.textContent);
+  await show(schema([{ ...list, itemListElement: ['a', 'b', 'c'] }, { ...THING, name: 'Shop', subjectOf: { '@type': 'ItemList', itemListElement: ['a'] } }]));
+  expect(names()).toEqual(['3 items', 'Shop', '1 item']);
+  await show(schema([{ ...THING, name: 'Shop', subjectOf: list }]));
+  expect(names()[1]).toMatch(/^[\d,]+ items read$/);
+  await click(host.querySelector<HTMLElement>('[data-testid="seo-entity-choose"]')!);
+  expect(one('seo-schema-follow').textContent).toMatch(/[\d,]+ items read$/);
+  await show(schema([THING], { jsonLdTotal: 60 }));
+  expect(names()).toEqual(['No name read']);
+});
+
+test('schema-block-issue-on-its-first-node', async () => {
+  // Nested deeper than frost reads: an issue of the block, which has nodes.
+  let deep: object = { '@type': 'Thing', name: 'Deepest' };
+  for (let i = 0; i < 80; i += 1) deep = { '@type': 'Thing', name: `Level ${i}`, subjectOf: deep };
+  await show(schema([{ ...THING, name: 'Sound' }, { '@context': 'https://schema.org', ...deep }]));
+  expect(one('seo-schema-summary').textContent).toContain('Warnings to review');
+  expect(one('seo-schema-node').dataset.block).toBe('1');
+  const line = host.querySelector<HTMLElement>('.schema-outline [aria-current]')!;
+  expect(line.textContent).toContain('Level 79');
+  expect(line.querySelector('[data-testid="seo-entity-issue-count"]')!.textContent).toBe('1 warning');
+  // Said once in its card.
+  expect(all('seo-entity-issue').filter((row) => row.dataset.ruleId === 'schema-over-limit')).toHaveLength(1);
 });
 
 test('cut-address-is-not-opened-or-copied: schema', async () => {

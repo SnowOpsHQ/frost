@@ -227,9 +227,16 @@ export function requestWords({ requests, largest, thirdParty }: Pick<SpeedSummar
   };
 }
 
+/** The requests of one type, or to one host, and their bytes; "+" when some that may be of it are not among the itemised. */
+export function rowWords(row: Pick<SpeedSummary['byType'][number], 'requests' | 'weight' | 'unavailable'>, { notItemised }: Pick<SpeedSummary['requests'], 'notItemised'>, counted: boolean): { readonly count: string; readonly weight: string } {
+  const missed = counted && notItemised === 0 ? '' : '+';
+  const weight = sizeText(row.weight, row.requests, row.unavailable);
+  return { count: `${formatCount(row.requests)}${missed}`, weight: weight === SIZE_UNAVAILABLE_LABEL || weight.endsWith('+') ? weight : `${weight}${missed}` };
+}
+
 /** Why no file is listed as the largest: only the itemised requests are known one by one. */
-export function largestNone(requests: SpeedSummary['requests']): string {
-  return requests.notItemised > 0 ? `No sizes in ${firstRequests(requests.itemised)}.` : 'No request reported a size.';
+export function largestNone(requests: SpeedSummary['requests'], counted = true): string {
+  return requests.notItemised > 0 ? `No sizes in ${firstRequests(requests.itemised)}.` : `No request ${counted ? '' : 'seen '}reported a size.`;
 }
 
 /** The third parties' share of the itemised requests and of their bytes, and what each is a share of. `bytes`: `null` with no size known. */

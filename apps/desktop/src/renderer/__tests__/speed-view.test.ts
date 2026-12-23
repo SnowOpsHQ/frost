@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Finding, NavigationReport, SeoAudit, SpeedReport, VitalReading } from '@app/seo-core';
 import { INP_HINT, LOADED_HIDDEN_HINT, NAVIGATION_PHASE_MIN_WIDTH, SPEED_SOURCE_LABELS, WAYLAND_HINT, WAYLAND_PAINT_NOTE } from '@app/specs/seo-speed.spec';
-import { agoText, largestNone, barWidth, loadTimeline, meterGeometry, missingVitalText, speedNotes, openableResource, requestWords, shareText, shownSpeed, sizeText, thirdPartyShare, speedIssues, speedIssuesAnswer, speedVerdict, waterfall } from '../speed-view';
+import { agoText, largestNone, barWidth, loadTimeline, meterGeometry, missingVitalText, speedNotes, openableResource, requestWords, shareText, shownSpeed, sizeText, thirdPartyShare, rowWords, speedIssues, speedIssuesAnswer, speedVerdict, waterfall } from '../speed-view';
 
 const finding = (ruleId: string, severity: Finding['severity']): Finding => ({ ruleId: ruleId as Finding['ruleId'], category: 'performance', severity, title: ruleId, why: '', fix: '', details: { facts: [], samples: [] } });
 
@@ -227,6 +227,13 @@ describe('speed view helpers', () => {
     expect(of({ total: 1_001, itemised: 1_000, notItemised: 1 })).toMatchObject({ largest: '3 in the first 1,000 requests' });
     expect(largestNone({ ...requests, notItemised: 1, itemised: 1_000 })).toBe('No sizes in the first 1,000 requests.');
     expect(largestNone(requests)).toBe('No request reported a size.');
+    expect(largestNone(requests, false)).toBe('No request seen reported a size.');
+    // Each type's row, and each host's: a floor too, when requests are missing from the list.
+    const row = { requests: 2, weight: 500, unavailable: 0 };
+    expect(rowWords(row, requests, true)).toEqual({ count: '2', weight: '500 B' });
+    expect(rowWords(row, requests, false)).toEqual({ count: '2+', weight: '500 B+' });
+    expect(rowWords({ requests: 0, weight: 0, unavailable: 0 }, { ...requests, notItemised: 1 }, true)).toEqual({ count: '0+', weight: '0 B+' });
+    expect(rowWords({ ...row, weight: 0, unavailable: 2 }, requests, false)).toEqual({ count: '2+', weight: 'size unavailable' });
     // The browser's log was full, or began late.
     expect(of({}, false)).toMatchObject({ count: '10+', weight: '1.0 kB+', hosts: '4+' });
 

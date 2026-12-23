@@ -215,6 +215,8 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
   const others = otherImageFindings(audit.findings);
   const fix = named.length > 0 && check !== null ? imageCheckRule(check) : null;
   const lazy = list.filter(isLazy).length;
+  // The highlighter looks for itself: at the images past the list too, and on until it is turned off.
+  const highlight = lazy > 0 || reading.read !== 'full' || tab.highlight === 'lazy-images';
   const shown = named.length + rest.length;
   const row = (lead: ImageCheck | null) => (entry: Entry) => (
     <ImageRow key={`${tab.id}:${audit.takenAt}:${entry.index}`} {...entry} audit={audit} lead={lead} open={openRow === entry.id} onToggle={setOpenRow} tabId={tab.id} flash={flash} />
@@ -263,39 +265,42 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
         </section>
       ) : null}
 
-      {list.length > 0 ? (
+      {list.length > 0 || highlight ? (
         <section className="seo-section">
           <header className="seo-section-head">
             <h3 className="seo-section-title">Checks</h3>
           </header>
           <ul className="images-checks" aria-label="Show images by check">
-            <li>
-              <button type="button" className="images-check" data-testid="seo-images-filter" data-filter="all" aria-pressed={filter === 'all'} onClick={() => choose('all')}>
-                <span>All images</span>
-                <span className="images-result" data-testid="seo-images-total-count">
-                  {formatCount(list.length)}
-                  {page.images.total > list.length ? ` of ${formatCount(page.images.total)}` : null}
-                </span>
-              </button>
-            </li>
-            {IMAGE_CHECKS.map((value) => (
-              <li key={value}>
-                <button type="button" className="images-check" data-testid="seo-images-filter" data-filter={value} aria-pressed={filter === value} onClick={() => choose(value)}>
-                  <StatusMark status={imageCheckStatus(list, value, reading)} />
-                  <span>{imageCheckWords(value).label}</span>
-                  <span className="images-result" data-testid={`seo-images-count-${value}`}>
-                    {imageCheckResult(page, value, reading)}
-                  </span>
-                </button>
-              </li>
-            ))}
+            {list.length === 0 ? null : (
+              <>
+                <li>
+                  <button type="button" className="images-check" data-testid="seo-images-filter" data-filter="all" aria-pressed={filter === 'all'} onClick={() => choose('all')}>
+                    <span>All images</span>
+                    <span className="images-result" data-testid="seo-images-total-count">
+                      {formatCount(list.length)}
+                      {page.images.total > list.length ? ` of ${formatCount(page.images.total)}` : null}
+                    </span>
+                  </button>
+                </li>
+                {IMAGE_CHECKS.map((value) => (
+                  <li key={value}>
+                    <button type="button" className="images-check" data-testid="seo-images-filter" data-filter={value} aria-pressed={filter === value} onClick={() => choose(value)}>
+                      <StatusMark status={imageCheckStatus(list, value, reading)} />
+                      <span>{imageCheckWords(value).label}</span>
+                      <span className="images-result" data-testid={`seo-images-count-${value}`}>
+                        {imageCheckResult(page, value, reading)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </>
+            )}
             <li className="images-lazy">
               <span>Lazy-loaded images</span>
               <span className="images-result" data-testid="seo-images-lazy-count">
-                {formatCount(lazy)}
-                {readScope(reading, list.length, page.images.total)}
+                {list.length === 0 && page.images.total > 0 ? 'Not read' : `${formatCount(lazy)}${readScope(reading, list.length, page.images.total)}`}
               </span>
-              {lazy > 0 || tab.highlight === 'lazy-images' ? (
+              {highlight ? (
                 <span className="sheet-icon-actions">
                   <HighlightToggle tab={tab} mode="lazy-images" label={<span className="visually-hidden">Highlight lazy images on page</span>} testId="seo-highlight-lazy-images" />
                 </span>

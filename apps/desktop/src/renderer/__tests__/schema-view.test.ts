@@ -2,7 +2,7 @@
 // Acceptance: specs/seo-schema.feature.md (Renderer helpers)
 import { describe, expect, test } from 'vitest';
 import { analyseSchema, type SchemaBlock, type SchemaEntity, type SchemaIssue, type SchemaReport } from '@app/seo-core';
-import { choiceId, choiceOf, optionalProperties, outlineLimit, schemaOutline, schemaVerdict, worstLine, type OutlineNode } from '../schema-view';
+import { choiceId, choiceOf, lineIssues, optionalProperties, outlineLimit, schemaOutline, schemaVerdict, worstLine, type OutlineNode } from '../schema-view';
 
 const node = (key: number, changes: Partial<SchemaEntity> = {}, held: SchemaEntity[] = []): SchemaEntity => ({
   key,
@@ -110,6 +110,34 @@ describe('schema view', () => {
     let deep = node(0, { types: ['Thing'], properties: [text('name', 'x'.repeat(5_000))] });
     for (let key = 1; key < 40; key += 1) deep = node(key, { types: ['Thing'], properties: [holds('subjectOf', deep)] });
     expect(choiceId(page(deep), { entity: 0 })!.length).toBeLessThan(200);
+  });
+
+  test('schema-choice-is-known-by-its-block', () => {
+    /** The node `key` of these blocks as they are numbered turned round. */
+    const turned = (blocks: readonly string[], key: number) => {
+      const of = (texts: readonly string[]) => analyseSchema({ jsonLd: texts.map((text) => ({ text, length: text.length })), jsonLdTotal: texts.length, microdata: [], microdataTotal: 0, rdfa: [], rdfaTotal: 0, partial: false } as unknown as Parameters<typeof analyseSchema>[0]);
+      return choiceOf(of([...blocks].reverse()), choiceId(of(blocks), { entity: key })!);
+    };
+    const X = { '@type': 'Thing', name: 'X' };
+    // The same node in two blocks: only their text differs.
+    expect(turned([JSON.stringify({ '@context': 'https://schema.org', ...X }), JSON.stringify(X)], 1)).toEqual({ entity: 0 });
+    expect(turned([JSON.stringify({ '@context': 'https://schema.org', ...X }), JSON.stringify(X)], 0)).toEqual({ entity: 1 });
+    // The same text, of another type; and one that was cut there.
+    const value = (key: number, changes: object) => node(key, { types: ['Offer'], block: null, syntax: 'microdata', properties: [{ name: 'price', values: [{ kind: 'text', text: '5', length: 1, json: 'string', ...changes }] }] });
+    for (const changes of [{ json: 'number' }, { cut: true }]) {
+      const before = report({ entities: [value(0, {}), value(1, changes)], entityCount: 2 });
+      const after = report({ entities: [value(0, changes), value(1, {})], entityCount: 2 });
+      expect(choiceOf(after, choiceId(before, { entity: 1 })!), JSON.stringify(changes)).toEqual({ entity: 0 });
+    }
+  });
+
+  test('schema-block-issue-on-its-first-node', () => {
+    // Block 2 was read in part: its one node is the line that says so, and the worst of the page.
+    const issues = [issue({ entity: 3 }), issue({ ruleId: 'schema-over-limit', severity: 'warning', block: 2 }), issue({ ruleId: 'schema-json-invalid', severity: 'warning', block: 1 })];
+    expect(worstLine({ ...PAGE, blocks: [block(0), block(2)], blockTotal: 2, issues: issues.slice(0, 2) })).toEqual({ entity: 5 });
+    const lines = lineIssues({ ...PAGE, issues });
+    expect([...lines.nodes].map(([key, mine]) => [key, mine.map((one) => one.ruleId)])).toEqual([[3, ['schema-recommended-missing']], [5, ['schema-over-limit']]]);
+    expect([...lines.blocks].map(([index, mine]) => [index, mine.map((one) => one.ruleId)])).toEqual([[1, ['schema-json-invalid']]]);
   });
 
   test('schema-optional-properties', () => {

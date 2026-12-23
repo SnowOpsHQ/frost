@@ -6,7 +6,7 @@ import { SEO_RULE_SPECS, SEO_SEVERITIES, type SeoSeverity } from '@app/specs/seo
 import { ChevronIcon, CopyIcon, OpenTabIcon, RefIcon, SchemaArt } from '../../icons';
 import { actions } from '../../ipc';
 import { useFocusFallback } from '../../hooks/usePanelParts';
-import { choiceId, choiceOf, nodeIds, optionalProperties, outlineLimit, schemaOutline, schemaVerdict, worstLine, type OutlineNode, type SchemaChoice } from '../../schema-view';
+import { choiceId, choiceOf, lineIssues, nodeIds, optionalProperties, outlineLimit, schemaOutline, schemaVerdict, worstLine, type OutlineNode, type SchemaChoice } from '../../schema-view';
 import { entityIndex, errorExcerpt, firstShown, formatCount, moreShown, openProblem, schemaTypeSummary, UNTYPED_LABEL } from '../../seo-view';
 import { StatusMark } from '../StatusMark';
 import { auditRef, Flash, PanelIssues, useFlash } from './actions';
@@ -55,12 +55,12 @@ function nameOf(entity: SchemaEntity): string | null {
   return entity.id;
 }
 
-/** What an outline line says beside the type: the name, else how many items a list holds. */
-function labelOf(entity: SchemaEntity): string {
+/** What an outline line says beside the type: the name, else how many items a list holds, or how many were read (`whole`: all were). */
+function labelOf(entity: SchemaEntity, whole: boolean): string {
   const name = nameOf(entity);
   if (name !== null) return name;
   const items = entity.properties.find((property) => property.name === 'itemListElement')?.values.length ?? 0;
-  return items > 0 ? plural(items, 'item', 'items') : '';
+  return items > 0 ? `${plural(items, 'item', 'items')}${whole ? '' : ' read'}` : '';
 }
 
 const typesOf = (entity: SchemaEntity): string => entity.types.join(', ') || UNTYPED_LABEL;
@@ -151,8 +151,8 @@ function TextValue({ property, value, cut = value.cut === true || value.length >
 
 /** A node a field holds, or points at by `@id`: a button that chooses it. */
 function NodeValue({ entity }: { readonly entity: SchemaEntity }) {
-  const { follow } = useNodes();
-  const label = labelOf(entity);
+  const { follow, whole } = useNodes();
+  const label = labelOf(entity, whole);
   return (
     <button type="button" className="schema-follow" data-testid="seo-schema-follow" data-target={entity.key} onClick={() => follow(entity.key)}>
       <strong>
@@ -207,7 +207,7 @@ function Fields({ id, entity, optional }: { /** What names the node in any audit
           <div key={i} className="schema-field" data-testid="seo-prop" data-name={property.name}>
             <dt className="seo-mono">
               <PageText value={property.name} />
-              {property.values.length > 1 ? <span className="schema-field-count">{formatCount(property.values.length)}</span> : null}
+              {property.values.length > 1 ? <span className="schema-field-count">{formatCount(property.values.length)}{whole ? '' : ' read'}</span> : null}
             </dt>
             <PropValues id={`schema-values:${id}:${i}:${property.name}`} name={property.name} values={property.values} />
           </div>
@@ -294,6 +294,7 @@ function LineTag({ issues }: { readonly issues: readonly SchemaIssue[] }) {
 }
 
 interface OutlineProps {
+  /** What each line speaks for (`lineIssues`). */
   readonly issues: ReadonlyMap<number, readonly SchemaIssue[]>;
   readonly index: ReadonlyMap<number, SchemaEntity>;
   readonly chosen: number | null;
@@ -301,6 +302,7 @@ interface OutlineProps {
 }
 
 function Branch({ nodes, depth, ...outline }: OutlineProps & { readonly nodes: readonly OutlineNode[]; readonly depth: number }) {
+  const { whole } = useNodes();
   if (nodes.length === 0) return null;
   return (
     <ul className="schema-branch" data-nested={depth > 0 && depth <= DEEPEST_INDENT}>
@@ -308,7 +310,7 @@ function Branch({ nodes, depth, ...outline }: OutlineProps & { readonly nodes: r
         const mine = outline.issues.get(entity.key) ?? [];
         // A node describing part of a typed one (the same @id) is shown as adding to it.
         const extended = entity.extends === null ? undefined : outline.index.get(entity.extends);
-        const label = labelOf(entity) || (extended ? labelOf(extended) : entity.topLevel ? 'No name' : '');
+        const label = labelOf(entity, whole) || (extended ? labelOf(extended, whole) : entity.topLevel ? (whole ? 'No name' : 'No name read') : '');
         return (
           <li key={entity.key} data-testid="seo-entity" data-key={entity.key} data-types={entity.types.join(' ')} data-extends={entity.extends ?? undefined} data-syntax={entity.syntax} data-top={entity.topLevel} data-status={SEO_SEVERITIES.find((severity) => mine.some((issue) => issue.severity === severity)) ?? 'pass'}>
             <button type="button" className="schema-line" data-testid="seo-entity-choose" aria-current={outline.chosen === entity.key || undefined} onClick={() => outline.choose(entity.key)}>
@@ -339,6 +341,7 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
     }
     return { index: entityIndex(report.entities), issues: byNode };
   }, [report]);
+  const speaks = useMemo(() => lineIssues(report), [report]);
   const ids = useMemo(() => nodeIds(report), [report]);
   const [limit, setLimit] = useKept<number>('schema-outline', SCHEMA_PANEL_LIMITS.outlineShown);
   const start = useMemo(() => worstLine(report), [report]);
@@ -421,10 +424,10 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
                   <button type="button" className="schema-line" data-testid="seo-schema-choose-block" aria-current={(choice && 'block' in choice && choice.block === group.block.index) || undefined} onClick={() => choose({ block: group.block!.index })}>
                     <span className="schema-type">Block {formatCount(group.block.index + 1)}</span>
                     <span className="schema-name">{group.block.status === 'valid' ? (whole ? 'No nodes in it' : 'No nodes read in it') : BLOCK_STATUS_LABEL[group.block.status]}</span>
-                    <LineTag issues={report.issues.filter((issue) => issue.block === group.block!.index && issue.entity === null)} />
+                    <LineTag issues={speaks.blocks.get(group.block.index) ?? []} />
                   </button>
                 ) : null}
-                <Branch nodes={group.nodes} depth={0} issues={issues} index={index} chosen={entity?.key ?? null} choose={(key) => choose({ entity: key })} />
+                <Branch nodes={group.nodes} depth={0} issues={speaks.nodes} index={index} chosen={entity?.key ?? null} choose={(key) => choose({ entity: key })} />
               </li>
             ))}
           </ul>

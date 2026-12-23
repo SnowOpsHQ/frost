@@ -16,6 +16,11 @@ describe('social view', () => {
     expect(borrowedLine('Twitter', card('og', 'page', 'none'), 'twitter')).toBe('The Twitter card takes its title from Open Graph, and its description from the page. It has no image.');
     expect(borrowedLine('Open Graph', card('og', 'none', 'none'), 'og')).toBe('The Open Graph card has no description or image.');
     expect(borrowedLine('Open Graph', card('og', 'og', 'og'), 'og')).toBeNull();
+    // A page read in part may have the title or description the card would take from it.
+    const unread = { title: false, description: false };
+    expect(borrowedLine('Open Graph', card('none', 'og', 'og'), 'og', unread)).toBe('The Open Graph card’s title is not known: the page’s was not read.');
+    expect(borrowedLine('Twitter', card('none', 'none', 'none'), 'twitter', unread)).toBe('The Twitter card has no image. Its title and description are not known: the page’s were not read.');
+    expect(borrowedLine('Twitter', card('og', 'none', 'og'), 'twitter', unread)).toBe('The Twitter card takes its title and image from Open Graph. Its description is not known: the page’s was not read.');
   });
 
   test('social-warning-fits-the-value', () => {

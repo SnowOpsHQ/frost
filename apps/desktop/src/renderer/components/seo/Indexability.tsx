@@ -314,7 +314,7 @@ function RobotsCard({ robots, flash }: { readonly robots: RobotsReport | null; r
                 <span className="seo-robots-agent-name">{verdict.agent === '*' ? 'Other crawlers (*)' : verdict.agent}</span>
                 <Pill tone={label.tone}>{label.label}</Pill>
                 <PageText value={robotsRuleText(verdict, robots)} className="seo-mono seo-robots-rule" testId="seo-index-robots-rule" />
-                <PageText value={robotsGroupText(verdict)} className="seo-robots-group" />
+                <PageText value={robotsGroupText(verdict, robots)} className="seo-robots-group" />
               </li>
             );
           })}

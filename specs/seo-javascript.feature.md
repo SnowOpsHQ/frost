@@ -232,6 +232,8 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
 - **Scenario: js-totals-of-both-sides** — 100 and 103 words match and both show; no images on either side is 0.
 - **Scenario: js-part-claims-no-match** — with the served HTML cut: "Not read" and not "Not set", no "Same on both sides", no
   "Added by JavaScript"; with only the headings cut, the other fields keep their marks.
+- **Scenario: js-same-only-when-identical** — "Same on both sides" is for the comparison (`identical`), not for its fields:
+  with links added and removed, or not all read, and every field alike, the bar says that every field matches.
 - **Scenario: js-cut-value-is-no-match** — two titles the same up to the limit have an empty mark and are not counted as a match.
 - **Scenario: js-distinct-addresses-past-the-list** — 1,001 links on both sides: "1,000+ different web addresses" and that
   there may be differences, though none was found.

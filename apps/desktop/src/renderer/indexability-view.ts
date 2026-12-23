@@ -1,5 +1,5 @@
-import { formatBytes, urlMayBeCut, type AuditCoverage, type CanonicalReport, type HreflangEntry, type HttpReport, type IndexabilityReport, type Reading, type RobotsAgentVerdict, type RobotsReport, type SeoAudit } from '@app/seo-core';
-import { SITEMAP_LIMITS, type SitemapRunState } from '@app/specs/seo-checks.spec';
+import { formatBytes, sitemapPlan, urlMayBeCut, type AuditCoverage, type CanonicalReport, type HreflangEntry, type HttpReport, type IndexabilityReport, type Reading, type RobotsAgentVerdict, type RobotsReport, type SeoAudit } from '@app/seo-core';
+import type { SitemapRunState } from '@app/specs/seo-checks.spec';
 import { NOINDEX_VERDICT_NAMES, ROBOTS_ALLOW_ALL_OUTCOMES, ROBOTS_OUTCOME_LABELS, type IndexabilityVerdict, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 import { sitemapAnswer } from './checks-view';
 import { formatCount } from './seo-view';
@@ -82,18 +82,18 @@ export function robotsVerdictLabel(verdict: Pick<RobotsAgentVerdict, 'allowed'>,
 }
 
 /** Which rule decided (`Line 4 · Disallow: /x`), or why none did. */
-export function robotsRuleText(verdict: RobotsAgentVerdict, robots: Pick<RobotsReport, 'outcome'>): string {
+export function robotsRuleText(verdict: RobotsAgentVerdict, robots: Pick<RobotsReport, 'outcome' | 'truncated'>): string {
   if (verdict.rule) return `Line ${formatCount(verdict.rule.line)} · ${verdict.rule.allow ? 'Allow' : 'Disallow'}: ${verdict.rule.raw}`;
   if (robots.outcome === 'pending') return 'Waiting for robots.txt';
   if (ALLOW_ALL.has(robots.outcome)) return 'No robots.txt: everything may be crawled';
   if (robots.outcome !== 'ok') return 'robots.txt could not be read: crawlers assume everything is blocked';
-  if (verdict.groupAgents.length === 0) return 'No group applies: everything may be crawled';
-  return 'No rule matches this URL';
+  if (verdict.groupAgents.length === 0) return robots.truncated ? 'No group applies in the part read' : 'No group applies: everything may be crawled';
+  return `No rule matches this URL${robots.truncated ? ' in the part read' : ''}`;
 }
 
 /** Which group a crawler follows (`User-agent: *`), or that it follows none. */
-export function robotsGroupText(verdict: RobotsAgentVerdict): string {
-  if (verdict.groupAgents.length === 0) return 'No group';
+export function robotsGroupText(verdict: RobotsAgentVerdict, robots: Pick<RobotsReport, 'outcome' | 'truncated'>): string {
+  if (verdict.groupAgents.length === 0) return robots.outcome !== 'ok' && !ALLOW_ALL.has(robots.outcome) ? 'Groups not read' : robots.truncated ? 'No group in the part read' : 'No group';
   const agents = verdict.groupAgents.length > 3 ? [...verdict.groupAgents.slice(0, 3), `+${verdict.groupAgents.length - 3}`] : verdict.groupAgents;
   return `User-agent: ${agents.join(', ')}${verdict.fallback ? ' (fallback)' : ''}`;
 }
@@ -222,15 +222,23 @@ function canonicalStep(canonical: CanonicalReport, read: PathReadings): Omit<Pat
   return { title: 'Canonical is this page', value: 'Self', note: `The ${from} points to this URL`, tone: 'ok' };
 }
 
+/** The sitemaps robots.txt names and which of them the check reads, by the plan it runs (`sitemapPlan`). */
+function namedSitemaps(robots: RobotsReport): string {
+  const { sitemaps, sitemapTotal: total } = robots;
+  const { sources, over, unusable } = sitemapPlan(sitemaps.map((sitemap) => sitemap.raw), robots.finalUrl ?? robots.url);
+  const listed = sitemaps.length === total;
+  const names = `robots.txt names ${total === 1 ? 'a sitemap' : `${formatCount(total)} sitemaps`}${robots.truncated ? ' in the part read' : ''}`;
+  if (sources.length === 0) return `${names}, ${total === 1 ? 'but not' : listed ? 'none' : `none of the first ${formatCount(sitemaps.length)}`} at an address frost can read, so the check tries /sitemap.xml and follows sitemap indexes.`;
+  const twice = sitemaps.length - unusable - over - sources.length;
+  const count = formatCount(sources.length);
+  const reads = twice > 0 ? `${count} of them, each address once,` : unusable > 0 ? (listed && over === 0 ? 'the rest' : `${count} of them`) : over > 0 || !listed ? `the first ${count}` : total === 1 ? 'it' : 'them';
+  return `${names}${unusable > 0 && listed ? `, ${formatCount(unusable)} of them not at an address frost can read` : ''}. The check reads ${reads} and follows sitemap indexes.`;
+}
+
 function sitemapStep(robots: RobotsReport | null, run: SitemapRunState, read: PathReadings): Omit<PathStep, 'id'> {
-  // Named, but not at an http(s) address: the check has nothing there to read.
-  const unread = robots?.sitemaps.filter((sitemap) => sitemap.url === null).length ?? 0;
   const note = !robots || robots.outcome === 'pending' ? 'No sitemap declaration read yet. The check tries /sitemap.xml and follows sitemap indexes.'
     : read.robotsTxt.read === 'none' ? 'robots.txt could not be read, so frost does not know which sitemaps it names. The check tries /sitemap.xml and follows sitemap indexes.'
-    : unread > 0 && unread === robots.sitemapTotal ? `robots.txt names ${unread === 1 ? 'a sitemap, but not' : `${formatCount(unread)} sitemaps, none`} at an address frost can read, so the check tries /sitemap.xml and follows sitemap indexes.`
-    : unread > 0 && robots.sitemapTotal <= SITEMAP_LIMITS.maxSources ? `robots.txt names ${formatCount(robots.sitemapTotal)} sitemaps, ${formatCount(unread)} of them not at an address frost can read. The check reads the rest and follows sitemap indexes.`
-    : robots.sitemapTotal > SITEMAP_LIMITS.maxSources ? `robots.txt names ${formatCount(robots.sitemapTotal)} sitemaps. The check reads the first ${formatCount(SITEMAP_LIMITS.maxSources)} and follows sitemap indexes.`
-    : robots.sitemapTotal > 0 ? `robots.txt names ${robots.sitemapTotal === 1 ? 'a sitemap' : `${formatCount(robots.sitemapTotal)} sitemaps`}. The check reads ${robots.sitemapTotal === 1 ? 'it' : 'them'} and follows sitemap indexes.`
+    : robots.sitemapTotal > 0 ? namedSitemaps(robots)
     : `${robots.outcome !== 'ok' ? 'No sitemap is declared' : robots.truncated ? 'robots.txt has no Sitemap line in the part read' : 'robots.txt has no Sitemap line'}, so the check tries /sitemap.xml and follows sitemap indexes.`;
   return { ...sitemapAnswer(run), note };
 }

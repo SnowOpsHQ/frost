@@ -35,8 +35,8 @@ function digest(text: string): string {
 
 /**
  * What names each node in any audit of the page (its key is only its place in one): its `@id`, else all
- * it says with the nodes in it; when several share that, what they say, then the nodes they are in; and
- * for those alike in all of it, which of them it is.
+ * it says with the nodes in it; when several share that, what they say, then the nodes they are in, then
+ * the block they are in; and for those alike in all of it, which of them it is.
  */
 export function nodeIds(report: SchemaReport): ReadonlyMap<number, string> {
   const keys: number[] = [];
@@ -45,16 +45,17 @@ export function nodeIds(report: SchemaReport): ReadonlyMap<number, string> {
   const content = (entity: SchemaEntity): string => {
     const known = contents.get(entity.key);
     if (known !== undefined) return known;
-    const says = entity.properties.map(({ name, values }) => [name, ...values.map((value) => (value.kind === 'text' ? ['text', value.text, value.length] : value.kind === 'ref' ? ['ref', value.id] : ['node', content(value.entity)]))]);
+    const says = entity.properties.map(({ name, values }) => [name, ...values.map((value) => (value.kind === 'text' ? ['text', value.text, value.length, value.json, value.cut === true] : value.kind === 'ref' ? ['ref', value.id] : ['node', content(value.entity)]))]);
     const own = digest(JSON.stringify([entity.syntax, entity.types, entity.id, says]));
     contents.set(entity.key, own);
     return own;
   };
+  const blocks = new Map(report.blocks.map((block) => [block.index, digest(`${block.length}:${block.text}`)]));
   const walk = (entities: readonly SchemaEntity[], within: string) => {
     for (const entity of entities) {
       const says = content(entity);
       keys.push(entity.key);
-      rows.push([JSON.stringify([entity.syntax, entity.types, entity.id ?? says]), says, within]);
+      rows.push([JSON.stringify([entity.syntax, entity.types, entity.id ?? says]), says, within, (entity.block === null ? undefined : blocks.get(entity.block)) ?? '']);
       const inside = digest(`${within} ${says}`);
       for (const property of entity.properties) {
         for (const value of property.values) if (value.kind === 'entity') walk([value.entity], `${inside} ${property.name}`);
@@ -137,26 +138,41 @@ export function outlineLimit(report: SchemaReport, limit: number, choice: Schema
   return listed && place > limit ? limit + Math.ceil((place - limit) / step) * step : limit;
 }
 
+/** The issues each outline line speaks for: a node its own, and the first of a block those of the whole block; a block with no node its own. */
+export function lineIssues(report: SchemaReport): { readonly nodes: ReadonlyMap<number, readonly SchemaIssue[]>; readonly blocks: ReadonlyMap<number, readonly SchemaIssue[]> } {
+  const nodes = new Map<number, SchemaIssue[]>();
+  const blocks = new Map<number, SchemaIssue[]>();
+  const firsts = new Map<number, number>();
+  for (const { syntax, block, key } of report.entities) if (syntax === 'json-ld' && block !== null && !firsts.has(block)) firsts.set(block, key);
+  const add = (lines: Map<number, SchemaIssue[]>, line: number, issue: SchemaIssue) => {
+    const mine = lines.get(line);
+    if (mine) mine.push(issue);
+    else lines.set(line, [issue]);
+  };
+  for (const issue of report.issues) {
+    const node = issue.entity ?? (issue.block === null ? undefined : firsts.get(issue.block));
+    if (node !== undefined) add(nodes, node, issue);
+    else if (issue.block !== null) add(blocks, issue.block, issue);
+  }
+  return { nodes, blocks };
+}
+
 /** The first line of the whole report with the worst issue, else its first; `null` with none. */
 export function worstLine(report: SchemaReport): SchemaChoice | null {
-  const ranks = new Map<string, number>();
-  for (const { entity, block, severity } of report.issues) {
-    const line = entity === null ? `block ${block}` : `node ${entity}`;
-    ranks.set(line, Math.min(ranks.get(line) ?? Infinity, SEO_SEVERITIES.indexOf(severity)));
-  }
-  const rank = (line: string) => ranks.get(line) ?? SEO_SEVERITIES.length;
+  const lines = lineIssues(report);
+  const rank = (issues: readonly SchemaIssue[] = []) => Math.min(SEO_SEVERITIES.length, ...issues.map(({ severity }) => SEO_SEVERITIES.indexOf(severity)));
   let best: { choice: SchemaChoice; rank: number } | null = null;
   const consider = (choice: SchemaChoice, at: number) => {
     if (best === null || at < best.rank) best = { choice, rank: at };
   };
   const walk = (nodes: readonly OutlineNode[]) => {
     for (const { entity, children } of nodes) {
-      consider({ entity: entity.key }, rank(`node ${entity.key}`));
+      consider({ entity: entity.key }, rank(lines.nodes.get(entity.key)));
       walk(children);
     }
   };
   for (const { block, nodes } of schemaOutline(report, Infinity).groups) {
-    if (nodes.length === 0 && block) consider({ block: block.index }, rank(`block ${block.index}`));
+    if (nodes.length === 0 && block) consider({ block: block.index }, rank(lines.blocks.get(block.index)));
     walk(nodes);
   }
   return (best as { choice: SchemaChoice } | null)?.choice ?? null;

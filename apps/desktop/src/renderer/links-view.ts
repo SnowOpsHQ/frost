@@ -37,11 +37,12 @@ export function linkPath(href: string): string | null {
   return url ? `${url.pathname}${url.search}${url.hash}` : href || null;
 }
 
-/** What frost's markup rules (`links-empty-anchor`, `links-javascript-href`) say about this one link. */
+/** What frost's markup rules (`links-empty-anchor`, `links-javascript-href`) say about this one link: of one not read to its end only what was seen. */
 export function linkMarkup(link: PageLink): { readonly status: StatusMarkStatus; readonly text: string } {
-  const faults = [link.text === '' ? 'No text' : '', link.scheme === 'javascript:' ? 'Script URL' : ''].filter(Boolean);
+  const faults = [link.text === '' && !link.truncated ? 'No text' : '', link.scheme === 'javascript:' ? 'Script URL' : ''].filter(Boolean);
   if (faults.length > 0) return { status: 'warning', text: faults.join(', ').replace(', S', ', s') };
-  return link.href === '' ? { status: 'unchecked', text: 'No URL' } : { status: 'pass', text: 'OK' };
+  if (link.href === '') return { status: 'unchecked', text: 'No URL' };
+  return link.truncated ? { status: 'unchecked', text: 'Not read whole' } : { status: 'pass', text: 'OK' };
 }
 
 /** `partial`: the page was read in part, so it may have more. How many web targets a check would ask (each once, as `planLinks` does), before one ran. */

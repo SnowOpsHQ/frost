@@ -26,7 +26,7 @@ import { useNow } from '../../hooks/useNow';
 import { useFocusFallback } from '../../hooks/usePanelParts';
 import { useSpeed } from '../../hooks/useSpeed';
 import { formatCount, rowIds } from '../../seo-view';
-import { agoText, barWidth, largestNone, loadTimeline, meterGeometry, missingVitalText, openableResource, PHASE_LABELS, requestWords, shownSpeed, sizeText, speedIssues, speedIssuesAnswer, speedNotes, speedVerdict, thirdPartyShare, vitalsMeasured, waterfall, type RequestWords } from '../../speed-view';
+import { agoText, barWidth, largestNone, loadTimeline, meterGeometry, missingVitalText, openableResource, PHASE_LABELS, requestWords, shownSpeed, sizeText, speedIssues, speedIssuesAnswer, speedNotes, speedVerdict, thirdPartyShare, rowWords, vitalsMeasured, waterfall, type RequestWords } from '../../speed-view';
 import type { SpeedPollState } from '../../speed-poller';
 import { auditRef, Flash, useFlash } from './actions';
 import { Issue } from './Overview';
@@ -269,7 +269,7 @@ function NavigationCard({ nav }: { readonly nav: NavigationReport | null }) {
   );
 }
 
-function ResourcesCard({ report, words }: { readonly report: SpeedReport; readonly words: RequestWords }) {
+function ResourcesCard({ report, words, counted }: { readonly report: SpeedReport; readonly words: RequestWords; readonly counted: boolean }) {
   const max = Math.max(1, ...report.byType.map((b) => b.weight));
   const { requests } = report;
   return (
@@ -291,15 +291,15 @@ function ResourcesCard({ report, words }: { readonly report: SpeedReport; readon
         </div>
       </dl>
       <ul className="seo-speed-types" data-testid="seo-speed-breakdown">
-        {report.byType.map((type) => (
+        {report.byType.map((type) => ({ type, own: rowWords(type, requests, counted) })).map(({ type, own }) => (
           <li key={type.type} className="seo-speed-type" data-testid="seo-speed-type" data-type={type.type} data-requests={type.requests} data-bytes={type.weight} data-empty={type.requests === 0}>
             <span className="seo-speed-type-label">{RESOURCE_TYPE_LABELS[type.type]}</span>
             <svg className="seo-speed-bar" viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true" focusable="false">
               <rect className="seo-speed-bar-track" x="0" y="0" width="100" height="6" />
               <rect className="seo-speed-bar-fill" data-type={type.type} x="0" y="0" width={barWidth(type.weight, max)} height="6" />
             </svg>
-            <span className="seo-speed-num">{formatCount(type.requests)}</span>
-            <span className="seo-speed-num seo-speed-bytes">{sizeText(type.weight, type.requests, type.unavailable)}</span>
+            <span className="seo-speed-num">{own.count}</span>
+            <span className="seo-speed-num seo-speed-bytes">{own.weight}</span>
           </li>
         ))}
       </ul>
@@ -350,12 +350,12 @@ function LargeRow({ resource, flash }: { readonly resource: LargeResource; reado
   );
 }
 
-function LargestCard({ report, flash }: { readonly report: SpeedReport; readonly flash: (message: string) => void }) {
+function LargestCard({ report, counted, flash }: { readonly report: SpeedReport; readonly counted: boolean; readonly flash: (message: string) => void }) {
   const ids = rowIds(report.largest.map((resource) => [resource.url, JSON.stringify([resource.type, resource.weight, resource.duration, resource.cached])]));
   return (
     <div className="speed-evidence" data-testid="seo-speed-largest">
       {report.largest.length === 0 ? (
-        <p className="seo-empty-line">{largestNone(report.requests)}</p>
+        <p className="seo-empty-line">{largestNone(report.requests, counted)}</p>
       ) : (
         <ol className="seo-speed-large-list">
           {report.largest.map((resource, index) => (
@@ -376,14 +376,14 @@ function ThirdPartyCard({ report, counted }: { readonly report: SpeedReport; rea
         Third parties: <strong>{share.requests}</strong> {share.ofRequests}, {share.bytes === null ? 'bytes unknown' : <><strong>{share.bytes}</strong> {share.ofBytes}</>}
       </p>
       <ul className="seo-speed-hosts">
-        {thirdParty.hosts.map((host) => (
+        {thirdParty.hosts.map((host) => ({ host, own: rowWords(host, report.requests, counted) })).map(({ host, own }) => (
           <li key={host.host} className="seo-speed-host" data-testid="seo-speed-host" data-third-party={host.thirdParty}>
             <PageText value={host.host || '(no host)'} className="seo-mono" />
             <span className="seo-speed-flag" data-party={host.thirdParty ? 'third' : 'first'}>
               {host.thirdParty ? '3rd party' : '1st party'}
             </span>
-            <span className="seo-speed-num">{formatCount(host.requests)}</span>
-            <span className="seo-speed-num seo-speed-bytes">{sizeText(host.weight, host.requests, host.unavailable)}</span>
+            <span className="seo-speed-num">{own.count}</span>
+            <span className="seo-speed-num seo-speed-bytes">{own.weight}</span>
           </li>
         ))}
       </ul>
@@ -511,10 +511,10 @@ export function Speed({ audit, tab, renderProfile = null }: { readonly audit: Se
               <NavigationCard nav={report.navigation} />
             </SheetSection>
             <SheetSection title="Requests" answer={{ text: `${words.count} · ${words.weight}`, status: null }} inline testId="seo-speed-requests-row">
-              <ResourcesCard report={report} words={words} />
+              <ResourcesCard report={report} counted={counted} words={words} />
             </SheetSection>
             <SheetSection title="Largest files" answer={{ text: words.largest, status: null }} inline testId="seo-speed-largest-row">
-              <LargestCard report={report} flash={flash} />
+              <LargestCard report={report} counted={counted} flash={flash} />
             </SheetSection>
             <SheetSection title="Hosts" answer={{ text: words.hosts, status: null }} inline testId="seo-speed-hosts-row">
               <ThirdPartyCard report={report} counted={counted} />

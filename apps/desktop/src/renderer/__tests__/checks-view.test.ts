@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { PageLink } from '@app/seo-core';
 import { IDLE_HREFLANG_RUN, IDLE_LINK_RUN, IDLE_SITEMAP_RUN, type LinkCheckResult, type LinkRunState, type ReciprocityStatus, type SitemapFileReport, type SitemapRunState } from '@app/specs/seo-checks.spec';
-import { checksFor, earlierFindings, forgetChecks, hreflangLine, knownChecks, linkKindCounts, linkResultIndex, linkRunSummary, linkStatusText, linkTone, noBrokenNote, reciprocityText, reciprocityTone, rememberChecks, runSummary, sitemapAnswer, sitemapFacts, sitemapRunSaid } from '../checks-view';
+import { checksFor, earlierFindings, forgetChecks, hreflangLine, knownChecks, linkKindCounts, linkResultIndex, linkRunSummary, linkStatusText, linkTone, noBrokenNote, noBrokenShown, reciprocityText, reciprocityTone, rememberChecks, runSummary, sitemapAnswer, sitemapFacts, sitemapRunSaid } from '../checks-view';
 
 const result = (url: string, changes: Partial<LinkCheckResult> = {}): LinkCheckResult => ({ url, kind: 'ok', status: 200, finalUrl: null, redirects: 0, reason: null, method: 'HEAD', cached: false, ...changes });
 const link = (href: string): PageLink => ({ href, scheme: '', rel: '', text: '', kind: 'internal', target: null });
@@ -38,7 +38,14 @@ describe('checks view', () => {
     expect(say(run('stopped', [skipped, result('a')], 9))).toEqual(['Stopped after 1 of 8', 'No broken links among the 1 checked']);
     expect(say(run('stopped', [], 9))).toEqual(['Stopped after 0 of 9', 'No links were checked']);
     expect(say(run('failed', [], 0))).toEqual(['The check could not run', 'The check could not run']);
-    expect(say(run('done', [], 0))).toEqual(['No links to check', 'No links were checked']);
+    // A run of none does not say why: the page has none, or none was read.
+    expect(say(run('done', [], 0))).toEqual(['No links checked', 'No links were checked']);
+    // "Broken only" with other filters on: what they leave out is not none.
+    const broken = result('b', { kind: 'broken', status: 404 });
+    expect(noBrokenShown(run('running', [result('a')], 9))).toBe('No broken links so far');
+    expect(noBrokenShown(run('done', [result('a')]))).toBe('No broken links found');
+    expect(noBrokenShown(run('running', [broken], 9))).toBe('No broken links match these filters so far');
+    expect(noBrokenShown(run('done', [broken]))).toBe('No broken links match these filters');
   });
 
   test('sitemap-facts-say-what-was-read', () => {

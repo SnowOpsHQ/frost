@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 // Spec: specs/seo-rules.spec.ts (SEO_RULE_SPECS), specs/seo-sidebar.spec.ts (SEO_PANELS)
-// Acceptance: specs/seo-panels.feature.md (Panels: every-finding-in-every-state)
+// Acceptance: specs/seo-panels.feature.md (Panels: every-finding-in-every-state, panel-claims-of-a-page-read-in-part)
 //
 // Whatever state a page panel is in, a finding the audit has is on it with its title, why it matters and
 // how to fix it: in sight, or in a row or check of the panel that opens. A panel that draws a finding in
 // a way of its own, or returns early for an empty page, must not lose it.
+//
+// And of a page something was left out of, no panel claims what it would not of the page read whole.
 import { act, createElement, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { runAudit, type Finding, type PageSnapshot, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
@@ -17,6 +20,7 @@ import { SEO_RULE_SPECS, type SeoRuleId } from '@app/specs/seo-rules.spec';
 import { SEO_PANELS } from '@app/specs/seo-sidebar.spec';
 import { SNAPSHOT_PERFORMANCE_RULES } from '@app/specs/seo-speed.spec';
 import { BUSY_PAGE, collectedSnapshot } from '../../../../../packages/seo-core/src/__tests__/coverage-cases';
+import { CASES, cutsOf } from '../../../../../packages/seo-core/src/__tests__/coverage-claims-cases';
 import { Compliance } from '../components/seo/Compliance';
 import { Images } from '../components/seo/Images';
 import { Indexability } from '../components/seo/Indexability';
@@ -166,3 +170,98 @@ test('every-finding-in-every-state: images', async () => {
   }
   expect(missing(text, rules)).toEqual([]);
 });
+
+/** What of a page each panel shows: a cut of anything else changes nothing in it. */
+const LISTED = ['links', 'linkTotal'];
+const HEAD = ['titles', 'titleTotal', 'metaDescriptions', 'metaDescriptionTotal'];
+const DATA = ['jsonLd', 'jsonLdTotal', 'microdata', 'microdataTotal', 'rdfa', 'rdfaTotal'];
+const ROBOTS = ['metaRobots', 'metaRobotsTotal', 'canonicals', 'canonicalTotal'];
+const SHOWS: Readonly<Record<Panel, readonly string[]>> = {
+  links: LISTED,
+  images: ['images', 'imageTotal'],
+  social: ['social', ...HEAD],
+  schema: DATA,
+  indexability: [...ROBOTS, 'hreflang', 'hreflangTotal', 'response', 'robots'],
+  speed: ['performance', 'blockingScripts'],
+  compliance: ['security', 'response', 'accessibility'],
+  javascript: [...LISTED, ...HEAD, ...DATA, ...ROBOTS, 'headings', 'headingTotal', 'images', 'imageTotal', 'wordCount', 'textTruncated', 'served'],
+};
+const changed = (panel: Panel, a: PageSnapshot, b: PageSnapshot, same: (x: unknown, y: unknown) => boolean) => SHOWS[panel].filter((key) => !same(a[key as keyof PageSnapshot], b[key as keyof PageSnapshot]));
+
+/** A sentence that rules something out or in, or a count. */
+const CLAIM = /\b(no|none|not|never|lacks?|missing|every|all|same|only|ok|passed|allowed|nothing|valid|match|matches)\b|^\d/i;
+/** It says itself that it is of what was read or seen, or that the rest is not known; "+" is at least that. */
+const SCOPED = /\b(read|seen|saw|known|unknown|measured|checked|unavailable|not available|not reported|not itemised|so far|yet|in the first|the first [\d,]+ of)\b|\d( ?[kM]?B)?\+|^[\d,]+ of [\d,]+$|\(cut\)/i;
+/** What needs no such words, and why. */
+const SETTLED: Readonly<Record<Panel, readonly (readonly [RegExp, string])[]>> = {
+  links: [
+    [/^\d+$|^Followed \(none of them\) \(\d+\)$/, 'a filter counts the links listed; the note under it says of how many'],
+    [/^All g$/, 'the page’s own text'],
+  ],
+  images: [[/^\d+$/, 'a group counts its rows']],
+  social: [],
+  schema: [
+    [/^\d+$|^\d+ top-level · \d+ nested$/, 'under "Counted in the part of the page’s structured data that was read."'],
+    [/^JSON-LD block \d+ of \d+ · Valid JSON · \d+ characters$/, 'the chosen block, read whole'],
+    [/^\d+ warnings?$/, 'found'],
+    [/^\d+ optional$/, 'only what a node read whole lacks (`coverage-every-claim-on-every-cut`)'],
+  ],
+  indexability: [
+    [/^✓ Page responds /, 'the status was seen, and its line says that the redirects were not'],
+    [/^\d+$/, 'a group counts its findings'],
+  ],
+  speed: [
+    [/^The browser’s request log was full: some requests may be missing/, 'says what is missing'],
+    [/^\d+ requests? ha(s|ve) no size: /, 'says what is missing'],
+    [/^\d+$/, 'the requests a finding counted: past its limit already'],
+    [/^No audit reading available for page health, the SEO Rail or CSV\.$/, 'says that there is none'],
+  ],
+  compliance: [
+    [/^Nothing risky found$/, 'the verdict of a page not read whole, over a line that says so'],
+    [/^Only nosniff has an effect\.$/, 'the first word of the header decides, and what is kept of a cut one is longer than that'],
+    [/^Not run$/, 'the check’s own state'],
+    [/^\d+$|^\d+ to fix$/, 'found'],
+  ],
+  javascript: [
+    [/^\d+ served, \d+ rendered compared$/, 'how many were compared, under the count of all'],
+    [/^✓ (Headings|JSON-LD blocks) \d+ \d+ served, \d+ rendered compared Same$/, 'the count of all, that both sides gave, with how many were compared'],
+    [/^Every field matches$/, 'of the fields, each read whole; the lists say what of them was not'],
+    [/^\d+$/, 'found: the list’s note says that there may be more'],
+    [/^frost did not fetch the served HTML for this page\.$/, 'says that it did not'],
+    [/^All g$/, 'the page’s own text'],
+  ],
+};
+/** Every claim of `panel` on `page`, and what each mark of "in order" is on. */
+const claims = (panel: Panel, page: PageSnapshot): Set<string> => {
+  const box = document.createElement('div');
+  box.innerHTML = renderToStaticMarkup(VIEW[panel](runAudit(page)));
+  const texts = (el: Element): string[] => [...el.childNodes].flatMap((node) => (node.nodeType === Node.TEXT_NODE ? [node.textContent!.trim()] : node instanceof Element ? texts(node) : [])).filter(Boolean);
+  const said = new Set(texts(box).filter((text) => CLAIM.test(text)));
+  for (const mark of box.querySelectorAll('.seo-pass-check')) said.add(`✓ ${texts(mark.closest('li, tr, button, h3') ?? mark.closest('.status-mark')?.parentElement ?? mark.parentElement!).slice(0, 4).join(' ')}`);
+  return said;
+};
+
+test.each(Object.keys(VIEW) as Panel[])('panel-claims-of-a-page-read-in-part: %s', (panel) => {
+  const mine = new Set(SEO_RULE_SPECS.filter((rule) => (SEO_PANELS.find(({ id }) => id === panel)!.categories as readonly string[]).includes(rule.category)).map((rule) => rule.id));
+  const plain = CASES[0]!.page;
+  const same = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+  const wrong = new Map<string, string>();
+  let cuts = 0;
+  for (const { name, page, problem } of CASES) {
+    if (problem && !mine.has(problem.rule)) continue;
+    // What it has as the plain page does, that one's cuts are of.
+    const own = page === plain ? SHOWS[panel] : changed(panel, page, plain, same);
+    if (own.length === 0) continue;
+    const whole = claims(panel, page);
+    for (const cut of cutsOf(page)) {
+      // Its reader has not used it: nothing was left out.
+      if (cut.name === 'no inp') continue;
+      if (!changed(panel, page, cut.page, Object.is).some((key) => own.includes(key))) continue;
+      cuts += 1;
+      const truth = cut.truth ? claims(panel, cut.truth) : whole;
+      for (const claim of claims(panel, cut.page)) if (!whole.has(claim) && !truth.has(claim) && !SCOPED.test(claim) && !SETTLED[panel].some(([says]) => says.test(claim)) && !wrong.has(claim)) wrong.set(claim, `${name} / ${cut.name}`);
+    }
+  }
+  expect(cuts).toBeGreaterThan(0);
+  expect([...wrong].map(([claim, where]) => `${claim}  <- ${where}`)).toEqual([]);
+}, 60_000);

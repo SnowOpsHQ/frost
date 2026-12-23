@@ -206,12 +206,14 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
 - **Scenario: schema-outline-is-bounded** — at most `limit` lines, parents before their children, and how many there are in all.
 - **Scenario: schema-outline-starts-at-the-worst** — the line chosen at first is the first of the whole
   page with the worst issue, else the first, however far down it is (`schema-starts-at-the-worst-of-the-page`, `page-panels.test.ts`).
+  An issue of a whole block is its first node's, there and in the outline's tag (`schema-block-issue-on-its-first-node`).
 - **Scenario: schema-outline-reaches-the-chosen-line** — a chosen node, or a block with none, past the lines
   shown extends the outline to it.
 - **Scenario: schema-choice-is-known-by-what-it-says** — a chosen node is known by its format, types and `@id`, else by
   what it says with the nodes in it (`schema-choice-is-known-by-what-is-in-it`: nodes that share an `@id` by what
-  they say too, nodes alike by the ones they are in), and by which of the equal ones it is: a later audit that numbers its nodes afresh finds the
-  same one, and none when the page has it no longer. A block with no node is known by its text.
+  they say too, nodes alike by the ones they are in, then by the text of their JSON-LD block), and by which of the equal ones it is: a later audit that numbers its nodes afresh finds the
+  same one, and none when the page has it no longer. What a node says includes the JSON type of each value and whether it
+  was cut. A block with no node is known by its text (`schema-choice-is-known-by-its-block`).
 - **Scenario: schema-optional-properties** — the names a `schema-recommended-missing` issue from the real
   analysis lists, each once.
 - **Scenario: schema-verdict-says-what-was-checked** — blocks, nodes and optional properties in this page's
@@ -242,7 +244,8 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   unless it is known to be (an optional property the node was read to its end without): a reference's target, a
   block's nodes are "not read" or "not in the part that was read" (`schema-words-for-a-part`, `page-panels.test.ts`), a
   value that was cut ends in "…" and does not open, one of which nothing was kept is "Not read"
-  (`schema-value-not-read-to-its-end`), the counts are of what was read, and no format is "only". (The page's blocks
+  (`schema-value-not-read-to-its-end`), the counts are of what was read ("999 items read", `schema-items-read`), a node
+  without one has "No name read", and no format is "only". (The page's blocks
   and items are counted to the end whatever was read of them, so "No structured data" is always true.)
 - Fields / Raw and "Copy JSON" act on the block that holds the chosen node (for a cut block it says the
   copied text is partial). Raw shows the pretty-printed JSON as text; for an invalid block, the text

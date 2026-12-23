@@ -241,7 +241,11 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
 - **Scenario: link-path-not-address** — a web link shows its path with the query and fragment; any
   other shows its address as written, and one with no usable URL says so.
 - **Scenario: link-markup-says-what-rules-found** — "OK" only when no markup rule names the link and it
-  has a URL; "No text" and "Script URL" when `links-empty-anchor` and `links-javascript-href` do.
+  has a URL; "No text" and "Script URL" when `links-empty-anchor` and `links-javascript-href` do. A link whose markup
+  was not read to its end (`truncated`: its text or its rel) is "Not read whole" with an empty mark, and its row says
+  "No anchor text read"; its script URL was read and still warns (`link-markup-not-read-whole`, `page-panels.test.ts`).
+- **Scenario: empty-filter-is-not-an-empty-page** (`page-panels.test.ts`) — with links found broken and "Internal" leaving
+  them out, the list says that no broken link matches the filters, not that none is broken.
 - **Scenario: destinations-unchecked-are-counted** — the check bar counts each web target once, as a run
   does (fragment aside; mail and script links are never asked), and says "in the first N" for a list cut at its limit; a page with none says so, for as far as the list goes.
 - **Scenario: links-say-what-was-read** (`page-panels.test.ts`) — links in the page that were not read are "not read", never none;
@@ -265,11 +269,15 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   opened when a later audit has another image before it; two images with one address are two rows.
 - **Scenario: open-row-is-known-by-all-it-says** (`page-panels.test.ts`) — rows that share an address are told apart by
   the rest of their markup (a link's text, rel and target; an image's alt text and attributes, then its measured
-  size), so turned round the open one is still the one that was opened. Only rows alike in all of it go by which
-  of them comes first.
+  size), so turned round the open one is still the one that was opened; one read whole is not the one that was not.
+  Only rows alike in all of it go by which of them comes first.
 - **Scenario: every-finding-in-every-state** (`page-panels-findings.test.ts`) — every rule of each page panel, in
   each of its states (a page with everything, with nothing, read in part, not read; each mode and check state): its
   title, why it matters and the fix are on the panel, in sight or in a row that opens.
+- **Scenario: panel-claims-of-a-page-read-in-part** (`page-panels-findings.test.ts`) — each page panel over the cuts of
+  `coverage-every-claim-on-every-cut` (`seo-rules.feature.md`): of a page something was left out of, a panel ticks
+  nothing, and says no "none", "no …", "all", "same" or count, that it would not of the page read whole, unless it
+  says in the same words that it speaks of what was read.
 - **Scenario: panel-controls-never-lose-the-focus** (`page-panels-focus.test.ts`; each page panel in the SEO Sheet, every
   control in turn with every row open) — the whole audit runs again, a rescoring, a page with nothing left to
   list, an accessibility check that begins and ends, and using the control itself: when the control goes or is
@@ -282,7 +290,8 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   start was kept, and neither opens nor copies it.
 
 - **Scenario: social-cards-say-what-they-borrow** (`social-view.test.ts`) — a card's line names the fields it
-  takes from Open Graph or the page, and the ones it has none of; `null` when all are its own.
+  takes from Open Graph or the page, and the ones it has none of; `null` when all are its own. A title or description
+  it would take from the page is "not known" while the page's was not read, there, in the card and in its sources.
 - **Scenario: social-warning-fits-the-value** — an http: image needs a secure URL; a relative one, or
   another scheme, needs the full https:// address.
 - **Scenario: social-tags-set-are-counted** — a blank tag is not set.
@@ -310,7 +319,9 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   Under them the checks are one list, each with its result ("None", "3 of 9", and how many images could
   not be measured); choosing a line shows only the images that check names, moves the focus to the
   heading that says so, and sets what Copy CSV exports; "All images" goes back. "Lazy-loaded images" is
-  a count there with its highlight button (none to highlight: no button). Each group shows its first
+  a count there with its highlight button. The button is away only when every image was read and none is lazy: past
+  the images frost listed the highlighter still finds them, and while it is on it can be turned off
+  (`lazy-highlight-reaches-past-the-list`, `page-panels.test.ts`). Each group shows its first
   `IMAGES_SHOWN`, then "Show all"; the focus goes to the first one added. A row: the thumbnail, the file
   name and shown size, the alt text (or "Decorative"), what else is wrong with it, "Open"
   (`http(s)` only) and "Copy URL"; its name opens the full URL, the attributes, the file's size and `loading`.
@@ -322,7 +333,8 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   it is not the value as written (`social-warning-keeps-the-address`, `page-panels.test.ts`); otherwise
   each card's image URL has its actions under the card. In Twitter mode the summary card has the warning when it
   shows that image, by its own tag or og:image's; when it shows another, the finding is with the other social issues
-  (`social-warning-in-every-mode`, `page-panels.test.ts`). A cut address says so and has neither. Under
+  (`social-warning-in-every-mode`, `page-panels.test.ts`). A cut address says so and has neither, and two of them are
+  never called the same image (`social-cut-images-are-not-the-same`, `page-panels.test.ts`). Under
   the preview: a line per card for what it takes from elsewhere ("The Twitter card takes its title,
   description and image from Open Graph."), and who asks for the preview images. Then the other social
   issues, and the two tag lists, which say how many are set while closed ("4 of 8 set") and hold every

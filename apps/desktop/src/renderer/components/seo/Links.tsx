@@ -16,7 +16,7 @@ import { KeptDetails, SheetCard, SheetSection, useKept } from './SheetSection';
 // Phase 2.5 Task 7 (`seo-checks.feature.md`): the link check, its row status and "Broken only".
 import type { LinkCheckResult } from '@app/specs/seo-checks.spec';
 import { CHECKS_RULE_SPECS, IDLE_LINK_RUN } from '@app/specs/seo-checks.spec';
-import { checksFor, earlierFindings, linkResultIndex } from '../../checks-view';
+import { checksFor, earlierFindings, linkResultIndex, noBrokenShown } from '../../checks-view';
 import { useChecks } from '../../hooks/useChecks';
 import { useFocusFallback, useSaid } from '../../hooks/usePanelParts';
 import { LinkChecks, LinkDestination } from './LinkChecks';
@@ -73,7 +73,7 @@ const LinkRow = memo(function LinkRow({
       <tr className="links-row" data-testid="seo-link-row" data-kind={link.kind} data-rel={labels.join(' ')} data-open={open} data-status={result?.kind ?? ''}>
         <td>
           <button type="button" className="links-open" aria-expanded={open} onClick={() => onToggle(open ? null : setOpen)}>
-            {link.text === '' ? <span className="seo-missing links-text">No anchor text</span> : <PageText value={link.text} className="links-text" testId="seo-link-text" />}
+            {link.text === '' ? <span className="seo-missing links-text">{link.truncated ? 'No anchor text read' : 'No anchor text'}</span> : <PageText value={link.text} className="links-text" testId="seo-link-text" />}
             {path === null ? <span className="seo-missing">No usable URL</span> : <PageText value={path} className="seo-mono" testId="seo-link-href" />}
             {labels.length > 0 || target !== null ? (
               <span className="links-flags">
@@ -184,12 +184,12 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
   const groups = useMemo(() => linkGroups(shown), [shown]);
   // A row is its link, known by all its markup says (several share an address): an open one stays that link's while a running check, or a later audit, moves it.
   const ids = useMemo(() => {
-    const known = rowIds(list.map((link) => [JSON.stringify([link.href, link.text, link.rel, link.target])]));
+    const known = rowIds(list.map((link) => [JSON.stringify([link.href, link.text, link.rel, link.target, link.truncated === true])]));
     return new Map(list.map((link, index) => [link, known[index]!]));
   }, [list]);
   const all = shown.length === list.length;
   const total = Math.max(page.links.total, list.length);
-  const matches = all ? `${formatCount(shown.length)} ${shown.length === 1 ? 'link' : 'links'}` : `${formatCount(shown.length)} of ${formatCount(list.length)} links match`;
+  const matches = all ? `${formatCount(shown.length)} ${shown.length === 1 ? 'link' : 'links'}${reading.read === 'full' ? '' : ' read'}` : `${formatCount(shown.length)} of ${formatCount(list.length)} links match`;
   const said = useSaid([type, rel, filter.query, brokenOnly].join(), matches);
   const panel = useRef<HTMLDivElement>(null);
   // The focused row went (filtered out, or the page dropped its link): the filter that is on takes the focus.
@@ -272,7 +272,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
         </span>
         {shown.length === 0 ? (
           <p className="links-note">
-            {list.length > 0 ? (brokenOnly && linkRun.status === 'running' ? 'No broken links so far.' : 'No links match these filters.') : total > 0 ? `Links not read. The page has ${formatCount(total)}.` : reading.read === 'full' ? 'This page has no links.' : 'No links in the part read.'}
+            {list.length > 0 ? (brokenOnly ? `${noBrokenShown(linkRun)}.` : 'No links match these filters.') : total > 0 ? `Links not read. The page has ${formatCount(total)}.` : reading.read === 'full' ? 'This page has no links.' : 'No links in the part read.'}
           </p>
         ) : (
           <table className="links-table" data-testid="seo-links-table" aria-label="Links">
