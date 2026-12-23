@@ -87,7 +87,7 @@ test('on-page-evidence-says-what-was-not-read', () => {
   expect(body({ headings: [], headingTotal: 0 }, 'seo-headings-section')).toBe('No headings on this page.');
   expect(body({ headings: list(SNAPSHOT_LIMITS.maxHeadings), headingTotal: 900 }, 'seo-headings-section')).toMatch(/Showing the first 300 of 900 headings, hidden ones included\.$/);
 
-  const partial = { partial: true, textTruncated: true };
+  const partial = { partial: true, headingsTruncated: true, textTruncated: true };
   expect(body({ ...partial, headingTotal: 9 }, 'seo-headings-section')).toMatch(/The page has 9 headings, not all of them read\.$/);
   expect(body({ ...partial, headings: [], headingTotal: 9 }, 'seo-headings-section')).toBe('Headings not read.The page has 9 headings, not all of them read.');
   expect(body({ ...partial, wordCount: 0 }, 'seo-content-section')).toBe('Words not countedOpen Content');

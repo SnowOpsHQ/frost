@@ -42,7 +42,7 @@ describe('served HTML', () => {
     expect(request.method ?? 'GET').toBe('GET');
     expect(request.readBody!(200)).toBe(true);
     expect(request.readBody!(404)).toBe(false);
-    expect(parsed).toHaveBeenCalledWith({ url: PAGE, contentType: 'text/html; charset=utf-8', body: HTML, scriptingEnabled: true });
+    expect(parsed).toHaveBeenCalledWith({ url: PAGE, contentType: 'text/html; charset=utf-8', body: HTML, truncated: false, scriptingEnabled: true });
     expect(ServedStateSchema.safeParse(state).success).toBe(true);
     expect(state).toMatchObject({ status: 'ready', fetch: { url: PAGE, finalUrl: PAGE, status: 200, bytes: HTML.byteLength, userAgent: 'Googlebot/2.1', truncated: false } });
     // Frost's own user agent: none is set.

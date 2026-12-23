@@ -103,7 +103,7 @@ describe('one-line answers', () => {
 
     // Headings: hidden ones are in the total, and are neither listed nor a limit. Only a full list is "the first N".
     const headings = (count: number, headingTotal: number, partial = false) =>
-      words(audit({ page: { partial, headingTotal, headings: Array.from({ length: count }, () => ({ level: 1, text: 'Heading', imageOnly: false })) } }))['headings'];
+      words(audit({ page: { partial, headingsTruncated: partial, headingTotal, headings: Array.from({ length: count }, () => ({ level: 1, text: 'Heading', imageOnly: false })) } }))['headings'];
     expect(headings(1, 2)).toBe('1 H1');
     expect(headings(0, 3)).toBe('No visible headings');
     expect(headings(0, 0)).toBe('No headings');
@@ -113,17 +113,20 @@ describe('one-line answers', () => {
     // Things the page has and frost read none of, before its time limit: never "0, none missing".
     const unread = words(
       audit({
-        page: { partial: true, headings: [], headingTotal: 12, textTruncated: true, wordCount: 0, links: { analysed: 0, total: 40, internal: 0, external: 0, other: 0, nofollow: 0 }, images: { analysed: 0, total: 20, missingAlt: 0 } },
+        page: { partial: true, headingsTruncated: true, headings: [], headingTotal: 12, textTruncated: true, wordCount: 0, links: { analysed: 0, total: 40, internal: 0, external: 0, other: 0, nofollow: 0 }, images: { analysed: 0, total: 20, missingAlt: 0 } },
       }),
     );
     expect(unread).toMatchObject({ headings: '12 headings · not read', content: 'Words not counted', links: '40 links · not read', images: '20 images · alt text not checked' });
     expect(onPageAnswers(audit({ page: { partial: true, images: { analysed: 0, total: 1, missingAlt: 0 } } })).images).toEqual({ text: '1 image · alt text not checked', status: null });
 
-    // A page read in part: what its totals count is known of all of it, and nothing else is said of the rest.
+    // A page read in part: what its totals count is known of all of it, as is a list or text that was finished before
+    // the time ran out, and nothing else is said of the rest.
     const none = { title: null, titleTotal: 0, canonical: null, canonicalTotal: 0, headings: [], headingTotal: 0, images: { analysed: 0, total: 0, missingAlt: 0 } };
-    expect(words(audit({ page: { partial: true, ...none } }))).toEqual({ search: 'No title', url: 'No canonical, robots not set', headings: 'No headings', images: 'No images', links: '2 internal, 0 external in the part read', content: '440 words in the part read' });
+    const finished = { search: 'No title', url: 'No canonical, robots not set', headings: 'No headings', images: 'No images', links: '2 internal, 0 external', content: '440 words' };
+    expect(words(audit({ page: { partial: true, ...none } }))).toEqual(finished);
+    expect(words(audit({ page: { partial: true, ...none, textTruncated: true, links: { analysed: 2, total: 40, internal: 2, external: 0, other: 0, nofollow: 0 } } }))).toEqual({ ...finished, links: '2 internal, 0 external in the first 2', content: '440+ words in the part read' });
     // The page has them and frost did not read them: that is all it says.
-    const late = { title: null, titleTotal: 1, description: null, descriptionTotal: 1, canonical: null, canonicalTotal: 1, robotsTotal: null, headings: [], headingTotal: 5 };
+    const late = { title: null, titleTotal: 1, description: null, descriptionTotal: 1, canonical: null, canonicalTotal: 1, robotsTotal: null, headings: [], headingTotal: 5, headingsTruncated: true };
     expect(words(audit({ page: { partial: true, ...late } }))).toMatchObject({ search: 'Title and description not read', url: 'Canonical not read, robots not read', headings: '5 headings · not read' });
     expect(words(audit({ page: { partial: true, ...late, title: null, titleTotal: 0 } }))['search']).toBe('No title, description not read');
   });

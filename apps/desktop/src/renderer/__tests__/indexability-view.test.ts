@@ -80,9 +80,9 @@ describe('indexability view helpers', () => {
       http: http(),
       robotsMeta: [],
       xRobotsTag: [],
-      canonical: { html: 'https://a.example/', header: null, effective: 'https://a.example/', elsewhere: false, conflict: false },
+      canonical: { html: 'https://a.example/', header: null, effective: 'https://a.example/', elsewhere: false, unsure: false, conflict: false, headerDecided: true },
       robots: robots(),
-      hreflang: { entries: [], total: 0, hasXDefault: false, hasSelf: false },
+      hreflang: { entries: [], total: 0, hasXDefault: false, hasSelf: false, selfUnsure: false },
       ...changes,
     });
     const values = (r: IndexabilityReport) => verdictSignals(r).map((signal) => [signal.id, signal.value, signal.tone]);
@@ -98,7 +98,7 @@ describe('indexability view helpers', () => {
       robotsMeta: [{ name: 'googlebot', content: 'noindex, nofollow' }],
       xRobotsTag: [{ agent: null, directives: ['none'], value: 'none' }],
       robots: robots({ agents: [agent({ allowed: false })] }),
-      canonical: { html: 'https://a.example/x', header: null, effective: 'https://a.example/x', elsewhere: true, conflict: false },
+      canonical: { html: 'https://a.example/x', header: null, effective: 'https://a.example/x', elsewhere: true, unsure: false, conflict: false, headerDecided: true },
     });
     expect(values(bad)).toEqual([
       ['http', '404', 'error'],
@@ -107,14 +107,16 @@ describe('indexability view helpers', () => {
       ['robots', 'Blocked', 'error'],
       ['canonical', 'Elsewhere', 'warn'],
     ]);
-    const unknown = report({ http: http({ source: 'navigation', headersAvailable: false }), robots: null, canonical: { html: null, header: null, effective: null, elsewhere: false, conflict: false } });
+    const unknown = report({ http: http({ source: 'navigation', headersAvailable: false }), robots: null, canonical: { html: null, header: null, effective: null, elsewhere: false, unsure: false, conflict: false, headerDecided: false } });
     expect(values(unknown).slice(2)).toEqual([
       ['header', 'Unknown', 'muted'],
       ['robots', 'Not checked', 'muted'],
       // The Link header may name one.
       ['canonical', 'None in HTML', 'muted'],
     ]);
-    expect(values(report({ canonical: { html: null, header: null, effective: null, elsewhere: false, conflict: false } }))[4]).toEqual(['canonical', 'None', 'muted']);
+    expect(values(report({ canonical: { html: null, header: null, effective: null, elsewhere: false, unsure: false, conflict: false, headerDecided: true } }))[4]).toEqual(['canonical', 'None', 'muted']);
+    // An address that was cut, the same as far as it was read: neither this page nor another.
+    expect(values(report({ canonical: { ...report().canonical, unsure: true } }))[4]).toEqual(['canonical', 'Partial', 'muted']);
     // More values were sent than were kept: what they lack is not known, what they say is.
     const cut = http({ headersCut: ['x-robots-tag'] });
     expect(values(report({ http: cut }))[2]).toEqual(['header', 'Partial', 'muted']);

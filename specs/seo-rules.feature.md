@@ -178,6 +178,14 @@ One principle decides every rule, verdict and label. The truth is of each claim,
 - **A capture that drops anything says so in the data** (values, properties, characters: `headersDropped`,
   `truncated`, the totals), or nothing after it can know. A text that was cut may have lost a part of its last
   word, so that word (or directive) is not one it has.
+- **The cut is recorded where it is made, on the very value.** Each kept text, address, attribute, block and
+  list has its own mark (`truncated`, `hrefTruncated`, `headingsTruncated`, `truncatedFields` and so on,
+  `seo-snapshot.spec.ts`). Nothing is guessed from a length: a value exactly at its limit is whole. An element whose
+  end the served HTML never reached has an unfinished value. A list that was finished stays so when a later
+  step ran out of time, and an anchor's text is one thing and its `rel` another.
+- **Where one value decides, only that one has to be whole**: the first Strict-Transport-Security, the first
+  canonical, a quoted parameter with its closing quote. What follows it may be cut.
+- **No finding is no pass.** A row, a mark or a label that says "good" asks the same as a passed rule does.
 
 - The audit's `passed`, Overview, On-Page, the AI-readiness score and strip, the SEO Rail's marks and
   DevTools' Issues tab all take it from there. None decides alone, so none calls clean, counts as passed or
@@ -216,7 +224,13 @@ One principle decides every rule, verdict and label. The truth is of each claim,
   length, each header dropped, cut or unavailable, each side of the comparison, each text, block, item, property
   and value). A finding of the cut page is one of the page read whole; one whose evidence was read is still
   reported; a rule passed, and an AI check passed, only as on the page read whole. With nothing cut, findings,
-  passes and scores are those of the audit before it knew what was read (`coverage-claims.main.json`).
+  passes and scores are those of the audit before it knew what was read (`coverage-claims.main.json`). The same
+  at the capture's own limits: values one under, at and one over each, in ASCII and in emoji, a header cut at
+  each of its parts, and of two values the first whole and the second cut.
+- **Scenario: capture-boundaries** (`apps/desktop/src/main/seo/__tests__/capture-boundaries.test.ts`) — the
+  extractor and the served parse mark a value as cut one past its limit (in code points where it is measured in
+  them) and not at it; an open `<title>`, heading or JSON-LD block at the end of a cut body is unfinished, one closed before
+  it is whole; an anchor's text and its `rel` are marked apart; a deadline in the text walk leaves the headings whole.
 - **Scenario: coverage-surfaces-pass-a-page-read-whole**, **coverage-surfaces-agree** — over the same table:
   Overview's strip, legend, Checks list and all-clear line, the search preview, On-Page, the SEO Rail, the AI
   strip and DevTools' Issues never say or count "passed" for an area in it, nor that the page lacks what it has.

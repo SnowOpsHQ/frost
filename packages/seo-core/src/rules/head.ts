@@ -1,7 +1,7 @@
 import { DESCRIPTION_MAX_CHARS, DESCRIPTION_MIN_CHARS, TITLE_MAX_CHARS, TITLE_MIN_CHARS } from '@app/specs/seo-rules.spec';
 import type { CappedText, FindingDetails, PageSnapshot } from '../types';
 import { inScope, type NoindexScope } from '../indexability/scope';
-import { characters, details, fact, formatCount, isCut, parseUrl, siteHost, tokens, withoutFragment } from '../util';
+import { characters, details, fact, formatCount, isCut, mayMatch, parseUrl, part, siteHost, tokens, withoutFragment } from '../util';
 import { formatPx, minSnippetWidth, snippetText, textWidth } from '../content/widths';
 
 // Checks on the document's head: title, meta description, canonical, meta robots, lang and
@@ -52,8 +52,8 @@ function canonicalUrl(s: PageSnapshot): URL | null {
 }
 
 export const HEAD_CHECKS = {
-  'title-missing': (s) => (s.titleTotal === 0 ? details([fact('Title', 'None')]) : null),
-  'title-empty': (s) => (s.titleTotal > 0 && s.titles[0]?.text === '' ? details([fact('Title', 'Empty')]) : null),
+  'title-missing': (s) => (s.titleTotal === 0 && !s.truncatedFields?.includes('titles') ? details([fact('Title', 'None')]) : null),
+  'title-empty': (s) => (s.titles[0]?.text === '' && !isCut(s.titles[0]) ? details([fact('Title', 'Empty')]) : null),
   'title-multiple': (s) => (s.titleTotal > 1 ? details([fact('Titles', formatCount(s.titleTotal))], s.titles.map((t) => t.text || '(empty)'), s.titleTotal) : null),
   'title-too-short': (s) => {
     const title = titled(s);
@@ -86,7 +86,8 @@ export const HEAD_CHECKS = {
   'canonical-og-url-mismatch': (s) => {
     const canonical = canonicalUrl(s);
     const og = parseUrl(s.ogUrl, s.url);
-    if (!canonical || !og || withoutFragment(canonical) === withoutFragment(og)) return null;
+    // (One that was cut may be any address it is the start of.)
+    if (!canonical || !og || mayMatch(part(withoutFragment(canonical), s.canonicals[0]!.truncated), part(withoutFragment(og), s.truncatedFields?.includes('ogUrl')))) return null;
     return details([fact('Canonical', canonical.href), fact('og:url', s.ogUrl ?? '')]);
   },
   'canonical-has-query': (s) => {

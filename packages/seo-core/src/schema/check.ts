@@ -220,7 +220,9 @@ export function analyseIssues(reading: SchemaReading, limits: SchemaParseLimits 
       add(
         'schema-over-limit',
         { block: block.index },
-        usedUp
+        block.length <= block.text.length
+          ? `${count(block.length)} characters before frost stopped, not its end: not read`
+          : usedUp
           ? `${count(block.length)} characters, after the page’s first ${count(SNAPSHOT_LIMITS.maxJsonLdTotalChars)} characters of JSON-LD: not read`
           : `${count(block.length)} characters (frost reads blocks of up to ${count(SNAPSHOT_LIMITS.maxJsonLdChars)}): not read`,
       );

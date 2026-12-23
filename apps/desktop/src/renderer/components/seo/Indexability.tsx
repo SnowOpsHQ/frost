@@ -223,6 +223,8 @@ function canonicalState(canonical: CanonicalReport, unread: boolean, headerUnrea
   if (canonical.effective === null) return { label: unread ? 'Not read' : headerUnread ? 'None in HTML' : 'None', tone: 'muted' };
   if (canonical.conflict) return { label: 'HTML and header disagree', tone: 'warn' };
   if (canonical.elsewhere) return { label: 'Points to another URL', tone: 'warn' };
+  // The same as far as it was read: an address over the limit was cut.
+  if (canonical.unsure) return { label: 'Read in part', tone: 'muted' };
   return { label: 'Points to this page', tone: 'ok' };
 }
 
@@ -325,9 +327,9 @@ function HreflangCard({ hreflang, whole, children }: { readonly hreflang: Hrefla
       ) : (
         <>
           <div className="seo-hreflang-summary">
-            {hreflang.hasSelf || whole ? <Pill tone={hreflang.hasSelf ? 'ok' : 'warn'}>{hreflang.hasSelf ? 'Lists itself' : 'Does not list itself'}</Pill> : null}
+            {hreflang.hasSelf || (whole && !hreflang.selfUnsure) ? <Pill tone={hreflang.hasSelf ? 'ok' : 'warn'}>{hreflang.hasSelf ? 'Lists itself' : 'Does not list itself'}</Pill> : null}
             {hreflang.hasXDefault || whole ? <Pill tone={hreflang.hasXDefault ? 'ok' : 'muted'}>{hreflang.hasXDefault ? 'x-default set' : 'No x-default'}</Pill> : null}
-            {whole ? null : <Pill tone="muted">Read in part</Pill>}
+            {whole && !hreflang.selfUnsure ? null : <Pill tone="muted">Read in part</Pill>}
           </div>
           <ul className="seo-hreflang" data-testid="seo-index-hreflang-rows">
             {shown.map((entry, index) => (

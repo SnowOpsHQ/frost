@@ -13,9 +13,9 @@ export interface LinkFilter {
   readonly query: string;
 }
 
-/** Which of `LINK_REL_FLAGS` the link's `rel` has. */
-export function relFlags(link: Pick<PageLink, 'rel'>): Readonly<Record<LinkRelFlag, boolean>> {
-  const rel = tokens(link.rel);
+/** Which of `LINK_REL_FLAGS` the link's `rel` has (as far as it was read: the last token of a cut one may be the start of another). */
+export function relFlags(link: Pick<PageLink, 'rel' | 'relTruncated'>): Readonly<Record<LinkRelFlag, boolean>> {
+  const rel = tokens(link.rel, link.relTruncated);
   return { nofollow: rel.includes('nofollow'), sponsored: rel.includes('sponsored'), ugc: rel.includes('ugc') };
 }
 

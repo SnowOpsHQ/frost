@@ -602,7 +602,7 @@ describe('extractor on a DOM', () => {
     // Headings, links and robots metas too.
     const cutText = extract({ body: `<h1>${'<b></b>'.repeat(20)}Title</h1><h2>Two</h2><a href="/a">${'<b></b>'.repeat(20)}Go</a><a href="/b">Go</a>`, limits: { maxElementTextVisits: 5 } });
     expect(cutText.headings).toEqual([{ level: 1, text: '', truncated: true }, { level: 2, text: 'Two' }]);
-    expect(cutText.links.map((link) => link.truncated)).toEqual([true, undefined]);
+    expect(cutText.links.map((link) => link.textTruncated)).toEqual([true, undefined]);
     const metas = extract({ head: '<meta name="robots" content="nofollow, noindex"><meta name="robots" content="index">', limits: { maxAttributeChars: 12 } });
     expect(metas.metaRobots.map((meta) => meta.truncated)).toEqual([true, undefined]);
     expect(metas.metaRobotsTotal).toBe(2);

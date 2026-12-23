@@ -114,7 +114,7 @@ describe('classification', () => {
 
 describe('hreflang reciprocity', () => {
   const entry = (value: string, resolved: string | null, self = false) => ({ value, href: resolved ?? '', resolved, source: 'html' as const, valid: true, self, relative: false, duplicate: false });
-  const report = (entries: ReturnType<typeof entry>[]): HreflangReport => ({ entries, total: entries.length, hasXDefault: false, hasSelf: entries.some((e) => e.self) });
+  const report = (entries: ReturnType<typeof entry>[]): HreflangReport => ({ entries, total: entries.length, hasXDefault: false, hasSelf: entries.some((e) => e.self), selfUnsure: false });
 
   test('hreflang-targets-capped', () => {
     const plan = hreflangTargets(

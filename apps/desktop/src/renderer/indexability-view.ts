@@ -153,8 +153,8 @@ export function verdictSignals(report: IndexabilityReport, read?: Pick<AuditCove
     {
       id: 'canonical',
       label: 'Canonical',
-      value: canonical.effective === null ? noCanonical : canonical.conflict ? 'Conflict' : canonical.elsewhere ? 'Elsewhere' : 'Self',
-      tone: canonical.effective === null ? 'muted' : canonical.conflict ? 'warn' : canonical.elsewhere ? 'warn' : 'ok',
+      value: canonical.effective === null ? noCanonical : canonical.conflict ? 'Conflict' : canonical.elsewhere ? 'Elsewhere' : canonical.unsure ? 'Partial' : 'Self',
+      tone: canonical.effective === null ? 'muted' : canonical.conflict ? 'warn' : canonical.elsewhere ? 'warn' : canonical.unsure ? 'muted' : 'ok',
     },
   ];
 }
