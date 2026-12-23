@@ -125,8 +125,8 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   checked", a dashed ring), never a pass, while one of its areas was not read in full (`auditCoverage`):
   Compliance until the accessibility check has run, JavaScript while the served HTML is read, Overview with any.
 - **Scenario: tooltip-is-bidi-isolated** — a page value's tooltip is wrapped in U+2068 … U+2069.
-- **Scenario: response-matches-tab** — an answer is shown only for the tab it was fetched for and
-  only while its `url` is the tab's URL; otherwise the sidebar shows `pending`.
+- **Scenario: response-matches-tab** — an answer is shown only for the tab it was fetched for, the
+  document it was fetched of (the same address loaded again is another) and only while its `url` is the tab's URL; otherwise the sidebar shows `pending`.
 
 ## Sidebar (renderer)
 - Docks left of the page area: the rail (`SIDEBAR_RAIL_WIDTH`) at the window's edge, then the
