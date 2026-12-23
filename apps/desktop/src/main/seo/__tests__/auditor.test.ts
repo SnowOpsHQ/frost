@@ -345,23 +345,39 @@ describe('auditor', () => {
     runs[0]!.resolve(now(A));
     await flush();
     expect(await both()).toEqual([true, true]);
-    // The same address again: its audit stays on screen, and the new one is held back.
+    // An audit taken before the load ended is not of the whole page: it stays on screen, and is not captured.
     await vi.advanceTimersByTimeAsync(1_000);
-    commit(contents, A, 'Again');
+    contents.emit('did-finish-load');
     expect(audit().status).toBe('ready');
     expect(await both()).toEqual([false, false]);
+  });
+
+  test('a-new-document-has-no-audit-yet', async () => {
+    const contents = load(A);
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
+    runs[0]!.resolve(rawSnapshot(A));
+    await flush();
+    expect(audit().status).toBe('ready');
+    // The same address loaded again, its audit held back: the last document's is not given as this one's.
+    const { auditVersion, auditSummary } = tabState();
+    commit(contents, A, 'Again');
+    expect(audit()).toEqual({ status: 'pending', url: A });
+    expect(tabState().auditVersion).toBeGreaterThan(auditVersion);
+    expect(tabState().auditSummary).toEqual(auditSummary);
     contents.emit('did-finish-load');
     await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
     expect(runs).toHaveLength(2);
-    expect(audit().status).toBe('ready');
-    expect(await both()).toEqual([false, false]);
-    runs[1]!.resolve(now(A));
+    expect(audit().status).toBe('pending');
+    // Nor is one that was under way in the document that went.
+    commit(contents, A, 'And again');
+    runs[1]!.resolve(rawSnapshot(A));
     await flush();
-    expect(await both()).toEqual([true, true]);
-    // An audit taken before the load ended is not of the whole page.
-    await vi.advanceTimersByTimeAsync(1_000);
+    expect(audit().status).toBe('pending');
     contents.emit('did-finish-load');
-    expect(await both()).toEqual([false, false]);
+    await vi.advanceTimersByTimeAsync(AUDIT_LOAD_DELAY_MS);
+    runs[2]!.resolve(rawSnapshot(A));
+    await flush();
+    expect(audit().status).toBe('ready');
   });
 
   test('audit-timeout-is-unavailable', async () => {

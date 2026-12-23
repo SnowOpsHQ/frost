@@ -27,8 +27,8 @@ procedures are `changes-capture.feature.md`, the diff `changes-diff.feature.md`.
 ## Capture now
 - **Capture now** is enabled only when main would take the capture (`canCapture`): the tab shows a
   web page that has finished loading, its audit is **ready**, taken since that load
-  (`auditedSinceLoad`, main's own condition: a reload keeps the last audit on screen until the new one is
-  there) and settled (robots.txt no longer `pending`: that audit is provisional), and no capture is running. Otherwise it is disabled, and a
+  (`auditedSinceLoad`, main's own condition: one taken before the page finished loading stays on screen
+  until the next is there) and settled (robots.txt no longer `pending`: that audit is provisional), and no capture is running. Otherwise it is disabled, and a
   line says why. Main's refusal stays the authority; this only keeps the button honest.
 - It calls `changes.capture({ tabId, projectId })` (`captureInput`). The project has one source,
   `components/changes/capture-project.ts` (`captureProject` / `setCaptureProject`), read by the
@@ -153,8 +153,7 @@ first result during capture.
   audit, capture: two versions; the diff shows a Head title change and a Main content text change
   with inline segments, and a Navigation link change, each under its region heading.
 - **Scenario: changes-history-shows-while-pending** — a captured page, left and then loaded again by a
-  load that never finishes (its audit pending: a reload of the same URL keeps its ready audit on
-  screen instead), still lists its history while the tab is loading, and Capture now is disabled
+  load that never finishes (its audit pending), still lists its history while the tab is loading, and Capture now is disabled
   with its reason.
 - **Scenario: changes-renders-page-text-inert** — page text holding markup shows as text: no
   element, link or script from it in the panel, and nothing it would run ran.

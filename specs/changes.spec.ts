@@ -66,8 +66,8 @@ export const CAPTURE_REFUSAL_MESSAGES: Readonly<Record<CaptureRefusal, string>> 
 };
 
 /**
- * Whether an audit taken at `takenAt` is of what the tab loaded last (`TabState.loadedAt`): the auditor
- * keeps the last load's audit on screen until the new one is there. Main's `no-audit` and the panel's
+ * Whether an audit taken at `takenAt` is of what the tab loaded last (`TabState.loadedAt`): one
+ * taken before the page finished loading stays on screen until the next is there. Main's `no-audit` and the panel's
  * button both ask this.
  */
 export function auditedSinceLoad(takenAt: number, loadedAt: number | null | undefined): boolean {

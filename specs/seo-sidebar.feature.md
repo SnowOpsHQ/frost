@@ -69,6 +69,9 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   still extract once `AUDIT_MAX_WAIT_MS` after the first.
 - **Scenario: audit-ignores-fragment-changes** — a `#fragment`-only in-page navigation keeps the
   ready audit (no extraction, still `ready` for the new URL); a reload of the same URL audits again.
+- **Scenario: a-new-document-has-no-audit-yet** — once a document commits (a reload of the same URL too)
+  the last one's audit, and one still under way in it, is no answer: `pending` until its own is there. The
+  audit summary stays.
 - **Scenario: audit-active-tab-only** — Events in a background tab extract nothing. On activation,
   a missing or stale audit waits `AUDIT_DEBOUNCE_MS`, including after a background route change.
   A current audit does not rerun. A tab whose debounce is pending when another tab is activated does not extract
@@ -125,8 +128,8 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   checked", a dashed ring), never a pass, while one of its areas was not read in full (`auditCoverage`):
   Compliance until the accessibility check has run, JavaScript while the served HTML is read, Overview with any.
 - **Scenario: tooltip-is-bidi-isolated** — a page value's tooltip is wrapped in U+2068 … U+2069.
-- **Scenario: response-matches-tab** — an answer is shown only for the tab it was fetched for and
-  only while its `url` is the tab's URL; otherwise the sidebar shows `pending`.
+- **Scenario: response-matches-tab** — an answer is shown only for the tab it was fetched for, the
+  document it was fetched of (the same address loaded again is another) and only while its `url` is the tab's URL; otherwise the sidebar shows `pending`.
 
 ## Sidebar (renderer)
 - Docks left of the page area: the rail (`SIDEBAR_RAIL_WIDTH`) at the window's edge, then the

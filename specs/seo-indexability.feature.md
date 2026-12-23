@@ -43,7 +43,7 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   fetch settles, and every other input with it (within `CONTEXT_TIMEOUT_MS`), the same extraction
   is analysed again, once, if that run is still the tab's latest and the tab still shows its URL; the
   new audit replaces the first and bumps the tab's `auditVersion`. The first audit is shown at once
-  only when no ready audit of the URL is on screen: a reload or a re-score keeps the shown one until
+  only when no ready audit of the document is on screen: a re-score keeps the shown one until
   the final one (or until the final context is given up on), so the score does not flicker. The worker validates the context with `PageContextSchema` (strict,
   every cap, the header names an enum), so a bad context is `invalid-snapshot` like a bad snapshot;
   the snapshot schema stays strict, so the page can never supply a context of its own. The audit's
