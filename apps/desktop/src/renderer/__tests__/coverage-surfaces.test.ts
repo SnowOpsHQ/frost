@@ -15,7 +15,11 @@ import { aiTileView } from '../ai-readiness-view';
 import { checkAreas, checkLegend, railStatuses } from '../overview-view';
 
 vi.mock('../hooks/useSerp', () => ({ serpActions: {}, useIntentState: () => ['off', () => {}], useProbes: () => null }));
-vi.mock('../hooks/useChecks', () => ({ useChecks: () => null, checksActions: {} }));
+// Main has answered: nothing was checked.
+vi.mock('../hooks/useChecks', async () => {
+  const { IDLE_HREFLANG_RUN, IDLE_LINK_RUN, IDLE_SITEMAP_RUN } = await import('@app/specs/seo-checks.spec');
+  return { useChecks: (tabId: number) => ({ version: 1, tabId, url: '', links: IDLE_LINK_RUN, sitemaps: IDLE_SITEMAP_RUN, hreflang: IDLE_HREFLANG_RUN }), checksActions: {} };
+});
 vi.mock('../ipc', () => {
   const never = () => new Promise<never>(() => undefined);
   const procedure: unknown = new Proxy(() => undefined, { get: (_target, key) => (key === 'then' ? undefined : key === 'query' || key === 'mutate' ? never : procedure) });

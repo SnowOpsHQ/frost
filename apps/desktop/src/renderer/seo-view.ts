@@ -138,6 +138,9 @@ export function schemaTypeSummary(entities: readonly Pick<SchemaEntity, 'types' 
   return [...counts].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count);
 }
 
+/** `schemaTypeSummary` in one line: "Product ×2 · Offer". */
+export const typesLine = (types: ReturnType<typeof schemaTypeSummary>): string => types.map(({ type, count }) => `${type}${count > 1 ? ` ×${formatCount(count)}` : ''}`).join(' · ');
+
 /**
  * `text` split around the error at `offset` (clamped to the text): what comes before, the character
  * at it (a whole code point; `''` at the end), and what comes after.

@@ -162,6 +162,11 @@ describe('compliance view helpers', () => {
     expect(says({ 'content-security-policy': `${INLINE}; frame-ancestors 'self'` }, { metaCsp: [INLINE] })).toMatchObject({ title: '1 security header to tighten', named: ['Content-Security-Policy is weak'] });
     // Two things to change in one header are one header.
     expect(says({ 'content-security-policy': `${INLINE}; frame-ancestors *` })).toMatchObject({ title: '1 security header to tighten', named: ['Content-Security-Policy is weak', 'Content-Security-Policy frame-ancestors is weak'] });
+    // security-fix-counts-policies: a header and a meta tag of one name are two policies.
+    expect(says({ 'content-security-policy': 'frame-ancestors *' }, { metaCsp: [INLINE] })).toMatchObject({
+      title: '2 security policies to tighten',
+      named: ['The Content-Security-Policy meta tag is weak', 'Content-Security-Policy frame-ancestors is weak'],
+    });
   });
 
   test('header-tones-and-notes', () => {

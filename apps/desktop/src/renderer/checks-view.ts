@@ -133,7 +133,7 @@ export function sitemapFacts(run: SitemapRunState): SitemapFacts {
   const part = run.files.filter((file) => file.error !== null && file.error !== 'wrong-namespace' && file.entries > 0).length;
   const known = run.omitted - run.unidentified;
   const tried = run.files.length;
-  const nothing = read === 0 && run.urlCount === 0;
+  const nothing = read + part === 0 && run.urlCount === 0;
   const scope = whole ? '' : running ? ' so far' : ' in what was read';
   const looked = run.source !== 'fallback' || tried === 0 ? '' : run.robotsRead ? ' (no usable Sitemap line: tried /sitemap.xml)' : ' (tried /sitemap.xml)';
   const { invalid, future } = run.lastmod;
@@ -153,9 +153,14 @@ export function sitemapFacts(run: SitemapRunState): SitemapFacts {
   };
 }
 
+/** Until main has answered for the tab its checks are neither run nor not run: `null` for a run. */
+export const LOADING = 'Loading…';
+export const LOADING_LINK_CHECK = 'Loading the link check…';
+
 /** What a sitemap run says of the page: the path's sitemap step, and its live line. */
-export function sitemapAnswer(run: SitemapRunState): { readonly title: string; readonly value: string; readonly tone: Tone } {
+export function sitemapAnswer(run: SitemapRunState | null): { readonly title: string; readonly value: string; readonly tone: Tone } {
   const step = (value: string, tone: Tone = 'muted', title = 'Listed in a sitemap') => ({ title, value, tone });
+  if (run === null) return step(LOADING);
   if (run.status === 'idle' || run.status === 'cancelled') return step('Not checked');
   if (run.status === 'running') return step('Checking…');
   if (run.status === 'failed') return step('The check could not run');

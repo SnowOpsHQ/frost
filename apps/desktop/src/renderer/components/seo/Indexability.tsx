@@ -12,7 +12,7 @@ import { FactRow, PageText, RawText } from './parts';
 import { KeptDetails, SheetCard, SheetSection, useKept } from './SheetSection';
 // Phase 2.5 Task 7 (`seo-checks.feature.md`): the Sitemaps check and hreflang return links.
 import type { TabState } from '@app/specs/browser.spec';
-import { IDLE_HREFLANG_RUN, IDLE_SITEMAP_RUN } from '@app/specs/seo-checks.spec';
+import { IDLE_SITEMAP_RUN } from '@app/specs/seo-checks.spec';
 import { checksFor, earlierFindings } from '../../checks-view';
 import { useChecks } from '../../hooks/useChecks';
 import { HreflangChecks, SitemapChecks } from './SitemapChecks';
@@ -417,7 +417,8 @@ export function Indexability({
   useFocusFallback(panel);
   const robots = report.robots;
   const checks = checksFor(useChecks(tab?.id), tab?.id ?? 0);
-  const run = checks?.sitemaps ?? IDLE_SITEMAP_RUN;
+  // Without a tab nothing checks.
+  const run = tab ? (checks?.sitemaps ?? null) : IDLE_SITEMAP_RUN;
   const url = tab?.url ?? audit.url;
   const inspection = useGscInspection(url);
   const inspected = gscInspectionView({ gsc: inspection.status, url, entry: inspection.entry, now: Date.now() });
@@ -468,7 +469,7 @@ export function Indexability({
       ) : null}
       <SheetCard>
         <SheetSection title="Language alternatives" answer={languagesAnswer({ ...audit, findings: audit.findings.filter((finding) => !earlier.has(finding.ruleId)) }, areas.hreflang)} inline testId="seo-index-languages">
-          <Hreflang hreflang={report.hreflang} whole={areas.hreflang.read === 'full'}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? IDLE_HREFLANG_RUN} whole={areas.hreflang.read === 'full'} /> : null}</Hreflang>
+          <Hreflang hreflang={report.hreflang} whole={areas.hreflang.read === 'full'}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? null} whole={areas.hreflang.read === 'full'} /> : null}</Hreflang>
         </SheetSection>
       </SheetCard>
       <Flash message={message} testId="seo-index-flash" />

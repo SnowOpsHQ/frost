@@ -247,6 +247,8 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   (`schema-value-not-read-to-its-end`), the counts are of what was read ("999 items read", `schema-items-read`), a node
   without one has "No name read", and no format is "only". (The page's blocks
   and items are counted to the end whatever was read of them, so "No structured data" is always true.)
+- Over the chosen node's fields its block is named: its number, validity and length, and its own top-level nodes by type
+  ("Product ×2 · Offer"), "Read in part" when reading it stopped at a limit (`schema-block-says-its-types`).
 - Fields / Raw and "Copy JSON" act on the block that holds the chosen node (for a cut block it says the
   copied text is partial). Raw shows the pretty-printed JSON as text; for an invalid block, the text
   as written with the error's line and column and the character at the error marked. Bidi and

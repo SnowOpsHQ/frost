@@ -676,7 +676,9 @@ test.describe('page surfaces', () => {
     await showPanel('javascript');
     // The guide's served HTML reads the same as the page: a slow or failed fetch fails here, by name.
     await expect(page.getByTestId('seo-js-state')).toHaveAttribute('data-state', 'identical', { timeout: AUDIT_WAIT });
-    await expect(page.getByTestId('seo-js-duration')).toHaveText(/^[\d,]+ ms$/);
+    // The stylesheet hides the duration: it is there to be hidden.
+    await expect(page.getByTestId('seo-js-fetch-answer')).toBeVisible();
+    await expect(page.getByTestId('seo-js-fetch-answer')).toHaveText(/ · [\d,]+ ms$/);
     await capture('seo-javascript');
   });
 

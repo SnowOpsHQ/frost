@@ -51,14 +51,15 @@ const UNREAD = audited({ ...NOTHING, partial: true, linkTotal: 9, imageTotal: 9,
 type Panel = 'links' | 'images' | 'social' | 'schema' | 'indexability' | 'speed' | 'compliance' | 'javascript';
 interface State {
   readonly audit: SeoAudit;
-  /** What the checks have come to. */
-  readonly checks?: object;
+  /** What the checks have come to (`null`: main has not answered); idle without it. */
+  readonly checks?: object | null;
   /** Presses in it, by text or selector, that bring the panel into a mode. */
   readonly press?: string;
 }
 const PAGES = { normal: { audit: FULL }, empty: { audit: EMPTY }, 'read in part': { audit: PART }, 'not read': { audit: UNREAD } } satisfies Record<string, State>;
 const runs = (status: string) => ({ links: { ...IDLE_LINK_RUN, status, startedAt: 5 }, sitemaps: { ...IDLE_SITEMAP_RUN, status, startedAt: 5 }, hreflang: { ...IDLE_HREFLANG_RUN, status, startedAt: 5 } });
-const CHECKED = Object.fromEntries(['running', 'done', 'stopped', 'failed', 'cancelled'].map((status) => [`checks ${status}`, { audit: FULL, checks: runs(status) }]));
+const IDLE = { links: IDLE_LINK_RUN, sitemaps: IDLE_SITEMAP_RUN, hreflang: IDLE_HREFLANG_RUN };
+const CHECKED: Record<string, State> = Object.fromEntries(['running', 'done', 'stopped', 'failed', 'cancelled'].map((status) => [`checks ${status}`, { audit: FULL, checks: runs(status) as object | null }]).concat([['checks loading', { audit: FULL, checks: null }]]));
 const social = (values: object) => {
   const audit = runAudit({ ...PAGE, social: { ...PAGE.social, ...values } } as PageSnapshot);
   return Object.fromEntries(['Open Graph', 'Twitter', 'Both'].map((press) => [press, { audit, press }]));
@@ -134,7 +135,7 @@ const missing = (text: string, rules: readonly { readonly id: string; readonly t
 
 test.each((Object.keys(STATES) as Panel[]).filter((panel) => panel !== 'images').flatMap((panel) => Object.keys(STATES[panel]).map((state) => [panel, state] as const)))('every-finding-in-every-state: %s, %s', async (panel, name) => {
   const { audit, checks, press }: State = STATES[panel][name]!;
-  mocks.checks = checks ? { version: 1, tabId: 1, url: TAB.url, ...checks } : null;
+  mocks.checks = checks === null ? null : { version: 1, tabId: 1, url: TAB.url, ...(checks ?? IDLE) };
   const rules = rulesOf(panel).filter((rule) => panel !== 'speed' || audit.performance !== null || (SNAPSHOT_PERFORMANCE_RULES as readonly string[]).includes(rule.id));
   expect(rules.length).toBeGreaterThan(0);
   const findings: Finding[] = rules.map(({ id, category, severity, title, why, fix }) => ({ ruleId: id, category, severity, title, why, fix, details: { facts: [], samples: [] } }) as unknown as Finding);

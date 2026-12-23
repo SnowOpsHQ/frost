@@ -7,7 +7,7 @@ import { ChevronIcon, CopyIcon, OpenTabIcon, RefIcon, SchemaArt } from '../../ic
 import { actions } from '../../ipc';
 import { useFocusFallback } from '../../hooks/usePanelParts';
 import { choiceId, choiceOf, lineIssues, nodeIds, optionalProperties, outlineLimit, schemaOutline, schemaVerdict, worstLine, type OutlineNode, type SchemaChoice } from '../../schema-view';
-import { entityIndex, errorExcerpt, firstShown, formatCount, moreShown, openProblem, schemaTypeSummary, UNTYPED_LABEL } from '../../seo-view';
+import { entityIndex, errorExcerpt, firstShown, formatCount, moreShown, openProblem, schemaTypeSummary, typesLine, UNTYPED_LABEL } from '../../seo-view';
 import { StatusMark } from '../StatusMark';
 import { auditRef, Flash, PanelIssues, useFlash } from './actions';
 import { GscInspectionCard } from './GscInspectionCard';
@@ -379,6 +379,7 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
   const entity = choice && 'entity' in choice ? index.get(choice.entity) : undefined;
   const blockIndex = entity ? entity.block : choice && 'block' in choice ? choice.block : null;
   const block = blockIndex === null ? undefined : report.blocks.find((one) => one.index === blockIndex);
+  const blockTypes = block ? typesLine(schemaTypeSummary(report.entities.filter((one) => one.block === block.index))) : '';
   const view: SchemaView = !entity ? 'raw' : block && asRaw ? 'raw' : 'fields';
   const extended = entity && entity.extends !== null ? index.get(entity.extends) : undefined;
   const mine = entity ? (issues.get(entity.key) ?? []) : [];
@@ -483,6 +484,11 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
             <p className="schema-note" data-testid="seo-schema-block-status">
               {block ? `JSON-LD block ${formatCount(block.index + 1)} of ${formatCount(report.blockTotal)} · ${BLOCK_STATUS_LABEL[block.status]} · ${plural(block.length, 'character', 'characters')}` : SCHEMA_SYNTAX_LABELS[entity!.syntax]}
             </p>
+            {block && blockTypes !== '' ? (
+              <p className="schema-note">
+                <PageText value={`${block.overLimit ? 'Read in part: ' : ''}${blockTypes}`} lines={2} testId="seo-schema-block-types" />
+              </p>
+            ) : null}
             {extended ? (
               <p className="schema-note" data-testid="seo-entity-extends">
                 Adds properties to the {typesOf(extended)} with the same @id.

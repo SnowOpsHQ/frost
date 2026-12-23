@@ -517,6 +517,18 @@ describe('sitemap review fixes', () => {
     expect(checks.state(1).sitemaps).toMatchObject({ status: 'stopped', listed: null, complete: false });
   });
 
+  test('sitemap-stop-before-robots-is-incomplete', async () => {
+    const { checks, rescore } = setup(audit([]), { robots: () => new Promise(() => undefined) });
+    checks.checkSitemaps(1);
+    await vi.advanceTimersByTimeAsync(300);
+    const unread = { source: null, listed: null, complete: false, robotsRead: false };
+    expect(checks.state(1).sitemaps).toMatchObject({ status: 'running', ...unread });
+    expect(checks.stop(1, 'sitemaps')).toBe(true);
+    const run = checks.state(1).sitemaps;
+    expect(run).toMatchObject({ status: 'stopped', ...unread });
+    expect(rescore).toHaveBeenCalledTimes(1);
+  });
+
   test('sitemap-matches-the-canonical', async () => {
     const answer = audit([]);
     const withCanonical: SeoAuditResponse = { ...answer, audit: { ...(answer as Extract<SeoAuditResponse, { status: 'ready' }>).audit, indexability: { hreflang: { entries: [], total: 0, hasXDefault: false, hasSelf: false }, canonical: { effective: 'https://example.com/canonical#x' } } } as unknown as SeoAudit } as SeoAuditResponse;

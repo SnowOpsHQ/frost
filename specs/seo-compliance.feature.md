@@ -102,7 +102,8 @@ Each line maps to one named test.
   What it names is the policy in effect (`securityFix`), there and where the fix is shown: with a header's `frame-ancestors`
   that lets any site frame the page it is Content-Security-Policy, never the X-Frame-Options it overrides (nor adding one);
   with a referrer meta tag in effect that tag, not the header under it; with a meta policy that alone allows inline scripts that
-  one (`security-fix-names-the-policy-in-effect`); "All 6" opens every header frost reads (present / weak / missing /
+  one (`security-fix-names-the-policy-in-effect`). It counts policies: a header and a meta tag of one name are two, two
+  things to change in one header are one (`security-fix-counts-policies`). "All 6" opens every header frost reads (present / weak / missing /
   unknown / not applicable, the values as text and frost's reading of them), with the fix for each one a
   finding is about. Then the accessibility card, one row at rest: its state in words ("Not run" until
   the check ran; never a claim of compliance), the run button ("Run check for accessibility", its visible

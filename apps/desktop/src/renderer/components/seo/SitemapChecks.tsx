@@ -31,26 +31,27 @@ function StartStop({ running, done, start, stop, label, Icon, testId }: { readon
 }
 
 /** What a check began and came to, said once each. */
-function Said({ run, text }: { readonly run: Pick<SitemapRunState, 'status' | 'startedAt'>; readonly text: string }) {
+function Said({ run, text }: { readonly run: Pick<SitemapRunState, 'status' | 'startedAt'> | null; readonly text: string }) {
   return (
     <span className="visually-hidden" role="status">
-      {useSaid(`${run.status} ${run.startedAt}`, text)}
+      {useSaid(run && `${run.status} ${run.startedAt}`, text)}
     </span>
   );
 }
 
-export function SitemapChecks({ tab, run }: { readonly tab: TabState; readonly run: SitemapRunState }) {
-  const running = run.status === 'running';
-  const checked = run.status !== 'idle';
-  const facts = sitemapFacts(run);
+/** `run`: `null` until main has answered. */
+export function SitemapChecks({ tab, run }: { readonly tab: TabState; readonly run: SitemapRunState | null }) {
+  const running = run?.status === 'running';
+  const checked = run !== null && run.status !== 'idle';
+  const facts = checked ? sitemapFacts(run) : null;
   return (
-    <div className="seo-checks" data-testid="seo-sitemap-checks" data-status={run.status} data-listed={checked && !running ? String(run.listed) : undefined}>
+    <div className="seo-checks" data-testid="seo-sitemap-checks" data-status={run?.status ?? 'loading'} data-listed={checked && !running ? String(run.listed) : undefined}>
       <ChecksNotice testId="seo-sitemap-checks-notice" />
       <div className="seo-panel-tools">
         <StartStop running={running} done={checked} start={() => void checksActions.checkSitemaps(tab.id)} stop={() => void checksActions.stop(tab.id, 'sitemaps')} label="Check sitemaps" Icon={SitemapIcon} testId="seo-sitemap-checks" />
       </div>
-      <Said run={run} text={sitemapRunSaid(run)} />
-      {checked ? (
+      <Said run={run} text={run ? sitemapRunSaid(run) : ''} />
+      {checked && facts ? (
         <>
           <dl className="seo-rows">
             <div className="seo-row">
@@ -118,12 +119,13 @@ export function SitemapChecks({ tab, run }: { readonly tab: TabState; readonly r
   );
 }
 
-export function HreflangChecks({ tab, run, whole }: { readonly tab: TabState; readonly run: HreflangRunState; /** Every annotation of the page was read. */ readonly whole: boolean }) {
-  const running = run.status === 'running';
-  const checked = run.status !== 'idle';
-  const line = hreflangLine(run, whole);
+/** `run`: `null` until main has answered. */
+export function HreflangChecks({ tab, run, whole }: { readonly tab: TabState; readonly run: HreflangRunState | null; /** Every annotation of the page was read. */ readonly whole: boolean }) {
+  const running = run?.status === 'running';
+  const checked = run !== null && run.status !== 'idle';
+  const line = run && hreflangLine(run, whole);
   return (
-    <div className="seo-checks seo-hreflang-checks" data-testid="seo-hreflang-checks" data-status={run.status}>
+    <div className="seo-checks seo-hreflang-checks" data-testid="seo-hreflang-checks" data-status={run?.status ?? 'loading'}>
       <p className="seo-row-label seo-index-sub">
         <GlobeIcon className="seo-inline-icon" /> Return links
       </p>
@@ -137,7 +139,7 @@ export function HreflangChecks({ tab, run, whole }: { readonly tab: TabState; re
           {line}
         </p>
       )}
-      {run.alternates.length > 0 ? (
+      {run && run.alternates.length > 0 ? (
         <ul className="seo-hreflang" data-testid="seo-hreflang-check-rows">
           {run.alternates.map((alternate, index) => (
             <li key={index} className="seo-hreflang-row" data-testid="seo-hreflang-check-row" data-status={alternate.status}>

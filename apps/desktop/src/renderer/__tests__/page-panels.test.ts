@@ -41,7 +41,7 @@ const CUT = `https://example.com/${'a'.repeat(SNAPSHOT_LIMITS.maxUrlChars)}`.sli
 let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
-  mocks.checks = null;
+  run({}); // Main has answered: nothing was checked.
   mocks.observed = [];
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -515,6 +515,24 @@ test('schema-words-for-a-part', async () => {
 test('schema-node-without-a-name', async () => {
   await show(schema([{ ...THING, image: { '@type': 'ImageObject' } }]));
   expect(all('seo-entity-name').map((name) => name.textContent)).toEqual(['No name', '']);
+});
+
+test('schema-block-says-its-types', async () => {
+  const product = { '@context': 'https://schema.org', '@type': 'Product', name: 'Shoe' };
+  const says = () => [one('seo-schema-block-status').textContent, all('seo-schema-block-types').map((el) => el.textContent).join()];
+  await show(schema([product, { '@context': 'https://schema.org', '@graph': [{ '@type': 'Product', name: 'Boot' }, { '@type': 'Offer', price: '1' }, { '@type': 'Product', name: 'Sock', offers: { '@type': 'Offer' } }] }]));
+  for (const [name, block, types] of [['Shoe', 'JSON-LD block 1 of 2 · Valid JSON', 'Product'], ['Sock', 'JSON-LD block 2 of 2 · Valid JSON', 'Product ×2 · Offer']] as const) {
+    await click(all('seo-entity-name').find((el) => el.textContent === name)!.closest('button')!);
+    expect(says()[0]).toContain(block);
+    expect(says()[1]).toBe(types);
+  }
+  // One read up to a limit, and one that does not parse.
+  let deep: object = { '@type': 'Thing', name: 'Deepest' };
+  for (let i = 0; i < 80; i += 1) deep = { '@type': 'Thing', name: `Level ${i}`, subjectOf: deep };
+  await show(schema([{ '@context': 'https://schema.org', ...deep }]));
+  expect(says()[1]).toBe('Read in part: Thing');
+  await show(createElement(Schema, { key: 'invalid', audit: audited({ jsonLd: [{ text: '{', length: 1 }], jsonLdTotal: 1 }), tab: TAB }));
+  expect(all('seo-schema-block-types')).toHaveLength(0);
 });
 
 test('schema-items-read', async () => {

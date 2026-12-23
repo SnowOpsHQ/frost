@@ -173,7 +173,7 @@ fails by name rather than as an image difference. Then every capture waits until
   - every state: the audit footer’s time and expandable read duration;
   - Changes: the shared capture date and the times in History, Before and After;
   - History: the visit times (a fixed column);
-  - JavaScript: the served HTML fetch duration (a single value in its own column). Check that
+  - JavaScript: the served HTML fetch duration (at the end of its row's answer, and a value in the closed row). Check that
     the duration is visible in milliseconds before applying the screenshot stylesheet.
   - Search Console: the single-line range summary, "Through <date>", the chart's date ticks, and the freshness line (also clipped to
     one line, as its three dates could change how it wraps);

@@ -471,7 +471,8 @@ export function createChecks(options: ChecksOptions): Checks {
       entry.pageLinks = audit.page.linkList;
       run = runLinks(entry, controller.signal, tab, again);
     } else if (kind === 'sitemaps') {
-      entry.sitemaps = { ...IDLE_SITEMAP_RUN, ...begun };
+      // Nothing is read yet, robots.txt neither: stopped now, that is what it came to.
+      entry.sitemaps = { ...IDLE_SITEMAP_RUN, ...begun, complete: false, robotsRead: false };
       run = runSitemaps(entry, controller.signal, tab, audit.indexability.canonical.effective);
     } else {
       entry.hreflang = { ...IDLE_HREFLANG_RUN, ...begun };

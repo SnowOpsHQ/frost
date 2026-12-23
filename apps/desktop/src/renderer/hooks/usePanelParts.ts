@@ -6,11 +6,12 @@ import { useLayoutEffect, useState, type RefObject } from 'react';
 /**
  * What a live region says: `text` as it was when `key` last changed, nothing before that. `key`: what
  * is worth saying (a filter the reader set, a check that began or ended). What `text` counts may move on
- * its own in between: that is not said, and what was said, no longer so, is cleared.
+ * its own in between: that is not said, and what was said, no longer so, is cleared. `null`: not known
+ * yet; the first key after it is how things were, not a change.
  */
-export function useSaid(key: string, text: string): string {
+export function useSaid(key: string | null, text: string): string {
   const [said, setSaid] = useState({ key, text: '' });
-  const next = said.key !== key ? text : said.text === text ? text : '';
+  const next = said.key !== key ? (said.key === null ? '' : text) : said.text === text ? text : '';
   if (said.key !== key || said.text !== next) setSaid({ key, text: next });
   return next;
 }

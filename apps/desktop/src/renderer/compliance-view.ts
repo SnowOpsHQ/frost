@@ -163,8 +163,8 @@ export function headersToAdd(security: FixFacts & Pick<SecurityReport, 'headersK
   const named = asked.filter(({ label }, i) => asked.findIndex((one) => one.label === label) === i).map(({ label, weak }) => ({ label, weak }));
   const hsts = findings.some((finding) => STEP_FINDINGS[finding.ruleId] === 'hsts');
   const missing = named.filter((row) => !row.weak).length;
-  // Two things to change in one header are one header.
-  const weak = new Set(asked.map(({ row }) => row)).size;
+  // Two things to change in one header are one; a header and a meta tag of one name are two.
+  const weak = new Set(asked.map(({ row, tag }) => `${row}${tag ? ' tag' : ''}`)).size;
   const policies = asked.some(({ tag }) => tag);
   const title =
     missing > 0 ? `${countLabel(missing, 'security header', 'security headers')} to add` : named.length > 0 ? `${policies ? countLabel(weak, 'security policy', 'security policies') : countLabel(weak, 'security header', 'security headers')} to tighten` : !security.headersKnown ? 'Security headers not known' : `No ${hsts ? 'other ' : ''}security header to fix${whole ? '' : ' in what frost read'}`;

@@ -229,7 +229,7 @@ function namedSitemaps(robots: RobotsReport): string {
   return `${names}${unusable > 0 && listed ? `, ${formatCount(unusable)} of them not at an address frost can read` : ''}. The check reads ${reads} and follows sitemap indexes.`;
 }
 
-function sitemapStep(robots: RobotsReport | null, run: SitemapRunState): Omit<PathStep, 'id'> {
+function sitemapStep(robots: RobotsReport | null, run: SitemapRunState | null): Omit<PathStep, 'id'> {
   // What the file names, not what it stops: one that was refused stops nothing.
   const file = robots === null ? 'pending' : robotsFileState(robots);
   const note = robots === null || file === 'pending' ? 'No sitemap declaration read yet. The check tries /sitemap.xml and follows sitemap indexes.'
@@ -242,9 +242,9 @@ function sitemapStep(robots: RobotsReport | null, run: SitemapRunState): Omit<Pa
 /**
  * The steps a search engine takes, in order: crawl, fetch, index, canonical, sitemap, Google's index.
  * `google`: the verdict of a URL Inspection the user asked for; without one, frost cannot know. `asking`:
- * Google is asked again, so that verdict is its earlier one.
+ * Google is asked again, so that verdict is its earlier one. `sitemaps`: `null` until main has answered.
  */
-export function indexPath(report: IndexabilityReport, read: PathReadings, sitemaps: SitemapRunState, google: string | null = null, asking = false): PathStep[] {
+export function indexPath(report: IndexabilityReport, read: PathReadings, sitemaps: SitemapRunState | null, google: string | null = null, asking = false): PathStep[] {
   return [
     { id: 'robots', ...crawlStep(report.robots, read) },
     { id: 'http', ...fetchStep(report.http) },

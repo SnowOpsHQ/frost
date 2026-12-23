@@ -139,6 +139,7 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - `sitemap-url-cap-publishes-incomplete` — the URL budget spent with a file still queued: that file is
   `too-many-urls` and "listed" unknown, not "not listed" (the state is published before the run ends).
 - `sitemap-stop-leaves-listing-unknown` — Stop with files unread leaves "listed" unknown (incomplete).
+- `sitemap-stop-before-robots-is-incomplete` — a run starts incomplete with robots.txt unread, so one stopped before robots.txt answers says so.
 - `sitemap-matches-the-canonical` — the page's effective canonical counts as the page.
 - `sitemap-run-byte-budget` — at most `maxRunBytes` downloaded per run; the rest `over-budget`.
 - `sitemap-long-page-url-cannot-run` — a page URL past 2,048 characters fails the run, nothing requested.
@@ -180,7 +181,8 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - Sitemaps and return links say what was read: files read of those tried; URLs and `lastmod` "so far" or "in
   what was read" until every sitemap was read whole, and nothing counted while none was; how many sitemaps were
   named and not read, and how many declarations were skipped that cannot be told from the ones read; robots.txt not read. A file
-  read to its end is read, valid or not (its row says what is wrong with it), and one that broke off is read in part. A run that failed, was stopped or was cancelled says so. A `Sitemap:` line frost
+  read to its end is read, valid or not (its row says what is wrong with it), and one that broke off is read in part: what it
+  gave is counted "in what was read", never "No file read". A run that failed, was stopped or was cancelled says so. A `Sitemap:` line frost
   cannot follow (`ftp:`) is a line, not none: the step says robots.txt names one but not at an address frost can
   read, and the files read say "no usable Sitemap line: tried /sitemap.xml".
 - Return links are counted by outcome ("Of 3 alternates, 1 links back, 1 links back with another language, 1 was
@@ -188,6 +190,10 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - **Whose answer it is.** A check's findings come from the run the audit scored (`checkRuns`). While another
   run shows (running, failed, or not scored yet) they are under "From the check before this one", and the closed
   Language alternatives row leaves them out.
+- **Not answered is not idle.** Until main has answered for the tab (each time a panel opens), its checks are loading, not "Not
+  checked": the path's step and a link's destination say "Loading…", the heading "Loading the link check…", and nothing is said
+  aloud. A "Broken only" that was on stays on and lists nothing yet. What main then says of a run that began or ended before is shown, not
+  said again (`checks-loading-is-not-idle`, `checks-watch-hook.test.ts`).
 - **Said once.** Each check has one live line: that it began, then its result. It is cleared, unsaid, as soon as what it said is
   no longer so (`said-is-cleared-when-out-of-date`). Progress and rows that come
   and go while it runs are not announced; what a filter leaves is, when the reader changes the filter.

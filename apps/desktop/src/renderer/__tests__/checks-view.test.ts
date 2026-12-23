@@ -79,6 +79,11 @@ describe('checks view', () => {
     expect(of({ status: 'done', files: [wrong], urlCount: 4, listed: true, complete: false })).toEqual(['1', '4 in what was read', 'No problems in what was read']);
     expect(of({ status: 'done', files: [file(), wrong, failed], urlCount: 8, complete: false })[0]).toBe('2 of 3');
     for (const error of ['malformed', 'too-many-urls'] as const) expect(of({ status: 'done', files: [file({ error, entries: 2 })], urlCount: 2, listed: true, complete: false })).toEqual(['0 of 1, 1 in part', '2 in what was read', 'No problems in what was read']);
+    // An index that broke off after one child, which is not there: something was read, and no page URL in it.
+    const index = file({ type: 'index', error: 'malformed', entries: 1 });
+    const gone = file({ type: null, status: 404, entries: 0, error: 'http-error', depth: 1 });
+    expect(of({ status: 'done', files: [index, gone], complete: false, lastmod: { invalid: 1, future: 0, samples: [] } })).toEqual(['0 of 2, 1 in part', '0 in what was read', '1 not valid, 0 in the future, in what was read']);
+    expect(of({ status: 'done', files: [index, gone], complete: false })).toEqual(['0 of 2, 1 in part', '0 in what was read', 'No problems in what was read']);
   });
 
   test('sitemap-check-is-said-as-it-shows', () => {
