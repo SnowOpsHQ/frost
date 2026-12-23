@@ -6,7 +6,7 @@
       "title": "Clearer answers and a redesigned Workspace",
       "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.12",
       "items": [
-        { "lead": "The SEO Panels", "text": "are easier to scan, with a short summary near the top. What you open stays open when the page is audited again." },
+        { "lead": "The SEO Panels", "text": "are easier to scan, with short summaries and previews. What you open stays open when the page is audited again." },
         { "lead": "The SEO Rail", "text": "now names every section and shows audit results where there are any. Fold it to icons when you need more room." },
         { "lead": "Audit results", "text": "now show in the Address Bar, on each audited tab and in the Start View. You can spot problems without opening a panel." },
         { "lead": "Find in page", "text": "floats over the page and shows the sentences around matches when it can. Permission requests from sites say how long each answer lasts." },
