@@ -395,7 +395,7 @@ export interface AgentSkillView {
   readonly id: string;
   readonly name: string;
   readonly description: string;
-  /** What a run sends the AI provider about the page (`skillPageNote`): shown before it runs. */
+  /** What the skill adds about the page to what the AI provider is sent (`skillPageNote`): shown before it runs, with `skillChatNote`. */
   readonly pageNote: string;
   /** The fields the user may fill (each optional), in the skill's order. */
   readonly inputs: readonly { readonly slot: SkillInputSlot; readonly label: string; readonly placeholder: string | null }[];

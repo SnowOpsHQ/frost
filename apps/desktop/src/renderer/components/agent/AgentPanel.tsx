@@ -81,9 +81,10 @@ export function AgentPanel({ tab, tabs, agent, audit }: { readonly tab: TabState
   // The palette's "Run skill" actions offer what main lists now, and nothing while a turn runs.
   const skills = state?.skills;
   const running = state?.running === true;
+  const onScreen = state?.active ?? null;
   useEffect(() => {
-    setPaletteSkills({ skills: skills ?? [], running });
-  }, [skills, running]);
+    setPaletteSkills({ skills: skills ?? [], running, active: onScreen });
+  }, [skills, running, onScreen]);
   useEffect(() => () => setPaletteSkills({ skills: [], running: false }), []);
 
   // The palette's requests.

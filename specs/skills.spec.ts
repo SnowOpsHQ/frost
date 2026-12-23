@@ -245,8 +245,8 @@ export const SKILL_TOOL_SENDS: Readonly<Record<AgentToolName, SkillToolSends>> =
 };
 
 /**
- * What a run of a skill sends the AI provider about the page, shown before it runs (the palette's preview, the
- * composer): the address and title its template uses, and what its tools can answer with (`SKILL_TOOL_SENDS`). The
+ * What a skill adds to what the AI provider is sent, as far as the page goes, shown before it runs (the palette's
+ * preview, the composer), with what goes with it from its chat (`skillChatNote`): the address and title its template uses, and what its tools can answer with (`SKILL_TOOL_SENDS`). The
  * address goes with its query string (`skillPageUrl` takes off only the user name, password and fragment), so the note
  * says so.
  */
@@ -265,8 +265,18 @@ export function skillPageNote(skill: { readonly instructions: string; readonly a
   ];
   const listed = parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)!}`;
   const start = address ? `this page’s ${ADDRESS}${title ? ', and its title' : ''}` : title ? 'this page’s title' : null;
-  if (start === null) return listed === '' ? 'Sends your AI provider nothing about this page.' : `May send your AI provider this page’s ${listed}.`;
-  return `Sends your AI provider ${start}.${listed === '' ? '' : ` It may also send its ${listed}.`}`;
+  if (start === null) return listed === '' ? 'This skill adds nothing about this page.' : `This skill may send your AI provider this page’s ${listed}.`;
+  return `This skill sends your AI provider ${start}.${listed === '' ? '' : ` It may also send its ${listed}.`}`;
+}
+
+/**
+ * What goes to the AI provider with a skill from the chat it runs in (`null`: a new one): that chat's messages, with
+ * what the tools answered in it, and the origins of its attached tabs (`attachedTabsPrompt`). Empty when that is nothing.
+ */
+export function skillChatNote(chat: { readonly messages: readonly unknown[]; readonly attachments: readonly unknown[] } | null): string {
+  const tabs = (chat?.attachments.length ?? 0) > 0;
+  if ((chat?.messages.length ?? 0) === 0) return tabs ? 'The sites of its attached tabs are sent too.' : '';
+  return `The chat so far is sent too, with what was read for it${tabs ? ' and the sites of its attached tabs' : ''}.`;
 }
 
 /** How the picker and the palette mark the user's own skills. */

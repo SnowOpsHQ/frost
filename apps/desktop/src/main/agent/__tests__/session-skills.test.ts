@@ -7,7 +7,7 @@ import { auditThisPageSkill, createBuiltinSkillRegistry, createStaticSkillRegist
 import type { ChatMessage } from '@app/specs/agent-protocol.schema';
 import { AGENT_NOTICE_MESSAGES, type AgentSkillRequest } from '@app/specs/agent-session.spec';
 import { AGENT_TOOL_NAMES } from '@app/specs/agent-tools.spec';
-import { BUILTIN_SKILL_CATEGORY, BUILTIN_SKILL_IDS, SKILL_DATA_CLOSE, SKILL_DATA_OPEN, SKILL_SLOT_MISSING } from '@app/specs/skills.spec';
+import { BUILTIN_SKILL_CATEGORY, BUILTIN_SKILL_IDS, SKILL_DATA_CLOSE, SKILL_DATA_OPEN, SKILL_SLOT_MISSING, skillChatNote } from '@app/specs/skills.spec';
 import { createMemorySkillsStore, createUserSkills } from '../user-skills';
 import { setupSession } from './session-fakes';
 
@@ -165,6 +165,37 @@ describe('skill runs', () => {
     expect(userContent(s.starts()[0]!.messages)[0]).toContain('pageUrl: "https://shop.example.com/account?token=1"');
   });
 
+  test('skill-note-tells-of-the-chat-it-runs-in', async () => {
+    const plain = { id: 'plain', name: 'Plain', description: 'No page.', allowedTools: ['show_surface' as const], instructions: 'Say hello.', version: 1 };
+    const s = await setup({
+      skills: createStaticSkillRegistry([auditThisPageSkill, plain]),
+      otherTabs: [{ id: 6, url: 'https://blog.example.net/post', title: 'A post' }],
+      steps: [{ toolCalls: [{ toolName: 'page_audit', input: {} }] }, { text: ['Score 72.'] }, { text: ['Hello.'] }],
+    });
+    const noteOf = () => {
+      const { active, skills } = s.session.getState();
+      return `${skills.find((skill) => skill.id === 'plain')!.pageNote} ${skillChatNote(active)}`.trim();
+    };
+    // A chat of its own: nothing of the page, and the note says no more.
+    expect(noteOf()).toBe('This skill adds nothing about this page.');
+    expect(await s.session.send(null, { page: s.page(), skillId: 'audit-this-page' })).toBe('started');
+    await s.until((state) => !state.running);
+    const { chatId } = s.starts()[0]!;
+    expect(s.session.attachTab(chatId, 6, 'https://blog.example.net')).toBe('attached');
+    // In that chat the skill still adds nothing, and what goes with it is said.
+    expect(noteOf()).toBe('This skill adds nothing about this page. The chat so far is sent too, with what was read for it and the sites of its attached tabs.');
+    expect(await s.session.send(chatId, { page: s.page(), skillId: 'plain' })).toBe('started');
+    await s.until((state) => !state.running);
+    const second = s.starts()[1]!;
+    const own = userContent(second.messages).at(-1)!;
+    expect(own).toContain('Say hello.');
+    expect(own).not.toContain('shop.example.com');
+    const before = JSON.stringify(second.messages.slice(0, -1));
+    expect(before).toContain(new URL(s.page().url).href);
+    expect(second.messages.some((message) => message.role === 'tool')).toBe(true);
+    expect(second.systemPrompt).toContain('https://blog.example.net');
+  });
+
   test('skill-refused-before-main-asked-says-so', async () => {
     const s = await setup({ steps: [{ text: ['Ok.'] }] });
     s.session.pageChanged();
@@ -184,7 +215,7 @@ describe('skill runs', () => {
       id: 'rewrite-title-meta',
       name: rewriteTitleMetaSkill.name,
       description: rewriteTitleMetaSkill.description,
-      pageNote: 'Sends your AI provider this page’s address, with any query string (after “?”), and its title. It may also send its SEO audit, facts and text.',
+      pageNote: 'This skill sends your AI provider this page’s address, with any query string (after “?”), and its title. It may also send its SEO audit, facts and text.',
       inputs: rewriteTitleMetaSkill.inputs!.map((input) => ({ slot: input.slot, label: input.label, placeholder: input.placeholder ?? null })),
       builtin: true,
       category: 'content',

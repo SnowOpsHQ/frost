@@ -8,7 +8,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AGENT_ATTACH_MESSAGES, AGENT_ATTACH_WORDS, AGENT_ATTACHMENT_STATE_LABELS } from '@app/specs/agent-panel.spec';
 import { AGENT_APPROVAL_BUTTONS, AGENT_APPROVAL_WORDS, AGENT_POLISH_TEST_IDS, AGENT_REASONING_HINT, AGENT_REASONING_LABELS, AGENT_REASONING_UNAVAILABLE, AGENT_SET_KEY_MESSAGES } from '@app/specs/agent-panel.spec';
-import { APPROVAL_ENABLE_DELAY_MS, EXECUTE_JS_APPROVAL_NOTE } from '@app/specs/agent-session.spec';
+import { APPROVAL_ENABLE_DELAY_MS, EXECUTE_JS_APPROVAL_NOTE, type AgentActiveChatView } from '@app/specs/agent-session.spec';
+import { skillChatNote } from '@app/specs/skills.spec';
 import { modelOptionGroups } from '../agent-view';
 import { approval, card, jsApproval, setup, SKILLS } from './agent-fixtures';
 
@@ -864,6 +865,13 @@ describe('agent panel components', () => {
     expect(byTestId('agent-input')).toBeNull();
     expect(byTestId('agent-send')).toBeNull();
     expect(byTestId('agent-skill-description')!.textContent).toBe('Three of each. Sends the address, title and text.');
+    // In a chat with something in it, what goes along is said too.
+    const chat = (attachments: unknown[]) => ({ id: 'c', tabId: 1, messages: [{}], attachments }) as unknown as AgentActiveChatView;
+    for (const attachments of [[], [{ ref: 'tab-1', origin: 'https://blog.example.net', title: 'A post', state: 'ready' }]]) {
+      render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage: SEEN, active: chat(attachments) }));
+      expect(byTestId('agent-skill-description')!.textContent).toBe(`Three of each. Sends the address, title and text. ${skillChatNote(chat(attachments))}`);
+    }
+    render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage: SEEN }));
     const query = byTestId('agent-skill-input-targetQuery') as HTMLInputElement;
     const note = byTestId('agent-skill-input-userNote') as HTMLInputElement;
     expect(query.getAttribute('aria-label')).toBe('Target query (optional)');

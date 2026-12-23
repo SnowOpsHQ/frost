@@ -4,7 +4,7 @@ import { AGENT_APPROVAL_WORDS, AGENT_ATTACH_MESSAGES, AGENT_ATTACH_WORDS, AGENT_
 import { MAX_CHAT_ATTACHMENTS } from '@app/specs/agent-tools.spec';
 import { SKILL_LIBRARY_WORDS } from '@app/specs/agent-data.spec';
 import { CHAT_TEXT_MAX_CHARS } from '@app/specs/agent-session.spec';
-import { SKILL_SLOT_MAX_CHARS } from '@app/specs/skills.spec';
+import { SKILL_SLOT_MAX_CHARS, skillChatNote } from '@app/specs/skills.spec';
 import type { PageRef } from '@app/specs/page-ref.spec';
 import { agentActions } from '../../agent-actions';
 import { focusIsNowhere } from '../../hooks/useHeldFocus';
@@ -499,7 +499,7 @@ export function AgentComposer({
             {skill !== null ? (
               <div className="tw:flex tw:w-full tw:min-w-0 tw:flex-col tw:gap-1.5" data-testid="agent-skill">
                 <p className="tw:m-0 tw:text-sm tw:text-muted-foreground tw:wrap-anywhere" data-testid="agent-skill-description">
-                  {skill.description} {skill.pageNote}
+                  {[skill.description, skill.pageNote, skillChatNote(active)].filter((part) => part !== '').join(' ')}
                 </p>
                 {skill.inputs.map((input) => (
                   <input
