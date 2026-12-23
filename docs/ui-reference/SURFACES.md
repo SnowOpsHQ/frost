@@ -215,7 +215,7 @@ Use these distinctions whenever a term is overloaded in the codebase:
    - **Page Fallbacks (Error View / Crash View)** — avoid calling them “panels” in prose even though the internal React components are `ErrorPanel` / `CrashPanel`.
    - **Devtools Tab** — one of the 5 views inside the SEO Devtools Drawer.
 4. **“Settings” (3 distinct scopes — always qualify):**
-   - **App Settings** — the Page-Column Sheet (`Mod+,` / SEO Rail gear; 7 sections).
+   - **App Settings** — the Page-Column Sheet (`Mod+,` / SEO Rail gear; 8 sections).
    - **Agent Settings** — the internal view inside the Agent Panel (model routes, including installed programs, reasoning, retention, MCP).
    - **Project Settings** — the tab inside the Projects Sheet (site, competitors, cadence, what to keep, Delete project).
 5. **“Page Card” vs. “Page Type Card”:**
