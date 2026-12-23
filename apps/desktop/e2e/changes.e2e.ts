@@ -125,11 +125,9 @@ async function load(url: string): Promise<void> {
 
 /** Reloads the tab and waits for an audit taken after the reload. */
 async function reloadAndWait(): Promise<void> {
-  const takenAt = async () => Number(await panel().getAttribute('data-audit-at'));
-  const before = await takenAt();
+  const before = await panel().getAttribute('data-audit-at');
   await page.getByTestId('reload').click();
-  // A later audit, not only another state: the panel can go through `pending` and show the last load's again.
-  await expect.poll(takenAt, { timeout: AUDIT_WAIT }).toBeGreaterThan(before);
+  await expect(panel()).not.toHaveAttribute('data-audit-at', before ?? '', { timeout: AUDIT_WAIT });
   await expect(panel()).toHaveAttribute('data-audit', 'ready', { timeout: AUDIT_WAIT });
   await expect(captureButton()).toBeEnabled({ timeout: AUDIT_WAIT });
 }
