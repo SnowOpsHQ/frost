@@ -23,7 +23,7 @@ const RULE_TITLES = new Map<string, string>(SEO_RULE_SPECS.map((spec) => [spec.i
 const URL_PROPERTIES: ReadonlySet<string> = new Set(SCHEMA_URL_PROPERTIES);
 const SEVERITY_ORDER: Readonly<Record<SeoSeverity, number>> = { error: 0, warning: 1, info: 2 };
 const STATUS_LABEL = { error: 'Errors to fix', warn: 'Warnings to review', pass: 'Structured data looks valid' } as const;
-const BLOCK_STATUS_LABEL: Readonly<Record<SchemaBlock['status'], string>> = { valid: 'Valid JSON', invalid: 'Invalid JSON', cut: 'Too large to read' };
+const BLOCK_STATUS_LABEL: Readonly<Record<SchemaBlock['status'], string>> = { valid: 'Valid JSON', invalid: 'Invalid JSON', cut: 'Not read to its end' };
 
 /** What every node of the tree needs: the whole tree by key and its issues by node. */
 interface TreeContext {
@@ -125,7 +125,7 @@ function TextValue({ property, value }: { readonly property: string; readonly va
 }
 
 /** A reference by `@id`: its target's type and name; opening it shows the target here, unless it is already open above. */
-function RefValue({ id, value, path }: { readonly id: string; readonly value: Extract<SchemaValue, { kind: 'ref' }>; readonly path: readonly number[] }) {
+function RefValue({ id, value, path }: { /** The value's place in the tree. */ readonly id: string; readonly value: Extract<SchemaValue, { kind: 'ref' }>; readonly path: readonly number[] }) {
   const { index } = useTree();
   const [open, setOpen] = useKept(`schema-ref:${id}`, false);
   const target = value.target === null ? undefined : index.get(value.target);
@@ -140,7 +140,7 @@ function RefValue({ id, value, path }: { readonly id: string; readonly value: Ex
       </button>
       {open && target && !above ? (
         <ul className="seo-entity-list seo-entity-nested">
-          <EntityNode entity={target} path={path} defaultOpen />
+          <EntityNode at={id} entity={target} path={path} defaultOpen />
         </ul>
       ) : null}
     </span>
@@ -148,7 +148,7 @@ function RefValue({ id, value, path }: { readonly id: string; readonly value: Ex
 }
 
 /** A property's values (`valuesShown` at first): text, references, and nested entities (closed). */
-function PropValues({ id, name, values, path }: { readonly id: string; readonly name: string; readonly values: readonly SchemaValue[]; readonly path: readonly number[] }) {
+function PropValues({ id, name, values, path }: { /** The property's place in the tree. */ readonly id: string; readonly name: string; readonly values: readonly SchemaValue[]; readonly path: readonly number[] }) {
   const [shown, more] = useShown(id, values.length, SCHEMA_PANEL_LIMITS.valuesShown);
   return (
     <dd className="seo-prop-values">
@@ -159,7 +159,7 @@ function PropValues({ id, name, values, path }: { readonly id: string; readonly 
           <RefValue key={j} id={`${id}.${j}`} value={value} path={path} />
         ) : (
           <ul key={j} className="seo-entity-list seo-entity-nested">
-            <EntityNode entity={value.entity} path={path} defaultOpen={false} />
+            <EntityNode at={`${id}.${j}`} entity={value.entity} path={path} defaultOpen={false} />
           </ul>
         ),
       )}
@@ -168,10 +168,16 @@ function PropValues({ id, name, values, path }: { readonly id: string; readonly 
   );
 }
 
-function EntityNode({ entity, path, defaultOpen }: { readonly entity: SchemaEntity; readonly path: readonly number[]; readonly defaultOpen: boolean }) {
+/**
+ * A node of the tree. `path`: the nodes it is in, by key; `at`: the place it is shown at (which value of
+ * which property, all the way down), since a node can be referred to from many: what is open at one is
+ * not at the others.
+ */
+function EntityNode({ at, entity, path, defaultOpen }: { readonly at: string; readonly entity: SchemaEntity; readonly path: readonly number[]; readonly defaultOpen: boolean }) {
   const { issues: byNode, index, target } = useTree();
   const inner = [...path, entity.key];
-  const [open, setOpen] = useKept(`schema-node:${inner.join('.')}:${entity.types.join(' ')}`, defaultOpen);
+  const here = `${at}/${entity.key}`;
+  const [open, setOpen] = useKept(`schema-node:${here}:${entity.types.join(' ')}`, defaultOpen);
   const heading = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (target?.key !== entity.key || !entity.topLevel) return;
@@ -184,7 +190,7 @@ function EntityNode({ entity, path, defaultOpen }: { readonly entity: SchemaEnti
   // A node describing part of a typed one (the same @id) is shown as adding to it.
   const extended = entity.extends === null ? undefined : index.get(entity.extends);
   const name = nameOf(entity) ?? (extended ? nameOf(extended) : null);
-  const [rows, moreRows] = useShown(inner.join('.'), entity.properties.length, SCHEMA_PANEL_LIMITS.rowsShown);
+  const [rows, moreRows] = useShown(here, entity.properties.length, SCHEMA_PANEL_LIMITS.rowsShown);
   return (
     <li className="seo-entity" data-testid="seo-entity" data-key={entity.key} data-types={entity.types.join(' ')} data-extends={entity.extends ?? undefined} data-syntax={entity.syntax} data-top={entity.topLevel} data-open={open} data-status={worst ?? 'pass'}>
       <button type="button" ref={heading} className="seo-entity-head" data-testid="seo-entity-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -227,7 +233,7 @@ function EntityNode({ entity, path, defaultOpen }: { readonly entity: SchemaEnti
                   <PageText value={property.name} />
                   {property.values.length > 1 ? <span className="seo-prop-count">{formatCount(property.values.length)}</span> : null}
                 </dt>
-                <PropValues id={`${inner.join('.')}:${i}`} name={property.name} values={property.values} path={inner} />
+                <PropValues id={`${here}:${i}`} name={property.name} values={property.values} path={inner} />
               </div>
             ))}
           </dl>
@@ -250,7 +256,7 @@ function EntityList({ entities, testId }: { readonly entities: readonly SchemaEn
     <>
       <ul className="seo-entity-list" data-testid={testId}>
         {entities.slice(0, shown).map((entity, i) => (
-          <EntityNode key={entity.key} entity={entity} path={[]} defaultOpen={openByDefault(i)} />
+          <EntityNode key={entity.key} at="" entity={entity} path={[]} defaultOpen={openByDefault(i)} />
         ))}
       </ul>
       <ShowMore shown={shown} total={entities.length} onMore={more} noun="nodes" />
@@ -301,7 +307,9 @@ function RawView({ block }: { readonly block: SchemaBlock }) {
   }
   return (
     <>
-      <p className="seo-note">frost read the first {formatCount(block.text.length)} of its {formatCount(block.length)} characters and did not parse it.</p>
+      <p className="seo-note">
+        {block.length > block.text.length ? `frost read the first ${formatCount(block.text.length)} of its ${formatCount(block.length)} characters` : `frost stopped after ${formatCount(block.text.length)} characters, before its end,`} and did not parse it.
+      </p>
       {block.text !== '' ? (
         <pre className="seo-raw" data-testid="seo-schema-raw" ref={pre}>
           <RawText text={block.text} />
