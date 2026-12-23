@@ -10,8 +10,8 @@ const file = (name: string) => {
   return image;
 };
 // Match the demo's width in demo.css. Phones get their own crop.
-const phones = "(max-width: 45.6rem)";
-const sizes = "(max-width: 66.25rem) 91vw, min(86vw, 1324px)";
+const phones = "(max-width: 730px)";
+const sizes = "(max-width: 1060px) 91vw, min(86vw, 1324px)";
 const source = async (name: string, widths: number[], sizes: string) => {
   const src = file(name);
   const { srcSet } = await getImage({ src, format: "avif", quality: 68, widths: widths.filter(w => w <= src.width), sizes });
@@ -25,7 +25,7 @@ const shots = await Promise.all(Object.entries(views).map(async ([id, alt]) => (
 })));
 const panels = await Promise.all(railPanels.flatMap(panel => "alt" in panel ? [panel] : []).map(async ({ id, alt }) => ({
   id, alt,
-  full: await source(`panel-${id}`, [400, 560, 760, 1056], "(max-width: 66.25rem) 38vw, min(36vw, 546px)"),
+  full: await source(`panel-${id}`, [400, 560, 760, 1056], "(max-width: 1060px) 38vw, min(36vw, 546px)"),
   fallback: await getImage({ src: file(`panel-${id}`), format: "webp", width: 760 }),
 })));
 ---

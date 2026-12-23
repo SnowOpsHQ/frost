@@ -29,14 +29,14 @@
 /* The SEO Sheet is closed here, so the address bar starts further left. */
 .demo:is([data-view="agent"], [data-view="rank"]) .render { left: 18.36%; }
 
-@media (max-width: 66.25rem) {
+@media (max-width: 1060px) {
   /* Smaller than this, the rail's items are too close together to tap. */
   .rail { display: none; }
 }
-@media (max-width: 45.6rem) {
+@media (max-width: 730px) {
   .window { border-width: 2px; border-radius: 21px; box-shadow: 0 10px 25px #1632674d; }
   .shots { aspect-ratio: auto; }
-  .shots picture:not([hidden]) { display: block; position: static; }
+  .shots picture:not([hidden], .panel) { display: block; position: static; }
   .hotspots, .shots .panel { display: none; }
 }
 @media (forced-colors: active) {
@@ -60,7 +60,7 @@
   border-image: var(--rim);
   filter: drop-shadow(0 1px 1px #244f8c66) drop-shadow(0 0 3px #95d4ff61);
 }
-@media (max-width: 45.6rem) {
+@media (max-width: 730px) {
   .ice {
     --overhang: min(9.04cqw, 42px);
     --rim: url("../assets/ice-phone.webp") 282 / min(26.55cqw, 125px);

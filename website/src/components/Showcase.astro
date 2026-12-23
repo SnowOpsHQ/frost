@@ -67,12 +67,14 @@ import { features } from "../lib/showcase";
   }
   .description a :global(svg) { width: 1.15em; height: 1.15em; transition: transform .2s; }
   .description a:hover :global(svg) { transform: translate(2px,-2px); }
-  @media (max-width: 66.25rem) {
+  @media (max-width: 1060px) {
     .showcase { --demo-width: min(91vw, max(41rem, (100dvh - 12rem) * 1.6)); }
+  }
+  @media (max-width: 66.25rem) {
     .feature-tabs { width: var(--page-width); }
     .feature-tabs button { padding-inline: .5em; gap: .5em; }
   }
-  @media (max-width: 45.6rem) {
+  @media (max-width: 730px) {
     .showcase { --demo-width: min(100vw - 36px, 28rem); --demo-height: calc(var(--demo-width) * 1.72); }
   }
   @container page (width <= 50.625rem) {
