@@ -1,4 +1,4 @@
-import { decodeRobotsBytes, matchRobots, parseRobotsTxt, parseXRobotsTag, robotsPathOf, type RobotsFile, type XRobotsTag } from '@app/seo-core';
+import { decodeRobotsBytes, matchRobots, parseRobotsTxt, parseXRobotsTag, robotsPathOf, wordsRead, type RobotsFile, type XRobotsTag } from '@app/seo-core';
 import { ROBOTS_ALLOW_ALL_OUTCOMES, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 import type { RobotsFetch } from '@app/specs/seo-snapshot.spec';
 import { parseWebUrl } from '@app/specs/web-url.spec';
@@ -59,18 +59,15 @@ const capped = (values: readonly string[]): string[] => {
 
 /**
  * A meta robots `content` as directives: comma-separated, trimmed, lowercased, each without its `:value`.
- * `cut`: it went on, so its last one may be the start of another and is left out (as `parseXRobotsTag`).
+ * `cut`: it went on, so of its last one only a word that decides counts (`wordsRead`, as `parseXRobotsTag`).
  */
 export function directivesOf(content: string, cut = false): string[] {
-  return content
-    .split(',')
-    .slice(0, cut ? -1 : undefined)
-    .map((part) => {
-      const lower = part.trim().toLowerCase();
-      const colon = lower.indexOf(':');
-      return (colon < 0 ? lower : lower.slice(0, colon)).trim();
-    })
-    .filter((part) => part !== '');
+  const parts = content.split(',').map((part) => {
+    const lower = part.trim().toLowerCase();
+    const colon = lower.indexOf(':');
+    return (colon < 0 ? lower : lower.slice(0, colon)).trim();
+  });
+  return wordsRead(parts, cut);
 }
 
 /**

@@ -217,11 +217,18 @@ describe('probe agents and reading', () => {
         expect(diffRow(base, said)?.facts).toEqual([]);
         expect(diffRow({ ...said, agent: 'browser' }, { ...base, agent: 'googlebot' })?.facts).toEqual([]);
       }
-      // What a cut source did say stands; its last word may be the start of another one, and says nothing.
+      // What a cut source did say stands; its last word counts if it decides, and may else be the start of another one.
       expect(row(page(`<meta name="robots" content="${fact},${long}">`))).toMatchObject({ [fact]: true });
       expect(row(page(`<meta name="robots" content="${fact},${long}">`)).unread).toEqual([fact === 'noindex' ? 'nofollow' : 'noindex']);
       const header = `${'y'.repeat(PROBE_LIMITS.maxHeaderChars - fact.length - 1)},${fact}`;
-      expect(row(page('', { xRobotsTag: header }))).toMatchObject({ [fact]: false, unread: ['noindex', 'nofollow'] });
+      const other = [fact === 'noindex' ? 'nofollow' : 'noindex'];
+      expect(row(page('', { xRobotsTag: header }))).toMatchObject({ [fact]: true, unread: other });
+      const startOf = `${'y'.repeat(PROBE_LIMITS.maxHeaderChars - fact.length)},${fact.slice(0, -1)}`;
+      expect(row(page('', { xRobotsTag: startOf }))).toMatchObject({ [fact]: false, unread: ['noindex', 'nofollow'] });
+      // The same for a tag cut there.
+      const filled = 'y'.repeat(SNAPSHOT_LIMITS.maxAttributeChars - fact.length - 1);
+      expect(row(page(`<meta name="robots" content="${filled},${fact}, all">`))).toMatchObject({ [fact]: true, unread: other });
+      expect(row(page(`<meta name="robots" content="${filled}y,${fact}">`))).toMatchObject({ [fact]: false, unread: ['noindex', 'nofollow'] });
       // A cut tag of another crawler's says nothing to this one; its own does.
       const claude = `<meta name="claudebot" content="${'x'.repeat(2_000)},${fact}">`;
       expect(row(page(claude)).unread).toBeUndefined();
