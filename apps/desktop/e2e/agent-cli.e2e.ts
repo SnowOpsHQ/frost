@@ -3,6 +3,7 @@ import { mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type ElectronApplication } from '@playwright/test';
+import { AGENT_POLISH_TEST_IDS } from '@app/specs/agent-panel.spec';
 import { CLI_EXECUTABLES, CLI_ROUTES, cliModelId } from '@app/specs/agent-tools.spec';
 import { closeApp, launchApp, removeDir } from './harness';
 
@@ -44,13 +45,17 @@ console.log(${JSON.stringify(stdout)});
     const settings = page.getByTestId('agent-settings-toggle');
     const input = page.getByTestId('agent-input');
     const picker = page.getByTestId('agent-route');
+    const back = page.getByTestId(AGENT_POLISH_TEST_IDS.back);
+    const modelAndRoute = page.getByTestId(AGENT_POLISH_TEST_IDS.modelAction);
     for (const route of CLI_ROUTES) {
       await settings.click();
+      await modelAndRoute.click();
       await picker.selectOption(route);
       await expect(page.getByTestId('agent-model')).toHaveValue(cliModelId(route));
       await expect(page.getByTestId('agent-cli-status')).toHaveAttribute('data-found', 'true');
       await expect(page.getByTestId('agent-key-input')).toHaveCount(0);
-      await settings.click();
+      await back.click();
+      await back.click();
       await input.fill(`Question for ${CLI_EXECUTABLES[route]}`);
       await input.press('Enter');
       if (route === 'antigravity') {
@@ -65,8 +70,11 @@ console.log(${JSON.stringify(stdout)});
     const confirmation = { message: expect.stringContaining('Antigravity'), defaultId: 0, cancelId: 0, buttons: ['Cancel', 'Send once'] };
     expect(dialogs).toMatchObject([confirmation, confirmation]);
     await settings.click();
+    await modelAndRoute.click();
     await picker.selectOption('gateway');
     await expect(page.getByTestId('agent-cli')).toHaveCount(0);
+    await back.click();
+    await page.getByTestId('agent-open-keys').click();
     await expect(page.getByTestId('agent-key-input').first()).toBeVisible();
   } finally {
     await closeApp(app);

@@ -21,13 +21,13 @@ this computer (not that it is signed in or has allowance left), `allowedModels` 
   in the settings' model select, the composer's Model menu, the setup checklist and anywhere else
   a model id is labelled (AI checks' cost and "Checked by" lines). The model select has that one
   choice. The Reasoning select shows Auto, disabled, with the existing unavailable line.
-- **Scenario: cli-account-guidance** — On a CLI route, Agent Settings shows a "Local program" section
-  instead of the Keys section and the ChatGPT account section. It says what to do outside frost
+- **Scenario: cli-account-guidance** — On a CLI route, Agent Settings' Model and route page shows a "Local program"
+  section instead of the ChatGPT account section (keys have their own page). It says what to do outside frost
   (install the program and sign in to it there; for Claude Code, an eligible Claude subscription
   can be used), that the program is trusted local software outside the agent process isolation
   that receives the chat's messages and page data, that requests use the program's own account,
   model and allowance (frost keeps no key or sign-in for it) and that the program or its provider
-  may keep its own history. No key field, keychain line or ChatGPT sign-in is shown.
+  may keep its own history. No key field, keychain line or ChatGPT sign-in is shown there.
 - **Scenario: cli-detection-wording** — With the program found, the section says it was found and
   that frost cannot tell whether it is signed in or has allowance left. Without it, the section
   names the executable and says to install it and sign in outside frost. Neither says the account
@@ -45,5 +45,5 @@ this computer (not that it is signed in or has allowance left), `allowedModels` 
   key to a local program, `aiChecks.watch` immediately reports the new selection even though
   both choices produce `no-model`. No check starts on the local program.
 - **Scenario: cli-route-switching** — Switching between a CLI route and any other route repaints
-  the settings from main's answer: the Keys section, the ChatGPT account section and the Local
-  program section each show only on their routes.
+  the Model and route page from main's answer: the ChatGPT account section and the Local program
+  section each show only on their routes. The Keys page is there on every route.

@@ -1,4 +1,4 @@
-// Specs: specs/agent-panel.spec.ts (AGENT_SET_KEY_MESSAGES, AGENT_TOOL_STATUS_LABELS, AGENT_APPROVAL_BUTTONS),
+// Specs: specs/agent-panel.spec.ts (AGENT_SET_KEY_MESSAGES, AGENT_TOOL_STATUS_LABELS, AGENT_APPROVAL_BUTTONS, AGENT_APPROVAL_WORDS, AGENT_POLISH_TEST_IDS),
 // specs/agent-session.spec.ts (AGENT_E2E_SCRIPT_SWITCH, APPROVAL_ENABLE_DELAY_MS, EXECUTE_JS_APPROVAL_NOTE),
 // specs/agent-e2e-script.schema.ts (the script format)
 // specs/agent-data.spec.ts (AGENT_GRANTS_EXPLAINER, CHAT_EXPORT_MESSAGES, CHAT_EXPORT_UNTRUSTED_NOTE, SKILL_USER_LABEL, SKILL_LIBRARY_WORDS,
@@ -16,12 +16,15 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import {
+  AGENT_APPROVAL_WORDS,
+  AGENT_CHAT_LIST_WORDS,
   AGENT_ATTACHMENT_STATE_LABELS,
   AGENT_LOGO_FILES,
   AGENT_MODEL_PROVIDER_LABELS,
   AGENT_PANEL_RESIZE_LABEL,
   AGENT_PANEL_WIDTH,
   AGENT_PANEL_WIDTH_RANGE,
+  AGENT_POLISH_TEST_IDS,
   AGENT_REASONING_HINT,
   AGENT_REASONING_UNAVAILABLE,
   AGENT_SET_KEY_MESSAGES,
@@ -52,6 +55,8 @@ import { AGENT_MCP_PARTITION, MCP_NO_SANDBOX_SENTENCE, mcpCommandLine } from '@a
 import { MCP_PRESET_WORDS, MCP_PRESETS } from '@app/specs/agent-mcp-presets.spec';
 import { AGENT_E2E_SCRIPT_SWITCH, APPROVAL_ENABLE_DELAY_MS, EXECUTE_JS_APPROVAL_NOTE } from '@app/specs/agent-session.spec';
 import { BROWSE_PARTITION } from '@app/specs/browser.spec';
+import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
+import { PERMISSION_PROMPT_LABELS } from '@app/specs/permissions.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { APP_DIR, closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
@@ -124,7 +129,7 @@ let page: Page;
 let site: Awaited<ReturnType<typeof startSite>>;
 let tlsSite: Awaited<ReturnType<typeof startTlsSite>>;
 let scripts: string;
-const { go, contentsIdAt, urlOf, strip, activeTab } = chromeHelpers(
+const { go, contentsIdAt, urlOf, strip, activeTab, menu } = chromeHelpers(
   () => app!,
   () => page,
 );
@@ -250,11 +255,15 @@ test('agent-approval-flow', async () => {
   await watchArming();
   await send('Open the next page');
 
-  // The approval card names the destination's origin and the exact input.
+  // The approval card shows the whole address, its site, and (one click away) the exact input.
   await expect(approvalCard()).toBeVisible();
-  await expect(page.getByTestId('agent-approval-title')).toHaveText(`Allow navigation to ${site.origin}?`);
-  await expect(page.getByTestId('agent-approval-input')).toHaveText(JSON.stringify({ url: next }));
+  await expect(page.getByTestId('agent-approval-title')).toHaveText(AGENT_APPROVAL_WORDS.openAddress);
   await expect(page.getByTestId('agent-approval-destination')).toHaveText(next);
+  await expect(page.getByTestId('agent-approval-destination')).toBeVisible();
+  await expect(page.getByTestId(AGENT_POLISH_TEST_IDS.site)).toContainText(AGENT_APPROVAL_WORDS.sameSite);
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.exactInput).locator('summary').click();
+  await expect(page.getByTestId('agent-approval-input')).toBeVisible();
+  await expect(page.getByTestId('agent-approval-input')).toHaveText(JSON.stringify({ url: next }));
   // A plain-http origin can't carry a standing grant: no "Always allow on this site".
   await expect(page.getByTestId('agent-allow-always')).toHaveCount(0);
   await expect(toolCards().last()).toHaveAttribute('data-status', 'awaiting-approval');
@@ -274,6 +283,678 @@ test('agent-approval-flow', async () => {
   await expect(page.getByTestId('agent-send')).toBeVisible();
   // The context meter shows the last step's tokens against the model's window.
   await expect(page.getByTestId('agent-context-meter-text')).toHaveText('1.2k of 1M tokens (0%)');
+});
+
+/** Where the approval card's parts are, in window pixels, and what each scrolling part holds. */
+const approvalLayout = () =>
+  page.evaluate(
+    ({ site }) => {
+      const box = (el: Element | null | undefined) => {
+        if (!el) return null;
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return { x, y, width, height };
+      };
+      const card = document.querySelector('[data-testid="agent-approval"]')!;
+      const find = (id: string) => card.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+      const area = (id: string) => find(id)!.closest<HTMLElement>('[role="group"]')!;
+      return {
+        card: box(card)!,
+        panel: box(document.querySelector('[data-testid="agent-panel"]'))!,
+        title: box(find('agent-approval-title'))!,
+        site: box(find(site))!,
+        deny: box(find('agent-deny'))!,
+        allow: box(find('agent-allow-once'))!,
+        answers: box(card.lastElementChild)!,
+        thread: box(document.querySelector('.agent-body'))!,
+        threadClips: getComputedStyle(document.querySelector('.agent-body')!).overflowY === 'hidden',
+        address: { ...box(area('agent-approval-destination'))!, holds: area('agent-approval-destination').scrollHeight },
+        details: { ...box(area('agent-approval-page'))!, holds: area('agent-approval-page').scrollHeight },
+        sideways: card.scrollWidth - card.clientWidth,
+      };
+    },
+    { site: AGENT_POLISH_TEST_IDS.site },
+  );
+
+test('agent-approval-stays-put', async () => {
+  // Another site than the page's, a sign-in name dressed as it, and an address far longer than the card.
+  const long = `https://other.example/${'a-very-long-path/'.repeat(60)}?next=${'x'.repeat(600)}#end-of-address`;
+  const id = await launchWith([{ text: ['I will open it.'], toolCalls: [{ toolName: 'navigate', input: { url: long } }] }, { text: ['Fine.'] }]);
+  const setHash = (hash: string) =>
+    app!.evaluate(({ webContents }, { id, hash }) => webContents.fromId(id)!.executeJavaScript(`location.hash = ${JSON.stringify(hash)}`), { id: id!, hash });
+  await page.setViewportSize({ width: 1_280, height: 800 });
+  try {
+    await send('Open the other site');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    const separator = page.getByTestId('agent-resize');
+    const sizes = [
+      { name: 'default', width: 1_280, height: 800, narrow: false },
+      { name: '320 px', width: 1_280, height: 800, narrow: true },
+      { name: '664 px window', width: 664, height: 560, narrow: true },
+    ];
+    for (const size of sizes) {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      if (size.narrow) {
+        // Dragged as narrow as it goes.
+        const box = (await separator.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + 200);
+        await page.mouse.down();
+        await page.mouse.move(box.x + 300, box.y + 200, { steps: 4 });
+        await page.mouse.up();
+        await expect(separator).toHaveAttribute('aria-valuenow', String(AGENT_PANEL_WIDTH_RANGE.min));
+      }
+      await setHash('');
+      await expect(page.getByTestId('agent-approval-page')).not.toContainText('grown');
+      const before = await approvalLayout();
+      // The question, the site as the browser reads it and both answers are in view, inside the card, with nothing sideways.
+      const bottom = before.card.y + before.card.height;
+      for (const part of [before.title, before.site, before.deny, before.allow]) {
+        expect(part.y, size.name).toBeGreaterThanOrEqual(before.card.y);
+        expect(part.y + part.height, size.name).toBeLessThanOrEqual(bottom);
+      }
+      expect(bottom, size.name).toBeLessThanOrEqual(size.height);
+      expect(before.sideways, size.name).toBe(0);
+      // Nothing shows under the answers, and a thread with no room left stays out of the card's way.
+      expect(Math.abs(before.answers.y + before.answers.height - bottom), size.name).toBeLessThanOrEqual(2);
+      expect(before.threadClips && before.thread.y + before.thread.height <= before.card.y + 1, size.name).toBe(true);
+      expect(before.site.y + before.site.height, size.name).toBeLessThanOrEqual(before.address.y + 1);
+      // The address is bounded, and scrolls to its last character.
+      expect(before.address.holds, size.name).toBeGreaterThan(before.address.height);
+      await page.getByTestId('agent-approval-destination').evaluate((el) => {
+        const area = el.closest('[role="group"]')!;
+        area.scrollTop = area.scrollHeight;
+      });
+      const end = await page.getByTestId('agent-approval-destination').evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const last = [...range.getClientRects()].at(-1)!;
+        const area = el.closest('[role="group"]')!.getBoundingClientRect();
+        return { last: last.bottom, area: area.bottom };
+      });
+      expect(end.last, size.name).toBeLessThanOrEqual(end.area + 1);
+      expect(await page.getByTestId('agent-approval-destination').textContent()).toBe(long);
+      // The page rewrites its own address while the card waits: "You are on" follows it, and nothing else moves.
+      await setHash(`grown-${'y'.repeat(1_500)}`);
+      await expect(page.getByTestId('agent-approval-page')).toContainText('grown');
+      const after = await approvalLayout();
+      expect(after.details.holds, size.name).toBeGreaterThan(before.details.holds);
+      for (const part of ['card', 'title', 'site', 'deny', 'allow'] as const) expect(after[part], `${size.name}: ${part}`).toEqual(before[part]);
+      await expect(approvalCard(), size.name).toHaveAttribute('data-armed', 'true');
+    }
+    await page.getByTestId('agent-deny').click();
+    await expect(approvalCard()).toHaveCount(0);
+  } finally {
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+/**
+ * Scrolls each line of `id`'s text into view, as a reader would (its own area first, then the card), and answers the
+ * lines that something else covers wherever they are scrolled.
+ */
+const coveredLines = (id: string) =>
+  page.getByTestId(id).evaluate((el) => {
+    const card = el.closest<HTMLElement>('[data-testid="agent-approval"]')!;
+    const answers = card.lastElementChild!;
+    const scrollers: HTMLElement[] = [];
+    for (let at: HTMLElement | null = el as HTMLElement; at !== null && at !== card.parentElement; at = at.parentElement) if (/auto|scroll/.test(getComputedStyle(at).overflowY)) scrollers.push(at);
+    // Each text node's own lines: a range over elements answers their boxes too.
+    const ranges: Range[] = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode() !== null) {
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      ranges.push(range);
+    }
+    const lines = () => ranges.flatMap((range) => [...range.getClientRects()]).filter((rect) => rect.width > 0);
+    const seen = (index: number) => {
+      const rect = lines()[index]!;
+      return [rect.top + 1, rect.bottom - 1].every((y) => el.contains(document.elementFromPoint(rect.left + Math.min(4, rect.width / 2), y)));
+    };
+    const covered: number[] = [];
+    for (let index = 0; index < lines().length; index += 1) {
+      let found = false;
+      // Wherever in the part of the card above the answers the line can stand: from its top to the answers.
+      for (let at = 1; at >= 0 && !found; at -= 0.125) {
+        for (const scroller of scrollers) {
+          const rect = lines()[index]!;
+          const box = scroller.getBoundingClientRect();
+          const top = scroller === card ? box.top + (answers.getBoundingClientRect().top - box.top - rect.height) * at : box.top + (box.height - rect.height) / 2;
+          scroller.scrollTop += rect.top - top;
+        }
+        found = seen(index);
+      }
+      if (!found) covered.push(index);
+    }
+    return { lines: lines().length, covered };
+  });
+
+test('agent-approval-reads-in-a-short-panel', async () => {
+  // The SEO Devtools Drawer open leaves the panel little height; a site that can be always allowed has the tallest answers.
+  const next = `${tlsSite.origin}/next/${'a-long-path/'.repeat(20)}?q=${'z'.repeat(200)}`;
+  const code = Array.from({ length: 30 }, (_, line) => `const line${line} = document.title;`).join('\n');
+  const id = await launchWith(
+    [{ toolCalls: [{ toolName: 'navigate', input: { url: next } }] }, { text: ['Not opened.'] }, { toolCalls: [{ toolName: 'execute_javascript', input: { code } }] }, { text: ['Not run.'] }],
+    `/start?${'a-long-address-'.repeat(12)}`,
+  );
+  const setHash = (hash: string) =>
+    app!.evaluate(({ webContents }, { id, hash }) => webContents.fromId(id)!.executeJavaScript(`location.hash = ${JSON.stringify(hash)}`), { id: id!, hash });
+  const answers = () => page.evaluate(() => ['agent-deny', 'agent-allow-once', 'agent-allow-always'].map((id) => document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().toJSON() as DOMRect | undefined));
+  await page.setViewportSize({ width: 1_280, height: 680 });
+  try {
+    await menu(DEVTOOLS_MENU_ID);
+    await expect(page.getByTestId('devtools')).toBeVisible();
+    for (const [ask, parts] of [
+      ['Open the secure next page', ['agent-approval-title', AGENT_POLISH_TEST_IDS.site, 'agent-approval-destination', AGENT_POLISH_TEST_IDS.path, AGENT_POLISH_TEST_IDS.data, 'agent-approval-page', 'agent-approval-input']],
+      ['Read the title', ['agent-approval-title', AGENT_POLISH_TEST_IDS.site, 'agent-approval-page', 'agent-approval-code', 'agent-approval-note']],
+    ] as const) {
+      await send(ask);
+      await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+      const exact = page.getByTestId(AGENT_POLISH_TEST_IDS.exactInput);
+      if ((await exact.count()) > 0) await exact.evaluate((el) => void ((el as HTMLDetailsElement).open = true));
+      for (const [width, height] of [[1_280, 680], [664, 560]] as const) {
+        await page.setViewportSize({ width, height });
+        const name = `${ask} at ${width}x${height}`;
+        await setHash('');
+        const before = await answers();
+        const card = (await approvalCard().boundingBox())!;
+        // Two lines of the request at least; nothing shows under the answers, and nothing runs sideways.
+        const fit = await approvalCard().evaluate((el) => ({ room: el.clientHeight - (el.lastElementChild as HTMLElement).offsetHeight, under: Math.round(el.getBoundingClientRect().bottom - el.lastElementChild!.getBoundingClientRect().bottom), sideways: el.scrollWidth - el.clientWidth }));
+        expect.soft(fit.room, name).toBeGreaterThanOrEqual(34);
+        expect.soft(fit.under, name).toBeLessThanOrEqual(2);
+        expect.soft(fit.sideways, name).toBe(0);
+        for (const button of before) if (button !== undefined) expect(button.top >= card.y && button.bottom <= card.y + card.height, name).toBe(true);
+        for (const part of parts) {
+          const read = await coveredLines(part);
+          expect(read.lines, `${name}: ${part}`).toBeGreaterThan(0);
+          expect.soft(read.covered, `${name}: ${part}`).toEqual([]);
+        }
+        // Its own scrolling only rounds where the answers stand (half a device pixel), so it never disarms them.
+        const drift = await approvalCard().evaluate((el) => {
+          const from = el.scrollTop;
+          const tops: number[] = [];
+          for (let top = 0; top <= el.scrollHeight - el.clientHeight + 7; top += 7) {
+            el.scrollTop = top;
+            tops.push(el.lastElementChild!.getBoundingClientRect().top);
+          }
+          el.scrollTop = from;
+          return Math.max(...tops) - Math.min(...tops);
+        });
+        expect.soft(drift, name).toBeLessThanOrEqual(0.5);
+        await expect(approvalCard(), name).toHaveAttribute('data-armed', 'true');
+        // Scrolled, and with the page rewriting its own address: the answers are where they were.
+        await setHash(`grown-${'y'.repeat(1_500)}`);
+        await expect.poll(() => urlOf(id!)).toContain('grown');
+        await page.waitForTimeout(200);
+        expect(await answers(), name).toEqual(before);
+      }
+      await page.getByTestId('agent-deny').click();
+      await expect(approvalCard()).toHaveCount(0);
+      await expect(page.getByTestId('agent-send')).toBeVisible();
+      await page.setViewportSize({ width: 1_280, height: 680 });
+    }
+  } finally {
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+/**
+ * From now on, every frame: whether Allow once moved, and whether it was live in a painted frame sooner after a move
+ * than the arming delay (`early`, in ms after it: none, with no allowance). A frame's callback runs before that
+ * frame's layout is observed and painted, so the button can still be live in it: nobody has seen it there, and
+ * `agent-approval-answers-only-a-deliberate-press` presses it sooner still.
+ */
+const watchAllow = () =>
+  page.evaluate((delay) => {
+    const seen = { moves: 0, early: [] as number[], stop: false };
+    const holder = window as unknown as { __allow?: typeof seen };
+    if (holder.__allow !== undefined) holder.__allow.stop = true;
+    holder.__allow = seen;
+    const find = () => document.querySelector<HTMLButtonElement>('[data-testid="agent-allow-once"]');
+    const placeOf = (button: HTMLButtonElement) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return `${x} ${y} ${width} ${height}`;
+    };
+    // Read now: the move can come before the next frame.
+    let last = placeOf(find()!);
+    let movedAt = -Infinity;
+    /** The last frame that showed it where it was: the move came after it, and the delay may have started from there. */
+    let lastFrame = performance.now();
+    const frame = (now: number) => {
+      const button = find();
+      if (button === null || seen.stop) return;
+      const place = placeOf(button);
+      if (place !== last) {
+        seen.moves += 1;
+        movedAt = lastFrame;
+      } else if (!button.disabled && now - movedAt < delay) seen.early.push(Math.round(now - movedAt));
+      last = place;
+      lastFrame = now;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }, APPROVAL_ENABLE_DELAY_MS);
+const allowSeen = () => page.evaluate(() => (window as unknown as { __allow: { moves: number; early: number[] } }).__allow);
+/** It moved, was never live too soon, and is live again where it stands. */
+async function expectDisarmedByMove(name: string): Promise<void> {
+  await expect.poll(async () => (await allowSeen()).moves, name).toBeGreaterThan(0);
+  await expect(approvalCard(), name).toHaveAttribute('data-armed', 'true');
+  expect((await allowSeen()).early, name).toEqual([]);
+}
+
+test('agent-approval-disarms-when-its-answers-move', async () => {
+  await launchWith([{ toolCalls: [{ toolName: 'navigate', input: { url: `${tlsSite.origin}/next` } }] }, { text: ['Not opened.'] }], null);
+  await go(`${tlsSite.origin}/start`);
+  const id = (await contentsIdAt(`${tlsSite.origin}/start`))!;
+  // The page asks for a permission: its bar takes a row above the workspace, and the drawer under the panel gives way.
+  const ask = () => app!.evaluate(({ webContents }, id) => void webContents.fromId(id)!.executeJavaScript('navigator.geolocation.getCurrentPosition(() => {}, () => {}); 0', true), id);
+  const bar = page.getByTestId('permission-prompt');
+  await page.setViewportSize({ width: 664, height: 560 });
+  try {
+    await menu(DEVTOOLS_MENU_ID);
+    await expect(page.getByTestId('devtools')).toBeVisible();
+    await send('Open the secure next page');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    await watchAllow();
+    await ask();
+    await expect(bar).toBeVisible();
+    await expectDisarmedByMove('the permission bar opens');
+    await watchAllow();
+    await bar.getByRole('button', { name: PERMISSION_PROMPT_LABELS.dismiss }).click();
+    await expect(bar).toHaveCount(0);
+    await expectDisarmedByMove('the permission bar closes');
+
+    // A press that begins before the move and ends on Allow once where it stands after it, armed again.
+    const allow = page.getByTestId('agent-allow-once');
+    const over = async () => {
+      const box = (await allow.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    };
+    await over();
+    await page.mouse.down();
+    await watchAllow();
+    await ask();
+    await expect(bar).toBeVisible();
+    await expectDisarmedByMove('pressed before the move');
+    await over();
+    await page.mouse.up();
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'false');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+
+    // The press was refused: the request still waits, and Escape denies it from the card, with a press going on.
+    await over();
+    await page.mouse.down();
+    await expect(approvalCard()).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(approvalCard()).toHaveCount(0);
+    await page.mouse.up();
+    expect(await urlOf(id)).toBe(`${tlsSite.origin}/start`);
+  } finally {
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+test('agent-approval-answers-only-a-deliberate-press', async () => {
+  // One request per way to press; each asks again.
+  const ways = ['pointer', 'touch', 'Enter', 'Space', 'pointer, Space held', 'Space, A in it', 'Numpad Enter, Enter held', 'assistive'] as const;
+  await launchWith([...ways.map((way) => ({ toolCalls: [{ toolName: 'execute_javascript', input: { code: `'${way}'` } }] })), { text: ['All run.'] }]);
+  await page.setViewportSize({ width: 1_280, height: 800 });
+  const cdp = await page.context().newCDPSession(page);
+  const allow = page.getByTestId('agent-allow-once');
+  const armed = (value = 'true') => expect(approvalCard()).toHaveAttribute('data-armed', value);
+  const middle = async (id: string) => {
+    const box = (await page.getByTestId(id).boundingBox())!;
+    return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  };
+  const over = async (id: string) => {
+    const at = await middle(id);
+    await page.mouse.move(at.x, at.y);
+  };
+  /** Moves the card when `type` is heard, in the same task as the click that follows it: nothing can have noticed. */
+  const moveOn = (type: string) =>
+    page.evaluate((type) => {
+      const card = document.querySelector<HTMLElement>('[data-testid="agent-approval"]')!;
+      window.addEventListener(type, () => (card.style.marginBottom = card.style.marginBottom === '24px' ? '' : '24px'), { capture: true, once: true });
+    }, type);
+  /** Presses for real, refused: the same request waits, and the delay runs again. */
+  const refused = async (name: string, press: () => Promise<unknown>) => {
+    await armed();
+    const id = await approvalCard().getAttribute('data-approval-id');
+    await press();
+    await expect(approvalCard(), name).toHaveAttribute('data-armed', 'false');
+    await armed();
+    await expect(approvalCard(), name).toHaveAttribute('data-approval-id', id!);
+  };
+  const touch = (type: 'touchStart' | 'touchEnd', touchPoints: { x: number; y: number }[]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const tap = async () => {
+    await touch('touchStart', [await middle('agent-allow-once')]);
+    await touch('touchEnd', []);
+  };
+  // The way an assistive technology presses, as far as the page can tell: the browser's own click, with no press. An access key makes one.
+  const assistive = async () => {
+    await allow.evaluate((el) => ((el as HTMLButtonElement).accessKey = 'y'));
+    const key = { key: 'y', code: 'KeyY', windowsVirtualKeyCode: 89, unmodifiedText: 'y', modifiers: process.platform === 'darwin' ? 3 : 1 };
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...key });
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key });
+  };
+  const press: Record<(typeof ways)[number], () => Promise<unknown>> = {
+    pointer: () => allow.click(),
+    touch: tap,
+    Enter: () => allow.press('Enter'),
+    Space: () => allow.press(' '),
+    'pointer, Space held': async () => {
+      await approvalCard().focus();
+      await page.keyboard.down(' ');
+      await page.keyboard.down(' ');
+      await allow.click();
+      await page.keyboard.up(' ');
+    },
+    'Space, A in it': async () => {
+      await allow.focus();
+      await page.keyboard.down(' ');
+      await page.keyboard.press('a');
+      await page.keyboard.up(' ');
+    },
+    'Numpad Enter, Enter held': async () => {
+      await approvalCard().focus();
+      await page.keyboard.down('Enter');
+      await allow.focus();
+      await page.keyboard.down('NumpadEnter');
+      await page.keyboard.up('NumpadEnter');
+      await page.keyboard.up('Enter');
+    },
+    assistive,
+  };
+  try {
+    await send('Run them');
+    await armed();
+    // A script's click, and a press let go elsewhere: nothing at all.
+    await allow.evaluate((el) => (el as HTMLButtonElement).click());
+    await over('agent-allow-once');
+    await page.mouse.down();
+    await over('agent-approval-title');
+    await page.mouse.up();
+    await over('agent-allow-once');
+    await page.mouse.click((await middle('agent-allow-once')).x, (await middle('agent-allow-once')).y, { button: 'right' });
+    await page.waitForTimeout(100);
+    await armed();
+    // Moved between the press and its click.
+    await moveOn('pointerup');
+    await refused('pointer, moved', press.pointer);
+    await moveOn('mousedown');
+    await refused('touch, moved', press.touch);
+    await moveOn('keypress');
+    await refused('Enter, moved', press.Enter);
+    await moveOn('keyup');
+    await refused('Space, moved', press.Space);
+    // Enter held on the card while focus comes to Allow.
+    await refused('Enter, held from elsewhere', async () => {
+      await approvalCard().focus();
+      await page.keyboard.down('Enter');
+      await allow.focus();
+      await page.keyboard.down('Enter');
+    });
+    await page.keyboard.up('Enter');
+    // Control and Enter make no click (or it would be answered); Control let go, the repeat makes one.
+    await refused("Enter's repeat, after Control and Enter", async () => {
+      await allow.focus();
+      await page.keyboard.down('Control');
+      await page.keyboard.down('Enter');
+      await page.keyboard.up('Control');
+      await armed();
+      await page.keyboard.down('Enter');
+    });
+    await page.keyboard.up('Enter');
+    // Space held since before the answers armed: a window focus starts the delay again.
+    await refused('Space, from before they armed', async () => {
+      await allow.focus();
+      await page.keyboard.down(' ');
+      await page.evaluate(() => void window.dispatchEvent(new Event('focus')));
+      await armed('false');
+      await armed();
+      await allow.focus();
+      // (Its repeat on Allow is what makes Chromium click when it comes up.)
+      await page.keyboard.down(' ');
+      await page.keyboard.up(' ');
+    });
+    for (const way of ways) {
+      await armed();
+      await expect(page.getByTestId('agent-approval-code'), way).toHaveText(`'${way}'`);
+      await press[way]();
+      // Answered: the next request, disarmed, or none.
+      if (way === 'assistive') await expect(approvalCard(), way).toHaveCount(0);
+      else await expect(page.getByTestId('agent-approval-code'), way).not.toHaveText(`'${way}'`);
+    }
+    await expect(page.locator('[data-testid="agent-tool-card"][data-tool="execute_javascript"][data-status="done"]')).toHaveCount(ways.length);
+  } finally {
+    await cdp.detach();
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+test('agent-approval-disarms-when-the-window-moves', async () => {
+  await launchWith([{ toolCalls: [{ toolName: 'navigate', input: { url: 'https://other.example/' } }] }, { text: ['Not opened.'] }]);
+  await send('Open the other site');
+  await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+  const at = () => page.evaluate(() => `${screenX} ${screenY}`);
+  const from = await at();
+  await app!.evaluate(({ BrowserWindow }) => {
+    const window = BrowserWindow.getAllWindows()[0]!;
+    const [x, y] = window.getPosition();
+    window.setPosition(x! + 40, y! + 30);
+  });
+  await page.waitForTimeout(50);
+  // (A tiling window manager may keep the window where it is.)
+  test.skip((await at()) === from, 'this window manager places the window itself');
+  await expect(approvalCard()).toHaveAttribute('data-armed', 'false');
+  await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+});
+
+test('agent-approval-disarms-however-it-moves', async () => {
+  // A tall panel and a short request: the card moves without it, or any box around it, changing size.
+  await launchWith([{ toolCalls: [{ toolName: 'navigate', input: { url: 'https://other.example/' } }] }, { text: ['Not opened.'] }]);
+  await page.setViewportSize({ width: 1_280, height: 800 });
+  try {
+    await send('Open the other site');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    const moves: [string, () => Promise<unknown>][] = [
+      [
+        'the panel is dragged wider',
+        async () => {
+          const box = (await page.getByTestId('agent-resize').boundingBox())!;
+          await page.mouse.move(box.x + box.width / 2, box.y + 200);
+          await page.mouse.down();
+          await page.mouse.move(box.x - 60, box.y + 200, { steps: 4 });
+          await page.mouse.up();
+        },
+      ],
+      // What a zoom to 125% is to the page's layout (the unit test has a change of scale alone).
+      ['the window is zoomed', () => page.setViewportSize({ width: 1_024, height: 640 })],
+      ['and back', () => page.setViewportSize({ width: 1_280, height: 800 })],
+    ];
+    for (const [name, move] of moves) {
+      await watchAllow();
+      await move();
+      await expectDisarmedByMove(name);
+    }
+    await page.getByTestId('agent-deny').click();
+    await expect(approvalCard()).toHaveCount(0);
+  } finally {
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+test('agent-request-answered-from-settings', async () => {
+  const navigate = { toolCalls: [{ toolName: 'navigate', input: { url: 'https://other.example/' } }] };
+  await launchWith([navigate, navigate, { text: ['Not opened.'] }, navigate, { text: ['This step is never reached.'] }]);
+  await page.setViewportSize({ width: 1_280, height: 800 });
+  try {
+    await send('Open the other site');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    // Into Agent settings, a page of it, and back to the chat: the answers don't move, so they stay armed.
+    await watchAllow();
+    const back = page.getByTestId(AGENT_POLISH_TEST_IDS.back);
+    const stop = page.getByTestId('agent-stop');
+    await page.getByTestId('agent-settings-toggle').click();
+    await expect(back).toBeFocused();
+    await expect(stop).toBeInViewport({ ratio: 1 });
+    await page.getByTestId(AGENT_POLISH_TEST_IDS.openPage + 'history').click();
+    await expect(panel()).toHaveAttribute('data-view', 'history');
+    await expect(stop).toBeInViewport({ ratio: 1 });
+    await back.click();
+    await back.click();
+    await expect(panel()).toHaveAttribute('data-view', 'chat');
+    await expect(approvalCard()).toBeFocused();
+    await expect(stop).toBeInViewport({ ratio: 1 });
+    expect(await allowSeen()).toMatchObject({ moves: 0, early: [] });
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    // Escape from there denies. Held on, it doesn't deny the request that comes next; pressed again, it does.
+    await page.getByTestId('agent-settings-toggle').click();
+    await page.getByTestId(AGENT_POLISH_TEST_IDS.openPage + 'history').click();
+    await expect(back).toBeFocused();
+    const first = (await approvalCard().getAttribute('data-approval-id'))!;
+    await page.keyboard.down('Escape');
+    await expect(approvalCard()).not.toHaveAttribute('data-approval-id', first);
+    await expect(approvalCard()).toBeFocused();
+    for (let repeat = 0; repeat < 5; repeat += 1) await page.keyboard.down('Escape');
+    await page.keyboard.up('Escape');
+    await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(approvalCard()).toHaveCount(0);
+    await expect(stop).toBeHidden();
+    await expect(panel()).toHaveAttribute('data-view', 'history');
+    await page.getByTestId('agent-chats-toggle').click();
+    await back.click();
+    await expect(assistantTexts().last()).toHaveText('Not opened.');
+    await expect(toolCards().last()).toHaveAttribute('data-status', 'denied');
+    // Stop from there ends the turn.
+    await send('Open it again');
+    await expect(approvalCard()).toBeVisible();
+    await page.getByTestId('agent-settings-toggle').click();
+    await stop.click();
+    await expect(approvalCard()).toHaveCount(0);
+    await back.click();
+    await expect(toolCards().last()).toHaveAttribute('data-status', 'expired');
+    await expect(page.getByTestId('agent-input')).toBeFocused();
+  } finally {
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+test('agent-focus-stays-in-the-panel', async () => {
+  // A turn that runs until the test lets it end.
+  const code = "new Promise((done) => { const look = () => (document.documentElement.dataset.go ? done('ok') : setTimeout(look, 50)); look(); })";
+  const id = (await launchWith([{ toolCalls: [{ toolName: 'execute_javascript', input: { code } }] }, { text: ['It ended.'] }, { text: ['Another chat.'] }]))!;
+  const input = page.getByTestId('agent-input');
+  /** Focus is in the panel, on the box that held a control which went. */
+  const expectHeld = () => expect.poll(() => page.evaluate(() => document.activeElement?.matches('[data-testid="agent-panel"] [data-focus-held]') === true)).toBe(true);
+  await send('Wait for the page');
+  await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+  await page.getByTestId('agent-allow-once').click();
+  await expect(approvalCard()).toHaveCount(0);
+  await expectHeld();
+  // Agent settings and Back while it runs, by keyboard: focus is on Stop, and the turn goes on.
+  await page.getByTestId('agent-settings-toggle').press('Enter');
+  await expect(page.getByTestId(AGENT_POLISH_TEST_IDS.back)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('agent-stop')).toBeFocused();
+  // Space held on Back while the mouse presses it: held on and let go on Stop, it doesn't press that.
+  await page.getByTestId('agent-settings-toggle').click();
+  await expect(page.getByTestId(AGENT_POLISH_TEST_IDS.back)).toBeFocused();
+  await page.keyboard.down(' ');
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.back).click();
+  await expect(page.getByTestId('agent-stop')).toBeFocused();
+  await page.keyboard.down(' ');
+  await page.keyboard.up(' ');
+  await expect(page.getByTestId('agent-stop')).toBeEnabled();
+  await expect(input).toBeDisabled();
+  await app!.evaluate(({ webContents }, id) => webContents.fromId(id)!.executeJavaScript("document.documentElement.dataset.go = '1'"), id);
+  await expect(assistantTexts().last()).toHaveText('It ended.');
+  await expect(input).toBeFocused();
+  // A second chat: the field has focus again after its turn.
+  await page.getByTestId('agent-new-chat').click();
+  await send('And another');
+  await expect(assistantTexts().last()).toHaveText('Another chat.');
+  await expect(input).toBeFocused();
+  // It is deleted from the list by keyboard: focus stays in the list, and Tab goes on in it.
+  await page.getByTestId('agent-chats-toggle').click();
+  await expect(page.getByTestId('agent-chat-item')).toHaveCount(2);
+  await page.getByTestId('agent-chat-delete').press('Enter');
+  await expect(page.getByTestId('agent-chat-item')).toHaveCount(1);
+  await expectHeld();
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => document.activeElement?.closest('[data-testid="agent-chat-item"]') !== null)).toBe(true);
+  // Its row's menu: Rename left with Escape, and Export picked twice, are back on the menu's button.
+  const more = page.getByTestId(AGENT_POLISH_TEST_IDS.chatMore);
+  const pick = async (action: string) => {
+    await more.press('Enter');
+    await page.locator('[role="menu"]').getByTestId(action).press('Enter');
+  };
+  await pick('agent-chat-rename');
+  await expect(page.getByTestId('agent-chat-rename-input')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await pick('agent-chat-export-toggle');
+  await expect(page.getByTestId('agent-export-markdown')).toBeFocused();
+  await pick('agent-chat-export-toggle');
+  await expect(page.getByTestId('agent-chat-export')).toHaveCount(0);
+  await expect(more).toBeFocused();
+});
+
+test('agent-approval-needs-room-to-read', async () => {
+  await launchWith([{ toolCalls: [{ toolName: 'navigate', input: { url: `${tlsSite.origin}/next/${'a-long-path/'.repeat(20)}` } }] }, { text: ['Not opened.'] }]);
+  await page.setViewportSize({ width: 1_280, height: 680 });
+  try {
+    await menu(DEVTOOLS_MENU_ID);
+    await expect(page.getByTestId('devtools')).toBeVisible();
+    // The drawer as tall as it goes.
+    await page.getByTestId('devtools-resize').press('End');
+    await send('Open the secure next page');
+    await expect(approvalCard()).toBeVisible();
+    // The answers' own height, without the line that says there is no room.
+    const fit = () =>
+      approvalCard().evaluate((el, id) => {
+        const box = el.lastElementChild!;
+        const seen = (part: Element | null) => {
+          if (part === null) return false;
+          const { x, y, width, height } = part.getBoundingClientRect();
+          return part.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        };
+        const buttons = [...box.querySelectorAll('button')];
+        const above = buttons[0]!.getBoundingClientRect().top - parseFloat(getComputedStyle(box).paddingTop) - el.getBoundingClientRect().top;
+        return { above, reason: seen(box.querySelector(`[data-testid="${id}"]`)), deny: seen(buttons[0]!), always: buttons.length === 3 };
+      }, AGENT_POLISH_TEST_IDS.noRoom);
+    for (const [width, height] of [[1_280, 680], [664, 560]] as const) {
+      await page.setViewportSize({ width, height });
+      // The message box gave way: there is room to read above the answers, so the card arms.
+      await expect(page.getByTestId('agent-waiting')).toBeHidden();
+      await expect(approvalCard()).toHaveAttribute('data-armed', 'true');
+      const at = await fit();
+      expect(at.above, `${width}x${height}`).toBeGreaterThanOrEqual(56);
+      expect(at, `${width}x${height}`).toMatchObject({ reason: false, deny: true, always: true });
+      const read = await coveredLines('agent-approval-destination');
+      expect(read.covered, `${width}x${height}`).toEqual([]);
+    }
+    // A window too low even so: Allow is off and the card says why, in view with Deny.
+    await page.setViewportSize({ width: 664, height: 220 });
+    const reason = page.getByTestId(AGENT_POLISH_TEST_IDS.noRoom);
+    await expect(reason).toHaveText(AGENT_APPROVAL_WORDS.noRoom);
+    await page.waitForTimeout(APPROVAL_ENABLE_DELAY_MS * 2);
+    await expect(page.getByTestId('agent-allow-once')).toBeDisabled();
+    await expect(page.getByTestId('agent-allow-always')).toBeDisabled();
+    expect(await fit()).toMatchObject({ reason: true, deny: true });
+    // Taller again: the reason goes, and the whole delay runs from there.
+    await watchAllow();
+    await page.setViewportSize({ width: 664, height: 560 });
+    await expectDisarmedByMove('made taller');
+    await expect(reason).toHaveCount(0);
+    // Too low once more: Escape still denies.
+    await page.setViewportSize({ width: 664, height: 220 });
+    await expect(reason).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(approvalCard()).toHaveCount(0);
+  } finally {
+    await app!.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
 });
 
 test('agent-panel-keeps-the-page-view-clear', async () => {
@@ -390,9 +1071,10 @@ test('agent-approval-deny', async () => {
 test('agent-stop', async () => {
   const id = await launchWith([{ text: ['Opening it now.'], toolCalls: [{ toolName: 'navigate', input: { url: `${site.origin}/next` } }] }, { text: ['This step is never reached.'] }]);
   await send('Open the next page');
-  // The turn waits on the approval: running, with Stop in place of Send and the field disabled.
+  // The turn waits on the approval: the message box gives way to a line that says so, with Stop on it.
   await expect(approvalCard()).toBeVisible();
-  await expect(page.getByTestId('agent-input')).toBeDisabled();
+  await expect(page.getByTestId(AGENT_POLISH_TEST_IDS.waiting)).toContainText(AGENT_APPROVAL_WORDS.waiting);
+  await expect(page.getByTestId('agent-input')).toHaveCount(0);
   await page.getByTestId('agent-stop').click();
   // The pending approval expires with the turn; the turn ends.
   await expect(approvalCard()).toHaveCount(0);
@@ -462,11 +1144,14 @@ test('agent-settings-never-shows-key', async () => {
   await launchWith([{ text: ['unused'] }], null);
   await page.getByTestId('agent-settings-toggle').click();
   await expect(page.getByTestId('agent-settings')).toBeVisible();
+  await page.getByTestId('agent-open-process').click();
   // Honest about isolation: no file sandbox is claimed on Electron 45.
   // (The runtime hasn't started in this test, so the line says so; it never claims more.)
   await expect(page.getByTestId('agent-isolation')).toContainText('Agent process:');
   for (const claim of ['File sandbox: in effect', 'file access limited', 'network access']) await expect(page.getByTestId('agent-isolation')).not.toContainText(claim);
 
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.back).click();
+  await page.getByTestId('agent-open-keys').click();
   const row = page.locator('[data-testid="agent-key"][data-slot="gateway"]');
   const field = row.getByTestId('agent-key-input');
   await expect(field).toHaveAttribute('type', 'password');
@@ -503,6 +1188,7 @@ test('agent-model-and-reasoning-settings', async () => {
   await launchWith([{ text: ['unused'] }], null);
   await page.getByTestId('agent-settings-toggle').click();
   await expect(page.getByTestId('agent-settings')).toBeVisible();
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.modelAction).click();
   // The gateway route serves the Gemini and Grok models, grouped under their providers.
   await expect(page.getByTestId('agent-route')).toHaveValue('gateway');
   const model = page.getByTestId('agent-model');
@@ -544,6 +1230,7 @@ const injectedStyles = () => page.evaluate(() => document.querySelectorAll('styl
 test('agent-logo-assets', async () => {
   await launchWith([{ text: ['unused'] }], null);
   await page.getByTestId('agent-settings-toggle').click();
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.modelAction).click();
   const settings = page.getByTestId('agent-settings');
   const route = settings.getByTestId('agent-route');
   const model = settings.getByTestId('agent-model');
@@ -626,6 +1313,7 @@ test('agent-toolbar-menus', async () => {
   await expect(effort).toContainText('Medium');
   // Settings shows what the toolbar set: they write the same settings.
   await page.getByTestId('agent-settings-toggle').click();
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.modelAction).click();
   await expect(page.getByTestId('agent-model')).toHaveValue('google/gemini-4-argon');
   await expect(page.getByTestId('agent-reasoning')).toHaveValue('medium');
   // Closed again, Base UI's menus still injected no stylesheet.
@@ -640,8 +1328,14 @@ test('agent-trace-folds-under-csp', async () => {
     if (/Content Security Policy|Trusted Type/i.test(message.text())) reports.push(message.text());
   });
   await send('What does this page say?');
+  await expect(assistantTexts().last()).toHaveText('I read the page.');
+  await expect(page.getByTestId('agent-send')).toBeVisible();
+  // The finished reply keeps its steps behind one line; a click opens them.
   const row = toolCards().first();
   await expect(row).toHaveAttribute('data-status', 'done');
+  await expect(row).toBeHidden();
+  await page.getByTestId(AGENT_POLISH_TEST_IDS.steps).click();
+  await expect(row).toBeVisible();
   // Folded, the row's input and output are in the document but not shown (Base UI's `hidden` holds against the
   // part's own display utility).
   const input = row.getByTestId('agent-tool-input');
@@ -794,12 +1488,15 @@ test('agent-skill-pack-listed', async () => {
   expect(listed.flatMap(([, ids]) => ids)).toHaveLength(14);
 });
 
-/** Opens a view reached from the settings (`agent-open-grants`, `agent-open-skills`). */
-async function openFromSettings(button: 'agent-open-grants' | 'agent-open-skills'): Promise<void> {
+/** Opens a page of Agent settings from its row there. */
+async function openFromSettings(button: 'agent-open-grants' | 'agent-open-skills' | 'agent-open-mcp'): Promise<void> {
   await page.getByTestId('agent-settings-toggle').click();
   await expect(page.getByTestId('agent-settings')).toBeVisible();
   await page.getByTestId(button).click();
 }
+
+/** Opens a skill's row in the library: its text and its actions are inside. */
+const openSkillRow = (id: string) => page.locator(`[data-testid="agent-skill-item"][data-skill-id="${id}"]`).getByTestId(AGENT_POLISH_TEST_IDS.skillOpen).click();
 
 /** Back to the chat from a view reached from the settings. */
 async function backToChat(): Promise<void> {
@@ -839,11 +1536,12 @@ test('agent-grants-revoke', async () => {
   // The grants page lists it, says what it means, and revokes it.
   await openFromSettings('agent-open-grants');
   await expect(page.getByTestId('agent-grants-explainer')).toHaveText(AGENT_GRANTS_EXPLAINER);
-  const grant = page.getByTestId('agent-grant');
+  const siteRow = page.getByTestId(AGENT_POLISH_TEST_IDS.grantSite);
+  const grant = siteRow.getByTestId('agent-grant');
   await expect(grant).toHaveCount(1);
   await expect(grant).toHaveAttribute('data-tool', 'navigate');
-  await expect(grant.getByTestId('agent-grant-origin')).toHaveText(tlsSite.origin);
-  await grant.getByTestId('agent-grant-revoke').click();
+  await expect(siteRow.getByTestId('agent-grant-origin')).toHaveText(tlsSite.origin);
+  await siteRow.getByTestId('agent-grant-revoke').click();
   await expect(page.getByTestId('agent-grant')).toHaveCount(0);
   await expect(page.getByTestId('agent-grants-empty')).toBeVisible();
 
@@ -851,7 +1549,9 @@ test('agent-grants-revoke', async () => {
   await backToChat();
   await send('Open the secure next page again');
   await expect(approvalCard()).toBeVisible();
-  await expect(page.getByTestId('agent-approval-title')).toHaveText(`Allow navigation to ${tlsSite.origin}?`);
+  await expect(page.getByTestId('agent-approval-title')).toHaveText(AGENT_APPROVAL_WORDS.openAddress);
+  await expect(page.getByTestId('agent-approval-destination')).toHaveText(next);
+  await expect(page.getByTestId(AGENT_POLISH_TEST_IDS.site)).toContainText(AGENT_APPROVAL_WORDS.sameSite);
   await page.getByTestId('agent-deny').click();
   await expect(assistantTexts().last()).toHaveText('Not this time.');
   expect(await urlOf(id!)).toBe(start);
@@ -862,6 +1562,8 @@ test('agent-skill-editor-saves', async () => {
   await openFromSettings('agent-open-skills');
   const builtin = page.locator('[data-testid="agent-skill-item"][data-skill-id="audit-this-page"]');
   await expect(builtin).toHaveAttribute('data-builtin', 'true');
+  await openSkillRow('audit-this-page');
+  await expect(builtin.getByTestId('agent-skill-duplicate')).toBeVisible();
   await expect(builtin.getByTestId('agent-skill-edit')).toHaveCount(0);
   // Duplicate a built-in, rename it, save it.
   await builtin.getByTestId('agent-skill-duplicate').click();
@@ -881,6 +1583,7 @@ test('agent-skill-editor-saves', async () => {
   await expect(editor).toHaveCount(0);
   const mine = page.locator('[data-testid="agent-skill-item"][data-skill-id="audit-this-page-copy"]');
   await expect(mine.getByTestId('agent-skill-name')).toHaveText('My page audit');
+  await openSkillRow('audit-this-page-copy');
   await expect(mine.getByTestId('agent-skill-badge')).toHaveText(SKILL_USER_LABEL);
 
   // It appears in the composer's Skill menu, marked as the user's own.
@@ -911,7 +1614,7 @@ test('agent-skill-library-search-and-disable', async () => {
     await expect(toggle).toBeChecked();
     await toggle.click();
     await expect(toggle).not.toBeChecked();
-    await expect(row().locator('label.agent-toggle')).toHaveText(SKILL_LIBRARY_WORDS.off);
+    await expect(row().locator('label')).toHaveText(SKILL_LIBRARY_WORDS.off);
     await search.fill('no such skill anywhere');
     await expect(page.getByTestId('agent-skills-no-match')).toHaveText(SKILL_LIBRARY_WORDS.noMatch);
     await search.fill('');
@@ -935,7 +1638,7 @@ test('agent-skill-library-search-and-disable', async () => {
     // Switched on again, it comes back.
     await row().getByTestId('agent-skill-switch').click();
     await expect(row().getByTestId('agent-skill-switch')).toBeChecked();
-    await expect(row().locator('label.agent-toggle')).toHaveText(SKILL_LIBRARY_WORDS.on);
+    await expect(row().locator('label')).toHaveText(SKILL_LIBRARY_WORDS.on);
     await backToChat();
     await openSkillMenu();
     await expect(option()).toHaveCount(1);
@@ -966,10 +1669,15 @@ test('agent-skill-export-import', async () => {
     }, target);
   const row = (id: string) => page.locator(`[data-testid="agent-skill-item"][data-skill-id="${id}"]`);
   const message = () => page.getByTestId('agent-skills-message');
+  const fromMenu = async (item: 'agent-skills-import' | 'agent-skills-export-all') => {
+    await page.getByTestId(AGENT_POLISH_TEST_IDS.skillsMore).click();
+    await page.getByTestId(item).click();
+  };
   try {
     // A skill of the user's own: a renamed copy of a built-in.
     await launchWith([{ text: ['unused'] }], '/start', { userDataDir: first });
     await openFromSettings('agent-open-skills');
+    await openSkillRow('audit-this-page');
     await row('audit-this-page').getByTestId('agent-skill-duplicate').click();
     await page.getByTestId('agent-skill-field-name').fill('My page audit');
     // A long unbroken line and many short ones: the review must wrap and scroll them, not overflow.
@@ -983,10 +1691,10 @@ test('agent-skill-export-import', async () => {
 
     // Export all: a cancelled dialog writes nothing; then the chosen file gets the user's skills.
     await answerSave('');
-    await page.getByTestId('agent-skills-export-all').click();
+    await fromMenu('agent-skills-export-all');
     await expect(message()).toHaveText(SKILL_EXPORT_MESSAGES.cancelled);
     await answerSave(file);
-    await page.getByTestId('agent-skills-export-all').click();
+    await fromMenu('agent-skills-export-all');
     await expect(message()).toHaveText(SKILL_EXPORT_MESSAGES.saved);
     const written = JSON.parse(await readFile(file, 'utf8')) as { format: string; version: number; skills: { id: string; name: string; instructions: string }[] };
     expect(written.format).toBe(SKILL_FILE_FORMAT);
@@ -1000,13 +1708,13 @@ test('agent-skill-export-import', async () => {
     await openFromSettings('agent-open-skills');
     await expect(page.getByTestId('agent-skill-item')).toHaveCount(BUILTIN_SKILL_IDS.length);
     await answerOpen('');
-    await page.getByTestId('agent-skills-import').click();
+    await fromMenu('agent-skills-import');
     await expect(message()).toHaveText(SKILL_IMPORT_MESSAGES.cancelled);
     await expect(page.getByTestId('agent-skill-item')).toHaveCount(BUILTIN_SKILL_IDS.length);
 
     // The review: Import waits until the instructions have been on screen.
     await answerOpen(file);
-    await page.getByTestId('agent-skills-import').click();
+    await fromMenu('agent-skills-import');
     await expect(page.getByTestId('agent-skill-import')).toBeVisible();
     await expect(page.getByTestId('agent-skill-import-item')).toHaveCount(1);
     const confirm = page.getByTestId('agent-skill-import-confirm');
@@ -1046,10 +1754,11 @@ test('agent-skill-export-import', async () => {
     await confirm.click();
     await expect(message()).toHaveText(SKILL_IMPORT_MESSAGES.imported);
     await expect(row('audit-this-page-copy').getByTestId('agent-skill-name')).toHaveText('My page audit');
+    await openSkillRow('audit-this-page-copy');
     await expect(row('audit-this-page-copy').getByTestId('agent-skill-badge')).toHaveText(SKILL_USER_LABEL);
 
     // Imported again: the id clashes, so it comes in as a copy and the first is kept.
-    await page.getByTestId('agent-skills-import').click();
+    await fromMenu('agent-skills-import');
     await expect(page.getByTestId('agent-skill-import-conflict')).toHaveText(SKILL_IMPORT_CONFLICT_MESSAGES.exists!);
     await page.getByTestId('agent-skill-import-show').click();
     await confirm.click();
@@ -1127,24 +1836,29 @@ test('chat-rename-archive-search', async () => {
   const items = page.getByTestId('agent-chat-item');
   const titles = page.getByTestId('agent-chat-title');
   await expect(titles).toHaveText(['What does this page say?', 'Green tea notes']);
+  // The open chat has its actions in words; any other chat keeps them in its menu.
+  const fromMenu = async (item: typeof items, action: 'agent-chat-rename' | 'agent-chat-archive') => {
+    await item.getByTestId(AGENT_POLISH_TEST_IDS.chatMore).click();
+    await page.locator('[role="menu"]').getByTestId(action).click();
+  };
   // Rename inline: Escape keeps the title, Enter saves the new one.
   const tea = items.filter({ hasText: 'Green tea notes' });
-  await tea.getByTestId('agent-chat-rename').click();
+  await fromMenu(tea, 'agent-chat-rename');
   const field = page.getByTestId('agent-chat-rename-input');
   await expect(field).toBeFocused();
   await field.fill('Discarded');
   await field.press('Escape');
   await expect(titles).toHaveText(['What does this page say?', 'Green tea notes']);
-  await tea.getByTestId('agent-chat-rename').click();
+  await fromMenu(tea, 'agent-chat-rename');
   await field.fill('  Tea tasting  ');
   await field.press('Enter');
   await expect(titles).toHaveText(['What does this page say?', 'Tea tasting']);
   // Archive: gone from Active, listed under Archived.
-  await items.filter({ hasText: 'Tea tasting' }).getByTestId('agent-chat-archive').click();
+  await fromMenu(items.filter({ hasText: 'Tea tasting' }), 'agent-chat-archive');
   await expect(titles).toHaveText(['What does this page say?']);
   await page.getByTestId('agent-chats-filter-archived').click();
   await expect(titles).toHaveText(['Tea tasting']);
-  await expect(page.getByTestId('agent-chat-archive')).toHaveAttribute('aria-label', `${CHAT_HISTORY_WORDS.unarchive}: Tea tasting`);
+  await expect(items.getByTestId(AGENT_POLISH_TEST_IDS.chatMore)).toHaveAccessibleName(/Tea tasting/);
   // Search (main's): the assistant's words, with a snippet and the match marked.
   const search = page.getByTestId('agent-chats-search');
   await search.fill('FRESH and');
@@ -1163,7 +1877,9 @@ test('chat-rename-archive-search', async () => {
   // Cleared: the Active list again; unarchive brings the chat back.
   await search.fill('');
   await page.getByTestId('agent-chats-filter-archived').click();
-  await page.getByTestId('agent-chat-archive').click();
+  await items.getByTestId(AGENT_POLISH_TEST_IDS.chatMore).click();
+  await expect(page.locator('[role="menu"]').getByTestId('agent-chat-archive')).toHaveText(AGENT_CHAT_LIST_WORDS.unarchive);
+  await page.locator('[role="menu"]').getByTestId('agent-chat-archive').click();
   await expect(page.getByTestId('agent-chats-view-empty')).toHaveText(CHAT_HISTORY_WORDS.noArchived);
   await page.getByTestId('agent-chats-filter-active').click();
   await expect(titles).toHaveText(['What does this page say?', 'Tea tasting']);
@@ -1242,7 +1958,7 @@ test('agent-mcp-tool-asks', async () => {
       return { response: options?.buttons.indexOf('Start server') ?? 0, checkboxChecked: false };
     };
   });
-  await page.getByTestId('agent-settings-toggle').click();
+  await openFromSettings('agent-open-mcp');
   await expect(page.getByTestId('agent-mcp')).toBeVisible();
   await page.getByTestId('agent-mcp-field-name').fill('Fake Tools');
   await page.getByTestId('agent-mcp-field-command').fill(node);
@@ -1279,7 +1995,7 @@ test('agent-mcp-tool-asks', async () => {
   }
   expect(dialogs[0]!.detail).toContain('Environment variables it gets besides PATH and HOME: none');
 
-  await page.getByTestId('agent-settings-toggle').click();
+  await backToChat();
   await send('Echo something');
   await expect(approvalCard()).toBeVisible();
   await expect(approvalCard()).toHaveAttribute('data-untrusted', 'true');
@@ -1308,7 +2024,7 @@ test('agent-mcp-preset-fills-form', async () => {
     });
   }, AGENT_MCP_PARTITION);
   const preset = MCP_PRESETS.find((item) => item.id === 'linear')!;
-  await page.getByTestId('agent-settings-toggle').click();
+  await openFromSettings('agent-open-mcp');
   await expect(page.getByTestId('agent-mcp')).toBeVisible();
   await page.getByTestId('agent-mcp-catalogue-open').click();
   await page.getByTestId('agent-mcp-catalogue-search').fill('linear');

@@ -320,7 +320,7 @@ named test.
 
 ## Panel (Task 5: `apps/desktop/src/renderer/__tests__/agent-chatgpt-view.test.ts`, `agent-chatgpt-components.test.ts`)
 The renderer sees `ChatgptAccountView` and the account's model list only (never a token); every
-word is `CHATGPT_UI` / the messages. A sign-in is a click: main spends that click's gesture.
+word is `CHATGPT_UI` / the messages. The account's section is on Agent settings' Model and route page. A sign-in is a click: main spends that click's gesture.
 - **Scenario: chatgpt-route-offered** — the route select offers every route, `chatgpt` as "ChatGPT plan".
 - **Scenario: chatgpt-model-labels-from-account-list** — a ChatGPT model is named by the account
   list's `display_name`; one the list lacks shows its id.
@@ -426,3 +426,6 @@ registration's redirect, PKCE S256, code / refresh / revoke, `GET /v1/models` an
 - **Scenario: chatgpt-e2e-sign-out-and-switch** — Sign out revokes the refresh token at the fake;
   "Use a different account" revokes, then registers again (`dynamic_agent_client`) and may come back
   as another account.
+- **Scenario: chatgpt-e2e-approval-comes-before-the-notice** — a request waiting in the lowest panel the devtools
+  drawer allows: the notice and the usage line give way and the card can be read and arms; answered, both are back
+  and the notice still waits for "Got it".

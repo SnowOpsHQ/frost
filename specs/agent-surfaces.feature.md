@@ -92,7 +92,8 @@ vendored shadcn AI components). Each line maps to one named test.
 
 ## Scenarios: the panel (`apps/desktop/src/renderer/components/agent/__tests__/`)
 - `surface-draws-the-view`: `surfaceFixtureView(id)` is drawn with its metric, issues and
-  suggestions; markup in a value stays text.
+  suggestions; markup in a value stays text. A run of metrics and issue lists is one card of rows, each
+  list's most serious issues first with a mark and the severity's word; suggestions are a list under "Ask next".
 - `suggestions-rest-while-running`: suggestions are disabled while any chat runs, after a user
   message, and after a press that started a turn; two rapid presses send once; a press whose send
   was refused releases them.
@@ -106,7 +107,8 @@ vendored shadcn AI components). Each line maps to one named test.
 
 ## Scenarios: end to end (`apps/desktop/e2e/agent-surfaces.e2e.ts`)
 - `surface-draws-in-the-panel`: the scripted model calls `show_surface` in a chat with no skill; the
-  card shows the metric, the issues and a suggestion; the CSP reports nothing.
+  card shows the metric, the issues and a suggestion; complete, the reply's closing sentence leads it and its
+  steps line opens the words in the order they were written; the CSP reports nothing.
 - `surface-data-is-text`: markup in an issue detail is shown as text; no element is made.
 - `suggestion-sends-its-label`: a press adds a user message equal to the label and starts a turn;
   the suggestion is then disabled.
