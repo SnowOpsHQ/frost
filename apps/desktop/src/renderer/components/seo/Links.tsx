@@ -1,5 +1,5 @@
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
-import { auditCoverage, filterLinks, linkCounts, relFlags, urlMayBeCut, type LinkFilter, type PageLink, type SeoAudit } from '@app/seo-core';
+import { auditCoverage, filterLinks, linkCounts, relFlags, type LinkFilter, type PageLink, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { LINK_REL_FILTERS, LINK_REL_FLAGS, LINK_TYPE_FILTERS, type LinkRelFilter, type LinkTypeFilter } from '@app/specs/seo-sidebar.spec';
@@ -67,13 +67,13 @@ const LinkRow = memo(function LinkRow({
   const markup = linkMarkup(link);
   const path = linkPath(link.href);
   const target = link.target ? `target ${link.target}` : null;
-  const cut = urlMayBeCut(link.href);
+  const cut = link.hrefTruncated === true;
   return (
     <>
       <tr className="links-row" data-testid="seo-link-row" data-kind={link.kind} data-rel={labels.join(' ')} data-open={open} data-status={result?.kind ?? ''}>
         <td>
           <button type="button" className="links-open" aria-expanded={open} onClick={() => onToggle(open ? null : setOpen)}>
-            {link.text === '' ? <span className="seo-missing links-text">{link.truncated ? 'No anchor text read' : 'No anchor text'}</span> : <PageText value={link.text} className="links-text" testId="seo-link-text" />}
+            {link.text === '' ? <span className="seo-missing links-text">{link.textTruncated ? 'No anchor text read' : 'No anchor text'}</span> : <PageText value={link.text} className="links-text" testId="seo-link-text" />}
             {path === null ? <span className="seo-missing">No usable URL</span> : <PageText value={path} className="seo-mono" testId="seo-link-href" />}
             {labels.length > 0 || target !== null ? (
               <span className="links-flags">
@@ -107,7 +107,7 @@ const LinkRow = memo(function LinkRow({
                 {link.href}
               </bdi>
             )}
-            <UrlActions tabId={tabId} audit={audit} url={link.href} icons flash={flash} />
+            <UrlActions tabId={tabId} audit={audit} url={link.href} icons cut={cut} flash={flash} />
             {result?.finalUrl && result.finalUrl !== link.href ? (
               <p className="links-ended">
                 Ends at{' '}
@@ -116,7 +116,7 @@ const LinkRow = memo(function LinkRow({
                 </bdi>
               </p>
             ) : null}
-            <CutNote url={link.href} />
+            <CutNote url={link.href} cut={cut} />
             {link.text === '' && !link.target ? null : (
               <dl className="links-full">
                 {link.text === '' ? null : (
@@ -186,7 +186,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
   const groups = useMemo(() => linkGroups(shown), [shown]);
   // A row is its link, known by all its markup says (several share an address): an open one stays that link's while a running check, or a later audit, moves it.
   const ids = useMemo(() => {
-    const known = rowIds(list.map((link) => [JSON.stringify([link.href, link.text, link.rel, link.target, link.truncated === true])]));
+    const known = rowIds(list.map((link) => [JSON.stringify([link.href, link.text, link.rel, link.target, link.hrefTruncated, link.relTruncated, link.textTruncated])]));
     return new Map(list.map((link, index) => [link, known[index]!]));
   }, [list]);
   const all = shown.length === list.length;

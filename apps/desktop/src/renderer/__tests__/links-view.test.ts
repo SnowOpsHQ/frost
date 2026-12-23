@@ -40,10 +40,10 @@ describe('links view', () => {
     expect(linkMarkup(link('https://a.example/', { rel: 'nofollow' }))).toEqual({ status: 'pass', text: 'OK' });
     // Its text, or its rel, was not read to its end: no fault, and not sound either. A script URL was read.
     const unread = { status: 'unchecked', text: 'Not read whole' };
-    expect(linkMarkup(link('https://a.example/', { text: '', truncated: true }))).toEqual(unread);
-    expect(linkMarkup(link('https://a.example/', { rel: 'nofollow', truncated: true }))).toEqual(unread);
-    expect(linkMarkup(link('javascript:void(0)', { text: '', kind: 'other', truncated: true }))).toEqual({ status: 'warning', text: 'Script URL' });
-    expect(linkMarkup(link('', { text: '', kind: 'other', truncated: true }))).toEqual({ status: 'unchecked', text: 'No URL' });
+    expect(linkMarkup(link('https://a.example/', { text: '', textTruncated: true }))).toEqual(unread);
+    expect(linkMarkup(link('https://a.example/', { rel: 'nofollow', relTruncated: true }))).toEqual(unread);
+    expect(linkMarkup(link('javascript:void(0)', { text: '', kind: 'other', textTruncated: true }))).toEqual({ status: 'warning', text: 'Script URL' });
+    expect(linkMarkup(link('', { text: '', kind: 'other', textTruncated: true }))).toEqual({ status: 'unchecked', text: 'No URL' });
   });
 
   test('destinations-unchecked-are-counted', () => {

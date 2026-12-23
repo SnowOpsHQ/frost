@@ -278,9 +278,11 @@ test('margin-highlights-only-the-audited-image', () => {
   const image = { ...cleanSnapshot().images[0]!, alt: null };
   const one = pageFacts(page({ images: [image], imageTotal: 1 }));
   expect(missingAltSource(one)).toBe(image.src);
-  const capped = image.src.padEnd(SNAPSHOT_LIMITS.maxUrlChars, 'x');
-  expect(missingAltSource(pageFacts(page({ images: [{ ...image, src: capped }], imageTotal: 1 })))).toBeNull();
-  expect(missingAltSource({ ...one, partial: true })).toBeNull();
+  // An address is one image's unless it was cut, however long it is; and so is a list that holds them all, whatever else was left out.
+  const long = image.src.padEnd(SNAPSHOT_LIMITS.maxUrlChars, 'x');
+  expect(missingAltSource(pageFacts(page({ images: [{ ...image, src: long }], imageTotal: 1 })))).toBe(long);
+  expect(missingAltSource(pageFacts(page({ images: [{ ...image, src: long, srcTruncated: true }], imageTotal: 1 })))).toBeNull();
+  expect(missingAltSource({ ...one, partial: true })).toBe(image.src);
   expect(missingAltSource(pageFacts(page({ images: [image], imageTotal: 2 })))).toBeNull();
   expect(missingAltSource(pageFacts(page({ images: [image, image], imageTotal: 2 })))).toBeNull();
   expect(missingAltSource(pageFacts(page({ images: [{ ...image, alt: text('') }], imageTotal: 1 })))).toBeNull();

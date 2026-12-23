@@ -377,7 +377,7 @@ test('schema-hostile-page-is-bounded', async () => {
   expect(kept.chars).toBeLessThanOrEqual(SNAPSHOT_LIMITS.maxMarkupTotalChars);
   // Copy JSON on the cut block copies what was kept, and says so.
   await block(0).getByTestId('seo-schema-choose-block').click();
-  await expect(node().getByTestId('seo-schema-block-status')).toContainText('Too large to read');
+  await expect(node().getByTestId('seo-schema-block-status')).toContainText('Not read to its end');
   await node().getByTestId('seo-schema-copy').click();
   await expect(page.getByTestId('seo-schema-flash')).toHaveText('Partial text copied (the block was cut)');
   // Nothing polluted: main, the chrome, and the page's own world.

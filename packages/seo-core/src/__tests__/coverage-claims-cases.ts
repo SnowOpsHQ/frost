@@ -1,4 +1,5 @@
 import { RESPONSE_HEADER_ALLOWLIST } from '@app/specs/seo-indexability.spec';
+import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import type { SeoRuleId } from '@app/specs/seo-rules.spec';
 import type { PageSnapshot } from '../types';
 import { collectedSnapshot } from './coverage-cases';
@@ -61,9 +62,11 @@ const checks = (change: object) => ({ checks: { ...collectedSnapshot().checks!, 
 const txt = (body: string) => ({ robots: okRobots(body) });
 const at = (url: string): Fields => ({ url, canonicals: [{ href: url, resolved: url }], ogUrl: url, response: okResponse({ url }) });
 
-const HEADINGS = ['headings', 'headingTotal', 'partial'];
-const TEXT = ['wordCount', 'textTruncated', 'partial'];
-const HREFLANG = ['hreflang', 'hreflangTotal', 'partial', 'header:link'];
+const HEADINGS = ['headings', 'headingTotal', 'headingsTruncated'];
+const TEXT = ['wordCount', 'textTruncated'];
+const HREFLANG = ['hreflang', 'hreflangTotal', 'header:link'];
+/** An alternate of the page's canonical is one of the page. */
+const SELF = [...HREFLANG, 'canonicals.0', 'canonicalTotal'];
 const ROBOTS = ['robots.outcome', 'robots.body', 'robots.truncated'];
 const FRAMING = ['header:x-frame-options', 'header:content-security-policy', 'security.metaCsp', 'security.metaCspCut'];
 const CSP = ['header:content-security-policy', 'security.metaCsp', 'security.metaCspCut'];
@@ -78,7 +81,7 @@ type Problem = readonly [change: Change, ...evidence: string[]];
 
 /** For each rule a page it finds something on, the evidence after others of its kind where there can be any. */
 const PROBLEMS: Readonly<Record<SeoRuleId, Problem>> = {
-  'title-missing': [list('titles', []), 'titleTotal'],
+  'title-missing': [list('titles', []), 'titleTotal', 'truncatedFields'],
   'title-empty': [list('titles', [text('')]), 'titles.0'],
   'title-multiple': [list('titles', [good.titles[0]!, text('Another title')]), 'titleTotal'],
   'title-too-short': [list('titles', [text('Tea')]), 'titles.0'],
@@ -151,7 +154,7 @@ const PROBLEMS: Readonly<Record<SeoRuleId, Problem>> = {
   'canonical-elsewhere': [list('canonicals', [{ href: 'https://example.com/b', resolved: 'https://example.com/b' }]), 'canonicals.0'],
   'canonical-header-conflict': [{ response: headers(header('link', '</a.css>; rel=preload'), header('link', '<https://example.com/b>; rel="canonical"')) }, 'canonicals.0', 'header:link=<https://example.com/b>; rel="canonical"'],
   'hreflang-invalid-code': [list('hreflang', [self, fallback, alternate('english')]), 'hreflang.2'],
-  'hreflang-missing-self': [list('hreflang', [fallback, alternate('de')].map((entry) => (entry === fallback ? alternate('x-default', 'https://example.com/') : entry))), ...HREFLANG],
+  'hreflang-missing-self': [list('hreflang', [fallback, alternate('de')].map((entry) => (entry === fallback ? alternate('x-default', 'https://example.com/') : entry))), ...SELF],
   'hreflang-no-x-default': [list('hreflang', [self, alternate('de')]), ...HREFLANG],
   'hreflang-duplicate': [list('hreflang', [self, fallback, alternate('de'), alternate('de', 'https://example.com/de-2')]), 'hreflang.2', 'hreflang.3'],
   'hreflang-relative-url': [list('hreflang', [self, fallback, alternate('de', '/de', 'https://example.com/de')]), 'hreflang.2'],
@@ -197,8 +200,13 @@ const MORE: readonly (readonly [string, SeoRuleId, ...Problem])[] = [
   ['noindex as the ninth header', 'x-robots-noindex', { response: headers(...Array.from({ length: 8 }, (_, i) => header('x-robots-tag', `max-snippet:${i}`)), header('x-robots-tag', 'noindex')) }, 'header:x-robots-tag=noindex'],
   ['noindex after others in one header', 'x-robots-noindex', { response: headers(header('x-robots-tag', 'max-snippet:20, max-image-preview:large, noindex')) }, 'header:x-robots-tag=max-snippet:20, max-image-preview:large, noindex'],
   ['a canonical in the header alone', 'canonical-elsewhere', { ...list('canonicals', []), response: headers(header('link', '</a.css>; rel=preload'), header('link', '<https://example.com/b>; rel="canonical"')) }, 'canonicalTotal', 'header:link=<https://example.com/b>; rel="canonical"'],
-  ['a language alternate in the header alone', 'hreflang-missing-self', { ...list('hreflang', []), response: headers(header('link', '<https://example.com/de>; rel="alternate"; hreflang="de"'), header('link', '<https://example.com/>; rel="alternate"; hreflang="x-default"')) }, ...HREFLANG],
+  ['a language alternate in the header alone', 'hreflang-missing-self', { ...list('hreflang', []), response: headers(header('link', '<https://example.com/de>; rel="alternate"; hreflang="de"'), header('link', '<https://example.com/>; rel="alternate"; hreflang="x-default"')) }, ...SELF],
   ['a wrong code in the header', 'hreflang-invalid-code', { response: headers(header('link', '</a.css>; rel=preload'), header('link', '<https://example.com/x>; rel="alternate"; hreflang="english"')) }, 'header:link=<https://example.com/x>; rel="alternate"; hreflang="english"'],
+  ['a canonical in the first of two links', 'canonical-elsewhere', { ...list('canonicals', []), response: headers(header('link', '<https://example.com/b>; rel="canonical", </a.css>; rel="preload"')) }, 'canonicalTotal', 'header:link^=<https://example.com/b>; rel="canonical"'],
+  ['a first value that is not valid', 'hsts-missing', { response: okResponse({ headers: [header('strict-transport-security', 'includeSubDomains'), ...okResponse().headers] }) }, 'header:strict-transport-security=includeSubDomains'],
+  ['a first value too short, a second that is not', 'hsts-short-max-age', { response: okResponse({ headers: [header('strict-transport-security', 'max-age=600'), ...okResponse().headers] }) }, 'header:strict-transport-security=max-age=600'],
+  ['a first word that is not nosniff', 'nosniff-missing', { response: okResponse({ headers: [header('x-content-type-options', 'sniff, nosniff'), ...okResponse().headers] }) }, 'header:x-content-type-options^=sniff,'],
+  ['a last value that is unsafe', 'referrer-policy-unsafe', { response: instead(['referrer-policy', 'same-origin'], ['referrer-policy', 'no-referrer, unsafe-url']) }, 'header:referrer-policy=no-referrer, unsafe-url', 'security.metaReferrerCut'],
   ['a policy in a meta tag', 'csp-unsafe-inline', { response: instead(['content-security-policy']), security: cleanSecurity({ metaCsp: ["default-src 'self' 'unsafe-inline'"] }) }, ...CSP],
   ['a referrer policy in a meta tag', 'referrer-policy-unsafe', { security: cleanSecurity({ metaReferrer: 'unsafe-url' }) }, 'security.metaReferrer'],
   ['a price in a later block that is not one', 'schema-price-invalid', data(node('Product', { name: 'Tea', offers: { '@id': '#sale' } }), node('Thing', { name: 'Between' }), node('Offer', { '@id': '#sale', price: 'cheap', priceCurrency: 'EUR' })), 'jsonLd.1', 'jsonLd.3'],
@@ -239,20 +247,74 @@ const CLEAN: Readonly<Record<string, Change>> = {
   'many headings': list('headings', [h(1), ...Array.from({ length: 5 }, () => h(2))]),
 };
 
+const LIMITS = { url: SNAPSHOT_LIMITS.maxUrlChars, attribute: SNAPSHOT_LIMITS.maxAttributeChars, text: SNAPSHOT_LIMITS.maxTextChars, heading: SNAPSHOT_LIMITS.maxHeadingChars, lang: SNAPSHOT_LIMITS.maxLangChars, anchor: SNAPSHOT_LIMITS.maxAnchorChars } as const;
+const fill = (start: string, size: number, unit = 'x'): string => start + unit.repeat(Math.max(0, Math.ceil((size - start.length) / unit.length)));
+/** A page of long values: each `by` more characters than its limit (fewer below zero). `unit`: what they are filled with. */
+function long(by: number, unit = 'x'): Change {
+  const url = fill(`${PAGE_URL}?q=`, LIMITS.url + by);
+  const words = (max: number) => fill('Tea ', max + by, unit);
+  return {
+    ...at(url),
+    ...list('titles', [text(words(LIMITS.text))]),
+    ...list('metaDescriptions', [text(words(LIMITS.text))]),
+    ...list('headings', [h(1, words(LIMITS.heading)), h(2, words(LIMITS.heading))]),
+    ...links({ href: url, text: words(LIMITS.anchor), rel: fill('noopener ', LIMITS.attribute + by) }),
+    ...list('images', [photo, { ...photo, src: url, alt: text(words(SNAPSHOT_LIMITS.maxAltChars)) }]),
+    ...list('hreflang', [alternate('en', url), alternate('x-default', url)]),
+    ...list('metaRobots', [robots(fill('max-snippet:20, ', LIMITS.attribute + by))]),
+    lang: fill('en-', LIMITS.lang + by),
+    viewport: fill('width=device-width, ', LIMITS.attribute + by),
+  };
+}
+/** `tail` standing across the limit of an attribute: `before` of its characters are kept. */
+const across = (tail: string, before: number, max: number = LIMITS.attribute): string => `${'x'.repeat(max - before - 1)} ${tail}`;
+/** One URL of `size` characters, ending in `tail`. */
+const longUrl = (size: number, tail = ''): string => fill(`${PAGE_URL}?q=`, size - tail.length) + tail;
+const canonicalTo = (href: string) => list('canonicals', [{ href, resolved: href }]);
+
+/** Pages with values at their limits: under and at them they are read whole, over them the first characters are all there is. */
+const BOUNDARIES: Readonly<Record<string, Change>> = {
+  ...Object.fromEntries([-1, 0, 1].map((by) => [`every value ${by === 0 ? 'at' : by < 0 ? 'one under' : 'one over'} its limit`, long(by)])),
+  ...Object.fromEntries([-2, 0, 2].map((by) => [`every value of emoji ${by === 0 ? 'at' : by < 0 ? 'one under' : 'one over'} its limit`, long(by, '😀')])),
+  'a rel whose cut leaves the start of another token': links({ rel: across('nofollow-me', 8) }),
+  'a robots meta whose cut leaves the start of another directive': list('metaRobots', [robots(across('noindexifembedded', 7))]),
+  'a page and its canonical that part after the limit': { ...at(longUrl(3_000, 'a')), ...canonicalTo(longUrl(3_000, 'a')) },
+  'an og:url longer once it is written out': { ...at(encodeURI(fill(`${PAGE_URL}?q=`, 2_040, 'é'))), ogUrl: fill(`${PAGE_URL}?q=`, 2_040, 'é') },
+};
+/** The same with something wrong: seen before the limit, or known from a value that was read whole. */
+const BOUNDARY_PROBLEMS: readonly (readonly [string, SeoRuleId, ...Problem])[] = [
+  ['nofollow before the cut', 'links-nofollow', links({ rel: `nofollow ${across('x', 0)}` }), 'links.2.rel^=nofollow x'],
+  ['noindex before the cut', 'robots-noindex', list('metaRobots', [robots(`noindex, ${across('x', 0)}`)]), 'metaRobots.0.content^=noindex, '],
+  ['an empty link whose rel is cut', 'links-empty-anchor', links({ text: '', rel: across('x', 0) }), 'links.2.text', 'links.2.textTruncated'],
+  ['a long page whose canonical is another', 'canonical-elsewhere', { ...at(longUrl(3_000)), ...canonicalTo('https://example.com/b') }, 'canonicals.0', 'url^=https://example.com/g'],
+  ['a long canonical of another page', 'canonical-elsewhere', canonicalTo(`https://example.com/b?q=${chars(3_000)}`), 'canonicals.0.resolved^=https://example.com/b'],
+  ['a long og:url of another page', 'canonical-og-url-mismatch', { ogUrl: `https://example.com/b?q=${chars(3_000)}` }, 'canonicals.0'],
+  ['alternates of others only, one of them long', 'hreflang-missing-self', list('hreflang', [alternate('de', `https://example.com/de?q=${chars(3_000)}`), alternate('x-default', 'https://example.com/')]), ...SELF],
+  ['another long title sent', 'js-title-changed', { ...list('titles', [text(fill('Tea ', 1_100, '😀'))]), served: { titles: [text(fill('Pot ', 1_100, '😀'))] } }, 'titles.0.text^=Tea ', `${SERVED}titles.0.text^=Pot `],
+];
+
 export const CASES: readonly Case[] = [
+  ...Object.entries(BOUNDARIES).map(([name, change]): Case => ({ name, page: whole(change) })),
+  ...BOUNDARY_PROBLEMS.map(([name, rule, change, ...evidence]): Case => ({ name: `${rule}: ${name}`, page: whole(change), problem: { rule, evidence } })),
   ...Object.entries(CLEAN).map(([name, change]): Case => ({ name, page: whole(change) })),
   ...(Object.entries(PROBLEMS) as [SeoRuleId, Problem][]).map(([rule, [change, ...evidence]]): Case => ({ name: rule, page: whole(change), problem: { rule, evidence } })),
   ...MORE.map(([name, rule, change, ...evidence]): Case => ({ name: `${rule}: ${name}`, page: whole(change), problem: { rule, evidence } })),
 ];
 
-/** What `path` names in `page`: a field (`links.2`), a header's values and whether all are known (`header:link`), or whether it has one (`header:link=value`). */
+/** What `path` names in `page`: a field (`links.2`), whether one starts with something (`links.2.rel^=nofollow`), a header's values and whether all are known (`header:link`), whether it has one (`header:link=value`), or how its first starts (`header:link^=value`). */
 function valueAt(page: PageSnapshot, path: string): unknown {
+  if (path.startsWith('header:') && path.includes('^=')) {
+    const [name, start] = path.slice('header:'.length).split('^=') as [string, string];
+    return page.response?.headers.find((entry) => entry.name === name)?.value.startsWith(start);
+  }
   if (path.startsWith('header:')) {
     const [, name, value] = /^header:([^=]+)(?:=(.*))?$/s.exec(path)!;
     const all = page.response?.headers.filter((entry) => entry.name === name) ?? [];
     if (value !== undefined) return all.some((entry) => entry.value === value && !entry.truncated) || undefined;
     return { all, known: page.response?.headersAvailable === true && !page.response.headersDropped?.includes(name as HeaderName) };
   }
+  const [field, start] = path.split('^=') as [string, string?];
+  if (start !== undefined) return String(valueAt(page, field)).startsWith(start);
   return path.split('.').reduce<unknown>((value, key) => (value as Record<string, unknown> | null | undefined)?.[key], page);
 }
 
@@ -270,7 +332,38 @@ export interface Cut {
   readonly truth?: PageSnapshot;
 }
 
-const half = (value: string): string => value.slice(0, Math.floor(value.length / 2));
+const half = (value: string): string => kept(value, Math.floor(value.length / 2));
+/** What can be left of `value`: nothing, half of it, all but its last character. */
+const parts = (value: string): string[] => (value === '' ? [] : [...new Set(['', half(value), kept(value, value.length - 1)])]);
+
+/** `value` as capture keeps it: at most `max` UTF-16 units, no half of a surrogate pair at the end. */
+const kept = (value: string, max: number): string => (value.length <= max ? value : value.slice(0, /[\uD800-\uDBFF]/.test(value[max - 1]!) ? max - 1 : max));
+
+/** The page as capture keeps it: every value at its limit, and what was cut said where it was. */
+function atLimits<P extends PageSnapshot | ServedPage>(one: P): P {
+  const page = one as unknown as PageSnapshot;
+  const L = SNAPSHOT_LIMITS;
+  const over = (value: string | null, max: number): value is string => value !== null && value.length > max;
+  const flag = (name: string, cut: boolean) => (cut ? { [name]: true } : {});
+  const address = <T extends { href: string; resolved: string | null }>(entry: T, name: string) => ({ ...entry, href: kept(entry.href, L.maxUrlChars), resolved: entry.resolved === null ? null : kept(entry.resolved, L.maxUrlChars), ...flag(name, over(entry.href, L.maxUrlChars) || over(entry.resolved, L.maxUrlChars)) });
+  const measured = (max: number) => (value: { text: string; length: number }) => ({ ...value, text: kept(value.text, max) });
+  const fields = ([['url', L.maxUrlChars], ['lang', L.maxLangChars], ['ogUrl', L.maxUrlChars], ['viewport', L.maxAttributeChars]] as const).filter(([field, max]) => over(page[field], max));
+  return {
+    ...page,
+    ...Object.fromEntries(fields.map(([field, max]) => [field, kept(page[field]!, max)])),
+    ...(fields.length > 0 ? { truncatedFields: fields.map(([field]) => field) } : {}),
+    titles: page.titles.map(measured(L.maxTextChars)),
+    metaDescriptions: page.metaDescriptions.map(measured(L.maxTextChars)),
+    jsonLd: page.jsonLd.map(measured(L.maxJsonLdChars)),
+    canonicals: page.canonicals.map((entry) => address(entry, 'truncated')),
+    hreflang: page.hreflang.map((entry) => ({ ...address(entry, 'hrefTruncated'), hreflang: kept(entry.hreflang, L.maxHreflangChars), ...flag('hreflangTruncated', over(entry.hreflang, L.maxHreflangChars)) })),
+    metaRobots: page.metaRobots.map((meta) => ({ ...meta, content: kept(meta.content, L.maxAttributeChars), ...flag('truncated', over(meta.content, L.maxAttributeChars)) })),
+    headings: page.headings.map((heading) => ({ ...heading, text: kept(heading.text, L.maxHeadingChars), ...flag('truncated', over(heading.text, L.maxHeadingChars)) })),
+    links: page.links.map((link) => ({ ...link, href: kept(link.href, L.maxUrlChars), rel: kept(link.rel, L.maxAttributeChars), text: kept(link.text, L.maxAnchorChars), ...flag('hrefTruncated', over(link.href, L.maxUrlChars)), ...flag('relTruncated', over(link.rel, L.maxAttributeChars)) })),
+    ...('security' in one ? { images: page.images.map((image) => ({ ...image, src: kept(image.src, L.maxUrlChars), alt: image.alt && measured(L.maxAltChars)(image.alt), ...flag('srcTruncated', over(image.src, L.maxUrlChars)) })) } : {}),
+  } as unknown as P;
+}
+
 /** `list` at each length it can stop at. */
 const shorter = <T>(values: readonly T[]): T[][] => values.map((_, length) => values.slice(0, length));
 const swap = <T>(values: readonly T[], index: number, value: T): T[] => values.map((old, i) => (i === index ? value : old));
@@ -292,8 +385,9 @@ const LISTS = [
 /** The lengths a list of `n` is cut at: all of a short one, the ends and the middle of a long one. */
 const lengths = (n: number): number[] => (n <= 8 ? Array.from({ length: n }, (_, i) => i) : [0, 1, Math.floor(n / 2), n - 1]);
 
-/** The cuts of a page's own fields, or of what the server sent (`one` a page of either kind). */
+/** The cuts of a page's own fields, or of what the server sent (`one` a page of either kind; only the rendered page says that its headings were not all looked at). */
 function* fieldCuts<P extends PageSnapshot | ServedPage>(one: P): Generator<readonly [string, P]> {
+  const noHeadings = 'images' in one ? { headingsTruncated: true } : {};
   const page = one as unknown as Record<string, readonly never[]> & P;
   const change = (changes: object): P => ({ ...page, ...changes });
   for (const [key, total] of LISTS) {
@@ -307,28 +401,43 @@ function* fieldCuts<P extends PageSnapshot | ServedPage>(one: P): Generator<read
         const left = properties?.filter((property) => property.item === undefined || property.item < length);
         return left && left.length < properties!.length ? { ...(entry as object), properties: left, truncated: true } : entry;
       });
-      yield [`${key}: ${length} of ${values.length}, out of time`, change({ [key]: kept, ...known, partial: true })];
+      yield [`${key}: ${length} of ${values.length}, out of time`, change({ [key]: kept, ...known, partial: true, ...(key === 'headings' ? noHeadings : {}) })];
       // A list of headings shorter than its limit has hidden ones, not a cut.
       if (length > 0 && key !== 'headings') yield [`${key}: ${length} of ${values.length}, at its limit`, change({ [key]: kept, ...known })];
     }
   }
+  // A measured text is cut at its limit (what it measures is known), or, an element's, where that was left (that is all there is to measure).
   for (const key of ['titles', 'metaDescriptions', 'jsonLd'] as const) {
     const values = page[key] as unknown as readonly { text: string; length: number }[];
-    for (const [i, value] of values.entries()) if (value.text.length > 1) yield [`${key}[${i}] cut`, change({ [key]: swap(values, i, { text: half(value.text), length: value.length }) })];
+    for (const [i, value] of values.entries())
+      for (const text of parts(value.text)) {
+        if (text !== '') yield [`${key}[${i}] cut at ${text.length}`, change({ [key]: swap(values, i, { text, length: value.length }) })];
+        if (key !== 'metaDescriptions') yield [`${key}[${i}] left at ${text.length}`, change({ [key]: swap<object>(values, i, { text, length: text.length, truncated: true }) })];
+      }
   }
-  for (const [key, field] of [['headings', 'text'], ['links', 'text'], ['metaRobots', 'content']] as const) {
+  // The others say themselves that they were cut. (Of a link's text only an empty one is no answer: one that starts with something is not empty.)
+  for (const [key, field, flag] of [['headings', 'text', 'truncated'], ['links', 'text', 'textTruncated'], ['links', 'rel', 'relTruncated'], ['metaRobots', 'content', 'truncated']] as const) {
     const values = page[key] as unknown as readonly Record<string, string>[];
-    for (const i of lengths(values.length)) {
-      const value = values[i]!;
-      if (value[field]!.length > 1) yield [`${key}[${i}] cut`, change({ [key]: swap<object>(values, i, { ...value, [field]: half(value[field]!), truncated: true }) })];
-    }
+    for (const i of lengths(values.length))
+      for (const kept of flag === 'textTruncated' ? [''] : parts(values[i]![field]!)) yield [`${key}[${i}].${field} cut at ${kept.length}`, change({ [key]: swap<object>(values, i, { ...values[i]!, [field]: kept, [flag]: true }) })];
   }
+  const limited = atLimits(one);
+  if (plain(limited) !== plain(one)) yield ['every value at its limit', limited];
+  // More title elements than are looked at (a page of SVG titles).
+  if ('security' in one) for (const titles of [...shorter(page.titles), page.titles]) yield [`${titles.length} titles, more not looked at`, change({ titles, titleTotal: titles.length, truncatedFields: ['titles'] })];
   const words = (page as unknown as PageSnapshot).wordCount;
   yield ['half its words', change({ wordCount: Math.floor(words / 2), textTruncated: true })];
   yield ['none of its words', change({ wordCount: 0, textTruncated: true, partial: true })];
   yield ['words up to the limit', change({ textTruncated: true })];
   yield ['out of time at the end', change({ partial: true })];
-  yield ['nothing but its totals', change({ ...Object.fromEntries(LISTS.flatMap(([key, total]) => (page[key] ? [[key, []], [total, (page[total] as unknown as number | undefined) ?? page[key].length]] : []))), wordCount: 0, textTruncated: true, partial: true })];
+  yield ['nothing but its totals', change({ ...Object.fromEntries(LISTS.flatMap(([key, total]) => (page[key] ? [[key, []], [total, (page[total] as unknown as number | undefined) ?? page[key].length]] : []))), wordCount: 0, textTruncated: true, partial: true, ...noHeadings })];
+}
+
+/** Image sizes whose search ended early. */
+function* imageCuts(page: PageSnapshot): Generator<readonly [string, PageSnapshot]> {
+  const unknown = { rendered: { rendered: null, inFirstViewport: false }, natural: { natural: null }, cssSized: { cssSized: false } } as const;
+  for (const i of lengths(page.images.length))
+    for (const [measure, without] of Object.entries(unknown)) yield [`images[${i}].${measure} not told`, { ...page, images: swap(page.images, i, { ...page.images[i]!, ...without, unread: [measure as keyof typeof unknown] }) }];
 }
 
 function* markupCuts(page: PageSnapshot): Generator<readonly [string, PageSnapshot]> {
@@ -340,6 +449,9 @@ function* markupCuts(page: PageSnapshot): Generator<readonly [string, PageSnapsh
       }
 }
 
+/** Where a header's value can be cut: in the middle, before its last character, and at the end of each part of it. */
+const ends = (value: string): string[] => [...new Set([half(value), value.slice(0, -1), ...[...value.matchAll(/[",; ]/g)].flatMap(({ index }) => [value.slice(0, index), value.slice(0, index + 1)])])].filter((kept) => kept !== '' && kept !== value);
+
 function* responseCuts(page: PageSnapshot): Generator<readonly [string, PageSnapshot]> {
   const { response } = page;
   if (!response) return;
@@ -350,7 +462,8 @@ function* responseCuts(page: PageSnapshot): Generator<readonly [string, PageSnap
   for (const name of RESPONSE_HEADER_ALLOWLIST) {
     const values = response.headers.filter((entry) => entry.name === name);
     for (const kept of values.length === 0 ? [[]] : shorter(values)) yield [`${name}: ${kept.length} values and one left out`, change({ headers: [...response.headers.filter((entry) => entry.name !== name), ...kept], headersDropped: [name] })];
-    for (const entry of values) yield [`${name}: ${entry.value} cut`, change({ headers: response.headers.map((other) => (other === entry ? { ...entry, value: half(entry.value), truncated: true as const } : other)) })];
+    for (const entry of values)
+      for (const value of ends(entry.value)) yield [`${name}: ${entry.value} cut at ${value.length}`, change({ headers: response.headers.map((other) => (other === entry ? { ...entry, value, truncated: true as const } : other)) })];
   }
 }
 
@@ -385,7 +498,7 @@ function* speedCuts(page: PageSnapshot): Generator<readonly [string, PageSnapsho
     yield [`request ${length} without its size`, change({ resources: swap(speed.resources, length, { ...speed.resources[length]!, transfer: 0, encoded: 0, decoded: 0 }) })];
   }
   yield ['far fewer requests than the page asks for', change({ resourceHints: 4_000 })];
-  yield ['out of time before its scripts', { ...page, blockingScripts: { total: 0, urls: [] }, partial: true }];
+  yield ['out of time before its scripts', { ...page, blockingScripts: { total: 0, urls: [], truncated: true }, partial: true }];
 }
 
 function* securityCuts(page: PageSnapshot): Generator<readonly [string, PageSnapshot]> {
@@ -428,6 +541,6 @@ function* servedCuts(page: PageSnapshot): Generator<readonly [string, PageSnapsh
 
 /** Every way capture can leave something of `page` out, one at a time. */
 export function cutsOf(page: PageSnapshot): Cut[] {
-  const all: Iterable<readonly [string, PageSnapshot, PageSnapshot?]>[] = [fieldCuts(page), markupCuts(page), responseCuts(page), robotsCuts(page), speedCuts(page), securityCuts(page), checkCuts(page), servedCuts(page)];
+  const all: Iterable<readonly [string, PageSnapshot, PageSnapshot?]>[] = [fieldCuts(page), imageCuts(page), markupCuts(page), responseCuts(page), robotsCuts(page), speedCuts(page), securityCuts(page), checkCuts(page), servedCuts(page)];
   return all.flatMap((cuts) => [...cuts].map(([name, cut, truth]) => ({ name, page: cut, ...(truth ? { truth } : {}) })));
 }

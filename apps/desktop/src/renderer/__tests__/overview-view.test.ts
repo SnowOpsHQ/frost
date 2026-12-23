@@ -8,6 +8,8 @@ import { checkAreas, checkLegend } from '../overview-view';
 import { audit } from './ai-readiness-fixtures';
 
 const DONE = { kind: 'results', report: { partial: false, truncated: false } } as unknown as A11yView;
+/** What each reader of the headers cannot say without them. */
+const SECURITY_HEADERS_JUDGED = ['strict-transport-security', 'content-security-policy', 'x-content-type-options', 'x-frame-options', 'referrer-policy'];
 const found = (...list: [SeoCategory, SeoSeverity][]) => ({ ...audit(), findings: list.map(([category, severity]) => ({ category, severity })) }) as unknown as SeoAudit;
 const area = (value: SeoAudit, view: A11yView, id: SeoCategory) => checkAreas(value, view).find((entry) => entry.id === id)!;
 
@@ -31,7 +33,7 @@ test('check-areas-not-run', () => {
   const idle: A11yView = { kind: 'idle' };
   expect(area(audit(), idle, 'accessibility')).toMatchObject({ status: 'unchecked', result: 'Not run' });
   expect(checkLegend(checkAreas(audit(), idle))).toEqual([{ status: 'pass', text: '18 passed' }, { status: 'unchecked', text: '1 not run' }]);
-  const blind = { ...audit(), performance: null, javascript: { status: 'unavailable' }, indexability: { ...audit().indexability, http: null }, compliance: { ...audit().compliance, security: { ...audit().compliance.security, headersKnown: false } } } as unknown as SeoAudit;
+  const blind = { ...audit(), performance: null, javascript: { status: 'unavailable' }, indexability: { ...audit().indexability, http: null }, compliance: { ...audit().compliance, security: { ...audit().compliance.security, headersKnown: false, undecided: SECURITY_HEADERS_JUDGED } } } as unknown as SeoAudit;
   expect(['indexability', 'performance', 'javascript', 'security'].map((id) => area(blind, DONE, id as SeoCategory))).toMatchObject([
     { status: 'unchecked', result: 'Headers not read' },
     { status: 'unchecked', result: 'Not measured' },
@@ -64,14 +66,17 @@ test('check-areas-read-in-part', () => {
   expect(notPassed(page({ headingTotal: 9 }))).toEqual([]);
   expect(notPassed(page({ headings: Array.from({ length: SNAPSHOT_LIMITS.maxHeadings }, () => ({ level: 2, text: 'Heading' })), headingTotal: 900 }))).toEqual(['headings: Partial']);
   // (The comparison with the served page says itself how much of the page it had: `coverage-cases.ts`.)
-  // The head is read first: only what is missing from it was not read. The scripts are counted last.
+  // Time ran out: each list and the text say themselves whether they were finished, and one that was is judged.
+  expect(notPassed(page({ partial: true }))).toEqual([]);
+  const { schema, indexability } = audit();
+  const late = (changes: object = {}) => ({ ...page({ partial: true, headingsTruncated: true, textTruncated: true, blockingScriptsTruncated: true, images: { ...audit().page.images, total: 900 }, links: { ...audit().page.links, total: 4_000 }, ...changes }), schema: { ...schema, whole: false }, indexability: { ...indexability, hreflang: { ...indexability.hreflang, total: 90 } } }) as unknown as SeoAudit;
   const body = ['headings: Partial', 'hreflang: Partial', 'content: Partial', 'images: Partial', 'links: Partial', 'schema: Partial', 'performance: Partial'];
-  expect(notPassed(page({ partial: true }))).toEqual(body);
-  expect(notPassed(page({ partial: true, title: null, titleTotal: 1, description: null, descriptionTotal: 1, canonical: null, canonicalTotal: 1 }))).toEqual([
+  expect(notPassed(late())).toEqual(body);
+  expect(notPassed(late({ title: null, titleTotal: 1, description: null, descriptionTotal: 1, canonical: null, canonicalTotal: 1 }))).toEqual([
     'title: Not read', 'meta-description: Not read', 'headings: Partial', 'canonical: Not read', 'indexability: Partial', ...body.slice(1),
   ]);
   // None on the page is an answer, however little time was left.
-  expect(notPassed(page({ partial: true, images: { analysed: 0, total: 0, missingAlt: 0 }, links: { ...audit().page.links, analysed: 0, total: 0 }, headings: [], headingTotal: 0 }))).toEqual(['hreflang: Partial', 'content: Partial', 'schema: Partial', 'performance: Partial']);
+  expect(notPassed(late({ images: { analysed: 0, total: 0, missingAlt: 0 }, links: { ...audit().page.links, analysed: 0, total: 0 }, headings: [], headingTotal: 0 }))).toEqual(['hreflang: Partial', 'content: Partial', 'schema: Partial', 'performance: Partial']);
   expect(notPassed({ ...audit(), schema: { ...audit().schema, partial: true, whole: false } } as unknown as SeoAudit)).toEqual(['schema: Partial']);
 
   const robots = (value: unknown) => ({ ...audit(), indexability: { ...audit().indexability, robots: value } }) as unknown as SeoAudit;

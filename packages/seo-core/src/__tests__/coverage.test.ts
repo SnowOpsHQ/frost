@@ -44,7 +44,7 @@ describe('what was read', () => {
     // AI readiness: a check of an area not read in full does not pass, and its score counts what its marks show.
     const { checks, score } = aiReadinessOf(audit, null);
     const status = (id: string) => checks.find((check) => check.id === id)!.status;
-    if (areas.some((area) => area === 'indexability' || area === 'indexing' || area === 'canonical')) expect(status('search-indexable')).toBe('not-checked');
+    if (areas.some((area) => area === 'indexability' || area === 'indexing') || coverage.inputs.canonical.read !== 'full') expect(status('search-indexable')).toBe('not-checked');
     else expect(status('search-indexable')).toBe('pass');
     // (400 served JSON-LD blocks and one rendered is a difference, read in full or not.)
     const report = audit.javascript;
@@ -56,7 +56,7 @@ describe('what was read', () => {
   });
 
   test('coverage-knows-every-field-that-says-so', () => {
-    const suspicious = /(partial|truncated|cut|total|analysed|available|unavailable|unknown|known|pending|hidden|full|itemised|notItemised|low|limit|incomplete|complete|passed)$/i;
+    const suspicious = /(partial|truncated|cut|total|analysed|available|unavailable|unknown|known|pending|hidden|full|itemised|notItemised|low|limit|incomplete|complete|passed|unread|unsure|undecided|truncatedFields)$/i;
     const fields = new Set<string>();
     for (const change of [{}, BUSY_PAGE, ...COVERAGE_CASES.map((entry) => entry.change)]) for (const field of fieldsOf(runAudit(collectedSnapshot(change)))) fields.add(field);
     const listed = new Set([...COVERAGE_CASES.flatMap((entry) => entry.fields), ...Object.keys(NOT_A_GAP)]);
@@ -75,7 +75,7 @@ describe('what was read', () => {
       hreflang: 'Headers not read', indexability: 'robots.txt not read', performance: 'Not measured', security: 'Headers not read', accessibility: 'Not run', javascript: 'Not available',
     });
     expect(why({ served: { status: 'pending' } as never })).toEqual({ javascript: 'Checking…' });
-    expect(why({ partial: true, titles: [], titleTotal: 1, canonicals: [], canonicalTotal: 1 })).toMatchObject({ title: 'Not read', canonical: 'Not read', indexability: 'Partial', headings: 'Partial', performance: 'Partial' });
+    expect(why({ partial: true, titles: [], titleTotal: 1, canonicals: [], canonicalTotal: 1, links: [], linkTotal: 1, images: [], imageTotal: 1, headingsTruncated: true, blockingScripts: { total: 0, urls: [], truncated: true } })).toMatchObject({ title: 'Not read', canonical: 'Not read', links: 'Not read', images: 'Not read', indexability: 'Partial', headings: 'Partial', performance: 'Partial' });
     expect((['idle', 'running', 'scoring', 'timed-out', 'failed', 'invalid'] as const).map((kind) => accessibilityReading({ kind }).why)).toEqual(['Not run', 'Checking…', 'Checking…', 'Incomplete', 'Incomplete', 'Incomplete']);
   });
 
@@ -97,12 +97,12 @@ describe('what was read', () => {
     expect(found({ hreflang: [other], hreflangTotal: 1, response: okResponse({ headers: [...okResponse().headers, { name: 'link', value: '</a>; rel=alternate', truncated: true }] }) })).toEqual([]);
     // Text of which nothing was read before the limit is not empty text.
     const heading = { level: 1, text: '', truncated: true } as const;
-    const link = { href: 'https://example.com/', scheme: 'https:', rel: '', text: '', kind: 'internal', target: null, truncated: true } as const;
+    const link = { href: 'https://example.com/', scheme: 'https:', rel: '', text: '', kind: 'internal', target: null, textTruncated: true } as const;
     const empty = found({ headings: [heading], headingTotal: 1, links: [link], linkTotal: 1 });
     for (const id of ['h1-missing', 'h1-empty', 'links-empty-anchor']) expect(empty).not.toContain(id);
-    expect(found({ headings: [{ level: 1, text: '' }], headingTotal: 1, links: [{ ...link, truncated: undefined }], linkTotal: 1 })).toEqual(expect.arrayContaining(['h1-empty', 'links-empty-anchor']));
+    expect(found({ headings: [{ level: 1, text: '' }], headingTotal: 1, links: [{ ...link, textTruncated: undefined }], linkTotal: 1 })).toEqual(expect.arrayContaining(['h1-empty', 'links-empty-anchor']));
     const { inputs } = auditCoverage(runAudit(collectedSnapshot({ headings: [heading], headingTotal: 1, links: [link], linkTotal: 1 })));
-    expect([inputs.headings.read, inputs.links.read]).toEqual(['part', 'part']);
+    expect([inputs.headingText.read, inputs.linkText.read]).toEqual(['part', 'part']);
     // A robots meta cut in the middle of a word: what stands before that is known.
     expect(found({ metaRobots: [{ name: 'robots', content: 'nofollow, noindex', truncated: true }], metaRobotsTotal: 1 }).filter((id) => id.startsWith('robots-'))).toEqual(['robots-nofollow']);
     // Every meta description read, and every one empty.

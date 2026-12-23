@@ -29,10 +29,14 @@ export interface CanonicalReport {
   readonly effective: string | null;
   /** `effective` names another URL than the page's (fragment aside). */
   readonly elsewhere: boolean;
-  /** `effective` is the page's URL (fragment aside), neither of them cut: only then is the canonical this page. */
+  /** `effective` is the page's URL (fragment aside), both read to their end: only then is the canonical this page. */
   readonly self: boolean;
+  /** Whether it does is not known: as far as they were read the two are the same, and one of them was cut. */
+  readonly unsure: boolean;
   /** Both exist and name different URLs. */
   readonly conflict: boolean;
+  /** `header` is known to be the first: nothing before it was cut. */
+  readonly headerDecided: boolean;
 }
 
 export interface RobotsRuleRef {
@@ -109,6 +113,8 @@ export interface HreflangReport {
   readonly total: number;
   readonly hasXDefault: boolean;
   readonly hasSelf: boolean;
+  /** Whether one of them is this page is not known: only an address that was cut, or not read, can be. */
+  readonly selfUnsure: boolean;
 }
 
 export interface IndexabilityReport {

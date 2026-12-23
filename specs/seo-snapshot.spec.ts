@@ -28,11 +28,12 @@ const count = z.int().nonnegative().max(L.maxCount);
  * A page string a rule measures: its first `maxChars` characters (whitespace runs collapsed to one
  * space, trimmed) and the length of the whole normalised value in Unicode code points. A value of
  * more than 65 536 UTF-16 code units is measured in code units instead (no full scan of a huge
- * string), which only ever over-counts.
+ * string), which only ever over-counts. `truncated`: the value itself was not read to its end (an
+ * element's nodes, the deadline, or served HTML that stops inside it), so both are what was read of it.
  */
-function cappedText(maxChars: number) {
+export function cappedText(maxChars: number) {
   return z
-    .strictObject({ text: z.string().max(maxChars), length: count })
+    .strictObject({ text: z.string().max(maxChars), length: count, truncated: z.literal(true).optional() })
     .refine((value) => value.length >= [...value.text].length, { message: 'length is below the text kept' });
 }
 
@@ -61,8 +62,8 @@ export const RobotsMetaSchema = z.strictObject({ name: z.enum(ROBOTS_META_NAMES)
  * still take part in layout).
  */
 
-/** `link[rel=canonical]`: the `href` attribute as written, and resolved against the document (`null` if it does not parse). */
-export const CanonicalSchema = z.strictObject({ href: urlText, resolved: urlText.nullable() });
+/** `link[rel=canonical]`: the `href` attribute as written, and resolved against the document (`null` if it does not parse); `truncated` when either was cut. */
+export const CanonicalSchema = z.strictObject({ href: urlText, resolved: urlText.nullable(), truncated });
 
 /**
  * `h1`…`h6` that are not hidden (see Hidden elements above), in document order: the level and text
@@ -93,8 +94,9 @@ export type LinkKind = (typeof LINK_KINDS)[number];
  * whitespace-normalised tokens), the anchor text: its text content, else `aria-label`, else the
  * `alt` of an image inside it, else `title` (normalised, capped; `''` when there is none), and its
  * `target` attribute as written (trimmed, capped at `maxTargetChars`; `null` when absent).
- * `truncated`: its `rel` was cut, or its text is `''` and its content was not read to its end (a longer
- * text that was only cut is no loss: no check reads more of it).
+ * Each value says for itself that it was cut: `hrefTruncated`, `relTruncated`, and `textTruncated` for
+ * a text that is `''` though its content was not read to its end (a longer text that was only cut is no
+ * loss: no check reads more of it).
  */
 export const LinkSchema = z.strictObject({
   href: urlText,
@@ -103,7 +105,9 @@ export const LinkSchema = z.strictObject({
   text: z.string().max(L.maxAnchorChars),
   kind: z.enum(LINK_KINDS),
   target: z.string().max(L.maxTargetChars).nullable(),
-  truncated,
+  hrefTruncated: truncated,
+  relTruncated: truncated,
+  textTruncated: truncated,
 });
 
 const pixels = z.int().nonnegative().max(L.maxImagePixels);
@@ -130,9 +134,15 @@ export const ImageSizeSchema = z.strictObject({ width: pixels, height: pixels })
  *   for an image missing its `width` or `height` attribute (`false` otherwise);
  * - `inFirstViewport`: its box overlaps the first viewport, the top `innerHeight` × `innerWidth`
  *   CSS px of the document (wherever the page is scrolled to now); `false` without a box.
+ *
+ * `srcTruncated`: `src` was cut. `unread`: which of the measured values could not be told, the search for
+ * it having ended at a limit or the deadline (`rendered`: whether it is shown at all; `natural`: which
+ * `srcset` candidate it is; `cssSized`: a stylesheet rule that sizes it).
  */
+export const IMAGE_MEASURES = ['rendered', 'natural', 'cssSized'] as const;
 export const ImageSchema = z.strictObject({
   src: urlText,
+  srcTruncated: truncated,
   alt: cappedText(L.maxAltChars).nullable(),
   width: z.string().max(L.maxImageAttributeChars).nullable(),
   height: z.string().max(L.maxImageAttributeChars).nullable(),
@@ -141,6 +151,7 @@ export const ImageSchema = z.strictObject({
   natural: ImageSizeSchema.nullable(),
   inFirstViewport: z.boolean(),
   cssSized: z.boolean(),
+  unread: z.array(z.enum(IMAGE_MEASURES)).min(1).max(IMAGE_MEASURES.length).optional(),
 });
 
 const isUrlTag = (tag: SocialTag): boolean => (SOCIAL_URL_TAGS as readonly SocialTag[]).includes(tag);
@@ -162,9 +173,11 @@ export const SocialSchema = z.strictObject(
  * `maxJsonLdChars` UTF-16 code units (fewer, down to none, once the page's `maxJsonLdTotalChars`
  * are used up), and the full text's length in code units. A block whose `length` is above its
  * text's was cut: main does not parse it (`schema-over-limit`). The page never parses it either.
+ * `truncated`: the block itself was not read to its end (its nodes, the deadline, or served HTML that
+ * stops inside it), so `length` is what was read of it; it counts as cut too.
  */
 export const JsonLdBlockSchema = z
-  .strictObject({ text: z.string().max(L.maxJsonLdChars), length: count })
+  .strictObject({ text: z.string().max(L.maxJsonLdChars), length: count, truncated })
   .refine((block) => block.length >= block.text.length, { message: 'length is below the text kept' });
 
 const schemaName = z.string().max(L.maxSchemaNameChars);
@@ -187,8 +200,8 @@ export const MarkupPropertySchema = z.union([
  * - `vocab`: the RDFa `vocab` in effect (the nearest `[vocab]` at or above it); always `null` for
  *   microdata, whose `itemtype` is a full IRI;
  * - `properties`: in document order, at most `maxItemProperties`;
- * - `truncated`: the item has properties that are not listed (past a limit or the deadline, or named by
- *   `itemref`), so what it seems to lack is not known.
+ * - `truncated`: the item has properties (or types) that are not listed (past a limit or the deadline, or
+ *   named by `itemref`), so what it seems to lack is not known.
  *
  * A property's value: microdata reads a `content` attribute when the element has one (any element:
  * pages put it on spans too), else `src` (`audio`, `embed`, `iframe`, `img`, `source`, `track`,
@@ -232,9 +245,15 @@ const markupItems = z
 /**
  * `<link rel~="alternate" hreflang>` in `<head>` (Task 4), in document order: the `hreflang` value
  * (trimmed, cut to `maxHreflangChars`), the `href` as written (trimmed, cut) and resolved against
- * the document (`null` if it does not parse).
+ * the document (`null` if it does not parse); `hreflangTruncated` and `hrefTruncated` when they were cut.
  */
-export const HreflangLinkSchema = z.strictObject({ hreflang: z.string().max(L.maxHreflangChars), href: urlText, resolved: urlText.nullable() });
+export const HreflangLinkSchema = z.strictObject({ hreflang: z.string().max(L.maxHreflangChars), href: urlText, resolved: urlText.nullable(), hreflangTruncated: truncated, hrefTruncated: truncated });
+
+/** The snapshot's single values that can be cut (`truncatedFields`); `titles`: more title elements than are looked at. */
+export const TRUNCATED_FIELDS = ['url', 'titles', 'lang', 'ogUrl', 'viewport'] as const;
+export type TruncatedField = (typeof TRUNCATED_FIELDS)[number];
+/** Those of them that were cut; absent when none was. */
+export const TruncatedFieldsSchema = z.array(z.enum(TRUNCATED_FIELDS)).min(1).max(TRUNCATED_FIELDS.length).optional();
 
 /**
  * The page's visible text for the content analysis (Phase 2.5 Task 3, `seo-content.spec.ts`,
@@ -274,8 +293,12 @@ function markupChars(items: readonly { readonly properties: readonly ({ readonly
  *   `Intl.Segmenter` is missing, a run of letters or digits. Words split across text nodes count
  *   once per node. `textTruncated` when the walk stopped at `maxTextNodes`, `maxTextScanChars` or
  *   the deadline (`EXTRACT_BUDGET_MS`), or `maxTextScanChars` cut a text node short (the last one too).
- * - `partial`: the extractor reached `EXTRACT_BUDGET_MS` and stopped early: some lists may hold
- *   fewer entries than their cap allows (their totals are still the page's).
+ * - `partial`: the extractor reached `EXTRACT_BUDGET_MS` and stopped early, somewhere. Which value or list
+ *   that left short is said there: a list of fewer than its total, `truncated` on a value,
+ *   `headingsTruncated`, `textTruncated`. Nothing is judged by `partial` alone.
+ * - `headingsTruncated`: not every heading was looked at (the deadline), or whether one is shown could not
+ *   be told (`headingTotal` counts hidden ones, so it cannot say it).
+ * - `truncatedFields`: the single values that were cut (`TRUNCATED_FIELDS`).
  * - `jsonLd`: each JSON-LD block (`JsonLdBlockSchema`), their text together at most
  *   `maxJsonLdTotalChars`; `microdata` / `rdfa`: the markup items (`MarkupItemSchema`), their text
  *   values together at most `maxMarkupTotalChars`, with `microdataTotal` / `rdfaTotal` the items the
@@ -303,6 +326,8 @@ export const PageSnapshotSchema = z
     viewport: attribute.nullable(),
     headings: z.array(HeadingSchema).max(L.maxHeadings),
     headingTotal: count,
+    headingsTruncated: truncated,
+    truncatedFields: TruncatedFieldsSchema,
     // Phase 2.5 Task 2 review (`seo-javascript.spec.ts`): the first hidden headings, for the served-HTML comparison.
     hiddenHeadings: z.array(HeadingSchema).max(L.maxHiddenHeadings).optional(),
     wordCount: count,

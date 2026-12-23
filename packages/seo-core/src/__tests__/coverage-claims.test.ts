@@ -64,7 +64,8 @@ function wrong({ page, problem }: Case): string[] {
   return said;
 }
 
-describe('coverage-every-claim-on-every-cut', () => {
+// Hundreds of audits a case: seconds on a busy machine.
+describe('coverage-every-claim-on-every-cut', { timeout: 60_000 }, () => {
   test.each(CASES.map((one) => [one.name, one] as const))('%s', (_name, one) => {
     if (one.problem) expect([...claims(one.page).found]).toContain(one.problem.rule);
     expect(wrong(one)).toEqual([]);

@@ -252,7 +252,10 @@ function Rail({
     const bottom = el.getBoundingClientRect().bottom;
     const control = el.nextElementSibling;
     const reserve = control?.classList.contains('rail-scroll') ? control.getBoundingClientRect().height + parseFloat(getComputedStyle(el).rowGap) : 0;
-    setOverflow(el.scrollHeight > el.clientHeight + reserve + 1);
+    const over = el.scrollHeight > el.clientHeight + reserve + 1;
+    // The button goes once everything fits: the focus on it goes to the open panel's item, else the nearest.
+    if (!over && reserve > 0 && control === document.activeElement) (itemRefs.get(panel) ?? itemRefs.get(shown.at(-1)!))?.focus();
+    setOverflow(over);
     setBelow([...el.children].filter((child) => child.getBoundingClientRect().bottom > bottom + 1).length);
   }
   useLayoutEffect(() => {

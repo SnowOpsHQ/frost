@@ -13,7 +13,7 @@ import { javascriptReport } from './javascript/report';
 import { pageTypeOf } from './page-type';
 import { speedReport } from './performance';
 import { analyseSchema } from './schema';
-import { tokens } from './util';
+import { relFlags } from './links';
 
 // Running the rules over a snapshot, ranking the findings and scoring them (spec
 // `seo-rules.spec.ts`, Health score; acceptance `seo-rules.feature.md`, Audit and score).
@@ -81,6 +81,7 @@ export function pageFacts(s: PageSnapshot): PageFacts {
     description: described(s),
     descriptionTotal: s.metaDescriptionTotal,
     canonical: s.canonicals[0] ? (s.canonicals[0].resolved ?? s.canonicals[0].href) : null,
+    canonicalTruncated: s.canonicals[0]?.truncated === true,
     canonicalTotal: s.canonicalTotal,
     robotsTotal: s.metaRobotsTotal ?? (s.partial ? null : s.metaRobots.length),
     robots: s.metaRobots.length > 0 ? s.metaRobots.map((meta) => `${meta.name}: ${meta.content}`).join(' · ') : null,
@@ -90,8 +91,11 @@ export function pageFacts(s: PageSnapshot): PageFacts {
     viewport: s.viewport,
     headings: s.headings,
     headingTotal: s.headingTotal,
+    headingsTruncated: s.headingsTruncated === true,
+    truncatedFields: s.truncatedFields ?? [],
     wordCount: s.wordCount,
     textTruncated: s.textTruncated,
+    blockingScriptsTruncated: s.blockingScripts?.truncated === true,
     partial: s.partial,
     links: {
       analysed: s.links.length,
@@ -99,7 +103,7 @@ export function pageFacts(s: PageSnapshot): PageFacts {
       internal: count('internal'),
       external: count('external'),
       other: count('other'),
-      nofollow: s.links.filter((link) => tokens(link.rel).includes('nofollow')).length,
+      nofollow: s.links.filter((link) => relFlags(link).nofollow).length,
     },
     images: { analysed: s.images.length, total: s.imageTotal, missingAlt: s.images.filter((image) => image.alt === null).length },
     linkList: s.links,

@@ -1,6 +1,7 @@
 import { SCHEMA_DROPPED_KEYS, SCHEMA_ORG_HOSTS, SCHEMA_PARSE_LIMITS, type SchemaSyntax } from '@app/specs/schema-types.spec';
 import type { JsonLdBlock, MarkupItem, PageSnapshot } from '@app/specs/seo-snapshot.spec';
 import { parseJson } from './json';
+import { isBlockCut } from '../util';
 import type { SchemaBlock, SchemaEntity, SchemaProperty, SchemaValue } from './model';
 
 // Reading the snapshot's structured data into one entity tree (spec `schema-types.spec.ts`;
@@ -180,7 +181,7 @@ export function readSchema(snapshot: PageSnapshot, L: SchemaParseLimits = SCHEMA
   // ---- JSON-LD ----------------------------------------------------------------------------
   const readBlock = (block: JsonLdBlock, index: number): SchemaBlock => {
     const base = { index, text: block.text, length: block.length };
-    if (block.length > block.text.length) return { ...base, status: 'cut', error: null, entities: [], droppedKeys: 0, overLimit: false };
+    if (isBlockCut(block)) return { ...base, status: 'cut', error: null, entities: [], droppedKeys: 0, overLimit: false };
     const parsed = parseJson(block.text);
     if (!parsed.ok) return { ...base, status: 'invalid', error: parsed.error, entities: [], droppedKeys: 0, overLimit: false };
     let droppedKeys = 0;

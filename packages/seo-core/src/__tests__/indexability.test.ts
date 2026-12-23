@@ -186,9 +186,11 @@ describe('indexability rules', () => {
     const broken = analyseIndexability(page({ canonicals: [{ href: 'http://[', resolved: null }], canonicalTotal: 1 })).canonical;
     expect(broken).toMatchObject({ effective: 'http://[', elsewhere: false, self: false });
     expect(analyseIndexability(page({ canonicals: [], canonicalTotal: 0 })).canonical.self).toBe(false);
-    // Two addresses cut at the same place may differ after it.
+    // Two addresses cut at the same place may differ after it; two that are exactly that long do not.
     const long = `https://example.com/${'a'.repeat(SNAPSHOT_LIMITS.maxUrlChars)}`.slice(0, SNAPSHOT_LIMITS.maxUrlChars);
-    expect(self(long, long, long)).toBe(false);
+    const canonicals = [{ href: long, resolved: long, truncated: true as const }];
+    expect(analyseIndexability(page({ url: long, truncatedFields: ['url'], canonicals, canonicalTotal: 1 })).canonical).toMatchObject({ self: false, unsure: true, elsewhere: false });
+    expect(self(long, long, long)).toBe(true);
   });
 
   test('canonical-elsewhere', () => {

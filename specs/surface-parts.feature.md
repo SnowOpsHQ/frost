@@ -56,6 +56,8 @@ first whose sections are its rows, and the panels of rows 7 and 8 take the same 
   is fixed, a block that is gone, "Broken only" without results) gives way to where the panel starts. Kept
   nowhere: menus (Search Console's dates), forms that take the focus as they open ("Edit search", "Track this
   search"), text typed to ask something, and the Inspector's tree and view, which read the live page afresh.
+  At most the latest `KEPT_LIMIT` (400) choices of a document are kept, whatever the panel (`kept-is-bounded`,
+  `schema-tree-kept.test.ts`): what comes back is never more than a reader opened by hand.
 - **Scroll.** The panel is where it was after an audit, also one that failed first. Another panel or document
   starts at its top.
 - **One-line answer** (`SectionAnswer`, `sectionAnswer`). What the section says while closed, from the ready

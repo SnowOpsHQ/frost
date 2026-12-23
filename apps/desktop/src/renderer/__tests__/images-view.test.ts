@@ -37,6 +37,11 @@ describe('images view', () => {
     expect(line([image(), unread], 'oversized')).toEqual(['None · 1 not measured', 'unchecked']);
     expect(line([unread], 'oversized')).toEqual(['1 not measured', 'unchecked']);
     expect(line([image(), unread, hidden], 'no-dimensions')).toEqual(['None · 1 not measured', 'unchecked']);
+    // What frost did not get to measure (`unread`) is neither a fault nor sound.
+    expect(line([image({ width: null, unread: ['cssSized'] })], 'no-dimensions')).toEqual(['1 not measured', 'unchecked']);
+    expect(line([image({ natural: { width: 900, height: 450 }, unread: ['natural'] })], 'oversized')).toEqual(['1 not measured', 'unchecked']);
+    expect(line([image({ loading: 'lazy', rendered: null, inFirstViewport: false, unread: ['rendered'] })], 'lazy-first-viewport')).toEqual(['1 not measured', 'unchecked']);
+    expect(line([image({ rendered: null, inFirstViewport: false, unread: ['rendered'] })], 'lazy-first-viewport')).toEqual(['None', 'pass']);
     // A vector scales for free: it is judged without a size.
     expect(line([image({ src: 'https://a.example/a.svg', natural: null })], 'oversized')).toEqual(['None', 'pass']);
     // Of a list cut at its limit: none among those, and no pass.

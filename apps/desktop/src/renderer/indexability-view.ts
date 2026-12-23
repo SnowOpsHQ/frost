@@ -1,4 +1,4 @@
-import { formatBytes, noindexOf, robotsFileState, sitemapPlan, urlMayBeCut, type AuditCoverage, type CanonicalReport, type HreflangEntry, type HttpReport, type IndexabilityReport, type Reading, type RobotsAgentVerdict, type RobotsReport, type SeoAudit } from '@app/seo-core';
+import { formatBytes, noindexOf, robotsFileState, sitemapPlan, type AuditCoverage, type CanonicalReport, type HreflangEntry, type HttpReport, type IndexabilityReport, type Reading, type RobotsAgentVerdict, type RobotsReport, type SeoAudit } from '@app/seo-core';
 import type { SitemapRunState } from '@app/specs/seo-checks.spec';
 import { ROBOTS_ALLOW_ALL_OUTCOMES, ROBOTS_OUTCOME_LABELS, type IndexabilityVerdict, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 import { sitemapAnswer } from './checks-view';
@@ -139,7 +139,7 @@ export interface PathStep {
 }
 
 /** What of the page the steps say something about (`auditCoverage`): without it a step claims nothing. */
-export type PathReadings = Pick<AuditCoverage['inputs'], 'robotsMeta' | 'xRobots' | 'canonical' | 'linkHeader' | 'robotsTxt'>;
+export type PathReadings = Pick<AuditCoverage['inputs'], 'robotsMeta' | 'xRobots' | 'canonical' | 'canonicalHeader' | 'robotsTxt'>;
 
 const NOINDEX_FROM = { meta: 'robots meta tag', header: 'X-Robots-Tag header' } as const;
 const list = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`);
@@ -193,13 +193,13 @@ function indexingStep(report: IndexabilityReport, { robotsMeta, xRobots }: PathR
 
 /** What the page's canonical comes to, as far as it was read: the step and the card's pill say the same. */
 export type CanonicalState = 'none' | 'tag-unread' | 'header-unread' | 'conflict' | 'elsewhere' | 'cut' | 'invalid' | 'self';
-export function canonicalState(canonical: CanonicalReport, read: Pick<PathReadings, 'canonical' | 'linkHeader'>): CanonicalState {
+export function canonicalState(canonical: CanonicalReport, read: Pick<PathReadings, 'canonical' | 'canonicalHeader'>): CanonicalState {
   if (read.canonical.read !== 'full') return 'tag-unread';
-  if (canonical.effective === null) return read.linkHeader.read === 'full' ? 'none' : 'header-unread';
+  if (canonical.effective === null) return read.canonicalHeader.read === 'full' ? 'none' : 'header-unread';
   if (canonical.conflict) return 'conflict';
   if (canonical.elsewhere) return 'elsewhere';
-  if (canonical.self) return 'self';
-  return urlMayBeCut(canonical.effective) ? 'cut' : 'invalid';
+  if (canonical.unsure) return 'cut';
+  return canonical.self ? 'self' : 'invalid';
 }
 
 function canonicalStep(canonical: CanonicalReport, read: PathReadings): Omit<PathStep, 'id'> {
@@ -210,9 +210,9 @@ function canonicalStep(canonical: CanonicalReport, read: PathReadings): Omit<Pat
   if (state === 'conflict') return { title: 'Canonicals disagree', value: 'Conflict', note: 'The <link> tag and the Link header name different URLs', tone: 'warn' };
   const from = canonical.html !== null ? 'canonical link' : 'Link header';
   if (state === 'elsewhere') return { title: 'Canonical is another page', value: 'Elsewhere', note: `The ${from} points to another URL`, tone: 'warn' };
-  if (state === 'cut') return { title: 'Canonical not known', value: 'Too long', note: `The ${from}’s address is longer than frost reads`, tone: 'muted' };
+  if (state === 'cut') return { title: 'Canonical not known', value: 'Read in part', note: `The ${from}’s address is the same as this page’s as far as frost read them`, tone: 'muted' };
   if (state === 'invalid') return { title: 'Canonical is not an address', value: 'Not valid', note: `Search engines cannot read the ${from}’s address`, tone: 'warn' };
-  if (read.linkHeader.read !== 'full') return { title: 'Canonical is this page', value: 'Self', note: `The ${from} points to this URL. The Link header was not read whole`, tone: 'muted' };
+  if (read.canonicalHeader.read !== 'full') return { title: 'Canonical is this page', value: 'Self', note: `The ${from} points to this URL. The Link header was not read whole`, tone: 'muted' };
   return { title: 'Canonical is this page', value: 'Self', note: `The ${from} points to this URL`, tone: 'ok' };
 }
 

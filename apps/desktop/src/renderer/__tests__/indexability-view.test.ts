@@ -89,15 +89,15 @@ describe('indexability view helpers', () => {
     http: http(),
     robotsMeta: [],
     xRobotsTag: [],
-    canonical: { html: 'https://a.example/', header: null, effective: 'https://a.example/', elsewhere: false, self: true, conflict: false },
+    canonical: { html: 'https://a.example/', header: null, effective: 'https://a.example/', elsewhere: false, self: true, unsure: false, conflict: false, headerDecided: true },
     robots: robots(),
-    hreflang: { entries: [], total: 0, hasXDefault: false, hasSelf: false },
+    hreflang: { entries: [], total: 0, hasXDefault: false, hasSelf: false, selfUnsure: false },
     ...changes,
   });
   const FULL = { read: 'full', why: null } as const;
   const PART = { read: 'part', why: 'Partial' } as const;
   const NONE = { read: 'none', why: 'Not read' } as const;
-  const READ: PathReadings = { robotsMeta: FULL, xRobots: FULL, canonical: FULL, linkHeader: FULL, robotsTxt: FULL };
+  const READ: PathReadings = { robotsMeta: FULL, xRobots: FULL, canonical: FULL, canonicalHeader: FULL, robotsTxt: FULL };
   const steps = (r: IndexabilityReport, run: SitemapRunState = IDLE_SITEMAP_RUN, read: PathReadings = READ) => indexPath(r, read, run).map((step) => [step.id, step.title, step.value, step.tone]);
   const step = (r: IndexabilityReport, id: string, read: PathReadings = READ) => indexPath(r, read, IDLE_SITEMAP_RUN).find((one) => one.id === id)!;
 
@@ -121,7 +121,7 @@ describe('indexability view helpers', () => {
       robotsMeta: [{ name: 'googlebot', content: 'noindex, nofollow' }],
       xRobotsTag: [{ agent: null, directives: ['none'], value: 'none' }],
       robots: robots({ agents: [agent({ allowed: false })] }),
-      canonical: { html: 'https://a.example/x', header: null, effective: 'https://a.example/x', elsewhere: true, self: false, conflict: false },
+      canonical: { html: 'https://a.example/x', header: null, effective: 'https://a.example/x', elsewhere: true, self: false, unsure: false, conflict: false, headerDecided: true },
     });
     expect(steps(bad).slice(0, 4)).toEqual([
       ['robots', 'Crawling blocked', 'robots.txt', 'error'],
@@ -139,8 +139,8 @@ describe('indexability view helpers', () => {
 
   test('index-path-says-what-was-not-read', () => {
     // A page from the back/forward cache: its redirects and headers were never seen, so neither is "none".
-    const restored = report({ http: http({ source: 'navigation', headersAvailable: false }), robots: null, canonical: { html: null, header: null, effective: null, elsewhere: false, self: false, conflict: false } });
-    const unseen = { ...READ, xRobots: NONE, linkHeader: NONE };
+    const restored = report({ http: http({ source: 'navigation', headersAvailable: false }), robots: null, canonical: { html: null, header: null, effective: null, elsewhere: false, self: false, unsure: false, conflict: false, headerDecided: false } });
+    const unseen = { ...READ, xRobots: NONE, canonicalHeader: NONE };
     expect(steps(restored, IDLE_SITEMAP_RUN, unseen).slice(0, 4)).toEqual([
       ['robots', 'Crawling not checked', 'robots.txt', 'muted'],
       ['http', 'Page responds', 'HTTP 200', 'ok'],
@@ -181,25 +181,27 @@ describe('indexability view helpers', () => {
   });
 
   test('index-path-canonical-states', () => {
-    const none = { html: null, header: null, effective: null, elsewhere: false, self: false, conflict: false };
+    const none = { html: null, header: null, effective: null, elsewhere: false, self: false, unsure: false, conflict: false, headerDecided: false };
     const at = (canonical: Partial<IndexabilityReport['canonical']>, read: Partial<PathReadings> = {}) => step(report({ canonical: { ...none, ...canonical } }), 'canonical', { ...READ, ...read });
     expect(at({})).toMatchObject({ value: 'None', tone: 'muted' });
-    expect(at({}, { linkHeader: NONE })).toMatchObject({ title: 'Canonical not known', value: 'Not known', tone: 'muted' });
-    expect(at({}, { linkHeader: PART }).value).toBe('Not known');
+    expect(at({}, { canonicalHeader: NONE })).toMatchObject({ title: 'Canonical not known', value: 'Not known', tone: 'muted' });
+    expect(at({}, { canonicalHeader: PART }).value).toBe('Not known');
     expect(at({}, { canonical: NONE })).toMatchObject({ title: 'Canonical not read', value: 'Not read', tone: 'muted' });
     // `http://[` is no address: neither this page nor another.
     expect(at({ html: 'http://[', effective: 'http://[' })).toMatchObject({ title: 'Canonical is not an address', value: 'Not valid', tone: 'warn' });
     const long = 'https://a.example/'.padEnd(2_048, 'a');
-    expect(at({ html: long, effective: long })).toMatchObject({ title: 'Canonical not known', tone: 'muted' });
+    expect(at({ html: long, effective: long, unsure: true })).toMatchObject({ title: 'Canonical not known', tone: 'muted' });
     const self = { html: 'https://a.example/', effective: 'https://a.example/', self: true };
     expect(at(self)).toMatchObject({ value: 'Self', tone: 'ok' });
+    // The same as this page's as far as the two were read.
+    expect(at({ ...self, self: false, unsure: true })).toMatchObject({ title: 'Canonical not known', value: 'Read in part', tone: 'muted' });
     // The Link header could name another one.
-    expect(at(self, { linkHeader: NONE })).toMatchObject({ value: 'Self', note: 'The canonical link points to this URL. The Link header was not read whole', tone: 'muted' });
+    expect(at(self, { canonicalHeader: NONE })).toMatchObject({ value: 'Self', note: 'The canonical link points to this URL. The Link header was not read whole', tone: 'muted' });
   });
 
   test('languages-answer-keeps-the-count', () => {
     const answer = (total: number, reading: Reading, ...titles: string[]) =>
-      languagesAnswer({ indexability: report({ hreflang: { entries: [], total, hasXDefault: false, hasSelf: false } }), findings: titles.map((title) => ({ ruleId: 'x', category: 'hreflang', severity: 'warning', title })) } as unknown as SeoAudit, reading);
+      languagesAnswer({ indexability: report({ hreflang: { entries: [], total, hasXDefault: false, hasSelf: false, selfUnsure: false } }), findings: titles.map((title) => ({ ruleId: 'x', category: 'hreflang', severity: 'warning', title })) } as unknown as SeoAudit, reading);
     expect(answer(0, FULL)).toEqual({ text: 'None', status: null });
     expect(answer(0, PART)).toEqual({ text: 'None in the page, Link header not read whole', status: null });
     expect(answer(12, FULL)).toEqual({ text: '12', status: null });

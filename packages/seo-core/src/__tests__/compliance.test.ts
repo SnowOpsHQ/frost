@@ -482,7 +482,7 @@ describe('security report', () => {
 
   test('nosniff-cut-is-unknown', () => {
     const row = (...headers: readonly { readonly value: string; readonly truncated?: boolean }[]) => {
-      const audit = runAudit(withOnly(...headers.map(({ value, truncated = false }) => ({ ...header('x-content-type-options', value), truncated }))));
+      const audit = runAudit(withOnly(...headers.map(({ value, truncated = false }) => ({ ...header('x-content-type-options', value), ...(truncated ? { truncated: true as const } : {}) }))));
       return [audit.compliance.security.headers.find(({ name }) => name === 'x-content-type-options')!.state, audit.findings.some(({ ruleId }) => ruleId === 'nosniff-missing')];
     };
     // The first word may go on past the cut: `nosniff` be another one, and `nosn` be nosniff.

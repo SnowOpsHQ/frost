@@ -260,7 +260,10 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   one that names an image (severity, then the list's order), or none.
 - **Scenario: images-say-each-result** — each check's heading and line in the page's numbers, singular and
   plural, "in the first 500" for a cut list; an image with no size to judge by is "not measured", and a check
-  has its pass mark only when every image of the page was read and measured.
+  has its pass mark only when every image of the page was read and measured. What the extractor marks `unread` is
+  not measured, for the checks that ask for it.
+- **Scenario: image-row-says-what-was-not-measured** (`page-panels.test.ts`) — "Size not read" and "not read", apart
+  from "No layout size" and "not loaded".
 - **Scenario: images-keep-findings-no-check-has** (also `page-panels.test.ts`) — an image finding no check line is
   about ("Alt text is very long") is listed with its numbers, why and fix: in the first card when no check found
   anything, which then says "1 notice for 2 images" and not "No problems found"; else in a card of its own.
@@ -285,9 +288,12 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
 - **Scenario: thumbnail-off-screen-keeps-the-focus** (`page-panels.test.ts`) — a thumbnail whose picture is let go
   keeps the focus and opens nothing until it is back.
 
-- **Scenario: cut-address-is-not-opened-or-copied** (`page-panels.test.ts`) — an address as long as the extractor
-  keeps (`maxUrlChars`) may have lost its end, and is then another address: every panel shows it, says that only its
-  start was kept, and neither opens nor copies it.
+- **Scenario: cut-address-is-not-opened-or-copied** (`page-panels.test.ts`) — an address that lost its end is
+  another address: every panel shows it, says that only its start was kept, and neither opens nor copies it. A link's
+  or an image's says so itself (`hrefTruncated`, `srcTruncated`); where no mark is kept (social tags, structured data,
+  the JavaScript lists) one as long as the extractor keeps (`maxUrlChars`) may be cut.
+- **Scenario: address-at-the-limit-is-whole** (`page-panels.test.ts`) — a link's or an image's address exactly at
+  the limit, with no mark, opens and copies.
 
 - **Scenario: social-cards-say-what-they-borrow** (`social-view.test.ts`) — a card's line names the fields it
   takes from Open Graph or the page, and the ones it has none of; `null` when all are its own. A title or description

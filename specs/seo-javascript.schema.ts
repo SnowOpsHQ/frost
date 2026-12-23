@@ -10,7 +10,7 @@
  * field by field.
  */
 import { z } from 'zod';
-import { CanonicalSchema, HeadingSchema, HreflangLinkSchema, JsonLdBlockSchema, LinkSchema, RobotsMetaSchema, SNAPSHOT_LIMITS as L } from './seo-snapshot.spec';
+import { CanonicalSchema, cappedText, HeadingSchema, HreflangLinkSchema, JsonLdBlockSchema, LinkSchema, RobotsMetaSchema, SNAPSHOT_LIMITS as L, TruncatedFieldsSchema } from './seo-snapshot.spec';
 import { SERVED_FETCH_LIMITS, SERVED_LEAD_TEXT_MAX_CHARS, SERVED_SOURCE_MAX_CHARS, SERVED_UNAVAILABLE_REASONS } from './seo-javascript.spec';
 import { isWebUrl } from './web-url.spec';
 
@@ -18,13 +18,6 @@ const count = z.int().nonnegative().max(L.maxCount);
 const urlText = z.string().max(L.maxUrlChars);
 const webUrl = urlText.min(1).refine(isWebUrl, { message: 'not an http(s) URL' });
 const status = z.int().min(100).max(999);
-
-/** As the rendered snapshot's measured texts: the first `maxChars` characters (normalised) and the whole value's length. */
-function cappedText(maxChars: number) {
-  return z
-    .strictObject({ text: z.string().max(maxChars), length: count })
-    .refine((value) => value.length >= [...value.text].length, { message: 'length is below the text kept' });
-}
 
 /** An `img` of the served HTML: its `src` resolved (`''` if none) and its `alt` (`null` when absent). */
 export const ServedImageSchema = z.strictObject({ src: urlText, alt: cappedText(L.maxAltChars).nullable() });
@@ -40,7 +33,9 @@ export const ServedNoscriptSchema = z.strictObject({ count, wordCount: count, li
  * The served snapshot: `url` is the URL the HTML came from (the fetch's final URL, what links resolve
  * against with any `<base href>`); the other fields as `PageSnapshotSchema` (headings with no
  * visibility check); `nodes`: the nodes parsed; `partial`: something was left out at `SERVED_PARSE_LIMITS`
- * (parsing stopped, or a tag had more attributes than are kept).
+ * (parsing stopped, or a tag had more attributes than are kept). An element still open where the HTML
+ * stops (a parse cap, or a body cut at its size limit: `ServedParseInput.truncated`) has a text that was
+ * not read to its end, and says so (`truncated`).
  */
 export const ServedSnapshotSchema = z
   .strictObject({
@@ -57,6 +52,7 @@ export const ServedSnapshotSchema = z
     canonicalTotal: count,
     ogUrl: urlText.nullable(),
     viewport: z.string().max(L.maxAttributeChars).nullable(),
+    truncatedFields: TruncatedFieldsSchema,
     headings: z.array(HeadingSchema).max(L.maxHeadings),
     headingTotal: count,
     links: z.array(LinkSchema).max(L.maxLinks),
@@ -138,6 +134,8 @@ export interface ServedParseInput {
   readonly url: string;
   readonly contentType: string | null;
   readonly body: Uint8Array;
+  /** The page goes on after `body` (`ServedFetchSchema.truncated`): what is open at its end is unfinished. */
+  readonly truncated?: boolean;
   /** Parse as a browser with scripting on (default) or off (a render profile with JavaScript off). */
   readonly scriptingEnabled?: boolean;
   /**

@@ -1,5 +1,6 @@
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { FINDING_SAMPLE_LIMIT } from '@app/specs/seo-rules.spec';
+import type { JsonLdBlock } from '@app/specs/seo-snapshot.spec';
 import type { CappedText, FindingDetails, FindingFact } from './types';
 
 // Small pure helpers the rules share.
@@ -68,5 +69,23 @@ export function tokens(value: string, cut = false): string[] {
     .filter((token) => token !== '');
 }
 
-/** Whether a text was cut at its limit: it is longer than what was kept. */
-export const isCut = (value: Pick<CappedText, 'text' | 'length'>): boolean => value.length > [...value.text].length;
+/** Whether a measured text goes on past what was kept of it: it is longer (in characters, as `length` counts), or was not read to its end. */
+export const isCut = (value: CappedText): boolean => value.truncated === true || value.length > [...value.text].length;
+
+/** What a value is compared by. `starts`: it was cut, so all that is known is how it starts. */
+export interface Part {
+  readonly key: string;
+  readonly starts?: string;
+}
+
+export const part = (key: string, cut = false): Part => (cut ? { key, starts: key } : { key });
+
+/** Whether two values can be the same: two whole ones when they are, a cut one with any it can be the start of. */
+export function mayMatch(a: Part, b: Part): boolean {
+  if (a.starts === undefined && b.starts === undefined) return a.key === b.key;
+  if (a.starts !== undefined && (b.starts ?? b.key).startsWith(a.starts)) return true;
+  return b.starts !== undefined && (a.starts ?? a.key).startsWith(b.starts);
+}
+
+/** Whether a JSON-LD block does (`length` counts its UTF-16 code units). */
+export const isBlockCut = (block: Pick<JsonLdBlock, 'text' | 'length' | 'truncated'>): boolean => block.truncated === true || block.length > block.text.length;

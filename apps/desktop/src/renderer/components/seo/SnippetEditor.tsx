@@ -169,7 +169,7 @@ export function SnippetEditor({ audit, tab, notes, flash, hidden }: { readonly h
   const pageTitle = audit.page.title?.text ?? '';
   const pageDescription = audit.page.description?.text ?? '';
   const { inputs } = auditCoverage(audit);
-  const unread = { title: current === null && inputs.title.read === 'none', description: current === null && inputs.description.read === 'none' };
+  const unread = { title: current === null && inputs.title.read !== 'full', description: current === null && inputs.description.read !== 'full' };
   const full = notes.drafts.length >= MAX_SNIPPET_VARIANTS;
   // Session-only (never stored): the variant shown, the toggles and the site-name override.
   const [variant, setVariant] = useKept<SerpPreviewVariant>('snippet-format', 'standard');

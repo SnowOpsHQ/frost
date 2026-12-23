@@ -202,11 +202,15 @@ const SETTLED: Readonly<Record<Panel, readonly (readonly [RegExp, string])[]>> =
     [/^\d+$|^Followed \(none of them\) \(\d+\)$/, 'a filter counts the links listed; the note under it says of how many'],
     [/^All g$/, 'the page’s own text'],
   ],
-  images: [[/^\d+$/, 'a group counts its rows']],
+  images: [
+    [/^\d+$/, 'a group counts its rows'],
+    [/^Only the start of this address was kept, /, 'says what was not kept'],
+  ],
   social: [],
   schema: [
     [/^\d+$|^\d+ top-level · \d+ nested$/, 'under "Counted in the part of the page’s structured data that was read."'],
     [/^JSON-LD block \d+ of \d+ · Valid JSON · \d+ characters$/, 'the chosen block, read whole'],
+    [/^frost stopped after [\d,]+ characters, before its end, and did not parse it\.$/, 'says where frost stopped'],
     [/^\d+ warnings?$/, 'found'],
     [/^\d+ optional$/, 'only what a node read whole lacks (`coverage-every-claim-on-every-cut`)'],
   ],
@@ -226,6 +230,8 @@ const SETTLED: Readonly<Record<Panel, readonly (readonly [RegExp, string])[]>> =
     [/^Nothing risky found$/, 'the verdict of a page not read whole, over a line that says so'],
     [/^Not run$/, 'the check’s own state'],
     [/^\d+$|^\d+ to fix$/, 'found'],
+    [/^same-(origi)?$|^no-referrer(,|, unsafe-ur)?$/, 'the header’s own value, as far as it was kept, beside a state that is not known'],
+    [/^Weak \(meta\)$/, 'the referrer meta tag, in effect whatever the header says'],
   ],
   javascript: [
     [/^\d+ served, \d+ rendered compared$/, 'how many were compared, under the count of all'],

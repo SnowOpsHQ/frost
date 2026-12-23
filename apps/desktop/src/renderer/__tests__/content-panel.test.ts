@@ -123,7 +123,7 @@ test('query-says-what-was-not-read', async () => {
   await ask({});
   expect(places()).toEqual({ title: null, h1: null, url: null, 'first-words': null, headings: null });
   expect(absent()).toEqual(['title', 'h1', 'url', 'first-words', 'headings']);
-  await ask({ partial: true, titles: [], titleTotal: 1, headings: [{ level: 2, text: 'More' }], headingTotal: 5 });
+  await ask({ partial: true, titles: [], titleTotal: 1, headings: [{ level: 2, text: 'More' }], headingTotal: 5, headingsTruncated: true });
   expect(places()).toEqual({ title: 'not read', h1: 'not read', url: null, 'first-words': null, headings: 'read in part' });
   expect(absent()).toEqual(['url', 'first-words']);
   // No word of the text read before the time ran out; then some, and a hundred.
@@ -156,7 +156,7 @@ test('phrases-of-a-part-claim-nothing-of-the-rest', async () => {
   expect(one('seo-content-ngrams')!.textContent).not.toMatch(/No words/);
   // Whether a word is in a title that was not read is not known.
   const marks = () => Object.fromEntries(all('[data-testid="seo-ngram"] [data-place]').map((mark) => [mark.dataset.place, [mark.dataset.present, mark.title]]));
-  await say({ partial: true, titles: [], titleTotal: 1, headings: [], headingTotal: 3, visibleText: { text: 'Zebra', truncated: false } });
+  await say({ partial: true, titles: [], titleTotal: 1, headings: [], headingTotal: 3, headingsTruncated: true, visibleText: { text: 'Zebra', truncated: false } });
   expect(marks()).toEqual({ title: ['unknown', 'Title not read'], h1: ['unknown', 'H1 not read'], description: ['false', 'Not in the Meta description'], url: ['false', 'Not in the URL'] });
   expect(one('seo-ngram')!.querySelector('[aria-label^="In:"]')!.getAttribute('aria-label')).toBe('In: none of Meta description, URL; not known: Title, H1');
 });

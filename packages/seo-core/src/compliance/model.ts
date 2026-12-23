@@ -66,6 +66,12 @@ export interface SecurityFacts {
   readonly cspCut: boolean;
   /** Security headers with a value cut or left out: what they lack is unknown. */
   readonly headersCut: readonly SecurityHeaderName[];
+  /**
+   * Of HSTS, the CSP (as to inline scripts), nosniff, X-Frame-Options (as to framing) and the referrer
+   * policy, those whose say is not known: the headers were not read, or the value that decides was cut or
+   * left out. The one answer for the rules, the rows and what was read (`coverage.ts`).
+   */
+  readonly undecided: readonly SecurityHeaderName[];
   /** X-Frame-Options blocks framing and is in effect: `false` whenever `frameAncestorsSet` overrides it. */
   readonly frameOptionsProtect: boolean;
   readonly nosniff: boolean;

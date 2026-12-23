@@ -1,8 +1,8 @@
+import type { SecurityHeaderName } from '@app/specs/seo-compliance.spec';
 import { ROBOTS_UNKNOWN_OUTCOMES, type ResponseHeaderName, type RobotsFetchOutcome } from '@app/specs/seo-indexability.spec';
 import type { JsFieldId } from '@app/specs/seo-javascript.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { SEO_CATEGORIES, SEO_RULE_SPECS, type SeoCategory, type SeoRuleId } from '@app/specs/seo-rules.spec';
-import { forbidsInlineScripts } from './compliance/csp';
 import type { AccessibilityReport } from './compliance/model';
 import { headerReading } from './indexability';
 import type { CappedText, SeoAudit } from './types';
@@ -29,10 +29,11 @@ const none = (why: (typeof WHY)[number]): Reading => ({ read: 'none', why });
 
 /** Everything the rules read. */
 export type ReadInput =
-  // The page's HTML.
-  | 'title' | 'description' | 'canonical' | 'robotsMeta' | 'headings' | 'text' | 'images' | 'links' | 'hreflang' | 'schema' | 'blockingScripts'
-  // Its response and robots.txt (`effectiveCanonical`: the HTML one, else the Link header's).
-  | 'status' | 'redirects' | 'xRobots' | 'linkHeader' | 'effectiveCanonical' | 'robotsFetch' | 'robotsTxt'
+  // The page's HTML. A list, then what its entries say, each on its own (`canonical`: the tags there are; `canonicalUrl`: the first one's address to its end, `ogUrl` what it is held against).
+  | 'url' | 'title' | 'description' | 'canonical' | 'canonicalUrl' | 'ogUrl' | 'robotsMeta' | 'headings' | 'headingText' | 'text' | 'images' | 'imageSize'
+  | 'links' | 'linkText' | 'linkRel' | 'hreflang' | 'hreflangSelf' | 'schema' | 'blockingScripts'
+  // Its response and robots.txt (`canonicalHeader`: the Link header's canonical; `effectiveCanonical`: the HTML one, else that, and whether it is this page).
+  | 'status' | 'redirects' | 'xRobots' | 'linkHeader' | 'canonicalHeader' | 'effectiveCanonical' | 'robotsFetch' | 'robotsTxt'
   // Its speed measurement.
   | 'measurement' | 'lcp' | 'cls' | 'fcp' | 'ttfb' | 'requests' | 'sizes' | 'itemised'
   // Its security (`cspSet`: whether there is a policy; `csp`: what it says).
@@ -40,7 +41,7 @@ export type ReadInput =
   // Its served HTML and the rendered page side by side (`compared`: all of what the verdict reads), and the accessibility check.
   | 'comparedCanonical' | 'comparedRobots' | 'comparedTitle' | 'comparedText' | 'comparedLinks' | 'compared' | 'accessibility';
 
-/** What each rule reads. `[]`: only what is always read whole (the URL, `lang`, the viewport and social tags), or a check the reader starts (`ran.ts`). */
+/** What each rule reads. `[]`: only what is always read whole (that `lang`, the viewport and social tags are there, how long the URL is), or a check the reader starts (`ran.ts`). */
 export const RULE_READS: Readonly<Record<SeoRuleId, readonly ReadInput[]>> = {
   'title-missing': ['title'],
   'title-empty': ['title'],
@@ -53,14 +54,14 @@ export const RULE_READS: Readonly<Record<SeoRuleId, readonly ReadInput[]>> = {
   'meta-description-multiple': ['description'],
   'h1-missing': ['headings'],
   'h1-multiple': ['headings'],
-  'h1-empty': ['headings'],
+  'h1-empty': ['headings', 'headingText'],
   'heading-level-skipped': ['headings'],
   'canonical-missing': ['canonical'],
   'canonical-multiple': ['canonical'],
   'canonical-relative': ['canonical'],
   'canonical-off-host': ['canonical'],
-  'canonical-og-url-mismatch': ['canonical'],
-  'canonical-has-query': ['canonical'],
+  'canonical-og-url-mismatch': ['canonicalUrl', 'ogUrl'],
+  'canonical-has-query': ['canonicalUrl'],
   'robots-noindex': ['robotsMeta'],
   'robots-noindex-other-bot': ['robotsMeta'],
   'robots-nofollow': ['robotsMeta'],
@@ -69,17 +70,17 @@ export const RULE_READS: Readonly<Record<SeoRuleId, readonly ReadInput[]>> = {
   'content-thin': ['text'],
   'images-missing-alt': ['images'],
   'image-alt-too-long': ['images'],
-  'images-missing-dimensions': ['images'],
-  'images-oversized': ['images'],
-  'images-lazy-in-first-viewport': ['images'],
-  'links-empty-anchor': ['links'],
+  'images-missing-dimensions': ['images', 'imageSize'],
+  'images-oversized': ['images', 'imageSize'],
+  'images-lazy-in-first-viewport': ['images', 'imageSize'],
+  'links-empty-anchor': ['links', 'linkText'],
   'links-javascript-href': ['links'],
-  'links-nofollow': ['links'],
+  'links-nofollow': ['links', 'linkRel'],
   'links-broken': [],
   'links-internal-redirect': [],
   'url-too-long': [],
-  'url-uppercase': [],
-  'url-underscores': [],
+  'url-uppercase': ['url'],
+  'url-underscores': ['url'],
   'og-title-missing': [],
   'og-description-missing': [],
   'og-image-missing': [],
@@ -106,16 +107,16 @@ export const RULE_READS: Readonly<Record<SeoRuleId, readonly ReadInput[]>> = {
   'x-robots-noindex': ['xRobots'],
   'x-robots-noindex-other-bot': ['xRobots'],
   'x-robots-nofollow': ['xRobots'],
-  'robots-txt-blocks-googlebot': ['robotsTxt'],
-  'robots-txt-blocks-all': ['robotsTxt'],
+  'robots-txt-blocks-googlebot': ['robotsTxt', 'url'],
+  'robots-txt-blocks-all': ['robotsTxt', 'url'],
   'robots-txt-unreachable': ['robotsFetch'],
   'robots-txt-no-sitemap': ['robotsTxt'],
   'sitemap-page-not-listed': [],
   'sitemap-unreachable': [],
   'canonical-elsewhere': ['effectiveCanonical'],
-  'canonical-header-conflict': ['canonical', 'linkHeader'],
+  'canonical-header-conflict': ['canonicalUrl', 'canonicalHeader'],
   'hreflang-invalid-code': ['hreflang', 'linkHeader'],
-  'hreflang-missing-self': ['hreflang', 'linkHeader'],
+  'hreflang-missing-self': ['hreflang', 'linkHeader', 'hreflangSelf'],
   'hreflang-no-x-default': ['hreflang', 'linkHeader'],
   'hreflang-duplicate': ['hreflang', 'linkHeader'],
   'hreflang-relative-url': ['hreflang', 'linkHeader'],
@@ -175,20 +176,20 @@ export function accessibilityReading(state: AccessibilityState): Reading {
   return none(state.kind === 'running' || state.kind === 'scoring' ? 'Checking…' : 'Incomplete');
 }
 
-/** A list of the page's: its totals count the whole page, so none is a whole answer; `partial`: the extractor's time ran out. */
-function listReading(partial: boolean, read: number, total: number): Reading {
+/** A list of the page's: its total counts the whole page, so one that holds them all was finished, whatever time ran out after it. */
+function listReading(read: number, total: number): Reading {
   if (total === 0) return FULL;
   if (read === 0) return none('Not read');
-  return partial || read < total ? PART : FULL;
+  return read < total ? PART : FULL;
 }
 
 /**
  * The page's headings. The total counts hidden headings, which are never listed: a list shorter than
- * its limit holds every visible one, unless the extractor's time ran out.
+ * its limit holds every visible one, unless not all were looked at (`truncated`: `PageFacts.headingsTruncated`).
  */
-export function headingsReading(partial: boolean, listed: number, total: number): Reading {
+export function headingsReading(truncated: boolean, listed: number, total: number): Reading {
   if (total === 0) return FULL;
-  if (partial) return listed === 0 ? none('Not read') : PART;
+  if (truncated) return listed === 0 ? none('Not read') : PART;
   return listed >= SNAPSHOT_LIMITS.maxHeadings && listed < total ? PART : FULL;
 }
 
@@ -201,22 +202,34 @@ function pageReadings({ page, schema, indexability, findings }: Audit) {
   const text = (value: CappedText | null, total: number): Reading => (value !== null && isCut(value) ? PART : tag(value, total));
   const found = (id: SeoRuleId) => findings.some((finding) => finding.ruleId === id);
   const robotsRead = indexability.robotsMeta.length;
-  const { blockTotal, markup } = schema;
-  const items = blockTotal + markup.microdata.total + markup.rdfa.total;
-  const schemaWhole = schema.whole && !(page.partial && items > 0);
+  const cut = (left: boolean): Reading => (left ? PART : FULL);
+  const canonical = tag(page.canonical, page.canonicalTotal);
+  const headings = headingsReading(page.headingsTruncated, page.headings.length, page.headingTotal);
+  const images = listReading(page.images.analysed, page.images.total);
+  const links = listReading(page.links.analysed, page.links.total);
+  // What the entries of a list say: nothing was read of a list that was not.
+  const entries = (list: Reading, left: boolean): Reading => (list.read === 'none' ? list : cut(left));
   return {
-    title: text(page.title, page.titleTotal),
+    url: cut(page.truncatedFields.includes('url')),
+    title: page.truncatedFields.includes('titles') ? PART : text(page.title, page.titleTotal),
     // Descriptions that were all read and are all empty have a finding of their own.
     description: found('meta-description-missing') ? FULL : text(page.description, page.descriptionTotal),
-    canonical: tag(page.canonical, page.canonicalTotal),
+    canonical,
+    canonicalUrl: entries(canonical, page.canonicalTruncated),
+    ogUrl: entries(canonical, page.truncatedFields.includes('ogUrl')),
     robotsMeta: page.robotsTotal !== null && robotsRead >= page.robotsTotal ? (indexability.robotsMeta.some((meta) => meta.truncated) ? PART : FULL) : robotsRead === 0 ? none('Not read') : PART,
-    headings: page.headings.some((heading) => heading.truncated && heading.text === '') ? PART : headingsReading(page.partial, page.headings.length, page.headingTotal),
-    text: !page.partial && !page.textTruncated ? FULL : page.wordCount === 0 ? none('Not read') : PART,
-    images: listReading(page.partial, page.images.analysed, page.images.total),
-    links: page.linkList.some((link) => link.truncated) ? PART : listReading(page.partial, page.links.analysed, page.links.total),
-    hreflang: listReading(page.partial, indexability.hreflang.entries.length, indexability.hreflang.total),
-    schema: schemaWhole ? FULL : PART,
-    blockingScripts: page.partial ? PART : FULL,
+    headings,
+    headingText: entries(headings, page.headings.some((heading) => heading.level === 1 && heading.text === '' && heading.truncated)),
+    text: !page.textTruncated ? FULL : page.wordCount === 0 ? none('Not read') : PART,
+    images,
+    imageSize: entries(images, page.imageList.some((image) => image.unread !== undefined)),
+    links,
+    linkText: entries(links, page.linkList.some((link) => link.textTruncated)),
+    linkRel: entries(links, page.linkList.some((link) => link.relTruncated)),
+    hreflang: listReading(indexability.hreflang.entries.length, indexability.hreflang.total),
+    hreflangSelf: cut(indexability.hreflang.selfUnsure),
+    schema: cut(!schema.whole),
+    blockingScripts: cut(page.blockingScriptsTruncated),
   } satisfies Partial<Record<ReadInput, Reading>>;
 }
 
@@ -224,6 +237,10 @@ function responseReadings({ indexability, compliance: { security } }: Audit, can
   const { http, robots } = indexability;
   const header = (name: ResponseHeaderName): Reading => ({ none: none('Headers not read'), part: PART, full: FULL })[headerReading(http, name)];
   const linkHeader = header('link');
+  const canonicalHeader = indexability.canonical.headerDecided ? FULL : linkHeader;
+  const effective = canonical.read !== 'full' || indexability.canonical.html !== null ? canonical : canonicalHeader;
+  // Whether what a security header says is known (`SecurityFacts.undecided`: the value that decides was read).
+  const decided = (name: SecurityHeaderName, cut = false): Reading => (!security.undecided.includes(name) ? FULL : security.headersKnown || cut ? PART : none('Headers not read'));
   const robotsFetch = robots === null ? none('robots.txt not read') : robots.outcome === 'pending' ? none('Checking…') : FULL;
   const cspSet = security.cspPolicies.length > 0 ? FULL : security.cspCut ? PART : header('content-security-policy');
   const { mixed } = security;
@@ -235,19 +252,18 @@ function responseReadings({ indexability, compliance: { security } }: Audit, can
     redirects: http?.source === 'network' || http?.source === 'cache' ? FULL : none('Headers not read'),
     xRobots: header('x-robots-tag'),
     linkHeader,
-    effectiveCanonical: canonical.read !== 'full' || indexability.canonical.html !== null ? canonical : linkHeader,
+    canonicalHeader,
+    effectiveCanonical: effective.read === 'full' && indexability.canonical.unsure ? PART : effective,
     robotsFetch,
     robotsTxt: robotsFetch.read !== 'full' ? robotsFetch : UNKNOWN_ROBOTS.has(robots!.outcome) ? none('robots.txt not read') : robots!.truncated ? PART : FULL,
     mixedActive: mixedReading(mixed.active),
     mixedPassive: mixedReading(mixed.passive),
-    hsts: header('strict-transport-security'),
+    hsts: decided('strict-transport-security'),
     cspSet,
-    // Every policy counts: one in a header that was not read may be stricter than the page's own, unless that one settles it.
-    csp: security.cspCut ? PART : forbidsInlineScripts(security.cspPolicies) ? FULL : header('content-security-policy'),
-    nosniff: header('x-content-type-options'),
-    // A frame-ancestors after a policy's cut would override X-Frame-Options.
-    framing: security.cspCut ? PART : header('x-frame-options'),
-    referrer: security.referrerFrom === 'meta' ? FULL : security.referrerCut ? PART : header('referrer-policy'),
+    csp: decided('content-security-policy', security.cspCut),
+    nosniff: decided('x-content-type-options'),
+    framing: decided('x-frame-options', security.cspCut),
+    referrer: decided('referrer-policy', security.referrerCut),
   } satisfies Partial<Record<ReadInput, Reading>>;
 }
 

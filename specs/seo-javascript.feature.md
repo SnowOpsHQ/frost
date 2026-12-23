@@ -44,7 +44,9 @@ snapshot, `ServedStateSchema`, `javascript.refetchServed`'s input), `specs/seo-r
   difference that was seen stands, also when a side was read in part (a parse cap, the 5 MB cut, a list
   at its limit): another title, a link the served page is known not to have. What only may differ is `unknown`,
   never "the same", and the verdict is what is proven: `null` when nothing is, and only `identical` or
-  `independent` when all it reads was read (`verdictWhole`).
+  `independent` when all it reads was read (`verdictWhole`). Whether a value was cut is the capture's own mark on
+  it (`seo-rules.feature.md`, What was read), never its length: served HTML that ends inside `<title>Halfway</title>`
+  has an unfinished title, which is not another one.
 - **A rail panel, "JavaScript"** (last), with its own `javascript` category, so On-Page does not
   repeat its rules. "Fetch again" is `javascript.refetchServed` (`enforceSender`-first); the palette
   gets "Open JavaScript panel" and "Fetch served HTML again".

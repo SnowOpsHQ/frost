@@ -51,7 +51,8 @@ export interface LinkValue {
 /**
  * The link values of one `Link` header value (RFC 8288: `<target>; rel="…"; hreflang=…`, comma
  * separated; quoted strings may hold commas and semicolons), at most `max`. Each parameter's first
- * occurrence counts. One pass. `cut`: the value went on, so a parameter that reaches its end is left out.
+ * occurrence counts. One pass. `cut`: the value went on, so a parameter that was not ended before its end
+ * (by its closing quote, or what follows it) is left out.
  */
 export function parseLinkHeader(value: string, max: number, cut = false): LinkValue[] {
   const out: LinkValue[] = [];
@@ -93,6 +94,7 @@ export function parseLinkHeader(value: string, max: number, cut = false): LinkVa
       while (i < n && !'=;,'.includes(value[i]!) && value[i] !== ' ' && value[i] !== '\t') name += value[i++];
       skipSpace();
       let param = '';
+      let ended = false;
       if (value[i] === '=') {
         i++;
         skipSpace();
@@ -102,14 +104,14 @@ export function parseLinkHeader(value: string, max: number, cut = false): LinkVa
             if (value[i] === '\\' && i + 1 < n) i++;
             param += value[i++];
           }
-          i++;
+          ended = i++ < n;
         } else {
           while (i < n && value[i] !== ';' && value[i] !== ',') param += value[i++];
           param = param.trim();
         }
       }
       const key = name.toLowerCase();
-      if (key !== '' && !params.has(key) && !(cut && i >= n)) params.set(key, param);
+      if (key !== '' && !params.has(key) && !(cut && i >= n && !ended)) params.set(key, param);
     }
     const rel = (params.get('rel') ?? '')
       .toLowerCase()

@@ -58,6 +58,8 @@ const longHeadings: Partial<PageSnapshot> = (() => {
   const headings = Array.from({ length: 300 }, (_, i) => ({ level: i === 0 ? 1 : 2, text: `Heading ${i + 1}` }));
   return { headings, headingTotal: 900, ...served({ headings, headingTotal: 900 }) };
 })();
+/** The clean page's links, the first of them so. */
+const links = (change: Partial<PageSnapshot['links'][number]>): Partial<PageSnapshot> => ({ links: cleanSnapshot().links.map((link, i) => (i === 0 ? { ...link, ...change } : link)) });
 /** JSON-LD the server sent as it is. */
 const servedJsonLd = (...blocks: PageSnapshot['jsonLd']): Partial<PageSnapshot> => ({ jsonLd: blocks, jsonLdTotal: blocks.length, ...served({ jsonLd: blocks, jsonLdTotal: blocks.length }) });
 
@@ -72,15 +74,28 @@ export interface CoverageCase {
 
 export const COVERAGE_CASES: readonly CoverageCase[] = [
   // The page's HTML.
-  { fields: ['page.partial'], what: 'the extractor ran out of time', change: { partial: true }, areas: ['headings', 'hreflang', 'content', 'images', 'links', 'schema', 'performance', 'javascript'] },
-  { fields: ['page.titleTotal'], what: 'a title not read', change: { partial: true, titles: [], titleTotal: 1 }, areas: ['title', 'headings', 'hreflang', 'content', 'images', 'links', 'schema', 'performance', 'javascript'] },
-  { fields: ['page.descriptionTotal'], what: 'a meta description not read', change: { partial: true, metaDescriptions: [], metaDescriptionTotal: 1 }, areas: ['meta-description', 'headings', 'hreflang', 'content', 'images', 'links', 'schema', 'performance', 'javascript'] },
-  { fields: ['page.canonicalTotal'], what: 'a canonical not read', change: { partial: true, canonicals: [], canonicalTotal: 1 }, areas: ['canonical', 'indexability', 'headings', 'hreflang', 'content', 'images', 'links', 'schema', 'performance', 'javascript'] },
-  { fields: ['page.robotsTotal'], what: 'robots metas not read', change: { partial: true, metaRobots: [], metaRobotsTotal: 2 }, areas: ['indexing', 'headings', 'hreflang', 'content', 'images', 'links', 'schema', 'performance', 'javascript'] },
+  // (`page.partial` says only that the time ran out somewhere: `NOT_A_GAP`. What was not read then says so itself.)
+  { fields: ['page.headingsTruncated'], what: 'headings not all looked at', change: { partial: true, headingsTruncated: true }, areas: ['headings'] },
+  { fields: ['page.headings[].truncated'], what: 'an H1 of which nothing was read', change: { headings: [{ level: 1, text: '', truncated: true }, { level: 2, text: 'More' }], headingTotal: 2, ...served({ headings: [{ level: 1, text: 'SEO basics' }, { level: 2, text: 'More' }], headingTotal: 2 }) }, areas: ['headings', 'javascript'] },
+  { fields: ['page.truncatedFields'], what: 'the page address cut', change: { truncatedFields: ['url'] }, areas: ['indexability', 'url'] },
+  { fields: ['page.truncatedFields'], what: 'og:url cut', change: { truncatedFields: ['ogUrl'] }, areas: ['canonical', 'javascript'] },
+  { fields: ['page.truncatedFields'], what: 'title elements not all looked at', change: { truncatedFields: ['titles'] }, areas: ['title', 'javascript'] },
+  { fields: ['page.canonicalTruncated', 'indexability.canonical.unsure', 'indexability.hreflang.selfUnsure'], what: 'the canonical address cut', change: { canonicals: [{ href: PAGE_URL, resolved: PAGE_URL, truncated: true }] }, areas: ['canonical', 'indexability', 'javascript'] },
+  { fields: ['page.title.truncated'], what: 'a title not read to its end', change: { titles: [{ ...cleanSnapshot().titles[0]!, truncated: true }] }, areas: ['title', 'javascript'] },
+  { fields: ['page.description.truncated'], what: 'a meta description cut', change: { metaDescriptions: [{ ...cleanSnapshot().metaDescriptions[0]!, truncated: true }] }, areas: ['meta-description', 'javascript'] },
+  { fields: ['page.linkList[].textTruncated'], what: 'a link whose text was not read', change: links({ text: '', textTruncated: true }), areas: ['links'] },
+  { fields: ['page.linkList[].relTruncated'], what: 'a link whose rel was cut', change: links({ relTruncated: true }), areas: ['links'] },
+  { fields: ['page.linkList[].hrefTruncated', 'javascript.partial'], what: 'a link whose address was cut', change: links({ hrefTruncated: true }), areas: ['javascript'] },
+  { fields: ['page.imageList[].unread'], what: 'an image whose size could not be told', change: { images: cleanSnapshot().images.map((image) => ({ ...image, unread: ['cssSized' as const] })) }, areas: ['images'] },
+  { fields: ['page.blockingScriptsTruncated'], what: 'scripts not all looked at', change: { blockingScripts: { total: 0, urls: [], truncated: true } }, areas: ['performance'] },
+  { fields: ['page.titleTotal'], what: 'a title not read', change: { partial: true, titles: [], titleTotal: 1 }, areas: ['title', 'javascript'] },
+  { fields: ['page.descriptionTotal'], what: 'a meta description not read', change: { partial: true, metaDescriptions: [], metaDescriptionTotal: 1 }, areas: ['meta-description', 'javascript'] },
+  { fields: ['page.canonicalTotal'], what: 'a canonical not read', change: { partial: true, canonicals: [], canonicalTotal: 1 }, areas: ['canonical', 'indexability', 'javascript'] },
+  { fields: ['page.robotsTotal'], what: 'robots metas not read', change: { partial: true, metaRobots: [], metaRobotsTotal: 2 }, areas: ['indexing', 'javascript'] },
   { fields: ['page.robotsTotal'], what: 'more robots metas than are kept', change: { metaRobotsTotal: 9 }, areas: ['indexing', 'javascript'] },
   { fields: ['indexability.robotsMeta[].truncated'], what: 'a robots meta cut', change: { metaRobots: [{ name: 'robots', content: 'index, fo', truncated: true }] }, areas: ['indexing', 'javascript'] },
   { fields: ['page.headingTotal'], what: 'more headings than are kept', change: longHeadings, areas: ['headings', 'javascript'] },
-  { fields: ['page.headingTotal'], what: 'headings, none of them read', change: { partial: true, headings: [], headingTotal: 5 }, areas: ['headings', 'hreflang', 'content', 'images', 'links', 'schema', 'performance', 'javascript'] },
+  { fields: ['page.headingTotal'], what: 'headings, none of them read', change: { partial: true, headingsTruncated: true, headings: [], headingTotal: 5 }, areas: ['headings', 'javascript'] },
   { fields: ['page.textTruncated'], what: 'text over the scan limit', change: { textTruncated: true }, areas: ['content', 'javascript'] },
   { fields: ['page.textTruncated'], what: 'text not counted at all', change: { textTruncated: true, wordCount: 0 }, areas: ['content', 'javascript'] },
   { fields: ['page.links.total', 'page.links.analysed', 'javascript.partial'], what: 'more links than are kept', change: { linkTotal: 4_000 }, areas: ['links', 'javascript'] },
@@ -101,13 +116,12 @@ export const COVERAGE_CASES: readonly CoverageCase[] = [
     [
       ['x-robots-tag', 'indexability'],
       ['link', 'indexability', 'hreflang'],
-      ['strict-transport-security', 'security'],
       ['content-security-policy', 'security'],
-      ['x-content-type-options', 'security'],
-      ['x-frame-options', 'security'],
       ['referrer-policy', 'security'],
     ] as const
   ).map(([name, ...areas]): CoverageCase => ({ fields: ['indexability.http.headersCut', ...(areas[0] === 'security' ? ['compliance.security.headersCut'] : [])], what: `a value of ${name} left out`, change: { response: okResponse({ headersDropped: [name] }) }, areas })),
+  // (Browsers go by the first HSTS and nosniff value, and one X-Frame-Options that blocks, or a frame-ancestors, is enough: with that one read, others do not matter.)
+  ...(['strict-transport-security', 'x-content-type-options', 'x-frame-options'] as const).map((name): CoverageCase => ({ fields: ['compliance.security.headersCut', 'compliance.security.undecided'], what: `every value of ${name} left out`, change: { response: okResponse({ headers: okResponse().headers.flatMap((entry) => (entry.name === name ? [] : [entry.name === 'content-security-policy' ? { ...entry, value: "default-src 'self'" } : entry])), headersDropped: [name] }) }, areas: ['security'] })),
   { fields: ['indexability.http.headers[].truncated'], what: 'an X-Robots-Tag cut', change: cutHeader('x-robots-tag', 'max-snippet:20'), areas: ['indexability'] },
   { fields: ['indexability.http.headers[].truncated'], what: 'a Link header cut', change: cutHeader('link', '</a.css>; rel=preload'), areas: ['indexability', 'hreflang'] },
   { fields: ['indexability.http.headers[].truncated'], what: 'a security header cut', change: cutHeader('referrer-policy', 'strict-origin'), areas: ['security'] },
@@ -149,6 +163,7 @@ export const COVERAGE_CASES: readonly CoverageCase[] = [
 export const BUSY_PAGE: Partial<PageSnapshot> = {
   ...speed({ resources: [...measurement().resources, resource({ url: 'https://cdn.example/app.js', initiator: 'script', contentType: 'text/javascript', contentEncoding: '', transfer: 90_300, encoded: 90_000, decoded: 90_000 })], resourceTotal: 4 }),
   ...served({ titles: [], titleTotal: 0, headings: [], headingTotal: 0, links: [], linkTotal: 0, jsonLd: [jsonLd({ '@type': 'Old' })] }),
+  images: cleanSnapshot().images.map((image) => ({ ...image, srcTruncated: true as const })),
   ...checked({ violations: [{ id: 'label', impact: 'critical', help: 'Help', description: 'About', helpUrl: 'https://help.example/rules/label', tags: ['wcag2a'], nodeTotal: 1, nodes: [{ selector: 'input', summary: 'Fix it' }] }], violationTotal: 1 }),
   security: cleanSecurity({ insecureResources: [{ kind: 'script', url: 'http://cdn.example/a.js', tag: 'script' }, { kind: 'image', url: 'http://cdn.example/a.png', tag: 'img' }], insecureResourceTotal: 2 }),
   response: okResponse({ redirects: [{ url: 'https://example.com/old', status: 301 }], redirectTotal: 1 } as never),
@@ -161,6 +176,8 @@ export const BUSY_PAGE: Partial<PageSnapshot> = {
 /** Fields that sound like it and leave no check unread, with the reason. */
 export const NOT_A_GAP: Readonly<Record<string, string>> = {
   'passed': 'the count itself',
+  'page.partial': 'the time ran out somewhere: what was not read then says so itself',
+  'page.imageList[].srcTruncated': 'no rule reads the end of an image address; Margin asks it (`missingAltSource`)',
   'page.links.nofollow': 'a kind of link, not a reading',
   'content.available': 'the Content panel’s own analysis (n-grams, readability); its rule reads `page.wordCount`',
   'content.truncated': 'the Content panel’s own analysis; its rule reads `page.wordCount` and `page.textTruncated`',

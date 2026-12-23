@@ -78,8 +78,8 @@ function headingsLeftOut(page: SeoAudit['page'], { read }: Reading): string {
   return `${formatCount(hidden)} hidden ${hidden === 1 ? 'heading is' : 'headings are'} not listed.`;
 }
 
-function Addresses({ url, canonical, unread }: Pick<SeoAudit['page'], 'url' | 'canonical'> & { readonly unread: boolean }) {
-  const same = canonical === url && url.length < SNAPSHOT_LIMITS.maxUrlChars;
+function Addresses({ url, canonical, unread, cut }: Pick<SeoAudit['page'], 'url' | 'canonical'> & { readonly unread: boolean; readonly cut: boolean }) {
+  const same = canonical === url && !cut;
   if (same)
     return (
       <div className="seo-row">
@@ -201,7 +201,7 @@ export function OnPage({
 
         <SheetSection title="URL and indexing" answer={answers.url} testId="seo-url-section">
           <dl className="seo-rows">
-            <Addresses url={page.url} canonical={page.canonical} unread={inputs.canonical.read === 'none'} />
+            <Addresses url={page.url} canonical={page.canonical} unread={inputs.canonical.read === 'none'} cut={inputs.url.read !== 'full' || inputs.canonicalUrl.read !== 'full'} />
             <FactRow label="Meta robots" value={page.robots} testId="seo-fact-robots" unread={inputs.robotsMeta.read === 'none'} note={inputs.robotsMeta.read === 'part' ? (page.robotsTotal === null ? 'Not all of them read' : `${formatCount(audit.indexability.robotsMeta.length)} of ${formatCount(page.robotsTotal)} read`) : null} />
             <FactRow label="Language" value={page.lang} testId="seo-fact-lang" />
             <FactRow label="Viewport" value={page.viewport} testId="seo-fact-viewport" />

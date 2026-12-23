@@ -262,7 +262,7 @@ const CANONICAL_PILLS: Readonly<Record<CanonicalState, { readonly label: string;
   'header-unread': { label: 'Not known', tone: 'muted' },
   conflict: { label: 'HTML and header disagree', tone: 'warn' },
   elsewhere: { label: 'Points to another URL', tone: 'warn' },
-  cut: { label: 'Too long to compare', tone: 'muted' },
+  cut: { label: 'Read in part', tone: 'muted' },
   invalid: { label: 'Not a valid address', tone: 'warn' },
   self: { label: 'Points to this page', tone: 'ok' },
 };
@@ -365,9 +365,9 @@ function Hreflang({ hreflang, whole, children }: { readonly hreflang: HreflangRe
       ) : (
         <>
           <div className="seo-hreflang-summary">
-            {hreflang.hasSelf || whole ? <Pill tone={hreflang.hasSelf ? 'ok' : 'warn'}>{hreflang.hasSelf ? 'Lists itself' : 'Does not list itself'}</Pill> : null}
+            {hreflang.hasSelf || (whole && !hreflang.selfUnsure) ? <Pill tone={hreflang.hasSelf ? 'ok' : 'warn'}>{hreflang.hasSelf ? 'Lists itself' : 'Does not list itself'}</Pill> : null}
             {hreflang.hasXDefault || whole ? <Pill tone={hreflang.hasXDefault ? 'ok' : 'muted'}>{hreflang.hasXDefault ? 'x-default set' : 'No x-default'}</Pill> : null}
-            {whole ? null : <Pill tone="muted">{hreflang.total > hreflang.entries.length ? `First ${formatCount(hreflang.entries.length)} of ${formatCount(hreflang.total)} read` : 'Read in part'}</Pill>}
+            {whole && !hreflang.selfUnsure ? null : <Pill tone="muted">{hreflang.total > hreflang.entries.length ? `First ${formatCount(hreflang.entries.length)} of ${formatCount(hreflang.total)} read` : 'Read in part'}</Pill>}
           </div>
           <ul className="seo-hreflang" data-testid="seo-index-hreflang-rows">
             {shown.map((entry, index) => (
@@ -428,6 +428,8 @@ export function Indexability({
   const sitemapIds = rowIds(robots?.sitemaps.map((sitemap) => [sitemap.raw]) ?? []);
   const steps = indexPath(report, inputs, run, google?.known ? google.label : null, inspected?.pending);
   const whole = [inputs.status, inputs.robotsMeta, inputs.xRobots, inputs.robotsTxt, inputs.effectiveCanonical].every((input) => input.read === 'full');
+  // Whether one of them is this page is its own question (`selfUnsure`).
+  const allLanguages = inputs.hreflang.read === 'full' && inputs.linkHeader.read === 'full';
   return (
     <div ref={panel} className="seo-index" data-testid="seo-indexability">
       <PathCard
@@ -469,7 +471,7 @@ export function Indexability({
       ) : null}
       <SheetCard>
         <SheetSection title="Language alternatives" answer={languagesAnswer({ ...audit, findings: audit.findings.filter((finding) => !earlier.has(finding.ruleId)) }, areas.hreflang)} inline testId="seo-index-languages">
-          <Hreflang hreflang={report.hreflang} whole={areas.hreflang.read === 'full'}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? null} whole={areas.hreflang.read === 'full'} /> : null}</Hreflang>
+          <Hreflang hreflang={report.hreflang} whole={allLanguages}>{tab ? <HreflangChecks tab={tab} run={checks?.hreflang ?? null} whole={allLanguages} /> : null}</Hreflang>
         </SheetSection>
       </SheetCard>
       <Flash message={message} testId="seo-index-flash" />

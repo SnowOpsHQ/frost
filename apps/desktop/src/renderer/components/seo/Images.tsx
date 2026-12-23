@@ -62,7 +62,8 @@ const ImageRow = memo(function ImageRow({
   const lazyFirst = isLazyInFirstViewport(image);
   const noSize = lacksDimensions(image);
   const loading = image.loading?.trim().toLowerCase() || null;
-  const act = <UrlActions tabId={tabId} audit={audit} url={image.src} openLabel={lead ? 'Open' : undefined} icons={!lead} flash={flash} />;
+  const cut = image.srcTruncated === true;
+  const act = <UrlActions tabId={tabId} audit={audit} url={image.src} openLabel={lead ? 'Open' : undefined} icons={!lead} cut={cut} flash={flash} />;
   return (
     <li className="images-row" data-testid="seo-image-row" data-lead={lead !== null} data-alt={alt} data-oversized={oversized} data-lazy-first-viewport={lazyFirst} data-no-dimensions={noSize} data-open={open}>
       {/* Off screen its picture is let go, so it is never `disabled`: the focus stays on it. */}
@@ -74,7 +75,7 @@ const ImageRow = memo(function ImageRow({
         <button type="button" className="images-open" aria-expanded={open} title={open ? 'Hide the file’s details' : 'Show the file’s details'} onClick={() => onToggle(open ? null : id)}>
           <PageText value={image.src ? name : 'No source'} className="images-name" />
           <span className="images-size" data-testid="seo-image-rendered">
-            {formatSize(image.rendered) ?? 'No layout size'}
+            {image.unread?.includes('rendered') ? 'Size not read' : (formatSize(image.rendered) ?? 'No layout size')}
           </span>
         </button>
         {alt === 'present' ? (
@@ -113,7 +114,7 @@ const ImageRow = memo(function ImageRow({
             <bdi className="seo-mono" dir="auto" data-testid="seo-image-src">
               {image.src || 'No source'}
             </bdi>
-            <CutNote url={image.src} />
+            <CutNote url={image.src} cut={cut} />
           </dd>
         </div>
         <div data-missing={declaredSize(image.width, image.height) === null}>
@@ -124,7 +125,7 @@ const ImageRow = memo(function ImageRow({
         </div>
         <div>
           <dt>File</dt>
-          <dd data-testid="seo-image-natural">{formatSize(image.natural) ?? 'not loaded'}</dd>
+          <dd data-testid="seo-image-natural">{image.unread?.includes('natural') ? 'not read' : (formatSize(image.natural) ?? 'not loaded')}</dd>
         </div>
         <div>
           <dt>Loading</dt>
@@ -182,7 +183,7 @@ export function Images({ audit, tab, rule }: { readonly audit: SeoAudit; readonl
   const reading = auditCoverage(audit).inputs.images;
   const list = page.imageList;
   const entries = useMemo(() => {
-    const ids = rowIds(list.map((image) => [JSON.stringify([image.src, image.alt, image.width, image.height, image.loading]), JSON.stringify([image.rendered, image.natural, image.inFirstViewport, image.cssSized])]));
+    const ids = rowIds(list.map((image) => [JSON.stringify([image.src, image.alt, image.width, image.height, image.loading]), JSON.stringify([image.rendered, image.natural, image.inFirstViewport, image.cssSized, image.unread])]));
     return list.map((image, index) => ({ image, index, id: ids[index]! }));
   }, [list]);
   const worst = useMemo(() => worstImageCheck(list), [list]);

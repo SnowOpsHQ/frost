@@ -144,7 +144,7 @@ test('open-row-is-known-by-all-it-says', async () => {
 });
 
 test('cut-address-is-not-opened-or-copied: images', async () => {
-  await show(createElement(Images, { audit: audited({ images: [{ ...IMAGE, src: CUT }], imageTotal: 1 }), tab: TAB }));
+  await show(createElement(Images, { audit: audited({ images: [{ ...IMAGE, src: CUT, srcTruncated: true }], imageTotal: 1 }), tab: TAB }));
   expect(one<HTMLButtonElement>('seo-open-url').disabled).toBe(true);
   expect(one<HTMLButtonElement>('seo-copy-url').disabled).toBe(true);
   expect(one('seo-url-cut').textContent).toContain('Only the start of this address');
@@ -227,7 +227,7 @@ test('open-link-is-known-by-its-address', async () => {
 
 test('cut-address-is-not-opened-or-copied: links', async () => {
   ran([{ ...answer(''), url: CUT, kind: 'broken', status: 404 }]);
-  await showLinks(audited({ links: [{ ...LINK, href: CUT }], linkTotal: 1 }));
+  await showLinks(audited({ links: [{ ...LINK, href: CUT, hrefTruncated: true }], linkTotal: 1 }));
   await click(host.querySelector<HTMLElement>('.links-open')!);
   expect(one<HTMLButtonElement>('seo-open-url').disabled).toBe(true);
   expect(one<HTMLButtonElement>('seo-copy-url').disabled).toBe(true);
@@ -237,8 +237,26 @@ test('cut-address-is-not-opened-or-copied: links', async () => {
   expect(one('seo-link-status').dataset.tone).toBe('muted');
 });
 
+test('address-at-the-limit-is-whole', async () => {
+  // Exactly as long as frost keeps, and not marked as cut: it is the link's, or the image's, own address.
+  await showLinks(audited({ links: [{ ...LINK, href: CUT }], linkTotal: 1 }));
+  await click(host.querySelector<HTMLElement>('.links-open')!);
+  expect(one<HTMLButtonElement>('seo-open-url').disabled).toBe(false);
+  expect(all('seo-url-cut')).toEqual([]);
+  await show(createElement(Images, { audit: audited({ images: [{ ...IMAGE, src: CUT }], imageTotal: 1 }), tab: TAB }));
+  expect(one<HTMLButtonElement>('seo-open-url').disabled).toBe(false);
+  expect(all('seo-url-cut')).toEqual([]);
+});
+
+test('image-row-says-what-was-not-measured', async () => {
+  await show(createElement(Images, { audit: audited({ images: [{ ...IMAGE, rendered: null, natural: null, unread: ['rendered', 'natural'] }], imageTotal: 1 }), tab: TAB }));
+  expect([one('seo-image-rendered').textContent, one('seo-image-natural').textContent]).toEqual(['Size not read', 'not read']);
+  await show(createElement(Images, { audit: audited({ images: [{ ...IMAGE, rendered: null, natural: null }], imageTotal: 1 }, 2), tab: TAB }));
+  expect([one('seo-image-rendered').textContent, one('seo-image-natural').textContent]).toEqual(['No layout size', 'not loaded']);
+});
+
 test('link-markup-not-read-whole', async () => {
-  const cut = { ...LINK, href: 'https://example.com/a', text: '', truncated: true as const };
+  const cut = { ...LINK, href: 'https://example.com/a', text: '', textTruncated: true as const };
   const whole = { ...LINK, href: 'https://example.com/a', text: '' };
   const audit = audited({ links: [cut, whole], linkTotal: 2 });
   await showLinks(audit);

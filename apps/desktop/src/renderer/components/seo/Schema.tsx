@@ -26,7 +26,7 @@ const RULE_TITLES = new Map<string, string>(SEO_RULE_SPECS.map((spec) => [spec.i
 const URL_PROPERTIES: ReadonlySet<string> = new Set(SCHEMA_URL_PROPERTIES);
 const SEVERITY_ORDER: Readonly<Record<SeoSeverity, number>> = { error: 0, warning: 1, info: 2 };
 const STATUS_MARKS = { error: 'error', warn: 'warning', pass: 'pass', unchecked: 'unchecked' } as const;
-const BLOCK_STATUS_LABEL: Readonly<Record<SchemaBlock['status'], string>> = { valid: 'Valid JSON', invalid: 'Invalid JSON', cut: 'Too large to read' };
+const BLOCK_STATUS_LABEL: Readonly<Record<SchemaBlock['status'], string>> = { valid: 'Valid JSON', invalid: 'Invalid JSON', cut: 'Not read to its end' };
 /** Nesting deeper than this is drawn at the same indent: the names need the room. */
 const DEEPEST_INDENT = 5;
 
@@ -269,7 +269,7 @@ function RawView({ block }: { readonly block: SchemaBlock }) {
   }
   return (
     <>
-      <p className="schema-note">frost read the first {formatCount(block.text.length)} of its {formatCount(block.length)} characters and did not parse it.</p>
+      <p className="schema-note">{block.length > block.text.length ? `frost read the first ${formatCount(block.text.length)} of its ${formatCount(block.length)} characters` : `frost stopped after ${formatCount(block.text.length)} characters, before its end,`} and did not parse it.</p>
       {block.text !== '' ? (
         <pre className="seo-raw" data-testid="seo-schema-raw" ref={pre}>
           <RawText text={block.text} />

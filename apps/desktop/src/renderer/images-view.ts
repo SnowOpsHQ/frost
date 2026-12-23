@@ -23,9 +23,11 @@ interface CheckWords {
   /** The images it does not name. */
   readonly rest: string;
   readonly why: string;
-  /** An image the check has no size to judge by. */
+  /** An image the check has nothing measured to judge by. */
   readonly unread: (image: PageImage) => boolean;
 }
+
+const notRead = (image: PageImage, measure: NonNullable<PageImage['unread']>[number]): boolean => image.unread?.includes(measure) ?? false;
 
 const OVER = `over ${IMAGE_OVERSIZE_FACTOR}× the size shown`;
 const WORDS: Readonly<Record<ImageCheck, CheckWords>> = {
@@ -45,7 +47,7 @@ const WORDS: Readonly<Record<ImageCheck, CheckWords>> = {
     none: 'No image shown lacks a width and height',
     rest: 'Other images',
     why: 'The content below jumps when the image arrives.',
-    unread: (image) => image.rendered === null,
+    unread: (image) => image.rendered === null || notRead(image, 'cssSized'),
   },
   oversized: {
     rule: 'images-oversized',
@@ -54,7 +56,7 @@ const WORDS: Readonly<Record<ImageCheck, CheckWords>> = {
     none: `No image measured is ${OVER}`,
     rest: 'Other images',
     why: 'The browser downloads pixels that nobody sees.',
-    unread: (image) => !isSvg(image.src) && (image.rendered === null || image.natural === null),
+    unread: (image) => !isSvg(image.src) && (image.rendered === null || image.natural === null || notRead(image, 'natural')),
   },
   'lazy-first-viewport': {
     rule: 'images-lazy-in-first-viewport',
@@ -63,7 +65,7 @@ const WORDS: Readonly<Record<ImageCheck, CheckWords>> = {
     none: 'No image loads lazily on the first screen',
     rest: 'Other images',
     why: 'Images people see first arrive late.',
-    unread: () => false,
+    unread: (image) => notRead(image, 'rendered') && image.loading?.trim().toLowerCase() === 'lazy',
   },
 };
 
