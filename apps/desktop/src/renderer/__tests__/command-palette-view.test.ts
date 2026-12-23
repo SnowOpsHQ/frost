@@ -1,19 +1,19 @@
 // @vitest-environment jsdom
-// Spec: specs/command-palette.spec.ts (PALETTE_CONFIRM_STALE_MESSAGE, OPEN_IN_QUERY_NOTE)
+// Spec: specs/command-palette.spec.ts (PALETTE_CONFIRM_STALE_MESSAGE, OPEN_IN_QUERY_NOTE, OPEN_IN_REMEMBER_NOTE)
 // Acceptance: specs/command-palette.feature.md (Palette component)
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { SeoAudit, SeoAuditResponse } from '@app/seo-core';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
-import { OPEN_IN_QUERY_NOTE, PALETTE_CONFIRM_STALE_MESSAGE, PALETTE_FAILED_MESSAGE, PALETTE_SHEET_MIN_HEIGHT } from '@app/specs/command-palette.spec';
+import { OPEN_IN_QUERY_NOTE, OPEN_IN_REMEMBER_NOTE, PALETTE_CONFIRM_STALE_MESSAGE, PALETTE_FAILED_MESSAGE, PALETTE_SHEET_MIN_HEIGHT } from '@app/specs/command-palette.spec';
 import type { PaletteConfirm, PaletteContext } from '../palette/registry';
 
 const focusPage = vi.fn(async () => true);
-const openTool = vi.fn(async (_tool: string, _page: unknown, _queryShown: boolean) => ({ status: 'opened', tabId: 9 }));
+const openTool = vi.fn(async (_tool: string, _page: unknown, _agreed: unknown) => ({ status: 'opened', tabId: 9 }));
 vi.mock('../ipc', () => {
   const callable: unknown = new Proxy(() => new Promise<never>(() => undefined), { get: (_target, key) => (key === 'then' ? undefined : callable) });
-  return { actions: { focusPage: () => focusPage(), openTool: (tool: string, page: unknown, queryShown: boolean) => openTool(tool, page, queryShown) }, ipc: callable };
+  return { actions: { focusPage: () => focusPage(), openTool: (tool: string, page: unknown, agreed: unknown) => openTool(tool, page, agreed) }, ipc: callable };
 });
 const { CommandPalette } = await import('../components/CommandPalette');
 const { registerPaletteActions } = await import('../palette/registry');
@@ -83,7 +83,7 @@ test('palette-confirmation-ends-with-the-page-it-was-about', async () => {
     expect(active(), move).toBe('open-in.archive');
     press('Enter');
     expect(byId('command-palette-confirm'), move).not.toBeNull();
-    expect(byId('command-palette-confirm-note')).toBeNull();
+    expect(byId('command-palette-confirm-note')!.textContent).toBe(OPEN_IN_REMEMBER_NOTE.replace('{site}', new URL(ARTICLE).host));
     // Nothing about the page changed: the question stays.
     render({ tab: { ...tab(), title: 'A new title', loading: true } });
     expect(byId('command-palette-confirm'), move).not.toBeNull();
@@ -98,7 +98,7 @@ test('palette-confirmation-ends-with-the-page-it-was-about', async () => {
   press('Enter');
   expect(byId('command-palette-confirm-note')!.textContent).toBe(OPEN_IN_QUERY_NOTE);
   await act(async () => byId('command-palette-confirm-accept')!.click());
-  expect(openTool).toHaveBeenCalledExactlyOnceWith('archive', { tabId: 1, documentSeq: 1, url: `${ARTICLE}?private=value` }, true);
+  expect(openTool).toHaveBeenCalledExactlyOnceWith('archive', { tabId: 1, documentSeq: 1, url: `${ARTICLE}?private=value` }, { tool: 'archive', site: new URL(ARTICLE).host, query: true });
 });
 
 test('palette-confirmation-ends-when-it-would-ask-something-else', async () => {

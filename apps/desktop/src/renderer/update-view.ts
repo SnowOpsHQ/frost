@@ -170,7 +170,9 @@ export function checkOutcome(state: UpdateState | null): string {
       return UPDATE_PALETTE_MESSAGES.busy;
     case 'disabled':
       return UPDATE_PALETTE_MESSAGES.failed;
-    default:
+    case 'checking':
       return UPDATE_PALETTE_MESSAGES.checking;
+    default:
+      return UPDATE_PALETTE_MESSAGES.recent;
   }
 }

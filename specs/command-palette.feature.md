@@ -49,15 +49,16 @@ named test.
   the value as inert text.
 - **"Open in" is a fixed `https:` table** (`OPEN_IN_TEMPLATES`): fixed origin and path, the page
   URL (without credentials or fragment) only as one URL-encoded query value. Main builds and opens
-  it (`browser.openTool({ tool, page, queryShown })`): from the table and the active tab's own URL, refusing a
-  tab that no longer shows `page`, the page the user was asked about (`page-ref.feature.md`), an address with a
-  query string when the question did not say so (`queryShown`), and a page whose main-frame response came from a non-public IP address (the webRequest `ip` the response
+  it (`browser.openTool({ tool, page, agreed })`): from the table and the active tab's own URL, refusing a
+  tab that no longer shows `page`, the page the user was asked about (`page-ref.feature.md`), a yes that was
+  for another tool or another site, an address with a query string when the question did not say so (`agreed`), and a page whose main-frame response came from a non-public IP address (the webRequest `ip` the response
   recorder keeps), since a public-looking name can resolve to a LAN host. Offered only for public
   host names (`isPublicHost`, `open-in.spec.ts`). Each row's label ends with the destination host
-  (matched, highlighted, read out); the first use of each host asks once, as an inline palette step,
-  and the answer is kept in the chrome's `localStorage` (a preference: Clear Browsing Data leaves
-  it), once a tool really opened. **A kept answer never covers an address with a query string**: that one asks
-  every time, and says that the query is sent too. A user name or password never reaches this: a tab's URL has
+  (matched, highlighted, read out); the first use of each tool on each site asks once, as an inline palette step,
+  which says what a yes covers; the answer is kept in the chrome's `localStorage` (a preference: Clear Browsing Data leaves
+  it), once a tool really opened. **A kept answer covers that tool on that site** (host and port), never another tool at
+  the same address or another site; answers an older frost kept per host are dropped. **Nor does it cover an address
+  with a query string**: that one asks every time, says that the query is sent too, and its yes is not kept. A user name or password never reaches this: a tab's URL has
   none, and the address to send is stripped of them again. The question ends with what it was about: a change of
   tab, document or URL, or of what it would now ask, closes the step. The site's own robots.txt and
   sitemap.xml (`SITE_FILES`) are opened on the active tab's own origin
@@ -120,8 +121,10 @@ named test.
   document (a reload of the same URL too) or another active tab, `openTool` with the page agreed to before
   is `page-changed`: no tab opens and nothing loads. A new fragment alone, which is never sent, opens.
 - **Scenario: open-in-refuses-a-query-the-user-was-not-told-about** — for the page shown, with a query string,
-  `queryShown: false` is `query-not-shown` and no tab opens; with `true` it opens. An address without a query (a
+  `agreed.query: false` is `query-not-shown` and no tab opens; with `true` it opens. An address without a query (a
   bare `?` too) opens either way.
+- **Scenario: open-tool-refuses-more-than-was-agreed-to** — a yes for another tool (also one at the same address),
+  another site, the parent site or another port is `not-agreed` and no tab opens.
 - **Scenario: response-recorder-keeps-the-address** (`command-palette.test.ts`) — the committed
   response keeps its webRequest `ip`, kept across in-page navigations, dropped with a new document
   without one, a forgotten tab or Clear Browsing Data.
@@ -160,7 +163,7 @@ named test.
   audit, extra fields, or a text to copy are `BAD_REQUEST`, and call nothing.
 - **Scenario: page-command-validates-input** — only `PAGE_COMMANDS`, no extra fields.
 - **Scenario: open-tool-validates-input** — only `OPEN_IN_TEMPLATES` ids, with a whole `page` (a positive tab id,
-  a document count, a URL of at most `PAGE_REF_URL_MAX_LENGTH` characters) and `queryShown`; a URL to open, an extra field, a missing or
+  a document count, a URL of at most `PAGE_REF_URL_MAX_LENGTH` characters) and a whole `agreed` (a tool id, a site, whether the query was mentioned); a URL to open, an extra field, a missing or
   malformed `page` or a site file id is `BAD_REQUEST`; it calls `openTool` and answers its result.
 - **Scenario: palette-procedures-call-service** — each calls its service method and answers what it
   answers (`null` for the commands without an answer).
@@ -234,9 +237,11 @@ named test.
 - **Scenario: open-in-backlink-entries-are-fixed-https-templates** (Phase 11 Task 1, Decision 2; also
   `main/browser/__tests__/command-palette.test.ts`) — the backlink entries (`backlinks-*`) are fixed
   `https://` origins of their vendor's host, the page URL goes only in their `urlParam`, and a first use
-  asks consent for their host like every other entry; main opens them through `browser.openTool`.
-- **Scenario: consent-remembers-hosts** (`consent.test.ts`) — granted hosts are kept (deduplicated,
-  capped at `OPEN_IN_CONSENT_MAX`, malformed storage ignored, storage errors swallowed).
+  asks consent like every other entry; main opens them through `browser.openTool`.
+- **Scenario: consent-remembers-a-tool-on-a-site** (`consent.test.ts`) — a grant is one tool and one site; no other
+  tool, site, parent or port has it. Grants are kept (deduplicated, capped at `OPEN_IN_CONSENT_MAX`, malformed storage
+  ignored, storage errors swallowed).
+- **Scenario: consent-drops-the-old-answers-per-host** — `OPEN_IN_OLD_CONSENT_STORAGE_KEY` is removed and grants nothing.
 - **Scenario: sheet-sizes-match-styles** (`apps/desktop/src/__tests__/palette-styles.test.ts`) —
   `tokens.css` declares `PALETTE_SHEET_HEIGHT`, `PALETTE_PAGE_MIN_VISIBLE` and
   `PALETTE_SHEET_MIN_HEIGHT`, and the sheet's height in `styles.css` is built from them.
@@ -276,16 +281,18 @@ named test.
 - **Scenario: copies-preview-the-text** — a copy previews what `copyValueOf` gives; a longer text is cut
   to `PALETTE_PREVIEW_MAX_LINES` and `PALETTE_PREVIEW_MAX_CHARS` and says so. "Copy snippet as HTML",
   the CSV exports and the JSON-LD blocks preview the text main's own builder gives.
-- **Scenario: open-in-asks-once-per-host** — an "Open in" action for a host not yet granted has a
-  confirmation step (`OPEN_IN_CONSENT_MESSAGE` with its host); a run after a yes grants that host (and only it); a
-  granted host has none.
+- **Scenario: open-in-asks-once-per-tool-and-site** — an "Open in" action not yet granted for the page's site has a
+  confirmation step (`OPEN_IN_CONSENT_MESSAGE` with its host, `OPEN_IN_REMEMBER_NOTE` with the site); a run after a yes
+  grants that tool on that site and only it; a granted one has none.
 - **Scenario: open-in-a-query-asks-every-time** — an address with a query string has the step, with
-  `OPEN_IN_QUERY_NOTE`, however often its host was agreed to. `openTool` gets whether the question the user said
+  `OPEN_IN_QUERY_NOTE`, however often the tool was agreed to, and its yes grants nothing. `openTool` gets whether the question the user said
   yes to had that note, not whether the page has a query now: agreeing on a page without one and running on a page
-  with one tells main `false`.
+  with one tells main `query: false`.
+- **Scenario: open-in-tells-main-what-was-agreed-to** — the site main hears is the one the question named, also when the
+  tab shows another by then; a run without any yes is not sent to main at all.
 - **Scenario: open-in-keeps-an-answer-only-once-something-was-sent** — a run main refused right after the
-  question, or one that failed, leaves the host ungranted, so the next one asks again; a host granted earlier stays granted.
-- **Scenario: open-in-calls-main-and-reports-refusals** — the handler calls `openTool(id, page, queryShown)`, never
+  question, or one that failed, grants nothing, so the next one asks again; an earlier grant stays.
+- **Scenario: open-in-calls-main-and-reports-refusals** — the handler calls `openTool(id, page, agreed)`, never
   with a URL to open, and says `OPEN_TOOL_REFUSAL_MESSAGES[reason]` for a refusal.
 - **Scenario: highlight-opens-the-owning-panel** — a highlight action opens `HIGHLIGHT_PANELS[mode]`
   first, so the chrome does not turn the overlay off again.
@@ -349,7 +356,7 @@ named test.
   while the palette is open: the palette closes and nothing in the chrome takes focus.
 - **Scenario: palette-clear-browsing-data-asks-once** — with main's message box answering Cancel,
   the palette's Clear Browsing Data… asks exactly once and clears nothing (a site cookie stays);
-  answering Clear clears it, and the granted "Open in" hosts are still remembered.
+  answering Clear clears it, and the "Open in" answers are still remembered.
 - **Scenario: palette-esc-closes-and-restores-focus** — Esc closes it; focus is back in the page it
   was opened from (or the address bar it was opened from).
 - **Scenario: palette-makes-no-network-requests** — typing and browsing the list requests nothing:

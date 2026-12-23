@@ -40,7 +40,7 @@ import {
 import { actions } from '../ipc';
 import { shortcutLabel } from '../palette/keys';
 import type { PanelJump } from '../palette/registry';
-import { highlightToClear, isolatedTooltip, railStatuses } from '../seo-view';
+import { readsShownDocument, highlightToClear, isolatedTooltip, railStatuses } from '../seo-view';
 import { hostOf } from '../security';
 import { isAlwaysPinned, morePanels, railPanels, usePaneLayout, useSidebarPins, worstStatus } from '../sidebar-layout';
 import { a11yView } from '../compliance-view';
@@ -526,7 +526,7 @@ function PanelBody({
     case 'content':
       return <Content audit={response.audit} tab={tab} notesGeneration={notesGeneration} />;
     case 'links':
-      return <Links audit={response.audit} tab={tab} />;
+      return <Links audit={response.audit} audited={readsShownDocument(response, tab)} tab={tab} />;
     case 'images':
       return <Images key={`${tab.id}:${response.audit.takenAt}:${position?.ruleId ?? ''}`} audit={response.audit} tab={tab} rule={position?.ruleId} />;
     case 'social':
@@ -534,7 +534,7 @@ function PanelBody({
     case 'schema':
       return <Schema key={response.audit.takenAt} audit={response.audit} tab={tab} />;
     case 'indexability':
-      return <Indexability shortcut={shortcut} audit={response.audit} tab={tab} />;
+      return <Indexability shortcut={shortcut} audit={response.audit} audited={readsShownDocument(response, tab)} tab={tab} />;
     case 'speed':
       return <Speed audit={response.audit} tab={tab} renderProfile={response.renderProfile ?? null} />;
     case 'compliance':

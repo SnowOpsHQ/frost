@@ -88,6 +88,8 @@ describe('page panels', () => {
     // It was so for that load; the setting can be another one by now, so nothing says how it is set.
     expect(`${preset.title} ${preset.message}`).toMatch(/was set to Offline/);
     expect(`${preset.title} ${preset.message}`).not.toMatch(/is set to|stops /);
+    // The device can be without a connection too, and Chromium may not have confirmed the preset: the cause stays open.
+    expect(preset.message).toMatch(/may be why/);
     // Only that code: the preset explains no other failure.
     expect(loadErrorView({ ...error(-102), offlinePreset: true }, false)).toEqual(loadErrorView(error(-102), false));
   });

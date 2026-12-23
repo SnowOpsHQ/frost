@@ -54,6 +54,8 @@ export const AiAnswerSummarySchema = z.strictObject({
   preview: z.string().max(L.previewChars),
   citationCount: z.int().min(0).max(L.maxCitations),
   citedDomains: recordShape.citedDomains,
+  /** Each citation's host, in the engine's order (`''`: not a web page). */
+  citedHosts: z.array(z.string().max(L.maxDomainChars)).max(L.maxCitations),
   chatId: recordShape.chatId,
   createdAt: recordShape.createdAt,
 });

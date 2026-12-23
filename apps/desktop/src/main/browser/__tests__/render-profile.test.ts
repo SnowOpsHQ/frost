@@ -695,6 +695,53 @@ describe('render profiles in the controller', () => {
     expect(recorded()).toBe(false);
   });
 
+  test('load-error-keeps-the-offline-preset-it-failed-under: Chromium refused it, or has not answered', async () => {
+    const OFFLINE: RenderProfile = { ...DEFAULT_RENDER_PROFILE, network: 'offline' };
+    const { id, contents } = await openAt('https://a.example/');
+    const NEXT = 'https://a.example/next';
+    const start = () => contents.emit('did-start-navigation', fakeEvent({ url: NEXT, isMainFrame: true, isSameDocument: false }));
+    const fail = () => {
+      contents.emit('did-fail-load', fakeEvent(), -106, 'ERR_INTERNET_DISCONNECTED', NEXT, true);
+      return tabState(id).error?.offlinePreset;
+    };
+    controller.setRenderProfile(id, { ...DEFAULT_RENDER_PROFILE, network: 'slow-3g' }, false);
+    await settle();
+    const dbg = debuggers.get(contents)!;
+    // Set while the load ran and refused before it failed: it stopped nothing.
+    start();
+    dbg.send.mockRejectedValueOnce(new Error('refused'));
+    controller.setRenderProfile(id, OFFLINE, false);
+    await settle();
+    expect(fail()).toBe(false);
+    // Asked for before the load, and refused while it ran.
+    controller.clearRenderProfile(id);
+    await settle();
+    let refuse = (_error: Error): void => undefined;
+    const answer = new Promise<void>((_resolve, reject) => (refuse = reject));
+    debuggers.get(contents)!.send.mockReturnValueOnce(answer);
+    controller.setRenderProfile(id, OFFLINE, false);
+    start();
+    refuse(new Error('refused'));
+    await settle();
+    expect(fail()).toBe(false);
+    // Not answered yet when the load fails (a fresh tab's answers wait for its first renderer): it may be why.
+    controller.clearRenderProfile(id);
+    await settle();
+    debuggers.get(contents)!.hold = true;
+    controller.setRenderProfile(id, OFFLINE, false);
+    start();
+    expect(fail()).toBe(true);
+    debuggers.get(contents)!.release();
+    await settle();
+    // In effect for a moment of the load: a later refusal does not undo that.
+    debuggers.get(contents)!.hold = false;
+    start();
+    debuggers.get(contents)!.send.mockRejectedValueOnce(new Error('refused'));
+    controller.setRenderProfile(id, { ...NO_JS, network: 'offline' }, false);
+    await settle();
+    expect(fail()).toBe(true);
+  });
+
   test('load-error-keeps-the-offline-preset-it-failed-under: a pin of the site left behind', async () => {
     // The tab goes back to its own site once the load failed, and that site's pin is Offline: not the load's.
     const { id, contents } = await openAt('https://a.example/');
@@ -886,7 +933,7 @@ describe('render profiles in the controller', () => {
     controller.activateTab(id);
     controller.setRenderProfile(id, PHONE_BOT, false);
     await settle();
-    const result = controller.openTool('rich-results', { tabId: id, documentSeq: tabState(id).documentSeq, url: 'https://www.frost-tools.net/guide' }, false);
+    const result = controller.openTool('rich-results', { tabId: id, documentSeq: tabState(id).documentSeq, url: 'https://www.frost-tools.net/guide' }, { tool: 'rich-results', site: 'www.frost-tools.net', query: false });
     expect(result.status).toBe('opened');
     await settle();
     expect(tabState((result as { tabId: number }).tabId).renderProfile).toBeNull();

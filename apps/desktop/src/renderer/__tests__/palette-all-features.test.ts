@@ -60,7 +60,7 @@ function everySource(): PaletteSource[] {
     ...aiReadinessPaletteSources(),
     ...aiChecksPaletteSources({ checkNow: yes, openSettings: vi.fn() }),
     ...exportPaletteSources({ copySeoCsv: vi.fn(async () => 1) }),
-    ...agentPaletteSources(vi.fn(), () => ({ running: false, skills: [{ id: 'skill', name: 'Skill', description: 'x', builtin: true, enabled: true }] })),
+    ...agentPaletteSources(vi.fn(), () => ({ running: false, skills: [{ id: 'skill', name: 'Skill', description: 'x', pageNote: 'Sends this page’s address.', builtin: true, enabled: true }] })),
     ...settingsPaletteSources({ openSettings: vi.fn(), accountStatus: () => 'signed-out', gscConfigured: () => true }),
     ...helpPaletteSources({ openSheet: vi.fn(), openLink: vi.fn(async () => 'opened' as const) }),
     // Phase 12 Task 7 (site-crawl.feature.md, Entry points): "Crawl this site…" and "Show site crawl".

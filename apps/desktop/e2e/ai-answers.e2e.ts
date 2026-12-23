@@ -174,6 +174,8 @@ test('ai-answers-agent-and-view-end-to-end', async () => {
   await expect(domains.first()).toHaveAttribute('data-watched', 'true');
   await expect(domains.nth(1)).toContainText('example.org · 1');
   await expect(shown().locator('[data-testid="ai-answer-citation"][data-watched="true"]')).toHaveCount(2);
+  await expect(page.getByTestId('ai-answers-headline')).toHaveText('Cited in 1 of 1 answer');
+  await expect(page.getByTestId('ai-answers-position')).toContainText(`of ${PERPLEXITY_FIXTURE.citations.length}`);
 
   // The view runs one query itself: the cost note first, then Send; no approval card.
   await page.getByTestId('ai-answers-query').fill(VIEW_QUERY);
@@ -194,6 +196,11 @@ test('ai-answers-agent-and-view-end-to-end', async () => {
   await expect(shown().getByTestId('ai-answer-text')).toHaveText(OPENAI_FIXTURE.text);
   await expect(shown().getByTestId('ai-answer-citation')).toHaveCount(OPENAI_FIXTURE.citations.length);
   await expect(page.getByTestId('ai-answers-pick')).toHaveCount(2, { timeout: WAIT });
+  // Its question closes it in place, and opens it again (a press anywhere on its row does).
+  await page.getByTestId('ai-answers-row').first().click({ position: { x: 5, y: 5 } });
+  await expect(shown()).toHaveCount(0);
+  await page.getByTestId('ai-answers-pick').first().press('Enter');
+  await expect(shown().getByTestId('ai-answer-query')).toHaveText(VIEW_QUERY);
   // One request to OpenAI web search: the fixed body for the query, the user's key.
   expect(fake.requestsTo('openai-search')).toHaveLength(1);
   expect(sentBody('openai-search')).toEqual(aiSearchRequestBody('openai-search', VIEW_QUERY));
@@ -215,4 +222,28 @@ test('ai-answers-agent-and-view-end-to-end', async () => {
     expect(await page.content()).not.toContain(key);
     expect(JSON.stringify(list)).not.toContain(key);
   }
+});
+
+test('ai-answers-narrow-window', async () => {
+  // The smallest window beside a dock: each question over its engine and position, still a table.
+  const size = { width: 664, height: 800 };
+  // The chrome is laid out at this size: a window manager, and Windows, can keep the window itself wider.
+  await page.setViewportSize(size);
+  await expect.poll(() => page.evaluate(() => innerWidth)).toBe(size.width);
+  const width = await view().evaluate((el) => el.clientWidth);
+  expect(width).toBeLessThan(520);
+  const row = page.getByTestId('ai-answers-row').first();
+  const pick = (await page.getByTestId('ai-answers-pick').first().boundingBox())!;
+  const position = (await page.getByTestId('ai-answers-position').first().boundingBox())!;
+  expect(pick.width).toBeGreaterThan(width * 0.6);
+  expect(position.y).toBeGreaterThanOrEqual(pick.y + pick.height);
+  await expect(view().getByRole('table')).toHaveCount(1);
+  await expect(row).toHaveRole('row');
+  await expect(row.getByRole('rowheader')).toHaveCount(1);
+  await expect(view().getByRole('columnheader')).toHaveCount(3);
+  expect(await page.locator('.help-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  // No domain watched: the place gives way to how many sources there are.
+  await page.getByTestId('ai-answers-watch').fill('');
+  await expect(page.getByTestId('ai-answers-position').first().getByText(/^\d+ sources?$/)).toBeVisible();
+  await expect(page.getByTestId('ai-answers-position').first().getByText('—')).toBeHidden();
 });

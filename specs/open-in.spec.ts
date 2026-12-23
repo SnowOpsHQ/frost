@@ -29,6 +29,12 @@ export function pageUrlToSend(url: string): string | null {
   return parsed.href;
 }
 
+/** The site of `url` as an answer about sending its pages is kept for it: the host, with a port that is not the default (`''`: nothing can be sent). */
+export function openInSite(url: string): string {
+  const page = pageUrlToSend(url);
+  return page === null ? '' : new URL(page).host;
+}
+
 /** Whether the URL sent would carry a query string (the palette says so). */
 export function sendsQuery(url: string): boolean {
   const page = pageUrlToSend(url);

@@ -186,6 +186,21 @@ describe('update palette', () => {
     expect(checkOutcome(state({ kind: 'checking' }))).toBe(UPDATE_PALETTE_MESSAGES.checking);
   });
 
+  test('update-palette-says-what-a-check-does-now', async () => {
+    const says = (status: Parameters<typeof state>[0]) => {
+      const { description } = setup(state(status)).offered().find((action) => action.id === 'update.check')!;
+      return typeof description === 'function' ? description(ctx) : description;
+    };
+    // At most one request a minute (`UPDATE_SCHEDULE.manualMinIntervalMs`).
+    for (const kind of ['idle', 'off', 'up-to-date'] as const) expect(says({ kind }), kind).toBe('Asks whether a newer frost is out, unless frost asked less than a minute ago. Nothing is downloaded until you choose to.');
+    // While one is asked, downloaded or ready, nothing new is asked (`update.check` answers the state).
+    expect(says({ kind: 'checking' })).toBe('frost is already asking whether a newer version is out. Shows the answer.');
+    expect(says({ kind: 'downloading', version: '1.3.0', bytes: 1, total: 2 })).toBe('Asks nothing now: an update is already downloading.');
+    expect(says({ kind: 'ready', version: '1.3.0', install: 'manual', fileName: 'f' })).toBe('Asks nothing now: an update is already downloaded.');
+    // Not asked, and nothing found to tell: it does not claim to be checking.
+    for (const kind of ['idle', 'off'] as const) expect(checkOutcome(state({ kind })), kind).toBe('Not checked: frost asked less than a minute ago');
+  });
+
   test('update-palette-says-what-automatic-checks-download', () => {
     const says = (known: UpdateState, id: string) => {
       const { description } = setup(known).offered().find((action) => action.id === id)!;

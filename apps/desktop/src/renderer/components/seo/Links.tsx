@@ -69,7 +69,8 @@ const LinkRow = memo(function LinkRow({
   );
 });
 
-export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: TabState }) {
+/** `audited`: `audit` is of the document `tab` shows (`readsShownDocument`). */
+export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; readonly audited: boolean; readonly tab: TabState }) {
   const [type, setType] = useState<LinkTypeFilter>('all');
   const [rel, setRel] = useState<LinkRelFilter>('all');
   const [query, setQuery] = useState('');
@@ -111,6 +112,7 @@ export function Links({ audit, tab }: { readonly audit: SeoAudit; readonly tab: 
 
       <LinkChecks
         tab={tab}
+        audited={audited}
         findings={destinations}
         run={linkRun}
         brokenOnly={brokenOnly}

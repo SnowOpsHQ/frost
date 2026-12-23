@@ -24,7 +24,7 @@ that belong to no surface; it loads right before `styles.css`, after every featu
   First user: Overview's checks by category, unchanged to the eye.
 - **Sheet header with actions.** `HelpSheetFrame` (`components/ShortcutsView.tsx`), the frame of the Help
   sheets, Site Crawl and AI Answers: the title, then `actions` if the sheet has any, then Close, over a
-  hairline that lines up with the text. Tab goes the same way. First user: Keyboard Shortcuts' filter.
+  hairline that lines up with the text. Tab goes the same way. Users: Keyboard Shortcuts' filter, AI Answers.
 
 ## Scenarios (`apps/desktop/src/renderer/__tests__/surface-parts.test.ts`)
 - **Scenario: chip-group-names-and-counts** — the group has its name; each chip's name holds its label

@@ -60,6 +60,7 @@ export function HistorySettings() {
       if (answer !== null) setSettings(answer);
       if (result === 'cancelled') setNote(TEXT.cancelled);
       else if (result === 'failed') setNote(TEXT.failed);
+      else if (answer === null) setNote(TEXT.savedUnread);
     });
   };
   const choose = (retention: HistoryRetention) => {

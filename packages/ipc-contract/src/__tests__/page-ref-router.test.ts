@@ -8,7 +8,7 @@ import { browserShowing, PAGE } from './page-fixture';
 
 /** Each procedure's service call, what else its input takes, and what it answers when the page is another one. */
 const SENDS: Readonly<Record<PageSendProcedure, { readonly service: string; readonly call: string; readonly input: object; readonly sent: unknown; readonly refused: unknown }>> = {
-  'browser.openTool': { service: 'browser', call: 'openTool', input: { tool: 'archive', queryShown: true }, sent: { status: 'opened', tabId: 4 }, refused: { status: 'refused', reason: 'page-changed' } },
+  'browser.openTool': { service: 'browser', call: 'openTool', input: { tool: 'archive', agreed: { tool: 'archive', site: 'www.example.com', query: true } }, sent: { status: 'opened', tabId: 4 }, refused: { status: 'refused', reason: 'page-changed' } },
   'serp.openDestination': { service: 'serp', call: 'openDestination', input: { destination: 'perplexity', engine: 'google', query: 'tea' }, sent: { status: 'opened', tabId: 4 }, refused: { status: 'refused', reason: 'search-changed' } },
   'serp.runProbes': { service: 'serp', call: 'runProbes', input: {}, sent: true, refused: false },
   'checks.checkLinks': { service: 'checks', call: 'checkLinks', input: {}, sent: true, refused: false },
@@ -23,7 +23,8 @@ const SENDS: Readonly<Record<PageSendProcedure, { readonly service: string; read
 function run(path: PageSendProcedure, shown: ReturnType<typeof browserShowing> | undefined, page: unknown) {
   const { service, call, input, sent } = SENDS[path];
   const send = vi.fn(() => sent);
-  const services = { ...(shown ? { browser: shown } : {}), [service]: { ...(service === 'browser' ? shown : {}), [call]: send } } as unknown as IpcContext['services'];
+  const pageChanged = vi.fn();
+  const services = { ...(shown ? { browser: shown } : {}), [service]: { ...(service === 'browser' ? shown : {}), [call]: send, ...(service === 'agent' ? { pageChanged } : {}) } } as unknown as IpcContext['services'];
   const ctx: IpcContext = {
     sender: { origin: APP_ORIGIN, live: true, windowId: 7, isWindowContents: true, isMainFrame: true },
     policy: createSenderPolicy({ knownWindowIds: new Set([7]) }),
@@ -31,7 +32,7 @@ function run(path: PageSendProcedure, shown: ReturnType<typeof browserShowing> |
   };
   const [space, name] = path.split('.') as [string, string];
   const caller = appRouter.createCaller(ctx) as unknown as Record<string, Record<string, (input: unknown) => Promise<unknown>>>;
-  return { send, answer: caller[space]![name]!({ ...input, ...(path === 'serp.openDestination' ? (page as object) : page === undefined ? {} : { page }) }) };
+  return { send, pageChanged, answer: caller[space]![name]!({ ...input, ...(path === 'serp.openDestination' ? (page as object) : page === undefined ? {} : { page }) }) };
 }
 
 describe('page refs', () => {
@@ -52,6 +53,7 @@ describe('page refs', () => {
       const same = run(path, browserShowing(), PAGE);
       await expect(same.answer, path).resolves.toEqual(sent);
       expect(same.send, path).toHaveBeenCalledTimes(1);
+      expect(same.pageChanged, path).not.toHaveBeenCalled();
       const now: [string, PageRef][] = [
         ['a query was added', { ...PAGE, url: `${PAGE.url}?private=value` }],
         ['another address', { ...PAGE, url: 'https://www.example.com/account' }],
@@ -62,6 +64,8 @@ describe('page refs', () => {
         const other = run(path, browserShowing(page), PAGE);
         await expect(other.answer, `${path}: ${what}`).resolves.toEqual(refused);
         expect(other.send, `${path}: ${what}`).not.toHaveBeenCalled();
+        // A skill run has no answer of its own on screen: the panel's notice says it.
+        expect(other.pageChanged, `${path}: ${what}`).toHaveBeenCalledTimes(path === 'agent.send' ? 1 : 0);
       }
       // Another tab is on screen. A skill is the exception: it works on its chat's tab, wherever that is.
       const behind = run(path, browserShowing(PAGE, { activeTabId: 9 }), PAGE);
@@ -81,11 +85,21 @@ describe('page refs', () => {
     }
   });
 
+  test('skill-from-an-empty-tab-reaches-the-session', async () => {
+    // A new tab as main has it (sequence 0, no address), and no tab at all (`null`): the session decides.
+    const empty: PageRef = { tabId: 1, documentSeq: 0, url: '' };
+    for (const page of [empty, null]) {
+      const { send, answer } = run('agent.send', browserShowing(empty), page);
+      await expect(answer).resolves.toBe('started');
+      expect(send).toHaveBeenCalledExactlyOnceWith(null, { skillId: 'audit-this-page', page });
+    }
+  });
+
   test('page-send-waits-then-compares-again: the AI check gets a way to ask', async () => {
     const browser = browserShowing();
     const { send, answer } = run('aiChecks.checkNow', browser, PAGE);
     await answer;
-    const still = (send.mock.calls[0] as unknown as [number, boolean, () => boolean])[2];
+    const still = (send.mock.calls[0] as unknown as [PageRef, boolean, () => boolean])[2];
     expect(still()).toBe(true);
     vi.mocked(browser.getState).mockReturnValue({ ...browser.getState(), activeTabId: 2 });
     expect(still()).toBe(false);

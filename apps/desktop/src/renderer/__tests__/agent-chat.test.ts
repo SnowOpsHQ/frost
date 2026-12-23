@@ -486,7 +486,7 @@ describe('the message box on AI Elements', () => {
     await flush();
     expect(inDocument(AGENT_CHAT_TEST_IDS.skillMenu)).toHaveLength(0);
     expect(one('agent-composer')!.dataset['mode']).toBe('skill');
-    expect(one('agent-skill-description')!.textContent).toBe('Summarise the audit.');
+    expect(one('agent-skill-description')!.textContent).toBe('Summarise the audit. Sends the address and title.');
     expect(one('agent-input')).toBeNull();
     expect(one('agent-send')).toBeNull();
     expect(one('agent-skill-picker')!.textContent).toContain('Audit this page');

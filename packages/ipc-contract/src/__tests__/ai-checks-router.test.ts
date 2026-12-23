@@ -8,6 +8,7 @@ import type { AiCheckMode } from '@app/specs/ai-checks.spec';
 import type { AiChecksState } from '@app/specs/ai-checks.schema';
 import { IPC_SENDER_ERROR_CODE } from '@app/specs/ipc-sender.spec';
 import { IPC_INTERNAL_ERROR_CODE } from '@app/specs/ipc-transport.spec';
+import type { PageRef } from '@app/specs/page-ref.spec';
 import { APP_ORIGIN } from '@app/specs/security-policy.spec';
 import { appRouter, createSenderPolicy, type AiChecksService, type IpcContext } from '../index';
 import { browserShowing, PAGE } from './page-fixture';
@@ -38,7 +39,7 @@ function fakeAiChecks(state: AiChecksState = READY) {
     state: vi.fn((_tabId: number): AiChecksState => state),
     watch: vi.fn(async (_tabId: number, _since: number): Promise<AiChecksState> => state),
     setMode: vi.fn(async (mode: AiCheckMode): Promise<AiCheckMode> => mode),
-    checkNow: vi.fn(async (_tabId: number, _again: boolean, _still: () => boolean) => true),
+    checkNow: vi.fn(async (_page: PageRef, _again: boolean, _still: () => boolean) => true),
   } satisfies AiChecksService;
 }
 
@@ -97,8 +98,8 @@ describe('aiChecks router', () => {
     await expect(call(ctxFor(aiChecks), 'checkNow', { page: PAGE })).resolves.toBe(true);
     await expect(call(ctxFor(aiChecks), 'checkNow', { page: PAGE, again: true })).resolves.toBe(true);
     expect(aiChecks.checkNow.mock.calls).toEqual([
-      [1, false, expect.any(Function)],
-      [1, true, expect.any(Function)],
+      [PAGE, false, expect.any(Function)],
+      [PAGE, true, expect.any(Function)],
     ]);
   });
 

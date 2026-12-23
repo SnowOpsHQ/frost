@@ -2,12 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { modelPageUrl } from '@app/specs/agent-page-tools.spec';
 import { AI_CHECK_LIMITS, AI_CHECK_SYSTEM_PROMPT, aiCheckFailureReason, DEFAULT_AI_CHECK_MODE, isAiCheckMode, MAX_PENDING_AI_CHECK_WATCHES, type AiCheckMode, type AiCheckUnavailableReason } from '@app/specs/ai-checks.spec';
 import type { AiCheckResult, AiCheckView, AiChecksState } from '@app/specs/ai-checks.schema';
+import { samePage, type PageRef } from '@app/specs/page-ref.spec';
 import type { AiChecksService } from '@app/ipc-contract';
 import type { AiChecksRepository, SettingsRepository } from '@app/db';
 import type { AgentCheckPort } from '../agent/check-port';
 import type { ServedHtml } from '../seo/served';
-import { readAiCheckInput, type AiCheckPage } from './input';
+import { readAiCheckInput } from './input';
 import { parseAiCheckOutput } from './output';
+import type { AiCheckTabPage } from './page';
 
 // The AI checks service (Phase 9 Task 10, Decisions 15–17; acceptance `specs/ai-checks.feature.md`,
 // Service). Pure: main's Electron wiring is `main.ts`.
@@ -20,6 +22,9 @@ import { parseAiCheckOutput } from './output';
 //   service never fetches. Then the guard, then the cache (the URL and the input's hash), then the
 //   model main's agent settings name (`no-model` when not set up), then the chat (a running turn
 //   goes first: `busy-chat`), then, for an automatic check, the hourly cap and the backoff (`rate`).
+// - A check is about one document (`PageRef`): the one the user asked about, kept while the check waits its
+//   turn, or the active tab's. It and its extract are read again right before the check is posted, so a tab
+//   that moved on meanwhile, also to the same address again, sends nothing it was not asked for.
 // - One check runs at a time, each with a fresh id, on the route and model `agent.model()` named.
 //   Its end (`check.finish` / `check.error`) is parsed and capped (`output.ts`): an answer is stored
 //   and shown; an error code is mapped to a reason (`aiCheckFailureReason`) and only ever read as
@@ -30,10 +35,10 @@ import { parseAiCheckOutput } from './output';
 export interface AiChecksTabs {
   activeTabId(): number | null;
   /**
-   * The tab's page: its live document, URL, the audit's served key (the tab's user agent and
-   * scripting) and whether its audit is ready; `null` without such a tab.
+   * The tab's page (`aiCheckPageOf`): its live document, URL, the audit's served key (the tab's user agent
+   * and scripting) and whether its audit is ready; `null` without such a tab.
    */
-  page(tabId: number): (AiCheckPage & { readonly auditReady: boolean }) | null;
+  page(tabId: number): AiCheckTabPage | null;
 }
 
 export interface AiChecksDeps {
@@ -94,6 +99,8 @@ function boundedMap<V>(max: number) {
 interface Running {
   readonly checkId: string;
   readonly tabId: number;
+  /** The document its extract is of. */
+  readonly page: PageRef;
   readonly url: string;
   readonly inputHash: string;
   readonly modelId: string;
@@ -118,7 +125,7 @@ export function createAiChecksService(deps: AiChecksDeps): AiChecksMainService {
   /** Each tab's last outcome for the page it showed. */
   const notes = new Map<number, Note>();
   /** "Check this page" asked for, per tab, until it ran or was refused (`again`: past a cached answer). */
-  const wanted = new Map<number, { readonly url: string; readonly again: boolean }>();
+  const wanted = new Map<number, { readonly page: PageRef; readonly again: boolean }>();
   let running: Running | null = null;
   /** Automatic checks started in the last hour (their start times). */
   let automaticStarts: number[] = [];
@@ -197,10 +204,10 @@ export function createAiChecksService(deps: AiChecksDeps): AiChecksMainService {
 
   /** Whether checks are off now (read afresh after every wait). */
   const checksOff = (): boolean => mode === 'off';
-  /** Whether `tabId` still shows the page keyed `url`. */
-  const stillOn = (tabId: number, url: string): boolean => {
-    const page = pageOf(tabId);
-    return page !== null && keyOf(page.url) === url;
+  /** Whether the tab still shows the document `seen`, at the address keyed `url`. */
+  const stillOn = (seen: PageRef, url: string): boolean => {
+    const page = pageOf(seen.tabId);
+    return page !== null && samePage(page.ref, seen) && keyOf(page.url) === url;
   };
 
   /** Looks at `tabId`'s page: shows what is known, and starts its check when one is wanted and may run. */
@@ -215,7 +222,8 @@ export function createAiChecksService(deps: AiChecksDeps): AiChecksMainService {
     }
     const url = keyOf(page.url);
     const want = wanted.get(tabId);
-    if (want && want.url !== url) wanted.delete(tabId);
+    // Asked about another document: that one is gone, and this one was not asked about.
+    if (want && !samePage(want.page, page.ref)) wanted.delete(tabId);
     const manual = wanted.get(tabId) ?? null;
     if (mode === 'off') {
       wanted.delete(tabId);
@@ -227,7 +235,7 @@ export function createAiChecksService(deps: AiChecksDeps): AiChecksMainService {
       setNote(tabId, url, IDLE);
       return;
     }
-    if (running && running.tabId === tabId && running.url === url) return setNote(tabId, url, CHECKING);
+    if (running && samePage(running.page, page.ref)) return setNote(tabId, url, CHECKING);
     const automatic = manual === null && mode === 'automatic' && deps.tabs.activeTabId() === tabId && page.auditReady;
     const read = readAiCheckInput(servedNow(), page);
     if (read.status === 'skip') {
@@ -238,7 +246,7 @@ export function createAiChecksService(deps: AiChecksDeps): AiChecksMainService {
     }
     if (manual?.again !== true) {
       const stored = await storedAnswer(read.url);
-      if (cleared() || !stillOn(tabId, url) || checksOff()) return void schedule();
+      if (cleared() || !stillOn(page.ref, url) || checksOff()) return void schedule();
       if (stored && stored.inputHash === read.inputHash) {
         wanted.delete(tabId);
         const before = notes.get(tabId);
@@ -253,7 +261,7 @@ export function createAiChecksService(deps: AiChecksDeps): AiChecksMainService {
     // An automatic check never asks the same input again after it failed ("Check again" does).
     if (manual === null && failedHere !== null) return setNote(tabId, url, failedHere);
     const model = await deps.agent.model().catch(() => null);
-    if (cleared() || !stillOn(tabId, url) || checksOff()) return void schedule();
+    if (cleared() || !stillOn(page.ref, url) || checksOff()) return void schedule();
     if (model === null) {
       wanted.delete(tabId);
       return setNote(tabId, url, unavailable('no-model'));
@@ -265,18 +273,21 @@ export function createAiChecksService(deps: AiChecksDeps): AiChecksMainService {
     // Everything is checked again after the wait: Clear Browsing Data, the mode, the page, the queue,
     // the chat, the model; an automatic check also needs the mode still `automatic` and its tab still the active one.
     const current = deps.agent.current();
-    if (disposed || cleared() || checksOff() || !stillOn(tabId, url) || running !== null || current.route !== model.route || current.modelId !== model.modelId) return void schedule();
+    if (disposed || cleared() || checksOff() || !stillOn(page.ref, url) || running !== null || current.route !== model.route || current.modelId !== model.modelId) return void schedule();
     if (manual === null && (mode !== 'automatic' || deps.tabs.activeTabId() !== tabId)) return void schedule();
     if (deps.agent.chatRunning()) return setNote(tabId, url, unavailable('busy-chat'));
+    // What goes out is what the page's served HTML says now, not what it said before the waits.
+    const latest = readAiCheckInput(servedNow(), pageOf(tabId) ?? page);
+    if (latest.status !== 'ready' || latest.inputHash !== read.inputHash) return void schedule();
     wanted.delete(tabId);
     if (!started) return setNote(tabId, url, unavailable('network'));
     const checkId = newCheckId();
-    const posted = deps.agent.startCheck({ checkId, systemPrompt: AI_CHECK_SYSTEM_PROMPT, input: read.message, modelId: model.modelId, route: model.route });
+    const posted = deps.agent.startCheck({ checkId, systemPrompt: AI_CHECK_SYSTEM_PROMPT, input: latest.message, modelId: model.modelId, route: model.route });
     if (!posted) {
       log('ai checks: the agent did not take a check');
       return setNote(tabId, url, unavailable('network'));
     }
-    running = { checkId, tabId, url: read.url, inputHash: read.inputHash, modelId: model.modelId, automatic: manual === null };
+    running = { checkId, tabId, page: page.ref, url: read.url, inputHash: read.inputHash, modelId: model.modelId, automatic: manual === null };
     if (manual === null) automaticStarts.push(now());
     setNote(tabId, url, CHECKING);
   };
@@ -416,7 +427,7 @@ export function createAiChecksService(deps: AiChecksDeps): AiChecksMainService {
     const note = notes.get(tabId);
     let check: AiCheckView;
     if (mode === 'off') check = unavailable('off');
-    else if (url !== '' && running !== null && running.tabId === tabId && running.url === url) check = CHECKING;
+    else if (page !== null && running !== null && samePage(running.page, page.ref)) check = CHECKING;
     else if (note && note.url === url) check = note.view;
     else check = IDLE;
     return { version, tabId, mode, model, url: url.slice(0, AI_CHECK_LIMITS.maxUrlChars), check };
@@ -453,18 +464,19 @@ export function createAiChecksService(deps: AiChecksDeps): AiChecksMainService {
       return next;
     },
 
-    async checkNow(tabId, again, still) {
+    async checkNow(asked, again, still) {
+      const { tabId } = asked;
       await load();
       // The page was the user's when they asked; the tab may have moved on meanwhile.
-      if (disposed || !still()) return false;
       const page = pageOf(tabId);
+      if (disposed || !still() || (page !== null && !samePage(page.ref, asked))) return false;
       const url = page === null ? '' : keyOf(page.url);
       if (mode === 'off' || url === '') {
         await schedule();
         return false;
       }
-      if (running !== null && running.tabId === tabId && running.url === url) return true;
-      wanted.set(tabId, { url, again: again === true });
+      if (running !== null && samePage(running.page, asked)) return true;
+      wanted.set(tabId, { page: asked, again: again === true });
       await schedule();
       const view = state(tabId).check;
       return view.status !== 'unavailable' || view.reason === 'served-pending' || view.reason === 'busy-chat';

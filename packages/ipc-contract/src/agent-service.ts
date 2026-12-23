@@ -46,6 +46,8 @@ export interface AgentService {
    * offers the model only the skill's tools for that turn.
    */
   send(chatId: string | null, message: string | AgentSkillRequest): Promise<AgentSendResult>;
+  /** A skill run was refused before `send` because its tab shows another page: raises the `page-changed` notice `send` raises. */
+  pageChanged(): void;
   /** Stops the chat's running turn (its pending approvals expire); `false` if none was running. */
   stop(chatId: string): boolean;
   /** Selects a new, empty chat (the next `send` with `null` creates it). */

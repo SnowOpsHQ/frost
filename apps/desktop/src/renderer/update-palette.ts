@@ -23,6 +23,20 @@ export interface UpdatePaletteApi {
 /** Whether a scheduled check downloads and stages what it finds by itself (`stage-verified-only`); else only Download does. */
 const stages = (api: UpdatePaletteApi): boolean => api.known()?.canStage === true;
 
+/** What "Check for Updates" does now (`update.check`): it asks nothing while an update is on its way or ready, nor twice in a minute. */
+function checkDescription(api: UpdatePaletteApi): string {
+  switch (api.known()?.status.kind) {
+    case 'checking':
+      return 'frost is already asking whether a newer version is out. Shows the answer.';
+    case 'downloading':
+      return 'Asks nothing now: an update is already downloading.';
+    case 'ready':
+      return 'Asks nothing now: an update is already downloaded.';
+    default:
+      return `Asks whether a newer frost is out, unless frost asked less than a minute ago.${stages(api) ? '' : ' Nothing is downloaded until you choose to.'}`;
+  }
+}
+
 const KEYWORDS = ['update', 'upgrade', 'version', 'release', 'frost'];
 
 /** A feed is configured (the client is not `disabled`). */
@@ -33,7 +47,7 @@ export function updatePaletteSources(api: UpdatePaletteApi): PaletteSource[] {
     {
       id: 'update.check',
       label: UPDATE_PALETTE_LABELS.check,
-      description: () => (stages(api) ? 'Asks now whether a newer frost is out.' : 'Asks now whether a newer frost is out. Nothing is downloaded until you choose to.'),
+      description: () => checkDescription(api),
       group: 'browser',
       keywords: [...KEYWORDS, 'check now', 'new version'],
       available: () => hasFeed(api.known()),

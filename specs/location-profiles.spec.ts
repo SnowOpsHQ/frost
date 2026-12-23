@@ -232,6 +232,11 @@ export const LOCATIONS_SETTINGS_TEXT = {
   permissions: LOCATION_PERMISSIONS_NOTE,
   httpSignIn: LOCATION_HTTP_SIGN_IN_NOTE,
   empty: 'No locations yet.',
+  loading: 'Loading…',
+  readFailed: 'Couldn’t read your locations.',
+  /** A later read failed: the rows are the last ones read. */
+  stale: 'Couldn’t read your locations again. What is shown may be out of date.',
+  retry: 'Try again',
   add: 'Add location',
   edit: 'Edit',
   save: 'Save',

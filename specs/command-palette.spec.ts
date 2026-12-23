@@ -283,14 +283,15 @@ export const COPY_VALUE_MAX_CHARS = 1_000_000;
  * descriptions of what the tool does, followed by the host the URL goes to (`openInLabel`: `Rich
  * results test — search.google.com`), so the destination is matched, highlighted and read out.
  *
- * Main builds and opens it (`browser.openTool({ tool, page, queryShown })`, `enforceSender` first): from
+ * Main builds and opens it (`browser.openTool({ tool, page, agreed })`, `enforceSender` first): from
  * the table and the active tab's own URL, never a URL the chrome sends. `page` is the page the user was
  * asked about (`PageRef`, `page-ref.spec.ts`), which main only compares with the one the active tab shows
- * now; `queryShown` says whether the question carried `OPEN_IN_QUERY_NOTE`. Main refuses
+ * now; `agreed` (`OpenInAgreement`) is the yes the run rests on, just given or remembered. Main refuses
  * (`OPEN_TOOL_REFUSALS`) when the active tab shows no web page (`no-page`), its URL cannot be sent
  * (`not-public`), it is not that page any more (`page-changed`: another tab, a new document or another
- * address to send, so a private query added after the question never goes out unasked), its address has a
- * query string and `queryShown` is false (`query-not-shown`: main reads the address itself, so a mistake
+ * address to send, so a private query added after the question never goes out unasked), the yes was for
+ * another tool or another site (`not-agreed`), its address has a
+ * query string and `agreed.query` is false (`query-not-shown`: main reads the address itself, so a mistake
  * in the chrome never sends a query the user was not told about), its
  * main-frame response came from a private, loopback or otherwise non-public IP address
  * (`private-address`: the webRequest `ip` main recorded for the document; a public name can resolve
@@ -298,13 +299,17 @@ export const COPY_VALUE_MAX_CHARS = 1_000_000;
  * back/forward cache restore, a response main never saw, after Clear Browsing Data) the name check
  * alone decides. Otherwise it opens the URL in a background tab right of the active one.
  *
- * Before the first use of each destination host the palette asks, as an inline step (never a
- * native dialog): `OPEN_IN_CONSENT_MESSAGE`, plus `OPEN_IN_QUERY_NOTE` when the page URL has a
- * query string. **An address with a query string is asked about every time**, whatever was agreed to
- * before: a query can hold a search, a session or a token, so a remembered yes covers addresses without
- * one only. (A user name, a password and the fragment need no question: `pageUrlToSend` never sends
- * them.) Confirming remembers the host in the chrome's own `localStorage`
- * (`OPEN_IN_CONSENT_STORAGE_KEY`, a JSON array of hosts, at most `OPEN_IN_CONSENT_MAX`); it is a
+ * Before the first use of each tool on each site the palette asks, as an inline step (never a
+ * native dialog): `OPEN_IN_CONSENT_MESSAGE`, with `OPEN_IN_REMEMBER_NOTE`, which says what a yes covers from
+ * then on. **A remembered yes covers one tool and one site** (the page's host and port, `openInSite`): not
+ * another tool at the same address (the two page speed tests), nor another site, a subdomain or a parent.
+ * **An address with a query string is asked about every time**, with `OPEN_IN_QUERY_NOTE` instead, whatever
+ * was agreed to before: a query can hold a search, a session or a token. That yes is for this once, so it is
+ * not remembered. (A user name, a password and the fragment need no question: `pageUrlToSend` never sends
+ * them.) The answer is kept in the chrome's own `localStorage`
+ * (`OPEN_IN_CONSENT_STORAGE_KEY`, a JSON array of `OpenInGrant`, at most `OPEN_IN_CONSENT_MAX`: past it the
+ * oldest is asked again). Answers an older frost kept for a whole host (`OPEN_IN_OLD_CONSENT_STORAGE_KEY`) are
+ * dropped: they don't say which tool or site was meant. It is a
  * preference, so Clear Browsing Data (which clears the browse partition) leaves it. Going back
  * (Esc, "Back") returns to the list and sends nothing. The question is about the page it was asked on:
  * when the active tab, its document or its URL changes, the step closes and the palette says why
@@ -407,21 +412,37 @@ export function openInLabel(template: OpenInTemplate): string {
   return `${template.label} — ${new URL(template.origin).host}`;
 }
 
-export const OPEN_IN_CONSENT_STORAGE_KEY = 'frost.command-palette.open-in-hosts' as const;
-export const OPEN_IN_CONSENT_MAX = 32;
+/** What a remembered yes covers: this tool, for pages of this site (`openInSite`). */
+export interface OpenInGrant {
+  readonly tool: OpenInTemplateId;
+  readonly site: string;
+}
+/** The yes a run rests on, as the user gave it: for main to compare. `query`: the question said the query string goes too. */
+export interface OpenInAgreement extends OpenInGrant {
+  readonly query: boolean;
+}
+export const OPEN_IN_CONSENT_STORAGE_KEY = 'frost.command-palette.open-in-grants' as const;
+/** Where an older frost kept its answers, for a whole destination host: removed, never read. */
+export const OPEN_IN_OLD_CONSENT_STORAGE_KEY = 'frost.command-palette.open-in-hosts' as const;
+export const OPEN_IN_CONSENT_MAX = 256;
+/** The longest `OpenInGrant.site`: a host name (253) and its port. */
+export const OPEN_IN_SITE_MAX_CHARS = 260;
 /** The first-use question (`{host}`: the destination host). */
 export const OPEN_IN_CONSENT_MESSAGE = 'frost will send this page’s address to {host}.' as const;
+/** What a yes covers from then on (`{site}`: the page's). Only this question's yes is remembered. */
+export const OPEN_IN_REMEMBER_NOTE = 'frost won’t ask again for this tool on {site}, unless the address has a query string (the part after “?”).' as const;
 export const OPEN_IN_QUERY_NOTE = 'The address includes its query string (the part after “?”), which is sent too.' as const;
 export const OPEN_IN_CONFIRM_LABEL = 'Send and open' as const;
 export const OPEN_IN_BACK_LABEL = 'Back' as const;
 
 /** Why main did not open a tool (`browser.openTool`), and what the status line says. */
-export const OPEN_TOOL_REFUSALS = ['no-page', 'not-public', 'page-changed', 'query-not-shown', 'private-address', 'not-opened'] as const;
+export const OPEN_TOOL_REFUSALS = ['no-page', 'not-public', 'page-changed', 'not-agreed', 'query-not-shown', 'private-address', 'not-opened'] as const;
 export type OpenToolRefusal = (typeof OPEN_TOOL_REFUSALS)[number];
 export const OPEN_TOOL_REFUSAL_MESSAGES: Readonly<Record<OpenToolRefusal, string>> = {
   'no-page': 'Nothing sent: this tab shows no web page',
   'not-public': 'Nothing sent: this page’s address isn’t public',
   'page-changed': 'Nothing sent: the page changed. Try again.',
+  'not-agreed': 'Nothing sent: you haven’t agreed to this tool on this site. Try again.',
   'query-not-shown': 'Nothing sent: the address has a query string you weren’t asked about. Try again.',
   'private-address': 'Nothing sent: this page came from a private network address',
   'not-opened': 'Couldn’t open a tab',

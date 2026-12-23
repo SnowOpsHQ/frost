@@ -5,8 +5,8 @@ import type { EventEmitter } from 'node:events';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { copyValueOf } from '@app/seo-core';
 import { BrowserStateSchema } from '@app/specs/browser.spec';
-import { COPY_VALUE_KEYS, OPEN_IN_TEMPLATES, type OpenInTemplateId } from '@app/specs/command-palette.spec';
-import { openInUrl, pageUrlToSend } from '@app/specs/open-in.spec';
+import { COPY_VALUE_KEYS, OPEN_IN_TEMPLATES, type OpenInAgreement, type OpenInTemplateId } from '@app/specs/command-palette.spec';
+import { openInSite, openInUrl, pageUrlToSend } from '@app/specs/open-in.spec';
 import type { PageRef } from '@app/specs/page-ref.spec';
 import { MAX_TABS } from '@app/specs/tabs.spec';
 import { AUDIT_DEBOUNCE_MS } from '@app/specs/seo-limits.spec';
@@ -71,7 +71,8 @@ function shownPage(): PageRef {
   const tab = state.tabs.find((t) => t.id === state.activeTabId);
   return { tabId: tab?.id ?? 1, documentSeq: tab?.documentSeq ?? 0, url: pageUrlToSend(tab?.url ?? '') ?? 'https://www.example.com/' };
 }
-const openTool = (tool: OpenInTemplateId, page = shownPage(), queryShown = true) => controller.openTool(tool, page, queryShown);
+/** A run after a yes about `page` and its query string, for `tool` on its own site (unless `agreed` says otherwise). */
+const openTool = (tool: OpenInTemplateId, page = shownPage(), agreed: Partial<OpenInAgreement> = {}) => controller.openTool(tool, page, { tool, site: openInSite(page.url), query: true, ...agreed });
 
 describe('command palette (controller)', () => {
   test('palette-shortcut-is-reserved', () => {
@@ -247,6 +248,23 @@ describe('command palette (controller)', () => {
     expect(new URL(views.at(-1)!.contents.loadURL.mock.lastCall![0] as string).href).toBe(openInUrl(OPEN_IN_TEMPLATES.find((t) => t.id === 'archive')!, agreed));
   });
 
+  test('open-tool-refuses-more-than-was-agreed-to', () => {
+    // Agreed to the mobile test for one site: neither its desktop twin (the same address) nor another site is covered.
+    create();
+    loadPage('https://two.example.com/article');
+    const refused = { status: 'refused', reason: 'not-agreed' };
+    for (const [what, agreed] of [
+      ['another tool', { tool: 'mobile-rendering' }],
+      ['another site', { site: 'one.example.com' }],
+      ['the parent site', { site: 'example.com' }],
+      ['another port', { site: 'two.example.com:8080' }],
+    ] as [string, Partial<OpenInAgreement>][]) {
+      expect(openTool('page-speed', shownPage(), agreed), what).toEqual(refused);
+      expect(controller.getState().tabs, what).toHaveLength(1);
+    }
+    expect(openTool('page-speed').status).toBe('opened');
+  });
+
   test('response-recorder-keeps-the-address', () => {
     const recorder = createResponseRecorder();
     const url = 'https://www.example.com/a';
@@ -354,14 +372,14 @@ describe('command palette (controller)', () => {
     const contents = loadPage('https://www.example.com/a?session=abc');
     const tabs = controller.getState().tabs.length;
     // The chrome names the very page shown, so it is no "page changed": only the missing warning stops it.
-    expect(openTool('archive', shownPage(), false)).toEqual({ status: 'refused', reason: 'query-not-shown' });
+    expect(openTool('archive', shownPage(), { query: false })).toEqual({ status: 'refused', reason: 'query-not-shown' });
     expect(controller.getState().tabs).toHaveLength(tabs);
-    expect(openTool('archive', shownPage(), true).status).toBe('opened');
+    expect(openTool('archive', shownPage(), { query: true }).status).toBe('opened');
     // An address without one needs no warning, and one that was shown does no harm.
     commit(contents, 'https://www.example.com/a', 'A');
-    expect(openTool('archive', shownPage(), false).status).toBe('opened');
+    expect(openTool('archive', shownPage(), { query: false }).status).toBe('opened');
     // A bare "?" sends nothing.
     commit(contents, 'https://www.example.com/a?', 'A');
-    expect(openTool('archive', shownPage(), false).status).toBe('opened');
+    expect(openTool('archive', shownPage(), { query: false }).status).toBe('opened');
   });
 });

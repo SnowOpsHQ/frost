@@ -20,6 +20,7 @@ import { resolveAgentPorts, type AgentPorts } from './ports';
 import { createAgent, type AgentElectron } from './index';
 import { cliAvailable, finishPendingCliStops, runCli } from './cli';
 import { createAgentSession } from './session';
+import { skillTabPage } from './tab-page';
 import { createAgentCheckPort, type AgentSessionWithChecks } from './check-port';
 import { createSkillFiles, type SkillFileDialogs, type SkillFilesFs } from './skill-files';
 import { createBrowserPageToolRunner, type PageToolsBrowser, type PageToolsWebContents } from './tools';
@@ -272,11 +273,7 @@ export function createAgentServiceFrom(deps: AgentServiceDeps): AgentSessionWith
     // A skill's `pageUrl` and `pageTitle`: the same source, at send time.
     tabPage: (tabId) => {
       const contents = liveContents(tabId);
-      if (contents === undefined) return null;
-      const url = contents.getURL();
-      const title = contents.getTitle();
-      const documentSeq = deps.browser.getState().tabs.find((tab) => tab.id === tabId)?.documentSeq ?? -1;
-      return { url: url === '' ? null : url, title: title === '' ? null : title, documentSeq };
+      return skillTabPage(tabId, deps.browser.getState().tabs, contents ? { url: contents.getURL(), title: contents.getTitle() } : null);
     },
     skills: userSkills.registry,
     userSkills,

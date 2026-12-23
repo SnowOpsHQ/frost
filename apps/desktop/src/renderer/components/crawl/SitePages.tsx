@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 // Type-only from the Zod spec (its schemas must stay out of this bundle: strict Trusted Types).
-import type { CrawlPageFilter, CrawlPagesAnswer } from '@app/specs/site-crawl.schema';
+import type { CrawlPageFilter, CrawlPageListRow, CrawlPagesAnswer, CrawlPagesSummary } from '@app/specs/site-crawl.schema';
 import {
   CRAWL_INDEXABLE_FILTERS,
   CRAWL_LIMITS,
@@ -15,187 +15,265 @@ import {
   type CrawlPageSort,
   type CrawlStatusClass,
 } from '@app/specs/site-crawl.spec';
-import { CRAWL_PAGE_COLUMNS, DEFAULT_PAGES_QUERY, csvAnswerText, findingTitle, openTargetOf, pageFlagsText, pagesQueryWith, pagingOf, robotsText, type CrawlPagesQuery } from '../../crawl-view';
+import { CRAWL_PAGE_COLUMNS, DEFAULT_PAGES_QUERY, findingTitle, openTargetOf, pageFindings, pageFlagsText, pageLabel, pageOutcomeText, pagesQueryWith, pagingOf, robotsSummary, robotsText, statusClassOf, statusCounts, type CrawlPagesQuery } from '../../crawl-view';
+import { ChevronIcon, OpenTabIcon } from '../../icons';
+import { Chip, ChipGroup } from '../Chips';
+import { StatusMark } from '../StatusMark';
 import { crawlActions } from './crawl-actions';
 
 // The crawl sheet's Pages view (Phase 12 Task 7, SL-096; acceptance `site-crawl.feature.md`, Pages and
 // Site structure: Pages): one run's pages, a page at a time (`crawl.pages`, at most
 // `CRAWL_PAGES_LIMITS.maxPageSize` rows), filtered and sorted in main's SQL; never a full list here. The
-// score column is `CRAWL_SCORE_LABEL`; a page whose links were cut or that looks client-rendered is marked;
-// each page opens in the active tab through the address bar's path ("Open in tab"). Export CSV asks main
-// to write the filtered pages where the user picks. Page text is React text in a `<bdi>`; links are not
-// clickable (only "Open in tab" opens one).
+// status chips count the whole run (main's `summary`). A page holds its path, title, marks and findings by
+// name; the score column is `CRAWL_SCORE_LABEL`; each page opens in the active tab through the address
+// bar's path ("Open in tab"). robots.txt is one line under the table when the run's pages agree. Page text
+// is React text in a `<bdi>`; links are not clickable (only "Open in tab" opens one).
 
 const STATUS_LABELS: Readonly<Record<CrawlStatusClass, string>> = { '2xx': '2xx', '3xx': '3xx', '4xx': '4xx', '5xx': '5xx', none: 'No answer' };
 const INDEXABLE_LABELS: Readonly<Record<CrawlIndexableFilter, string>> = { yes: 'Yes', no: 'No', unknown: 'Not judged' };
 const ANY = '';
+/** The findings a row names before it folds the rest. */
+const FINDINGS_SHOWN = 5;
 
 const yesNo = (value: boolean | null): string => (value === null ? '—' : value ? 'Yes' : 'No');
 const numberOr = (value: number | null): string => (value === null ? '—' : String(value));
 
-export function SitePages({ runId, refreshKey, onOpenUrl }: { readonly runId: string; readonly refreshKey: string; readonly onOpenUrl: (url: string) => void }) {
+export interface CrawlPagesState {
+  readonly query: CrawlPagesQuery;
+  readonly setQuery: Dispatch<SetStateAction<CrawlPagesQuery>>;
+  /** Main's last answer, and the query it answers. */
+  readonly answer: CrawlPagesAnswer | null | 'loading';
+  readonly answered: CrawlPagesQuery | null;
+  /** The run's counts as last answered. */
+  readonly summary: CrawlPagesSummary | null;
+  /** The last read failed: `summary` is an earlier one's. */
+  readonly stale: boolean;
+}
+
+/** One run's pages as asked for, read again when the query or `refreshKey` moves (`null`: nothing read yet). */
+export function useCrawlPages(runId: string, refreshKey: string | null): CrawlPagesState {
   const [query, setQuery] = useState<CrawlPagesQuery>(DEFAULT_PAGES_QUERY);
-  const [answer, setAnswer] = useState<CrawlPagesAnswer | null | 'loading'>('loading');
-  const [note, setNote] = useState<string | null>(null);
-  const [exporting, setExporting] = useState(false);
-  // Another run starts from the first page, unfiltered.
-  useEffect(() => setQuery(DEFAULT_PAGES_QUERY), [runId]);
+  const [{ answer, answered }, setAnswer] = useState<Pick<CrawlPagesState, 'answer' | 'answered'>>({ answer: 'loading', answered: null });
+  const summary = useRef<CrawlPagesSummary | null>(null);
   useEffect(() => {
+    if (refreshKey === null) return;
     let live = true;
     void crawlActions.pages({ runId, ...query }).then((next) => {
-      if (live) setAnswer(next);
+      if (live) setAnswer({ answer: next, answered: query });
     });
     return () => {
       live = false;
     };
   }, [runId, query, refreshKey]);
+  const failed = answer === null || (answer !== 'loading' && answer.status !== 'ok');
+  if (answer !== null && answer !== 'loading' && answer.status === 'ok') summary.current = answer.summary;
+  return { query, setQuery, answer, answered, summary: summary.current, stale: failed && summary.current !== null };
+}
 
+function Findings({ row }: { readonly row: CrawlPageListRow }) {
+  const findings = pageFindings(row);
+  if (findings.length === 0) return null;
+  const list = (items: typeof findings) => (
+    <ul className="crawl-findings" data-testid="crawl-page-findings">
+      {items.map((finding) => (
+        <li key={finding.id}>
+          <StatusMark status={finding.severity} />
+          <span>
+            <span className="visually-hidden">{finding.word}: </span>
+            {finding.title}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+  const rest = findings.slice(FINDINGS_SHOWN);
+  return (
+    <>
+      {list(findings.slice(0, FINDINGS_SHOWN))}
+      {rest.length > 0 ? (
+        <details className="crawl-findings-more">
+          <summary>{rest.length} more</summary>
+          {list(rest)}
+        </details>
+      ) : null}
+    </>
+  );
+}
+
+function PageRow({ row, startUrl, robots, onOpenUrl }: { readonly row: CrawlPageListRow; readonly startUrl: string; /** The run's pages disagree on robots.txt: this one says its own. */ readonly robots: boolean; readonly onOpenUrl: (url: string) => void }) {
+  const target = openTargetOf(row);
+  const flags = pageFlagsText(row);
+  const outcome = pageOutcomeText(row);
+  const label = pageLabel(row.url, startUrl);
+  return (
+    <tr data-testid="crawl-page">
+      <th scope="row">
+        <div className="crawl-page-name">
+          <bdi className="crawl-url" dir="auto" title={row.url}>
+            {label}
+          </bdi>
+          {target !== null ? (
+            <button type="button" className="tool" data-testid="crawl-open-in-tab" aria-label={`${CRAWL_VIEW_TEXT.openInTab}: ${label}`} title={CRAWL_VIEW_TEXT.openInTab} onClick={() => onOpenUrl(target)}>
+              <OpenTabIcon />
+            </button>
+          ) : null}
+        </div>
+        {row.title !== null ? (
+          <bdi className="crawl-page-title" dir="auto" title={row.title}>
+            {row.title}
+          </bdi>
+        ) : null}
+        {outcome !== null ? <span className="crawl-page-title">{outcome}</span> : null}
+        {flags.length > 0 ? (
+          <span className="crawl-page-title" data-testid="crawl-page-flags">
+            {flags.join('; ')}
+          </span>
+        ) : null}
+        {robots && (row.robotsCrawl !== 'allowed' || row.robotsGooglebot !== 'allowed') ? (
+          <span className="crawl-page-title" data-testid="crawl-page-robots">
+            {robotsText(row)}
+          </span>
+        ) : null}
+        <Findings row={row} />
+      </th>
+      <td>
+        {row.status === null ? (
+          '—'
+        ) : (
+          <span className="crawl-answer" data-class={statusClassOf(row.status) ?? undefined}>
+            {row.status}
+          </span>
+        )}
+      </td>
+      <td>{yesNo(row.indexable)}</td>
+      <td className="crawl-number">{numberOr(row.score)}</td>
+      <td className="crawl-number">{row.findings.length}</td>
+      <td className="crawl-number">{numberOr(row.wordCount)}</td>
+      <td className="crawl-number">{row.inlinks}</td>
+      <td className="crawl-number">{row.depth}</td>
+    </tr>
+  );
+}
+
+const NUMBER_COLUMNS: ReadonlySet<string> = new Set(['score', 'findings', 'words', 'inlinks', 'depth']);
+
+export function SitePages({ pages, startUrl, onOpenUrl }: { readonly pages: CrawlPagesState; /** The run's: its origin's pages are named by their path. */ readonly startUrl: string; readonly onOpenUrl: (url: string) => void }) {
+  const { query, setQuery, answered, summary } = pages;
   const filter = (change: { readonly [K in keyof CrawlPageFilter]?: CrawlPageFilter[K] | undefined }) => setQuery((was) => pagesQueryWith(was, { filter: change }));
-  const exportCsv = async () => {
-    if (exporting) return;
-    setExporting(true);
-    setNote(null);
-    const result = await crawlActions.exportCsv({ runId, filter: query.filter, sort: query.sort, direction: query.direction });
-    setExporting(false);
-    setNote(csvAnswerText(result));
-  };
-  const total = answer !== null && answer !== 'loading' && answer.status === 'ok' ? answer.total : 0;
+  const { status, indexable, finding, depth, linksCut } = query.filter;
+  const counts = statusCounts(summary?.statuses ?? []);
+  /** A chip's count, once the run's have been read. */
+  const countOf = (pages: number) => (summary === null ? {} : { count: String(pages) });
+  const robots = robotsSummary(summary?.robots ?? []);
+  // Asked again another way: the last answer's rows keep their room, unseen, until its own come (so the
+  // sheet does not jump, and Next keeps its place and focus). A failure is not kept.
+  const pending = answered !== query;
+  const answer = pending && (pages.answer === null || (pages.answer !== 'loading' && pages.answer.status !== 'ok')) ? 'loading' : pages.answer;
+  const total = answer !== null && answer !== 'loading' && answer.status === 'ok' && (!pending || answered?.filter === query.filter) ? answer.total : 0;
   const paging = pagingOf(query, total);
 
   return (
     <section className="crawl-pages" aria-label={CRAWL_VIEW_TEXT.pagesTab}>
       <div className="crawl-toolbar" role="group" aria-label="Filter and sort pages">
-        <label className="crawl-field">
-          <span>{CRAWL_PAGE_FILTER_LABELS.status}</span>
-          <select className="crawl-select" data-testid="crawl-filter-status" value={query.filter.status ?? ANY} onChange={(event) => filter({ status: (event.target.value || undefined) as CrawlStatusClass | undefined })}>
-            <option value={ANY}>Any</option>
-            {CRAWL_STATUS_CLASSES.map((value) => (
-              <option key={value} value={value}>
-                {STATUS_LABELS[value]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="crawl-field">
-          <span>{CRAWL_PAGE_FILTER_LABELS.indexable}</span>
-          <select className="crawl-select" data-testid="crawl-filter-indexable" value={query.filter.indexable ?? ANY} onChange={(event) => filter({ indexable: (event.target.value || undefined) as CrawlIndexableFilter | undefined })}>
-            <option value={ANY}>Any</option>
-            {CRAWL_INDEXABLE_FILTERS.map((value) => (
-              <option key={value} value={value}>
-                {INDEXABLE_LABELS[value]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="crawl-field">
-          <span>{CRAWL_PAGE_FILTER_LABELS.finding}</span>
-          <select className="crawl-select crawl-select-wide" data-testid="crawl-filter-finding" value={query.filter.finding ?? ANY} onChange={(event) => filter({ finding: (event.target.value || undefined) as CrawlPageFilter['finding'] })}>
-            <option value={ANY}>Any</option>
-            {CRAWL_RULE_IDS.map((id) => (
-              <option key={id} value={id}>
-                {findingTitle(id)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="crawl-field">
-          <span>{CRAWL_PAGE_FILTER_LABELS.depth}</span>
-          <select className="crawl-select" data-testid="crawl-filter-depth" value={query.filter.depth === undefined ? ANY : String(query.filter.depth)} onChange={(event) => filter({ depth: event.target.value === ANY ? undefined : Number(event.target.value) })}>
-            <option value={ANY}>Any</option>
-            {Array.from({ length: CRAWL_LIMITS.maxDepth + 1 }, (_, depth) => (
-              <option key={depth} value={String(depth)}>
-                {depth}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="crawl-check">
-          <input type="checkbox" data-testid="crawl-filter-links-cut" checked={query.filter.linksCut === true} onChange={(event) => filter({ linksCut: event.target.checked ? true : undefined })} />
-          <span>{CRAWL_PAGE_FILTER_LABELS.linksCut}</span>
-        </label>
-        <label className="crawl-field">
-          <span>Sort</span>
-          <select className="crawl-select" data-testid="crawl-sort" value={query.sort} onChange={(event) => setQuery((was) => pagesQueryWith(was, { sort: event.target.value as CrawlPageSort }))}>
+        <ChipGroup label={CRAWL_PAGE_FILTER_LABELS.status}>
+          <Chip pressed={status === undefined} {...countOf(counts.total)} data-testid="crawl-filter-status" data-status="all" onClick={() => filter({ status: undefined })}>
+            All
+          </Chip>
+          {CRAWL_STATUS_CLASSES.filter((value) => counts.classes.has(value) || status === value).map((value) => (
+            <Chip key={value} pressed={status === value} {...countOf(counts.classes.get(value) ?? 0)} data-testid="crawl-filter-status" data-status={value} onClick={() => filter({ status: value })}>
+              {STATUS_LABELS[value]}
+            </Chip>
+          ))}
+        </ChipGroup>
+        <select className="crawl-chip-select" data-testid="crawl-filter-finding" aria-label={CRAWL_PAGE_FILTER_LABELS.finding} data-set={finding !== undefined} value={finding ?? ANY} onChange={(event) => filter({ finding: (event.target.value || undefined) as CrawlPageFilter['finding'] })}>
+          <option value={ANY}>Finding: any</option>
+          {CRAWL_RULE_IDS.map((id) => (
+            <option key={id} value={id}>
+              {findingTitle(id)}
+            </option>
+          ))}
+        </select>
+        <select className="crawl-chip-select" data-testid="crawl-filter-indexable" aria-label={CRAWL_PAGE_FILTER_LABELS.indexable} data-set={indexable !== undefined} value={indexable ?? ANY} onChange={(event) => filter({ indexable: (event.target.value || undefined) as CrawlIndexableFilter | undefined })}>
+          <option value={ANY}>Indexable: any</option>
+          {CRAWL_INDEXABLE_FILTERS.map((value) => (
+            <option key={value} value={value}>
+              Indexable: {INDEXABLE_LABELS[value]}
+            </option>
+          ))}
+        </select>
+        <select className="crawl-chip-select" data-testid="crawl-filter-depth" aria-label={CRAWL_PAGE_FILTER_LABELS.depth} data-set={depth !== undefined} value={depth === undefined ? ANY : String(depth)} onChange={(event) => filter({ depth: event.target.value === ANY ? undefined : Number(event.target.value) })}>
+          <option value={ANY}>Depth: any</option>
+          {Array.from({ length: CRAWL_LIMITS.maxDepth + 1 }, (_, value) => (
+            <option key={value} value={String(value)}>
+              Depth: {value}
+            </option>
+          ))}
+        </select>
+        <Chip pressed={linksCut === true} data-testid="crawl-filter-links-cut" onClick={() => filter({ linksCut: linksCut === true ? undefined : true })}>
+          {CRAWL_PAGE_FILTER_LABELS.linksCut}
+        </Chip>
+        <span className="crawl-sort">
+          <select className="crawl-chip-select" data-testid="crawl-sort" aria-label="Sort" value={query.sort} onChange={(event) => setQuery((was) => pagesQueryWith(was, { sort: event.target.value as CrawlPageSort }))}>
             {CRAWL_PAGE_SORTS.map((sort) => (
               <option key={sort} value={sort}>
                 {CRAWL_PAGE_SORT_LABELS[sort]}
               </option>
             ))}
           </select>
-        </label>
-        <button type="button" className="panel-button" data-testid="crawl-sort-direction" aria-label={query.direction === 'asc' ? 'Ascending; sort descending' : 'Descending; sort ascending'} onClick={() => setQuery((was) => pagesQueryWith(was, { direction: was.direction === 'asc' ? 'desc' : 'asc' }))}>
-          <span>{query.direction === 'asc' ? 'Ascending' : 'Descending'}</span>
-        </button>
-        <span className="crawl-gap" />
-        <button type="button" className="panel-button" data-testid="crawl-export" aria-disabled={exporting || undefined} onClick={() => void exportCsv()}>
-          <span>{CRAWL_VIEW_TEXT.exportCsv}</span>
-        </button>
+          <button type="button" className="tool" data-testid="crawl-sort-direction" data-direction={query.direction} aria-label={query.direction === 'asc' ? 'Ascending; sort descending' : 'Descending; sort ascending'} title={query.direction === 'asc' ? 'Ascending' : 'Descending'} onClick={() => setQuery((was) => pagesQueryWith(was, { direction: was.direction === 'asc' ? 'desc' : 'asc' }))}>
+            <ChevronIcon />
+          </button>
+        </span>
       </div>
-      <p className="crawl-note" role="status" data-testid="crawl-pages-note">
-        {note}
-      </p>
       {answer === 'loading' ? <p className="crawl-note">Loading pages…</p> : null}
       {answer === null ? <p className="crawl-note">{CRAWL_REFUSAL_TEXT['store-failed']}</p> : null}
       {answer !== null && answer !== 'loading' && answer.status === 'refused' ? <p className="crawl-note">{CRAWL_REFUSAL_TEXT[answer.reason]}</p> : null}
       {answer !== null && answer !== 'loading' && answer.status === 'ok' ? (
         <>
-          <div className="crawl-table-wrap" data-testid="crawl-pages">
+          <div className="crawl-table-wrap" data-testid="crawl-pages" data-pending={pending || undefined} aria-busy={pending}>
+            {pending ? <p className="crawl-note crawl-pending">Loading pages…</p> : null}
             <table className="crawl-table">
               <thead>
                 <tr>
                   {CRAWL_PAGE_COLUMNS.map((column) => (
-                    <th key={column.id} scope="col">
-                      {column.label}
+                    <th key={column.id} scope="col" className={NUMBER_COLUMNS.has(column.id) ? 'crawl-number' : undefined} data-column={column.id} title={column.short === undefined ? undefined : column.label}>
+                      {column.short === undefined ? (
+                        column.label
+                      ) : (
+                        <>
+                          <span aria-hidden="true">{column.short}</span>
+                          <span className="visually-hidden">{column.label}</span>
+                        </>
+                      )}
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {answer.rows.map((row) => {
-                  const target = openTargetOf(row);
-                  const flags = pageFlagsText(row);
-                  return (
-                    <tr key={row.url} data-testid="crawl-page">
-                      <th scope="row" className="crawl-url-cell">
-                        <bdi className="crawl-url" dir="auto" title={row.url}>
-                          {row.url}
-                        </bdi>
-                        {row.title !== null ? (
-                          <bdi className="crawl-page-title" dir="auto" title={row.title}>
-                            {row.title}
-                          </bdi>
-                        ) : null}
-                        {target !== null ? (
-                          <button type="button" className="crawl-link-button" data-testid="crawl-open-in-tab" onClick={() => onOpenUrl(target)}>
-                            {CRAWL_VIEW_TEXT.openInTab}
-                          </button>
-                        ) : null}
-                      </th>
-                      <td title={row.outcome}>{row.status === null ? row.outcome : row.status}</td>
-                      <td>{yesNo(row.indexable)}</td>
-                      <td>{row.depth}</td>
-                      <td>{row.inlinks}</td>
-                      <td>{numberOr(row.wordCount)}</td>
-                      <td data-testid="crawl-page-robots">{robotsText(row)}</td>
-                      <td>{numberOr(row.score)}</td>
-                      <td title={row.findings.map((finding) => findingTitle(finding.id)).join('\n')}>{row.findings.length}</td>
-                      <td data-testid="crawl-page-flags">{flags.join('; ')}</td>
-                    </tr>
-                  );
-                })}
+                {answer.rows.map((row) => (
+                  <PageRow key={row.url} row={row} startUrl={startUrl} robots={robots.split} onOpenUrl={onOpenUrl} />
+                ))}
               </tbody>
             </table>
           </div>
           <div className="crawl-paging">
-            <button type="button" className="panel-button" data-testid="crawl-prev" disabled={paging.prev === null} onClick={() => paging.prev !== null && setQuery((was) => pagesQueryWith(was, { offset: paging.prev! }))}>
-              <span>Previous</span>
-            </button>
-            <span className="crawl-note" data-testid="crawl-range">
-              {paging.text}
+            <p className="crawl-note" data-testid="crawl-robots">
+              {robots.text}
+            </p>
+            {/* At an end the button stays focusable: pressing it may have got there. */}
+            {paging.prev !== null || paging.next !== null ? (
+              <button type="button" className="panel-button" data-testid="crawl-prev" aria-disabled={paging.prev === null || undefined} onClick={() => paging.prev !== null && setQuery((was) => pagesQueryWith(was, { offset: paging.prev! }))}>
+                <span>Previous</span>
+              </button>
+            ) : null}
+            <span className="crawl-note crawl-range" data-testid="crawl-range">
+              {pending ? 'Loading pages…' : paging.text}
             </span>
-            <button type="button" className="panel-button" data-testid="crawl-next" disabled={paging.next === null} onClick={() => paging.next !== null && setQuery((was) => pagesQueryWith(was, { offset: paging.next! }))}>
-              <span>Next</span>
-            </button>
+            {paging.prev !== null || paging.next !== null ? (
+              <button type="button" className="panel-button" data-testid="crawl-next" aria-disabled={paging.next === null || undefined} onClick={() => paging.next !== null && setQuery((was) => pagesQueryWith(was, { offset: paging.next! }))}>
+                <span>Next</span>
+              </button>
+            ) : null}
           </div>
         </>
       ) : null}

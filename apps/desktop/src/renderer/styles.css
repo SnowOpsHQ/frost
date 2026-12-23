@@ -2609,7 +2609,7 @@ input {
 }
 
 /* The state checks sit in :where(), so a hover adds no weight over the focus rule below. */
-.seo-toggle:hover:where(:not(:disabled, [aria-pressed='true'])),
+.seo-toggle:hover:where(:not(:disabled, [aria-disabled='true'], [aria-pressed='true'])),
 .seo-action:hover:where(:not(:disabled, [aria-pressed='true'])) {
   box-shadow:
     inset 0 0 0 var(--h-chip) var(--bg-hover),
@@ -2626,8 +2626,10 @@ input {
   color: currentColor;
 }
 
-/* Disabled: the token sheet's disabled control, --text-faint on --bg-subtle with no shadow (it faded). */
+/* Disabled (aria-disabled: still focusable): the token sheet's disabled control, --text-faint on
+   --bg-subtle with no shadow (it faded). */
 .seo-toggle:disabled,
+.seo-toggle[aria-disabled='true'],
 .seo-action:disabled {
   background: var(--bg-subtle);
   box-shadow: none;
@@ -2636,6 +2638,7 @@ input {
 }
 
 .seo-toggle:disabled .icon,
+.seo-toggle[aria-disabled='true'] .icon,
 .seo-action:disabled .icon {
   color: currentColor;
 }
@@ -2833,6 +2836,7 @@ input {
   }
 
   .seo-toggle:disabled,
+  .seo-toggle[aria-disabled='true'],
   .seo-action:disabled,
   .seo-segment:disabled,
   .seo-chip-button:disabled {
@@ -10074,25 +10078,51 @@ input {
   flex-direction: column;
   gap: var(--space-3);
   width: min(1200px, 100%);
+  min-width: 0;
   min-height: 0;
+  container: shot-editor / inline-size;
   padding: var(--space-5) var(--space-5) var(--space-6);
 }
 
 .shot-editor-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-4);
 }
 
 .shot-editor-title {
+  flex: none;
   margin: 0;
   font: var(--text-heading);
 }
 
-.shot-editor-hint {
-  flex: 1 1 auto;
+/* One line for the hint and, in its place, what the editor has to say. */
+.shot-editor-line {
+  flex: 1 1 0;
+  min-width: 0;
   color: var(--text-muted);
   font: var(--text-small);
+}
+
+.shot-editor-save {
+  flex: none;
+}
+
+/* Beside an open dock in a small window: the line goes under the title, Save and Close. */
+@container shot-editor (width < 480px) {
+  .shot-editor-head {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .shot-editor-title {
+    flex: 1 1 0;
+  }
+
+  .shot-editor-line {
+    flex-basis: 100%;
+    order: 1;
+  }
 }
 
 .shot-editor-tools {
@@ -10103,7 +10133,7 @@ input {
 }
 
 .shot-editor-tool-group {
-  width: 260px;
+  width: min(260px, 100%);
 }
 
 .shot-editor-swatches {
@@ -10187,22 +10217,39 @@ input {
 }
 
 .shot-editor-status {
-  min-height: 1.4em;
   margin: 0;
 }
 
+/* The rest of the sheet: the whole screenshot fits in it (its size container), so the sheet does not
+   scroll unless the window is too short for the least height here. */
 .shot-editor-stage {
-  min-height: 0;
+  display: grid;
+  flex: 1 1 0;
+  place-items: center;
+  min-height: 160px;
+  border-radius: var(--r-md);
+  background: var(--bg-subtle);
+  container-type: size;
+}
+
+/* A very tall screenshot fits the width, and this area scrolls. */
+.shot-editor-stage[data-fit='width'] {
+  overflow: auto;
 }
 
 .shot-editor-canvas {
   display: block;
-  max-width: 100%;
-  height: auto;
-  border: 1px solid var(--divider);
+  max-width: calc(100cqw - 2 * var(--space-5));
+  max-height: calc(100cqh - 2 * var(--space-5));
   border-radius: var(--r-sm);
+  box-shadow: var(--e-ring);
   cursor: crosshair;
   touch-action: none;
+}
+
+.shot-editor-stage[data-fit='width'] > .shot-editor-canvas {
+  max-height: none;
+  margin-block: var(--space-5);
 }
 
 @media (forced-colors: active) {

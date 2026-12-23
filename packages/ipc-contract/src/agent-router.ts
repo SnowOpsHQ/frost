@@ -298,7 +298,10 @@ export const agentRouter = router({
     .input(AgentSendInputSchema)
     .mutation(async ({ ctx, input }): Promise<AgentSendResult> => {
       // A skill tells the model its page's address and title: only the page the user saw. The session asks again after its waits.
-      if ('skillId' in input && input.page !== null && !tabShows(ctx, input.page)) return 'page-changed';
+      if ('skillId' in input && input.page !== null && !tabShows(ctx, input.page)) {
+        ctx.agent.pageChanged();
+        return 'page-changed';
+      }
       // A skill run carries only the fields its schema allows, copied one by one.
       const message: string | AgentSkillRequest =
         'skillId' in input

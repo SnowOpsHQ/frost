@@ -1,7 +1,7 @@
 import type { FloatingService } from './floating-service';
 import type { LinkFilter, SeoAuditResponse, SpeedResponse } from '@app/seo-core';
 import type { BrowserState, PageBounds, PopupRenderMenuInput, PopupRenderMenuResult } from '@app/specs/browser.spec';
-import type { CopyValueKey, OpenInTemplateId, OpenToolResult } from '@app/specs/command-palette.spec';
+import type { CopyValueKey, OpenInAgreement, OpenInTemplateId, OpenToolResult } from '@app/specs/command-palette.spec';
 import type { PageRef } from '@app/specs/page-ref.spec';
 import type { PageCommand } from '@app/specs/page-commands.spec';
 import type { FloatingEntry } from '@app/specs/floating-view.spec';
@@ -96,11 +96,11 @@ export interface BrowserService {
   /**
    * Opens "Open in" tool `tool` for the active tab (`command-palette.spec.ts`, `OPEN_IN_TEMPLATES`):
    * the URL is built here from the table and the tab's own URL; refused (`OPEN_TOOL_REFUSALS`) for no
-   * web page, a non-public name, a page other than `page` (the one the user agreed to send), an address with a query string when `queryShown` is
-   * false (the user was not told that it goes too), a document whose recorded response address is not public, or no tab.
+   * web page, a non-public name, a page other than `page` (the one the user agreed to send), a yes for another tool
+   * or site, a query string the user was not told about (`agreed`), a document whose recorded response address is not public, or no tab.
    * Optional so other services' fakes need not grow; without it the procedure fails closed.
    */
-  openTool?(tool: OpenInTemplateId, page: PageRef, queryShown: boolean): OpenToolResult;
+  openTool?(tool: OpenInTemplateId, page: PageRef, agreed: OpenInAgreement): OpenToolResult;
   /**
    * Sets the tab's render profile (`render-profile.feature.md`): its own, or with `pin: true` the pin
    * of the site it shows (`false` also removes that site's pin; left out, the site's pin stays); the

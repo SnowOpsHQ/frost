@@ -113,6 +113,10 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 
 ## Runs (`apps/desktop/src/main/seo/__tests__/checks.test.ts`)
 - `checks-need-active-ready-tab` — no run without the active tab's ready audit of its URL.
+- `checks-need-the-audit-of-this-document` — after a reload of the same address the last document's audit starts no
+  check (its links, sitemap canonical and alternates may differ); nor does an audit that names no document.
+- `checks-tab-as-main-reads-it` — `checksTabOf`: no tab for an empty or closed one; a loading page's audit is
+  pending and a crashed one's unavailable, so neither starts a check.
 - `link-run-streams-results` — results arrive in link order; the state's version wakes `watch`.
 - `link-run-robots-blocked` — disallowed same-origin links are `blocked` and not fetched.
 - `link-run-cached` — a later document's run reuses definite answers, per URL and user agent;
@@ -146,6 +150,8 @@ Phase 2.5 Task 7; review focus `link-checks-are-bounded`. Each line maps to one 
 - `checks-watch-long-polls` — answers at once when newer, else on the next push.
 
 ## Panels and palette (`apps/desktop/src/renderer/__tests__/checks-view.test.ts`, `checks-palette.test.ts`)
+- `checks-start-waits-for-this-documents-audit` (`checks-start.test.ts`) — until the sheet has the audit of the document
+  the tab shows, each start button is `aria-disabled` (it keeps focus), says why and does nothing.
 - `checks-view-labels` — status chips, tones and run summaries.
 - `checks-view-result-index` — a row finds its result by target.
 - `palette-checks-actions` — Check links / sitemaps / hreflang open their panel and start; Stop only while running.

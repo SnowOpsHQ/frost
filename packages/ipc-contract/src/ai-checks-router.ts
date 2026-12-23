@@ -62,6 +62,6 @@ export const aiChecksRouter = router({
     .mutation(async ({ ctx, input }) => {
       // Asked again by the service once it has waited for its store.
       const still = () => onPage(ctx, input.page);
-      return still() && (await ctx.aiChecks.checkNow(input.page.tabId, input.again === true, still)) === true;
+      return still() && (await ctx.aiChecks.checkNow(input.page, input.again === true, still)) === true;
     }),
 });

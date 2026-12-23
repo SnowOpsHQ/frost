@@ -20,7 +20,7 @@ const RUN = '01900000-0000-7000-8000-0000000000a1';
 const SETTINGS = { startUrl: 'https://example.com/', scope: 'host', include: [], exclude: [], maxPages: 500, intervalMs: 1_000, sitemaps: true };
 
 const STATUS: CrawlStatusView = { available: false, activeRunId: null, runs: [] };
-const PAGES: CrawlPagesAnswer = { status: 'ok', total: 0, offset: 0, rows: [] };
+const PAGES: CrawlPagesAnswer = { status: 'ok', summary: { statuses: [], robots: [] }, total: 0, offset: 0, rows: [] };
 const STRUCTURE: CrawlStructureAnswer = { status: 'ok', tree: { prefix: null, nodes: [], more: 0 }, depths: [], orphans: { urls: [], total: 0 } };
 
 function fakeService(overrides: Partial<CrawlIpcService> = {}) {

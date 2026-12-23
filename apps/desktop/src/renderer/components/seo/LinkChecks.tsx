@@ -1,6 +1,7 @@
+import type { ReactNode } from 'react';
 import type { Finding } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
-import { CHECKS_VISIBILITY_NOTICE, LINK_STATUS_KINDS, LINK_STATUS_LABELS, type LinkCheckResult, type LinkRunState } from '@app/specs/seo-checks.spec';
+import { CHECKS_VISIBILITY_NOTICE, CHECKS_WAIT_FOR_AUDIT, LINK_STATUS_KINDS, LINK_STATUS_LABELS, type LinkCheckResult, type LinkRunState } from '@app/specs/seo-checks.spec';
 import { pageRefOf } from '@app/specs/page-ref.spec';
 import { checksPaletteSources } from '../../checks-palette';
 import { knownChecks, linkKindCounts, linkStatusText, linkTone, runSummary } from '../../checks-view';
@@ -27,6 +28,18 @@ export function ChecksNotice({ testId }: { readonly testId: string }) {
   );
 }
 
+/**
+ * A check's start button. Until the sheet has the audit of the document the tab shows (`audited`), it does
+ * nothing and says why; `aria-disabled`, not `disabled`, so a reload never takes the focus off it.
+ */
+export function StartCheck({ audited, onStart, testId, children }: { readonly audited: boolean; readonly onStart: () => void; readonly testId: string; readonly children: ReactNode }) {
+  return (
+    <button type="button" className="seo-toggle seo-checks-start" data-testid={testId} aria-disabled={audited ? undefined : 'true'} title={audited ? undefined : CHECKS_WAIT_FOR_AUDIT} onClick={() => audited && onStart()}>
+      {children}
+    </button>
+  );
+}
+
 /** A link row's status chip (nothing until its result is in). */
 export function LinkStatusChip({ result, pending }: { readonly result: LinkCheckResult | undefined; readonly pending: boolean }) {
   if (!result) return pending ? <span className="seo-flag-chip seo-link-status" data-testid="seo-link-status" data-status="pending" data-tone="muted">Checking…</span> : null;
@@ -37,7 +50,7 @@ export function LinkStatusChip({ result, pending }: { readonly result: LinkCheck
   );
 }
 
-export function LinkChecks({ tab, run, findings, brokenOnly, onBrokenOnly }: { readonly findings: readonly Finding[]; readonly tab: TabState; readonly run: LinkRunState; readonly brokenOnly: boolean; readonly onBrokenOnly: (on: boolean) => void }) {
+export function LinkChecks({ tab, audited, run, findings, brokenOnly, onBrokenOnly }: { readonly findings: readonly Finding[]; readonly tab: TabState; readonly audited: boolean; readonly run: LinkRunState; readonly brokenOnly: boolean; readonly onBrokenOnly: (on: boolean) => void }) {
   const running = run.status === 'running';
   const counts = linkKindCounts(run);
   const checked = run.status !== 'idle';
@@ -59,10 +72,10 @@ export function LinkChecks({ tab, run, findings, brokenOnly, onBrokenOnly }: { r
             <span>Stop</span>
           </button>
         ) : (
-          <button type="button" className="seo-toggle seo-checks-start" data-testid="seo-link-checks-start" onClick={() => void checksActions.checkLinks(pageRefOf(tab))}>
+          <StartCheck audited={audited} onStart={() => void checksActions.checkLinks(pageRefOf(tab))} testId="seo-link-checks-start">
             <LinksIcon />
             <span>{checked ? 'Check again' : 'Check links'}</span>
-          </button>
+          </StartCheck>
         )}
         {checked ? (
           <button type="button" className="seo-toggle" data-testid="seo-links-broken-only" aria-pressed={brokenOnly} disabled={counts.broken === 0 && !brokenOnly} onClick={() => onBrokenOnly(!brokenOnly)}>

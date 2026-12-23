@@ -61,6 +61,13 @@ named test.
 - `only-public-hosts` — a private, loopback or local page is `not-public` and nothing is read or sent.
 - `waits-for-chat-turn` — while a chat turn runs a check is `busy-chat` and nothing is posted; when the
   last chat ends it runs.
+- `page-send-waits-then-compares-again` — "Check this page" is about the document it was asked on (`PageRef`), however
+  long it waits (served HTML, a chat, another check, the runtime): once the tab shows another document, the same address
+  reloaded too, nothing is sent and the page reads `idle`. The served HTML is read again right before it is sent.
+- `a-check-of-the-last-document-is-not-this-ones` — asked while the check of the document before runs, a page is
+  `queued`, not told it is being checked.
+- `check-page-of-a-tab` — `aiCheckPageOf`, as main calls it: no page for an empty or closed tab; an audit counts only
+  for the document it read.
 - `one-at-a-time-and-hourly-cap` — a second page waits until the first check ends; after
   `maxAutomaticPerHour` automatic checks in an hour the next is `rate`, until the window moves on;
   "Check this page" still runs past the cap, but not when the mode is `off` or the guard skips.

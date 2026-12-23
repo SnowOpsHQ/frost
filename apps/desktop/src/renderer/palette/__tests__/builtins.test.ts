@@ -9,6 +9,8 @@ import {
   FEATURE_PANEL_JUMPS,
   OPEN_IN_CONSENT_MESSAGE,
   OPEN_IN_QUERY_NOTE,
+  OPEN_IN_REMEMBER_NOTE,
+  type OpenInAgreement,
   OPEN_IN_TEMPLATES,
   OPEN_TOOL_REFUSAL_MESSAGES,
   OPEN_TOOL_REFUSALS,
@@ -91,20 +93,20 @@ function fakeApi() {
     copyValue: vi.fn(async (_tabId: number, _audit: { url: string; takenAt: number }, _key: string) => true),
     copySchemaJson: vi.fn(async (_tabId: number, _audit: { url: string; takenAt: number }, _block: number) => true),
     openBackgroundTab: vi.fn(async (_url: string): Promise<number | null> => 9),
-    openTool: vi.fn(async (_tool: OpenInTemplateId, _page: PageRef, _queryShown: boolean): Promise<OpenToolResult | null> => ({ status: 'opened', tabId: 9 })),
+    openTool: vi.fn(async (_tool: OpenInTemplateId, _page: PageRef, _agreed: OpenInAgreement): Promise<OpenToolResult | null> => ({ status: 'opened', tabId: 9 })),
     clearBrowsingData: vi.fn(async () => undefined),
   } satisfies PaletteApi;
 }
 
 /** An in-memory consent store (the palette's is `consent.ts`, on localStorage). */
 function fakeConsent(granted: readonly string[] = []) {
-  const hosts = new Set(granted);
-  return { has: vi.fn((host: string) => hosts.has(host)), grant: vi.fn((host: string) => void hosts.add(host)), forget: vi.fn((host: string) => void hosts.delete(host)) };
+  const given = new Set(granted);
+  return { has: vi.fn((tool: string, site: string) => given.has(`${tool} ${site}`)), grant: vi.fn((tool: string, site: string) => void given.add(`${tool} ${site}`)) };
 }
 
 function setup(context: Partial<PaletteContext> & { tabs?: TabState[]; granted?: readonly string[] } = {}) {
   const api = fakeApi();
-  const consent = fakeConsent(context.granted ?? OPEN_IN_TEMPLATES.map((t) => new URL(t.origin).host));
+  const consent = fakeConsent(context.granted ?? OPEN_IN_TEMPLATES.map((t) => `${t.id} www.example.com`));
   const registry = createPaletteRegistry();
   registry.register(...builtinPaletteSources(api, consent));
   const tabs = context.tabs ?? (context.tab ? [context.tab] : [tab()]);
@@ -228,7 +230,7 @@ describe('built-in palette actions', () => {
     for (const template of OPEN_IN_TEMPLATES) {
       expect(await get(`open-in.${template.id}`).run(ctx)).toMatch(/background tab/i);
       // Main builds the URL from the table and the tab: the chrome says only which tool, and which page it asked about.
-      expect(api.openTool).toHaveBeenLastCalledWith(template.id, { tabId: 1, documentSeq: 1, url: URL_A }, false);
+      expect(api.openTool).toHaveBeenLastCalledWith(template.id, { tabId: 1, documentSeq: 1, url: URL_A }, { tool: template.id, site: 'www.example.com', query: false });
     }
     expect(api.openBackgroundTab).not.toHaveBeenCalled();
     await get('open-in.robots-txt').run(ctx);
@@ -361,7 +363,7 @@ describe('built-in palette actions', () => {
     expect(long.text).toBe(`${'😀'.repeat(PALETTE_PREVIEW_MAX_CHARS)}…`);
   });
 
-  test('open-in-asks-once-per-host', async () => {
+  test('open-in-asks-once-per-tool-and-site', async () => {
     const rich = OPEN_IN_TEMPLATES.find((t) => t.id === 'rich-results')!;
     const host = new URL(rich.origin).host;
     const { get, ctx, consent } = setup({ granted: [] });
@@ -371,17 +373,20 @@ describe('built-in palette actions', () => {
     const step = action.confirm!(ctx)!;
     expect(step).not.toBeNull();
     expect(step.message).toBe(OPEN_IN_CONSENT_MESSAGE.replace('{host}', host));
-    expect(step.note ?? null).toBeNull();
+    // What a yes covers from then on is said in the question.
+    expect(step.note).toBe(OPEN_IN_REMEMBER_NOTE.replace('{site}', 'www.example.com'));
     // Asking keeps nothing; saying yes and sending does.
     expect(consent.grant).not.toHaveBeenCalled();
     await action.run(ctx, step);
-    expect(consent.grant).toHaveBeenCalledExactlyOnceWith(host);
+    expect(consent.grant).toHaveBeenCalledExactlyOnceWith('rich-results', 'www.example.com');
     expect(action.confirm!(ctx)).toBeNull();
-    // Another host is still asked; the two page speed tools share one host, so one answer covers both.
+    // The same tool on another site asks, and so does another tool here: also the two that share one address.
+    expect(action.confirm!({ ...ctx, tab: tab({ url: 'https://two.example.com/' }) })).not.toBeNull();
     expect(get('open-in.html-validator').confirm!(ctx)).not.toBeNull();
     const speed = get('open-in.mobile-rendering');
     await speed.run(ctx, speed.confirm!(ctx));
-    expect(get('open-in.page-speed').confirm!(ctx)).toBeNull();
+    expect(speed.confirm!(ctx)).toBeNull();
+    expect(get('open-in.page-speed').confirm!(ctx)).not.toBeNull();
     // Site files go to the site itself: no question.
     expect(get('open-in.robots-txt').confirm).toBeUndefined();
   });
@@ -399,16 +404,29 @@ describe('built-in palette actions', () => {
       const step = action.confirm!(query)!;
       expect(step.note, String(time)).toBe(OPEN_IN_QUERY_NOTE);
       await action.run(query, step);
-      expect(api.openTool).toHaveBeenLastCalledWith('archive', { tabId: 1, documentSeq: 1, url: 'https://www.example.com/a?session=abc' }, true);
+      expect(api.openTool).toHaveBeenLastCalledWith('archive', { tabId: 1, documentSeq: 1, url: 'https://www.example.com/a?session=abc' }, { tool: 'archive', site: 'www.example.com', query: true });
     }
+    // That question says nothing about later pages, so its yes is not kept either.
+    expect(consent.grant).toHaveBeenCalledTimes(1);
     // Main hears what the user was shown, not what the page has now: without the note, it can refuse.
     await action.run(query, plain);
-    expect(api.openTool.mock.lastCall![2]).toBe(false);
+    expect(api.openTool.mock.lastCall![2]).toMatchObject({ query: false });
     await action.run(query);
-    expect(api.openTool.mock.lastCall![2]).toBe(false);
+    expect(api.openTool.mock.lastCall![2]).toMatchObject({ query: false });
     // The row says it too.
     expect(action.detail!(query)).toMatch(/query string/i);
     expect(action.detail!(ctx)).not.toMatch(/query string/i);
+  });
+
+  test('open-in-tells-main-what-was-agreed-to', async () => {
+    // Agreed on one site and run on another: main hears the first, so it can refuse. Without an answer nothing is asked of it.
+    const { api, get, ctx } = setup({ granted: [] });
+    const action = get('open-in.archive');
+    await action.run({ ...ctx, tab: tab({ url: 'https://two.example.com/' }) }, action.confirm!(ctx));
+    expect(api.openTool).toHaveBeenCalledExactlyOnceWith('archive', { tabId: 1, documentSeq: 1, url: 'https://two.example.com/' }, { tool: 'archive', site: 'www.example.com', query: false });
+    api.openTool.mockClear();
+    expect(await get('open-in.html-validator').run(ctx)).toBe(OPEN_TOOL_REFUSAL_MESSAGES['not-agreed']);
+    expect(api.openTool).not.toHaveBeenCalled();
   });
 
   test('open-in-calls-main-and-reports-refusals', async () => {

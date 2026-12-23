@@ -287,6 +287,9 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
   `updateAvailableText`, `UPDATE_PALETTE_MESSAGES.upToDate`, or the error's message) and "Turn
   Automatic Update Checks Off" while on, "…On" while off. Without a feed (`disabled`), or before the
   first state, omit these update commands.
+- **Scenario: update-palette-says-what-a-check-does-now** — "Check for Updates" says that nothing new is asked while an
+  update downloads or is ready, or within a minute of the last check (`manualMinIntervalMs`); a check that did not
+  run and has nothing to report says so instead of "Checking for updates…".
 - **Scenario: update-palette-says-what-automatic-checks-download** — where frost stages updates (`canStage`) a
   scheduled check downloads by itself, so the descriptions say so; "Nothing is downloaded until you choose to"
   is said only where that is true. About frost still shows version information.

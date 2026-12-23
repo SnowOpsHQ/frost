@@ -52,6 +52,11 @@ export function shownResponse(tab: AuditedTab, fetched: FetchedAudit | null, lat
   return { status: 'pending', url: tab.url };
 }
 
+/** Whether `response` is a ready audit of the document `tab` shows: after a reload of the same URL the last document's stays for a moment. */
+export function readsShownDocument(response: SeoAuditResponse, tab: Pick<TabState, 'documentSeq'>): boolean {
+  return response.status === 'ready' && response.documentSeq === tab.documentSeq;
+}
+
 /**
  * The answer as the palette may use it (what its copies preview is what they copy): only main's latest one,
  * and a ready audit only while the tab still shows the document it read (`documentSeq`; a reload of the same
@@ -59,7 +64,7 @@ export function shownResponse(tab: AuditedTab, fetched: FetchedAudit | null, lat
  */
 export function currentResponse(tab: AuditedTab, fetched: FetchedAudit | null): SeoAuditResponse {
   const response = shownResponse(tab, fetched, true);
-  return response.status === 'ready' && response.documentSeq !== tab.documentSeq ? { status: 'pending', url: tab.url } : response;
+  return response.status === 'ready' && !readsShownDocument(response, tab) ? { status: 'pending', url: tab.url } : response;
 }
 
 /**

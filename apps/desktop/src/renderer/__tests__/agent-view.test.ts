@@ -517,7 +517,7 @@ describe('agent panel view model', () => {
     // Every built-in is in exactly one job; one no job lists is still shown.
     const listed = AGENT_SKILL_JOBS.flatMap((job) => [...job.skills]) as string[];
     expect([...listed].sort()).toEqual([...BUILTIN_SKILL_IDS].sort());
-    const view = (id: string, builtin: boolean, enabled = true): AgentSkillView => ({ id, name: id, description: '', inputs: [], builtin, category: builtin ? 'page' : 'yours', enabled });
+    const view = (id: string, builtin: boolean, enabled = true): AgentSkillView => ({ id, name: id, description: '', pageNote: '', inputs: [], builtin, category: builtin ? 'page' : 'yours', enabled });
     const groups = skillJobGroups([...BUILTIN_SKILL_IDS.map((id) => view(id, true, id !== 'audit-this-page')), view('brand-new', true), view('mine', false)]);
     expect(groups.map((group) => group.label)).toEqual([...AGENT_SKILL_JOBS.map((job) => job.label), AGENT_SKILL_OTHER_JOB, SKILL_USER_GROUP_LABEL]);
     expect(groups.flatMap((group) => group.items)).toHaveLength(BUILTIN_SKILL_IDS.length + 2);
@@ -525,7 +525,7 @@ describe('agent panel view model', () => {
   });
 
   test('skill-picker-grouped-by-category', () => {
-    const view = (id: string, category: AgentSkillView['category']): AgentSkillView => ({ id, name: id, description: '', inputs: [], builtin: category !== 'yours', category, enabled: true });
+    const view = (id: string, category: AgentSkillView['category']): AgentSkillView => ({ id, name: id, description: '', pageNote: '', inputs: [], builtin: category !== 'yours', category, enabled: true });
     // Listed in main's order, which is not the picker's: the picker regroups.
     const listed = [view('mine-one', 'yours'), view('find-queries', 'search'), view('check-tags', 'technical'), view('audit', 'page'), view('brief', 'content'), view('check-links', 'technical'), view('mine-two', 'yours')];
     const groups = skillOptionGroups(listed);
