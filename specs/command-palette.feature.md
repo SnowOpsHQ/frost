@@ -237,6 +237,13 @@ named test.
 - **Scenario: consent-remembers-a-tool-on-a-site** (`consent.test.ts`) — a grant is one tool and one site; no other
   tool, site, parent or port has it. Grants are kept (deduplicated, capped at `OPEN_IN_CONSENT_MAX`, malformed storage
   ignored, storage errors swallowed).
+- **Scenario: consent-forgets-the-oldest-past-the-cap-at-once** — there is one list of grants, in storage or, when that
+  can't be written, in memory: a site pushed out past `OPEN_IN_CONSENT_MAX` is asked about again at once, not after a restart.
+- **Scenario: consent-keeps-every-site-that-can-be-asked-about** — a grant is kept for every site `isPublicHost` lets
+  through, in the one form `openInSite` gives (`example.com.` is `example.com`).
+- **Scenario: palette-question-fits-the-smallest-palette** (`command-palette.e2e.ts`) — a site with a 63-character label,
+  asked about in a palette 300px wide and `PALETTE_SHEET_MIN_HEIGHT` high: no line runs past the edges, and the question's
+  first line can be scrolled to.
 - **Scenario: consent-drops-the-old-answers-per-host** — `OPEN_IN_OLD_CONSENT_STORAGE_KEY` is removed and grants nothing.
 - **Scenario: sheet-sizes-match-styles** (`apps/desktop/src/__tests__/palette-styles.test.ts`) —
   `tokens.css` declares `PALETTE_SHEET_HEIGHT`, `PALETTE_PAGE_MIN_VISIBLE` and
@@ -263,7 +270,7 @@ named test.
   stop only while loading; zoom reset only off 100 %; next / previous only with two tabs; page and
   audit actions only for a tab showing a web page with a ready audit; show / hide by the sidebar.
 - **Scenario: copy-actions-need-a-value** — a copy action is offered only for a ready audit whose
-  value exists, and previews it (cut to `PALETTE_DETAIL_MAX_CHARS`).
+  value exists. A JSON-LD block's detail names its types (cut to `PALETTE_DETAIL_MAX_CHARS`).
 - **Scenario: handlers-call-procedures** — each handler calls its procedure with the active tab and
   the shown audit's ref (copy), the tool's id and the page asked about (open in), the command (page), and
   answers a status line.
@@ -277,6 +284,10 @@ named test.
 - **Scenario: copies-preview-the-text** — a copy previews what `copyValueOf` gives; a longer text is cut
   to `PALETTE_PREVIEW_MAX_LINES` and `PALETTE_PREVIEW_MAX_CHARS` and says so. "Copy snippet as HTML",
   the CSV exports and the JSON-LD blocks preview the text main's own builder gives.
+- **Scenario: palette-json-ld-preview-says-what-the-block-is** (`command-palette-view.test.ts`) — above the text of a
+  JSON-LD block the pane names its types and whether it is JSON, invalid JSON or cut short. A long block says that only its
+  start is shown and all of it is copied; one frost read only part of (also inside "Copy the JSON-LD blocks") says
+  `PALETTE_PREVIEW_PARTIAL_NOTE` instead.
 - **Scenario: open-in-asks-once-per-tool-and-site** — an "Open in" action not yet granted for the page's site has a
   confirmation step (`OPEN_IN_CONSENT_MESSAGE` with its host, `OPEN_IN_REMEMBER_NOTE` with the site); a run after a yes
   grants that tool on that site and only it; a granted one has none.

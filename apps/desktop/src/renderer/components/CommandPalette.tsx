@@ -8,7 +8,6 @@ import {
   PALETTE_EMPTY_MESSAGE,
   PALETTE_FAILED_MESSAGE,
   PALETTE_GROUPS,
-  PALETTE_PREVIEW_CUT_NOTE,
   PALETTE_QUERY_MAX_CHARS,
   PALETTE_SCROLL_HINT,
   PALETTE_STATUS_MS,
@@ -19,6 +18,7 @@ import { useSeqChange } from '../hooks/useSeqChange';
 import { actions } from '../ipc';
 import { builtinPaletteSources } from '../palette/builtins';
 import { createConsentStore } from '../palette/consent';
+import { previewNote } from '../palette/preview';
 import { PaletteIcon, PaletteMark, SearchGlyph } from '../palette/icons';
 import { paletteKey, resolveActive, shortcutLabel } from '../palette/keys';
 import { closesForFullscreen, columnContentHeight, paletteFits } from '../palette/layout';
@@ -193,6 +193,13 @@ function Preview({
   const preview = safely(() => action.preview?.(ctx));
   const undo = safely(() => action.undo?.(ctx));
   const text = preview?.kind === 'text' ? preview.text : null;
+  const note = preview?.kind === 'text' ? previewNote(preview) : null;
+  // With a preview it says what that is, so it stands above it.
+  const more = detail ? (
+    <bdi className="palette-preview-note palette-preview-detail" dir="auto" data-testid="command-palette-preview-detail">
+      {detail}
+    </bdi>
+  ) : null;
   // Another command, or the same one with other text, starts at its top.
   useLayoutEffect(() => {
     if (pane.current) pane.current.scrollTop = 0;
@@ -211,6 +218,7 @@ function Preview({
       <p className="palette-preview-title" aria-hidden="true">
         {action.label}
       </p>
+      {preview ? more : null}
       {preview?.kind === 'change' ? (
         <>
           <p className="palette-change" data-testid="command-palette-change">
@@ -225,15 +233,11 @@ function Preview({
           <bdi className="palette-preview-text" dir="auto" data-testid="command-palette-preview-text">
             {preview.text}
           </bdi>
-          {preview.cut ? <p className="palette-preview-note">{PALETTE_PREVIEW_CUT_NOTE}</p> : null}
+          {note !== null ? <p className="palette-preview-note">{note}</p> : null}
         </>
       ) : null}
       {description ? <p className="palette-preview-note">{description}</p> : null}
-      {detail && !preview ? (
-        <bdi className="palette-preview-note palette-preview-detail" dir="auto" data-testid="command-palette-preview-detail">
-          {detail}
-        </bdi>
-      ) : null}
+      {preview ? null : more}
       <dl className="palette-preview-facts">
         {action.shortcut ? (
           <div>
