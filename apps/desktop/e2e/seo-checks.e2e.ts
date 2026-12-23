@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { gzipSync } from 'node:zlib';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { CHECKS_VISIBILITY_NOTICE, SITEMAP_LIMITS, SITEMAP_NAMESPACE } from '@app/specs/seo-checks.spec';
+import { PAGE_CHANGED_MESSAGE } from '@app/specs/page-ref.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS, SEO_WORLD_ID } from '@app/specs/seo-limits.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { closeApp, launchApp } from './harness';
@@ -279,6 +280,46 @@ test('checks-send-no-cookies-e2e', async () => {
   const checked = site.seen.slice(before);
   expect(checked.map((entry) => entry.path)).toEqual(expect.arrayContaining(['/fresh/a', '/fresh/b', '/sitemap_index.xml', '/sitemap-pages.xml']));
   for (const entry of checked) expect(entry.cookie, `${entry.method} ${entry.path}`).toBeUndefined();
+});
+
+test('checks-refused-after-a-reload-say-so-e2e', async () => {
+  const url = `${site.origin}/links`;
+  const id = await audited(url, 'links');
+  await page.getByTestId('seo-link-checks-start').click();
+  await expect(page.getByTestId('seo-link-checks')).toHaveAttribute('data-status', 'done', { timeout: CHECK_WAIT });
+  await expect(page.getByTestId('seo-link-checks-start')).not.toHaveAttribute('aria-disabled', 'true', { timeout: AUDIT_WAIT });
+  const asked = checkRequests(['/ok', '/missing', '/nohead']).length;
+  const flash = page.getByTestId('seo-sheet-flash');
+  await expect(flash).toHaveText('');
+  // The chrome is busy while the same address is loaded again: its press is for the document that was there before.
+  const busy = page.waitForEvent('console', (message) => message.text() === 'busy');
+  const pressed = page.evaluate((ms) => {
+    console.log('busy');
+    const until = performance.now() + ms;
+    while (performance.now() < until);
+    const start = document.querySelector<HTMLElement>('[data-testid="seo-link-checks-start"]')!;
+    start.click();
+    return start.getAttribute('aria-disabled');
+  }, 2_000);
+  await busy;
+  await app.evaluate(async ({ webContents }, id) => {
+    const contents = webContents.fromId(id)!;
+    const committed = new Promise((resolve) => contents.once('did-navigate', resolve));
+    contents.reload();
+    await committed;
+  }, id);
+  // It was pressed as a button that works: the chrome hadn't heard of the reload.
+  expect(await pressed).toBeNull();
+  await expect(flash).toHaveText(PAGE_CHANGED_MESSAGE);
+  await expect(flash).toHaveCSS('opacity', '1');
+  const [box, sheet] = [(await flash.boundingBox())!, (await page.getByTestId('seo-panel').boundingBox())!];
+  expect(box.x).toBeGreaterThanOrEqual(sheet.x);
+  expect(box.x + box.width).toBeLessThanOrEqual(sheet.x + sheet.width);
+  expect(box.y + box.height).toBeLessThanOrEqual(sheet.y + sheet.height);
+  // Nothing was sent for it, then or once the page is audited again.
+  await expect(page.getByTestId('seo-link-checks')).toHaveAttribute('data-status', 'idle', { timeout: AUDIT_WAIT });
+  await page.waitForTimeout(500);
+  expect(checkRequests(['/ok', '/missing', '/nohead']).length).toBe(asked);
 });
 
 test('link-check-cancel-on-navigation-e2e', async () => {

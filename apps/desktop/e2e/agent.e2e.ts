@@ -458,18 +458,19 @@ test('agent-notice-and-skill-page-fit-a-short-panel', async () => {
     await openSkillMenu();
     await skillOption('audit-this-page').click();
     await expect(page.getByTestId('agent-skill-target')).toContainText('“This page” is another tab: ');
-    await refused({ chatId: null, skillId: 'audit-this-page', page: { tabId: 1, documentSeq: 99, url: 'https://gone.example/' } });
-    await expect(notice).toBeVisible();
     for (const [width, height] of [[1_280, 680], [664, 560]] as const) {
       await page.setViewportSize({ width, height });
       await settled();
-      const foot = page.locator('.agent-foot');
-      await page.getByTestId('agent-skill-run').evaluate((el) => el.scrollIntoView({ block: 'end' }));
+      const run = page.getByTestId('agent-skill-run');
+      await run.focus();
+      await run.evaluate((el) => el.scrollIntoView({ block: 'end' }));
       for (const id of ['agent-skill-target', 'agent-skill-run']) expect.soft(await whole(id), `${id} at ${width}x${height}`).toBe(true);
-      await foot.evaluate((el) => void (el.scrollTop = 0));
-      expect.soft(await whole('agent-notice'), `notice at ${width}x${height}`).toBe(true);
+      // Refused there, it comes into view by itself, and the focus stays on Run.
+      await refused({ chatId: null, skillId: 'audit-this-page', page: { tabId: 1, documentSeq: 99, url: 'https://gone.example/' } });
+      await expect.poll(() => whole('agent-notice'), `notice at ${width}x${height}`).toBe(true);
+      await expect(run).toBeFocused();
       // The chat's page moves on while the line is out of view: it comes into view, naming the new page.
-      await foot.evaluate((el) => void (el.scrollTop = el.scrollHeight));
+      await run.evaluate((el) => el.scrollIntoView({ block: 'end' }));
       await app!.evaluate(({ webContents }, { id, to }) => webContents.fromId(id)!.executeJavaScript(`history.pushState({}, '', ${JSON.stringify(to)})`), { id: id!, to: `/start?moved=${width}` });
       await expect(page.getByTestId('agent-skill-target')).toContainText(`moved=${width}`);
       await expect.poll(() => whole('agent-skill-target'), `a changed page at ${width}x${height}`).toBe(true);

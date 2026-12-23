@@ -249,7 +249,7 @@ test('palette-narrow-says-what-a-command-sends', async () => {
     await expect(activeOption()).toHaveAttribute('data-action', 'agent.skill.audit-this-page');
     expect(await palette().evaluate((el) => el.getBoundingClientRect().width)).toBeLessThanOrEqual(540);
     // Before it runs: what goes to the AI provider, on screen without scrolling, with the row above it.
-    const disclosure = preview.getByText('Sends your AI provider this page’s address, with any query string');
+    const disclosure = preview.getByText('This skill sends your AI provider this page’s address, with any query string');
     await expect(disclosure).toBeVisible();
     const inside = await disclosure.evaluate((el) => {
       // Up to the title; a line more may need a scroll in the shortest palette, and the foot says so.
@@ -500,6 +500,52 @@ test('palette-open-in-asks-first-and-opens', async () => {
     await expect.poll(tools.seen).toEqual([expected, plain, plain]);
   } finally {
     await tools.stop();
+    await app.evaluate(({ session }, partition) => session.fromPartition(partition).protocol.unhandle('http'), BROWSE_PARTITION);
+  }
+});
+
+test('palette-question-fits-the-smallest-palette', async () => {
+  const host = `${'a'.repeat(63)}.frost-e2e.net`;
+  await app.evaluate(({ session }, partition) => {
+    session.fromPartition(partition).protocol.handle('http', () => new Response('<!doctype html><html lang="en"><title>A long name</title><h1>Article</h1></html>', { headers: { 'content-type': 'text/html; charset=utf-8' } }));
+  }, BROWSE_PARTITION);
+  await page.evaluate((key) => localStorage.removeItem(key), OPEN_IN_CONSENT_STORAGE_KEY);
+  try {
+    await go(`http://${host}/article`);
+    await contentsIdAt(`http://${host}/article`);
+    await expect(activeTab()).toHaveAttribute('title', 'A long name');
+    await press('chrome', 'K', ['mod']);
+    await palette().evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)));
+    // As in the narrowest window and the shortest column.
+    await page.getByTestId('command-palette-sheet').evaluate((el, height) => {
+      el.style.width = '300px';
+      el.style.height = `${height}px`;
+    }, PALETTE_SHEET_MIN_HEIGHT);
+    await input().fill('rich results');
+    await expect(activeOption()).toHaveAttribute('data-action', 'open-in.rich-results');
+    await input().press('Enter');
+    await expect(page.getByTestId('command-palette-confirm-note')).toHaveText(OPEN_IN_REMEMBER_NOTE.replace('{site}', host));
+    const fit = await page.getByTestId('command-palette-confirm').evaluate((el) => {
+      const pane = el.getBoundingClientRect();
+      el.scrollTop = 0;
+      const first = el.firstElementChild!.getBoundingClientRect();
+      const out = [...el.querySelectorAll<HTMLElement>('*')].filter((part) => {
+        const box = part.getBoundingClientRect();
+        return box.left < pane.left - 0.5 || box.right > pane.right + 0.5;
+      });
+      return { width: pane.width, scrolls: el.scrollHeight > el.clientHeight, sideways: el.scrollWidth > el.clientWidth, firstLine: first.top >= pane.top, out: out.map((part) => part.className) };
+    });
+    expect(fit.width).toBeLessThanOrEqual(300);
+    expect(fit).toMatchObject({ scrolls: true, sideways: false, firstLine: true, out: [] });
+    // Both answers can be reached.
+    for (const id of ['command-palette-confirm-back', 'command-palette-confirm-accept']) {
+      await page.getByTestId(id).scrollIntoViewIfNeeded();
+      await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+    }
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(palette()).toHaveCount(0);
+  } finally {
     await app.evaluate(({ session }, partition) => session.fromPartition(partition).protocol.unhandle('http'), BROWSE_PARTITION);
   }
 });
