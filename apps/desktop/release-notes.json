@@ -1,6 +1,24 @@
 {
   "releases": [
     {
+      "version": "0.1.0-alpha.12",
+      "date": "2026-12-23",
+      "title": "Clearer answers and a redesigned Workspace",
+      "url": "https://github.com/SnowOpsHQ/frost/releases/tag/v0.1.0-alpha.12",
+      "items": [
+        { "lead": "The SEO Panels", "text": "are easier to scan, with short summaries and previews. What you open stays open when the page is audited again." },
+        { "lead": "The SEO Rail", "text": "now names every section and shows audit results where there are any. Fold it to icons when you need more room." },
+        { "lead": "Audit results", "text": "now show in the Address Bar, on each audited tab and in the Start View. You can spot problems without opening a panel." },
+        { "lead": "Find in page", "text": "floats over the page and shows the sentences around matches when it can. Permission requests from sites say how long each answer lasts." },
+        { "lead": "Projects and History", "text": "show more at a glance: pages and saved searches in one table, rankings over time and details for each page you visited." },
+        { "lead": "The Agent Panel", "text": "can start from your page’s audit. Allow needs a deliberate press, and an unsent message stays with its own chat." },
+        { "lead": "The Command Palette", "text": "shows what a command does before you run it. Load errors explain what to try and, when known, which step failed." },
+        { "lead": "SEO Devtools, Site Crawl, AI Answers and App Settings", "text": "have cleaner layouts that are easier to scan." },
+        { "lead": "If frost could read only part of a page,", "text": "the SEO Panels now say so. They no longer report what wasn’t read as passed or missing." },
+        { "lead": "On alpha.3 or earlier?", "text": "Install alpha.12 manually to get automatic update checks.", "note": true }
+      ]
+    },
+    {
       "version": "0.1.0-alpha.11",
       "date": "2026-12-18",
       "title": "Chromium security update and faster audits",
