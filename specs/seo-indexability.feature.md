@@ -158,7 +158,11 @@ Indexability panel). Phase 2 Task 4. Each line maps to one named test.
   cut, an hreflang or Sitemap line may follow: the three rules about a missing one then report nothing.
   An address that was cut and is the same as this page's as far as it was read may be either: the canonical is then
   `unsure` (the panel says "Partial" and "Read in part", not "Self") and hreflang `selfUnsure`. One that differs before the cut is another.
-  In a Link header cut at its limit the links before the cut are whole, and so is a quoted parameter with its closing quote.
+  In a Link header cut at its limit the links before the cut are whole, and so is a quoted parameter with its closing quote,
+  and a whole `canonical` or `alternate` in a quoted `rel` without one. A canonical in a later header is not known to be the first.
+  Equal language codes are duplicates as they were kept, cut or not; a longer code is no duplicate of a cut one that
+  starts it. With a cut code (`codesCut`) and no duplicate found, the check is not a pass.
+- **Scenario: a-later-link-header-does-not-answer-for-a-cut-one**, **cut-hreflang-codes-are-compared-as-kept** (`indexability.test.ts`).
 - **Scenario: indexability-panel-of-a-cut-address** (`coverage-surfaces.test.ts`) — the page's address and its
   canonical both cut at the limit: neither "Points to this page" nor "Does not list itself".
 - **Scenario: verdict-indexable**, **verdict-not-indexable-caps-the-score** (each of

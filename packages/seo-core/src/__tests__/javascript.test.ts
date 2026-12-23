@@ -268,6 +268,14 @@ describe('javascript comparison of what was read', () => {
     expect(comparison(cut)).toMatchObject({ verdict: null, partial: true });
   });
 
+  test('js-a-heading-not-read-is-not-an-empty-one', () => {
+    const page = cleanSnapshot();
+    const { headings, headingTotal } = page;
+    const labels = (added: PageSnapshot['headings'][number]) => comparison(withServed({ ...page, headings: [...headings, added], headingTotal: headingTotal + 1 }, { headings, headingTotal })).headings.added.map((item) => item.label);
+    expect(labels({ level: 5, text: '' })).toEqual(['(empty heading)']);
+    expect(labels({ level: 5, text: '', truncated: true })).toEqual(['(heading text not read)']);
+  });
+
   test('js-a-match-needs-every-heading', () => {
     const headings = Array.from({ length: 300 }, (_, i) => ({ level: i === 0 ? 1 : 2, text: `Heading ${i + 1}` }));
     const page = { ...cleanSnapshot(), headings, headingTotal: 301 };

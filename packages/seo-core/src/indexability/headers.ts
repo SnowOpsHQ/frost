@@ -2,6 +2,8 @@
 // `X-Robots-Tag` directives and HTTP `Link` header values (RFC 8288). Both scanners are linear and
 // bounded by their caps; header values are already cut by main (`RESPONSE_LIMITS`).
 
+import { wordsRead } from '../util';
+
 /** Directives that carry a value after a colon (`max-snippet: 20`), so `name:` before them is not a crawler. */
 const VALUED_DIRECTIVES = new Set(['unavailable_after', 'max-snippet', 'max-image-preview', 'max-video-preview']);
 
@@ -16,8 +18,8 @@ export interface XRobotsTag {
 
 /**
  * One `X-Robots-Tag` value: optionally `<crawler>:` first (unless that name is a directive that
- * takes a value), then comma-separated directives. `cut`: the value went on, so its last directive may
- * be the start of another (`noindex` of `noindexifembedded`) and is left out.
+ * takes a value), then comma-separated directives. `cut`: the value went on, so of its last directive
+ * only a word that decides counts (`wordsRead`).
  */
 export function parseXRobotsTag(value: string, cut = false): XRobotsTag {
   let agent: string | null = null;
@@ -29,14 +31,12 @@ export function parseXRobotsTag(value: string, cut = false): XRobotsTag {
   }
   const directives = rest
     .split(',')
-    .slice(0, cut ? -1 : undefined)
     .map((part) => part.trim().toLowerCase())
     .map((part) => {
       const colon = part.indexOf(':');
       return (colon < 0 ? part : part.slice(0, colon)).trim();
-    })
-    .filter((part) => part !== '');
-  return { agent, directives, value };
+    });
+  return { agent, directives: wordsRead(directives, cut), value };
 }
 
 export interface LinkValue {
@@ -52,7 +52,7 @@ export interface LinkValue {
  * The link values of one `Link` header value (RFC 8288: `<target>; rel="…"; hreflang=…`, comma
  * separated; quoted strings may hold commas and semicolons), at most `max`. Each parameter's first
  * occurrence counts. One pass. `cut`: the value went on, so a parameter that was not ended before its end
- * (by its closing quote, or what follows it) is left out.
+ * (by its closing quote, or what follows it) is left out; of a `rel` the words read stay (`wordsRead`).
  */
 export function parseLinkHeader(value: string, max: number, cut = false): LinkValue[] {
   const out: LinkValue[] = [];
@@ -78,6 +78,7 @@ export function parseLinkHeader(value: string, max: number, cut = false): LinkVa
     const target = value.slice(i + 1, close).trim();
     i = close + 1;
     const params = new Map<string, string>();
+    let relCut = false;
     while (i < n) {
       skipSpace();
       if (value[i] === ',') {
@@ -111,12 +112,12 @@ export function parseLinkHeader(value: string, max: number, cut = false): LinkVa
         }
       }
       const key = name.toLowerCase();
-      if (key !== '' && !params.has(key) && !(cut && i >= n && !ended)) params.set(key, param);
+      const unended = cut && i >= n && !ended;
+      if (key === '' || params.has(key) || (unended && key !== 'rel')) continue;
+      params.set(key, param);
+      if (key === 'rel') relCut = unended;
     }
-    const rel = (params.get('rel') ?? '')
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((token) => token !== '');
+    const rel = wordsRead((params.get('rel') ?? '').toLowerCase().split(/\s+/), relCut);
     const hreflang = params.has('hreflang') ? params.get('hreflang')!.trim() : null;
     out.push({ target, rel, hreflang });
   }

@@ -28,13 +28,16 @@ function pagePath(s: PageSnapshot): string {
   return parseUrl(s.url)?.pathname ?? '';
 }
 
+/** A heading's text in a sample. */
+const headingText = ({ text, truncated }: PageHeading): string => text || (truncated ? '(text not read)' : '(empty)');
+
 // Shared with the local Explore frost example. A shallower heading may skip any number of levels.
 export function skippedHeadingLevels(headings: readonly PageHeading[]): string[] {
   const skips: string[] = [];
   for (let i = 1; i < headings.length; i++) {
     const before = headings[i - 1]!;
     const heading = headings[i]!;
-    if (heading.level > before.level + 1) skips.push(`H${before.level} → H${heading.level}: ${heading.text || '(empty)'}`);
+    if (heading.level > before.level + 1) skips.push(`H${before.level} → H${heading.level}: ${headingText(heading)}`);
   }
   return skips;
 }
@@ -44,7 +47,7 @@ export const BODY_CHECKS = {
   'h1-missing': (s) => (s.headings.some((h) => h.level === 1) || headingsReading(s.headingsTruncated === true, s.headings.length, s.headingTotal).read !== 'full' ? null : details([fact('H1 headings', 'None')])),
   'h1-multiple': (s) => {
     const h1s = s.headings.filter((h) => h.level === 1);
-    return h1s.length > 1 ? details([fact('H1 headings', formatCount(h1s.length))], h1s.map((h) => h.text || '(empty)'), h1s.length) : null;
+    return h1s.length > 1 ? details([fact('H1 headings', formatCount(h1s.length))], h1s.map(headingText), h1s.length) : null;
   },
   'h1-empty': (s) => {
     const empty = s.headings.filter((h) => h.level === 1 && h.text === '' && !h.truncated);

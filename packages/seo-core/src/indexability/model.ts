@@ -113,6 +113,8 @@ export interface HreflangReport {
   readonly hasSelf: boolean;
   /** Whether one of them is this page is not known: only an address that was cut, or not read, can be. */
   readonly selfUnsure: boolean;
+  /** One of the codes was cut: whether it repeats another is known only where they are kept alike. */
+  readonly codesCut: boolean;
 }
 
 export interface IndexabilityReport {

@@ -86,14 +86,30 @@ describe('capture-boundaries', () => {
 
   test('what was sent whole before the cut is still another title, canonical and heading', () => {
     const page = extract(HTML);
-    const sent = HTML.replace('Tea &amp; 🍵 pots', 'Loading').replace(`href="${PAGE}"`, 'href="/old"').replace('Brewing', 'Loading');
-    for (const [until, id] of [['</title>', 'title'], ['href="/old">', 'canonical'], ['</h1>', 'h1']] as const) {
+    const sent = HTML.replace('Tea &amp; 🍵 pots', 'Loading').replace(`href="${PAGE}"`, 'href="https://example.com/old"').replace('Brewing', 'Loading');
+    for (const [until, id] of [['</title>', 'title'], ['href="https://example.com/old">', 'canonical'], ['</h1>', 'h1']] as const) {
       const at = sent.indexOf(until) + until.length;
       const found = differences(audited(page, parse(sent.slice(0, at), true), true));
       expect(found.some((entry) => entry.startsWith(`${id}: `)), id).toBe(true);
     }
     // One cut inside its title is one that starts another way.
     expect(differences(audited(page, parse('<title>Load', true), true))).toEqual(expect.arrayContaining(['js-title-changed']));
+  });
+
+  test('an address that a base could still move is not another one', () => {
+    const based = `<base href="https://example.com/guides/"><link rel="canonical" href="tea"><link rel="alternate" hreflang="en" href="tea">`;
+    const page = extract(`<!doctype html><title>Tea</title><!-- -->${based}<h1>Tea</h1>`, { url: 'https://example.com/' });
+    const head = '<!doctype html><title>Tea</title><link rel="canonical" href="tea"><link rel="alternate" hreflang="en" href="tea">';
+    const said = (html: string, truncated = true) => differences(audited(page, parse(html, truncated, { url: 'https://example.com/' }), truncated)).filter((entry) => /canonical|hreflang/.test(entry));
+    // The base may follow what was read of the head.
+    expect(said(head)).toEqual([]);
+    // Not once the body was reached, nor where the page ends.
+    expect(said(`${head}<body><p>Green tea`)).toEqual(expect.arrayContaining(['js-canonical-changed', expect.stringMatching(/^hreflang: /)]));
+    expect(said(head, false)).toEqual(expect.arrayContaining(['js-canonical-changed']));
+    // An address with its host is the one it is.
+    expect(said(head.replaceAll('href="tea"', 'href="https://example.com/old"'))).toEqual(expect.arrayContaining(['js-canonical-changed', expect.stringMatching(/^hreflang: /)]));
+    // The language is known all the same.
+    expect(said(head.replace('hreflang="en"', 'hreflang="de"'))).toEqual([expect.stringMatching(/^hreflang: /)]);
   });
 
   test('an element cut inside says so', () => {
@@ -237,11 +253,40 @@ describe('capture-boundaries', () => {
     const { rules, inputs } = found(page);
     expect(rules).toContain('links-empty-anchor');
     expect([inputs.links.read, inputs.linkText.read, inputs.linkRel.read]).toEqual(['full', 'full', 'part']);
-    // A rel cut in a longer word that starts as `nofollow` does not say nofollow.
-    const split = `${x(L.maxAttributeChars - 9)} nofollow`;
-    expect(extract(`<a href="/a" rel="${split}ed">a</a>`).links[0]).toMatchObject({ rel: split, relTruncated: true });
-    expect(found(extract(`<a href="/a" rel="${split}ed">a</a>`)).rules).not.toContain('links-nofollow');
-    expect(found(extract(`<a href="/a" rel="${split}">a</a>`)).rules).toContain('links-nofollow');
+    // A rel cut inside its last word does not say nofollow; one cut right after the word does.
+    const [inside, after] = [8, 9].map((room) => `${x(L.maxAttributeChars - room)} nofollow`) as [string, string];
+    expect(extract(`<a href="/a" rel="${after} me">a</a>`).links[0]).toMatchObject({ rel: after, relTruncated: true });
+    expect(found(extract(`<a href="/a" rel="${after} me">a</a>`)).rules).toContain('links-nofollow');
+    expect(found(extract(`<a href="/a" rel="${after}">a</a>`)).rules).toContain('links-nofollow');
+    expect(found(extract(`<a href="/a" rel="${inside}">a</a>`)).rules).not.toContain('links-nofollow');
+    // So does a robots meta.
+    const robots = `${x(L.maxAttributeChars - 9)}, noindex`;
+    expect(found(extract(`<meta name="robots" content="${robots}, noarchive">`)).rules).toContain('robots-noindex');
+    expect(parse(`<meta name="robots" content="${robots}, noarchive">`).metaRobots).toEqual([{ name: 'robots', content: robots, truncated: true }]);
+  });
+
+  // Review round 5: no value is trimmed or split before it is cut.
+  test('a value past what is looked at of it is cut', () => {
+    const budget = L.maxAttributeChars * 4;
+    const read = (html: string) => {
+      const [rendered, sent] = [extract(html), parse(html)];
+      const said = (page: ExtractedSnapshot | ServedSnapshot) => ({ link: [page.links[0]!.rel, page.links[0]!.relTruncated], robots: page.metaRobots });
+      expect(said(sent)).toEqual(said(rendered));
+      return said(rendered);
+    };
+    const link = (rel: string) => read(`<meta name="robots" content="${rel}"><a href="/a" rel="${rel}">a</a>`);
+    const spaces = (n: number) => ' '.repeat(n);
+    // Up to the budget what the value says is known, spaces and all.
+    expect(link(`nofollow${spaces(budget - 8)}`)).toEqual({ link: ['nofollow', undefined], robots: [{ name: 'robots', content: 'nofollow' }] });
+    // One more and the rest was not looked at.
+    expect(link(`nofollow${spaces(budget - 7)}`)).toEqual({ link: ['nofollow', true], robots: [{ name: 'robots', content: 'nofollow', truncated: true }] });
+    expect(link(`${spaces(budget)}nofollow`)).toEqual({ link: ['', true], robots: [{ name: 'robots', content: '', truncated: true }] });
+    // Nor are the names of an item.
+    const names = L.maxSchemaNameChars * L.maxItemTypes;
+    const item = (type: string) => extract(`<div itemscope itemtype="${type}"></div>`).microdata[0]!;
+    expect(item(`Thing${spaces(names - 5)}`)).toEqual(expect.not.objectContaining({ truncated: true }));
+    expect(item(`Thing${spaces(names)}`)).toMatchObject({ types: ['Thing'], truncated: true });
+    expect(item(Array.from({ length: L.maxItemTypes + 1 }, (_, i) => `T${i}`).join(' '))).toMatchObject({ truncated: true });
   });
 
   test('an image whose size could not be told is not one without', () => {
