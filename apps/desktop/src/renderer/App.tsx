@@ -120,7 +120,7 @@ export function App() {
               </div>
             </div>
           </div>
-          <AgentPanel tab={tab} tabs={state?.tabs ?? NO_TABS} agent={agent} audit={empty ? null : audit} />
+          <AgentPanel tab={tab} tabs={state?.tabs ?? NO_TABS} agent={agent} audit={empty ? null : audit} requested={state?.floating === 'prompt'} />
         </div>
         {/* The SEO devtools drawer (`devtools.feature.md`): a band under the workspace, which shrinks above it. */}
         <DevtoolsDrawer state={state} tab={tab} audit={empty ? null : audit} onOpenPanel={openPanel} onOpenChange={setDevtoolsOpen} />

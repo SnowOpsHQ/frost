@@ -6,6 +6,7 @@ import { agentActions } from '../../agent-actions';
 import { answerMessage, approvalCardModel, type ApprovalContext } from '../../agent-view';
 import { ChevronIcon } from '../../icons';
 import { useAnswersArmed } from '../../hooks/useAnswersArmed';
+import { requestCanCover } from '../../request-over';
 import { CodeBlock } from '../ai-elements/code-block';
 import { Badge } from '../ui/badge';
 import { Confirmation, ConfirmationAction, ConfirmationActions, ConfirmationDescription, ConfirmationFact, ConfirmationFacts, ConfirmationHeader, ConfirmationTitle } from '../ai-elements/confirmation';
@@ -116,7 +117,7 @@ function useMoreBelow<T extends HTMLElement>(): [RefObject<T | null>, boolean, (
 
 type Approval = NonNullable<AgentState['approval']>;
 
-export function AgentApprovalCard({ approval, covered, context, denyRef }: { readonly approval: Approval; readonly covered: boolean; readonly context?: ApprovalContext; /** Set to what Deny does, for the panel's Escape. */ readonly denyRef?: Ref<() => void> }) {
+export function AgentApprovalCard({ approval, covered, requested = false, context, denyRef }: { readonly approval: Approval; readonly covered: boolean; /** A site's permission request is on screen: it may lie over this one. */ readonly requested?: boolean; readonly context?: ApprovalContext; /** Set to what Deny does, for the panel's Escape. */ readonly denyRef?: Ref<() => void> }) {
   const model = approvalCardModel(approval, context);
   const [codeBlock, moreCode, measureCode] = useMoreBelow<HTMLPreElement>();
   const answers = useRef<HTMLDivElement>(null);
@@ -126,7 +127,7 @@ export function AgentApprovalCard({ approval, covered, context, denyRef }: { rea
   const card = useRef<HTMLElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const { short, givesWay, headScrolls, room } = useCardFit(card, head, answers);
-  const { armed, allows, denied, returned } = useAnswersArmed(answers, { held: covered || !room, delayMs: APPROVAL_ENABLE_DELAY_MS, readable: () => hasRoom(card.current!, answers.current!) });
+  const { armed, allows, denied, returned } = useAnswersArmed(answers, { held: covered || !room, delayMs: APPROVAL_ENABLE_DELAY_MS, readable: () => hasRoom(card.current!, answers.current!) && !(requested && requestCanCover(card.current!)) });
 
   // Escape needs focus inside the card: it takes focus when nothing else holds it (the composer is
   // disabled while a turn runs) or focus is already in the panel. Never a button: Enter does nothing.

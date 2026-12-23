@@ -109,6 +109,47 @@ describe('agent panel components', () => {
     expect((byTestId('agent-allow-once') as HTMLButtonElement).disabled).toBe(true);
   });
 
+  test('approval-waits-under-a-permission-request', () => {
+    vi.useFakeTimers();
+    const address = document.createElement('div');
+    address.innerHTML = '<div class="chrome-row"><div class="address"></div></div>';
+    document.body.append(address);
+    let addressX = 200;
+    const spy = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.className === 'address' ? new DOMRect(addressX, 0, 300, 40) : new DOMRect(500, 300, 300, 200);
+    });
+    try {
+      const show = (requested: boolean) => render(createElement(AgentApprovalCard, { approval: { request: approval(), queued: 0 }, covered: false, requested }));
+      const allow = () => byTestId('agent-allow-once') as HTMLButtonElement;
+      const later = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+      show(false);
+      later(APPROVAL_ENABLE_DELAY_MS);
+      expect(allow().disabled).toBe(false);
+      // The site's request comes, over this one: even before anything is drawn again, Allow gives nothing.
+      show(true);
+      click(allow());
+      expect(calls.answerApproval).not.toHaveBeenCalled();
+      later(APPROVAL_ENABLE_DELAY_MS * 4);
+      expect(allow().disabled).toBe(true);
+      expect((byTestId('agent-deny') as HTMLButtonElement).disabled).toBe(false);
+      // It goes: a whole delay from then.
+      show(false);
+      later(100);
+      later(APPROVAL_ENABLE_DELAY_MS - 101);
+      expect(allow().disabled).toBe(true);
+      later(101);
+      expect(allow().disabled).toBe(false);
+      // Beside this one (a wide window), it changes nothing.
+      addressX = 100;
+      show(true);
+      later(200);
+      expect(allow().disabled).toBe(false);
+    } finally {
+      spy.mockRestore();
+      address.remove();
+    }
+  });
+
   test('approval-escape-denies-and-no-always-unless-grantable', async () => {
     render(createElement(AgentApprovalCard, { denyRef, approval: { request: jsApproval('let a = 1;\na + 1'), queued: 0 }, covered: false }));
     expect(byTestId('agent-allow-always')).toBeNull();
