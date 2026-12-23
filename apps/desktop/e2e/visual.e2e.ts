@@ -808,15 +808,20 @@ test.describe('page surfaces', () => {
     await page.getByTestId('projects-create-name').fill('Coffee site');
     await page.getByTestId('projects-create').click();
     await expect(page.getByTestId('projects-name')).toHaveText('Coffee site');
+    await page.getByTestId('projects-page-open-form').click();
     for (const url of [`${ORIGIN}/alpha`, `${ORIGIN}/beta`]) {
       await page.getByTestId('projects-page-url').fill(url);
       await page.getByTestId('projects-page-add').click();
       await expect(page.getByTestId('projects-status')).toHaveText('Page added.');
     }
     await expect(page.getByTestId('projects-page')).toHaveCount(2);
-    await expect(page.getByTestId('projects-page').first().getByTestId('projects-page-last')).toHaveText('Not captured yet');
+    await expect(page.getByTestId('projects-page').first().getByTestId('projects-page-last')).toHaveText('Not yet');
+    await page.getByTestId('projects-page-url').press('Escape');
+    await expect(page.getByTestId('projects-page-url')).toHaveCount(0);
     await capture('projects');
-    // Search queries and Retention and disk usage (the database file's size hidden by visual.css).
+    // Settings at its end: What to keep (the database file's size hidden by visual.css) and Delete project.
+    await page.getByTestId('projects-view-settings').click();
+    await expect(page.getByTestId('retention-usage-summary')).toContainText('No captures yet');
     await capture('projects-lower', { scroll: { selector: '.projects-main', to: 'end' } });
     // The project's Rankings view before it has a site or a reading: its toolbar and its two notices
     // (rankings.e2e.ts reaches the rows).
@@ -951,7 +956,7 @@ test.describe('new tab and history', () => {
       await go(`${ORIGIN}/h/${name}`);
       await contentsIdAt(`${ORIGIN}/h/${name}`);
       await expect(activeTab()).toHaveAttribute('title', `${name.charAt(0).toUpperCase()}${name.slice(1)} page`);
-      // A page left before its audit answers has no result to show: wait, so every tile has one.
+      // A page left before its audit answers has no result to show: wait, so every tile, and History, has one.
       await expect(page.getByTestId(ADDRESS_AUDIT)).toBeVisible({ timeout: AUDIT_WAIT });
     }
     await menu('new-tab');

@@ -13,7 +13,7 @@ import { openProjects, useProjectsGeneration } from './projects-sheet';
 // made is never overridden by that default arriving late; a chosen project that is deleted falls back
 // to the default. "Projects" opens the Projects sheet on the chosen project.
 
-const UNFILED_ONLY: ProjectSummary[] = [{ id: UNFILED_PROJECT_ID, name: UNFILED_PROJECT_NAME, unfiled: true, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 0, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false }];
+const UNFILED_ONLY: ProjectSummary[] = [{ id: UNFILED_PROJECT_ID, name: UNFILED_PROJECT_NAME, unfiled: true, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 0, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false, pageCount: 0, searchCount: 0 }];
 
 export function ProjectPicker({ url }: { readonly url: string }) {
   const projectId = useCaptureProject();
@@ -26,11 +26,11 @@ export function ProjectPicker({ url }: { readonly url: string }) {
   /** Which mount a read belongs to: a read that answers after the picker left (or moved to another page) changes nothing. */
   const lifetime = useRef(0);
 
-  /** The list, and the choice kept only while its project is in it. */
-  const listed = useCallback((list: readonly ProjectSummary[]) => {
+  /** The list, and the choice kept only while its project is in it (or it is cut: `ProjectsAnswer.truncated`). */
+  const listed = useCallback((list: readonly ProjectSummary[], cut: boolean) => {
     const shown = list.length > 0 ? pickerProjects(list) : UNFILED_ONLY;
     setProjects(shown);
-    const kept = pickedProject(shown, captureProject(), fallback.current);
+    const kept = pickedProject(shown, captureProject(), fallback.current, cut);
     if (kept !== captureProject()) {
       chosen.current = false;
       setCaptureProject(kept);
@@ -41,10 +41,12 @@ export function ProjectPicker({ url }: { readonly url: string }) {
     (isLive: () => boolean) =>
       Promise.all([ipc.projects.list.query(), ipc.projects.forPage.query({ url })])
         .then(([all, listing]) => {
-          if (!isLive()) return;
+          // Not read (as a failed call): the choice stays as it is.
+          if (!isLive() || all.unread || listing.unread) return;
           fallback.current = defaultCaptureProject(listing.projects);
           if (!chosen.current) setCaptureProject(fallback.current);
-          listed(all.projects);
+          // The page's own projects are there, also when a cut list does not have them.
+          listed([...all.projects, ...listing.projects], all.truncated === true);
         })
         .catch(() => undefined),
     [url, listed],

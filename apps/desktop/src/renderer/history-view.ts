@@ -48,6 +48,12 @@ export function visitHost(url: string): string {
   return parseWebUrl(url)?.host ?? url;
 }
 
+/** A visit's address without its scheme: its host, path and the rest. */
+export function visitAddress(url: string): string {
+  const parsed = parseWebUrl(url);
+  return parsed === null ? url : `${parsed.host}${parsed.pathname}${parsed.search}${parsed.hash}`;
+}
+
 /** A "Jump back in" group: a site and its pages, or (`host` null) the sites with one page each. */
 export interface JumpGroup {
   readonly host: string | null;

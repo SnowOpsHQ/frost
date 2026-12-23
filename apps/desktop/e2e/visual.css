@@ -18,8 +18,9 @@
 .changes-pair-time,
 [data-testid='changes-compare'],
 [data-testid='changes-after'],
-/* History: a visit's time (a fixed 64 px column, 60 px in a narrow sheet). */
+/* History: a visit's time (a fixed 64 px column) and the details' last visit (a cell of its own). */
 .history-time,
+[data-testid='history-details-visited'],
 /* JavaScript: the served HTML fetch duration has its own value column. */
 [data-testid='seo-js-duration'],
 /* Search Console: the single-line range summary and Through date. */
@@ -34,8 +35,9 @@
 .seo-speed-live-text,
 [data-testid='seo-speed-large'] .seo-speed-num + .seo-speed-num,
 [data-testid='seo-speed-navigation'] dd,
-/* Projects: Retention's database file size (all projects: it grows with whatever the app has
-   stored; the value column of a two-column grid). */
+/* Projects: the database file's size (all projects: it grows with whatever the app has stored), in
+   Settings' Disk usage line and in the figures under it (the value column of a two-column grid). */
+[data-testid='retention-usage-summary'],
 [data-testid='retention-usage-row'][data-row='database'] dd {
   color: transparent !important;
 }

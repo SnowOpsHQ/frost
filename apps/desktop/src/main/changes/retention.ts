@@ -13,6 +13,7 @@ import {
   plural,
   purgesNothing,
   type PurgeCountsView,
+  type PurgeLogAnswer,
   type PurgeLogEntry,
   type RetentionPolicyInput,
   type RetentionRefusal,
@@ -362,7 +363,7 @@ export function createRetentionService(deps: RetentionServiceDeps): MainRetentio
       ),
 
     purgeLog: (projectId) =>
-      guarded('purge log', async () => ({ entries: (await store.purges({ ...(projectId === null ? {} : { projectId }), limit: PURGE_LOG_LIMIT })).map(entryOf) }), { entries: [] }),
+      guarded<PurgeLogAnswer>('purge log', async () => ({ entries: (await store.purges({ ...(projectId === null ? {} : { projectId }), limit: PURGE_LOG_LIMIT })).map(entryOf) }), { entries: [], unread: true }),
 
     compact: () =>
       guarded(

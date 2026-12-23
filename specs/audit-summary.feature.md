@@ -4,8 +4,8 @@ Spec: `specs/audit-summary.spec.ts` (`PageAuditSummary`, `findingsToFix`, `worst
 `pageAuditSummary`, `AUDIT_SUMMARY_MIGRATION_ID`), `specs/audit-summary.schema.ts`
 (`PageAuditSummarySchema`). Surface polish, row 2 (`docs/plans/surface-polish.md`). Builds on
 `seo-sidebar.feature.md` (Auditor) and `browser-session-db.feature.md` (Visits, Batched writes). Shown by
-the Tab Strip and the Chrome Row (`tabs.feature.md`), the Status Bar (`browser-chrome.feature.md`) and the
-Start View (`browser-polish.feature.md`).
+the Tab Strip and the Chrome Row (`tabs.feature.md`), the Status Bar (`browser-chrome.feature.md`), the
+Start View and History (`browser-polish.feature.md`).
 
 ## Behaviour
 - **What it is.** For a page frost audited: how many findings there are to fix, the count of each
@@ -41,8 +41,8 @@ Start View (`browser-polish.feature.md`).
   - **Read back with distrust.** A count or time that is not a whole number in range, or a set with one
     missing, is no summary; the visit is still listed. "To fix" and the worst severity are worked out
     from the counts, never stored, so they cannot disagree with them.
-  - It reaches the chrome as `auditSummary` on each visit `history.jumpBackIn` answers, absent when
-    there is none. `history.list` does not carry it.
+  - It reaches the chrome as `auditSummary` on each visit `history.jumpBackIn` and `history.list`
+    answer, absent when there is none (the page was never audited).
 - **Writes are coalesced, with no timer of their own (Decision).** A summary joins the session
   writer's pending entry for its URL and is written in that batch: at most one transaction per
   `SESSION_WRITE_BATCH_MS`, one update per URL, the last summary winning. A page re-audited many times
@@ -65,7 +65,8 @@ Start View (`browser-polish.feature.md`).
 - **Scenario: audit-summary-migration** — a database from before the migration keeps its visits, which
   have no summary; the migration follows every earlier one and runs once.
 - **Scenario: audit-summary-round-trip** — a visit written with a summary answers it from
-  `jumpBackIn`; a later summary replaces it; a later visit without one keeps it; `list` does not carry it.
+  `jumpBackIn`; a later summary replaces it; a later visit without one keeps it; `list`
+  carries the same summary, and leaves it out for a visit that has none.
 - **Scenario: audit-summary-never-creates-a-visit** — a summary for a URL without a row stores nothing;
   one for a known URL changes neither its count nor its time.
 - **Scenario: audit-summary-goes-with-the-visit** — after deleting the entry, clearing history,

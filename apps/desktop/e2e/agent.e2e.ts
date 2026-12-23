@@ -455,7 +455,14 @@ test('agent-approval-reads-in-a-short-panel', async () => {
         await page.setViewportSize({ width, height });
         const name = `${ask} at ${width}x${height}`;
         await setHash('');
-        const before = await answers();
+        // The panels around the card take their new sizes over a few frames (more of them on a slow runner): from there on it stands.
+        let before = await answers();
+        await expect(async () => {
+          const last = before;
+          await page.waitForTimeout(200);
+          before = await answers();
+          expect(before).toEqual(last);
+        }, name).toPass({ intervals: [0], timeout: 10_000 });
         const card = (await approvalCard().boundingBox())!;
         // Two lines of the request at least; nothing shows under the answers, and nothing runs sideways.
         const fit = await approvalCard().evaluate((el) => ({ room: el.clientHeight - (el.lastElementChild as HTMLElement).offsetHeight, under: Math.round(el.getBoundingClientRect().bottom - el.lastElementChild!.getBoundingClientRect().bottom), sideways: el.scrollWidth - el.clientWidth }));

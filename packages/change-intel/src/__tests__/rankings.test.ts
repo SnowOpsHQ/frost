@@ -19,6 +19,8 @@ import {
   type SerpSnapshotShape,
   type SiteMatch,
 } from '@app/specs/rankings.spec';
+import { RETENTION_FILTERS_NOTE } from '@app/specs/capture-db.spec';
+import { retentionRuleNote } from '@app/specs/retention.spec';
 import { rankCsvRows, rankOf, rankRowOf, rankSeries, rankTable } from '../index';
 import { DAY, KEY, NOW, PARAMS, UNREADABLE, keyOf, observe, organic, page, paramsOf, ready } from './serp-fixtures';
 
@@ -393,7 +395,22 @@ test('rank-labels-and-history-note', () => {
   const days = rankHistoryNote({ mode: 'days', value: 30 });
   expect(days).toContain('30 days');
   expect(days).toContain('as your signed-in browser profile sees them');
+  // As Project Settings says it: what the purge always keeps can be older than the days, so nothing is "at most".
+  const always = retentionRuleNote('days', 30).split('It always keeps ')[1]!;
+  for (const kept of ['the newest version of each', 'in each render profile', 'the newest API reading of each search']) {
+    expect(always).toContain(kept);
+    expect(days).toContain(kept);
+  }
+  expect(days).not.toContain('at most');
+  // The rankings take each set of filters for a search, the purge does not: both views say so.
+  for (const mode of ['versions', 'days'] as const) {
+    expect(rankHistoryNote({ mode, value: 1 })).toContain(RETENTION_FILTERS_NOTE);
+    expect(retentionRuleNote(mode, 1)).toContain(RETENTION_FILTERS_NOTE);
+  }
+  expect(RETENTION_FILTERS_NOTE).toMatch(/only capture without a filter can be deleted/);
+  expect(rankHistoryNote({ mode: 'forever', value: null })).not.toContain(RETENTION_FILTERS_NOTE);
   expect(rankHistoryNote({ mode: 'versions', value: 5 })).toContain('newest 5 versions');
+  expect(rankHistoryNote({ mode: 'versions', value: 5 })).toContain('newest 5 API readings of each search');
   expect(rankHistoryNote({ mode: 'forever', value: null })).toContain(RANK_HISTORY_NOTE.forever);
   expect(Object.values(RANK_HISTORY_NOTE).join(' ')).not.toContain('{n} {n}');
 });

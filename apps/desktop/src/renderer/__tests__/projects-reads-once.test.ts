@@ -56,7 +56,7 @@ const flush = async () => {
 };
 const $ = <T extends Element = HTMLElement>(testId: string) => host.querySelector<T>(`[data-testid="${testId}"]`);
 
-const summary = (id: string, name: string): ProjectSummary => ({ id, name, unfiled: false, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 1, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false });
+const summary = (id: string, name: string): ProjectSummary => ({ id, name, unfiled: false, renderProfile: null, retention: { mode: 'forever', value: null }, favorite: false, site: null, createdAt: 1, lastCapturedAt: null, cadence: 'off', autoCapture: false, due: false, pageCount: 0, searchCount: 0 });
 const PROJECTS = [summary(P1, 'One'), summary(P2, 'Two')];
 /** P1's run, ended with one target captured. */
 const endedRun: RunState = { version: 4, runId: 'run-1', projectId: P1, state: 'done', current: 1, total: 1, omitted: 0, screenshot: false, targets: [{ kind: 'page', label: 'https://example.com/', outcome: 'captured', changeCount: 0, screenshot: null }], blockedReason: null };
@@ -68,10 +68,10 @@ const since = (before: ReturnType<typeof counts>) => {
   return { list: now.list - before.list, get: now.get - before.get, preview: now.preview - before.preview, usage: now.usage - before.usage, purgeLog: now.purgeLog - before.purgeLog };
 };
 
-/** Opens the sheet on `projectId`; `run`: the run state main answers first (then it waits). */
+/** Opens the sheet on `projectId`'s Settings (where its retention and usage are); `run`: the run state main answers first (then it waits). */
 async function openSheet(run: RunState | null = null, projectId = P1) {
   fakes.runState.mockImplementation(({ sinceVersion }: { sinceVersion: number }) => (run !== null && sinceVersion < run.version ? reply(run) : new Promise(() => undefined)));
-  openProjects({ projectId });
+  openProjects({ projectId, view: 'settings' });
   await act(async () => root.render(createElement(Projects, { tab: undefined, onClose: vi.fn() })));
   await flush();
 }
@@ -97,8 +97,13 @@ afterEach(() => {
 test('retention-save-reads-once', async () => {
   await openSheet();
   expect($('projects-retention')).not.toBeNull();
+  const mode = $<HTMLSelectElement>('retention-mode')!;
+  await act(async () => {
+    mode.value = 'days';
+    mode.dispatchEvent(new Event('change', { bubbles: true }));
+  });
   const before = counts();
-  await act(async () => $<HTMLFormElement>('retention-policy')!.requestSubmit());
+  await act(async () => $<HTMLButtonElement>('retention-save')!.click());
   await flush();
   expect(fakes.setRetention).toHaveBeenCalledTimes(1);
   // The project is read again, and with it the preview, usage and purge log: once each.
@@ -107,7 +112,8 @@ test('retention-save-reads-once', async () => {
 
 test('retention-purge-reads-once', async () => {
   await openSheet();
-  expect($<HTMLButtonElement>('retention-purge')!.disabled).toBe(false);
+  await act(async () => $<HTMLButtonElement>('retention-open')!.click());
+  expect($('retention-purge')!.getAttribute('aria-disabled')).toBeNull();
   const before = counts();
   await act(async () => $<HTMLButtonElement>('retention-purge')!.click());
   await flush();
