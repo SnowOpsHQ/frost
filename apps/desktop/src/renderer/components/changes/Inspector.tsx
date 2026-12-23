@@ -449,6 +449,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     const another = documentRead.current !== tab.documentSeq && tokenRef.current !== null;
     documentRead.current = tab.documentSeq;
     if (another) {
+      setAnnounce('');
       outline(null);
       tokenRef.current = null;
       setToken(null);
@@ -472,9 +473,9 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   /** Reads the details of a row once the tree is read again (set below: `load` comes before it). */
   const readChosen = useRef<(key: string) => void>(() => undefined);
 
-  /** One page of the node's children from `offset`; `not-found`: it is not there now; or `null` (a `stale` answer reads the tree afresh; another refusal is announced). */
+  /** One page of the node's children from `offset`; `not-found`: it is not there now; or `null` (a `stale` answer reads the tree afresh; another refusal is announced, unless `by`, which it was read for, is not the choice any more). */
   const readChildren = useCallback(
-    async (entry: Pick<TreeEntry, 'path' | 'row'>, offset: number): Promise<OkChildren | 'not-found' | null> => {
+    async (entry: Pick<TreeEntry, 'path' | 'row'>, offset: number, by?: Choice): Promise<OkChildren | 'not-found' | null> => {
       const run = generation.current;
       const token = tokenRef.current;
       if (token === null) return null;
@@ -490,7 +491,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
           readSince();
           return 'not-found';
         }
-        setAnnounce(refusalText(answer === null ? 'failed' : answer.reason));
+        if (by === undefined || by === choice.current) setAnnounce(refusalText(answer === null ? 'failed' : answer.reason));
         return null;
       }
       return answer;
@@ -509,15 +510,15 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   const collapse = (key: string): void => commit(setExpanded(treeRef.current, key, false));
   /** Reads the node's next children; focus moves to the first of them (from the keyboard, or when "Show more" goes). */
   const showMore = async (key: string): Promise<void> => {
-    chooses();
+    const by = chooses();
     const entry = treeRef.current.get(key);
     if (!entry || !entry.more) return;
     const from = entry.kids?.length ?? 0;
     /** A listing that closed, being of another number of children by now, is read from its start to where it was. */
     let next = treeRef.current;
     for (let pages = 0, at: TreeEntry | undefined = entry; at !== undefined && (at.kids === null || (at.more && at.kids.length <= from)) && pages < MAX_REVEAL_PAGES; pages += 1) {
-      const answer = await readChildren(at, at.kids?.length ?? 0);
-      if (answer === 'not-found') setAnnounce(refusalText(answer));
+      const answer = await readChildren(at, at.kids?.length ?? 0, by);
+      if (answer === 'not-found' && by === choice.current) setAnnounce(refusalText(answer));
       if (!answer || answer === 'not-found') return;
       next = take(answer);
       at = next.get(key);
@@ -575,8 +576,9 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     };
     return readDetails(key, moved, gone);
   };
-  /** The user's own choice of a row: a reveal still on its way to another one stops. */
+  /** The user's own choice of a row: a reveal still on its way to another one stops, and what was said of the one before goes. */
   const choose = (key: string): void => {
+    setAnnounce('');
     void select(key, chooses());
   };
 
@@ -597,7 +599,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
           if (!entry || (!first && entry.kids !== null && !entry.more)) return false;
           if (by.pages <= 0) return null;
           by.pages -= 1;
-          const answer = await readChildren(entry, first ? 0 : (entry.kids?.length ?? 0));
+          const answer = await readChildren(entry, first ? 0 : (entry.kids?.length ?? 0), by);
           if (answer === null || by !== choice.current) return null;
           if (answer === 'not-found') return false;
           take(answer);
@@ -658,6 +660,8 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     const query = searchQuery.replace(CONTROL, ' ');
     if (docToken === null || query.trim() === '') return;
     chooses();
+    // Only what was said of a choice that is still there stays.
+    setAnnounce((said) => (said === PICKED ? said : ''));
     const id = ++searchId.current;
     const before = reads.current;
     setSearch({ status: 'loading' });

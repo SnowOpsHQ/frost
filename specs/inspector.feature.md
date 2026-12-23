@@ -359,6 +359,8 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
 - `inspector-retry-keeps-to-who-had-the-focus`: a match or a pick whose tree is read again after the focus went to the search
   field leaves it there; once something is typed, nothing is read again.
 - `inspector-match-that-is-gone-leaves-nothing-chosen`: listed or not, its details and the element chosen before go, and the status says it.
+- `inspector-says-only-what-is-of-the-choice-now`: that an element is gone is said until another row is chosen, another search is made or another
+  page is there; a listing read for an earlier choice that fails says nothing.
 - `inspector-retry-has-the-pages-that-are-left`: a choice reads 100 pages in all, the tree read again for it included.
 - `inspector-show-more-follows-its-own-listing`: "Show more" on an element that has another number of children by now
   reads its listing from the start to where it was, and on: no two pages of different listings are joined.

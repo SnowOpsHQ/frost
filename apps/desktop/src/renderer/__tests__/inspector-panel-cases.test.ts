@@ -565,6 +565,38 @@ test('inspector-match-that-is-gone-leaves-nothing-chosen', async () => {
   gone();
 });
 
+test('inspector-says-only-what-is-of-the-choice-now', async () => {
+  const status = () => one('inspector-status')!.textContent;
+  const lost = async (documentSeq: number) => {
+    await withLink(documentSeq);
+    await searchFor('a', [1, 0, 0], rowOf(0, 'a'));
+    await press(one('inspector-search-match'));
+    await say(nodes.at(-1)!, refused('not-found'));
+    expect(status()).toBe(INSPECTOR_REFUSAL_MESSAGES['not-found']);
+  };
+  // Gone: said until another row is chosen, another search is made, or another page is there.
+  await lost(1);
+  await pressRow('0');
+  expect(status()).toBe('');
+  await lost(2);
+  await searchFor('h1', [1, 1, 0], rowOf(0, 'h1'));
+  expect(status()).toBe('');
+  await lost(3);
+  await show(PAGE, 4);
+  expect(status()).toBe('');
+  // A listing read for an earlier choice fails: nothing of it is said beside the row chosen since.
+  await withLink(5);
+  await pressRow('1.0.0');
+  await sayMoved(nodes.at(-1)!);
+  const retry = children.at(-1)!;
+  expect(retry.input.path).toEqual([]);
+  await pressRow('0');
+  await say(retry, refused('failed'));
+  await sayNode(nodes.at(-1)!, 'head');
+  expect(details()!.textContent).toContain('head');
+  expect(status()).toBe('');
+});
+
 test('inspector-retry-has-the-pages-that-are-left', async () => {
   const LONG = { ...BODY, childElementCount: 500 };
   await show(PAGE);
