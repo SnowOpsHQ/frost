@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { LOCATION_LIMITS, LOCATION_PROXY_SCHEMES, LOCATION_SCHEME_LABELS, LOCATIONS_SETTINGS_TEXT as TEXT, schemeTakesCredentials, type LocationProxyScheme } from '@app/specs/location-profiles.spec';
 // Type-only from the Zod schema (its schemas must stay out of this bundle: strict Trusted Types).
 import type { LocationProfile, LocationProfilesView } from '@app/specs/location-profiles.schema';
@@ -30,6 +31,9 @@ function LocationForm({ editing, protection, onDone, onCancel }: { readonly edit
   const [scheme, setScheme] = useState<LocationProxyScheme>(initial?.scheme ?? 'http');
   const [host, setHost] = useState(initial?.host ?? '');
   const [port, setPort] = useState(initial ? String(initial.port) : '');
+  // The form takes the place of the button that opened it, and its focus.
+  const first = useRef<HTMLInputElement>(null);
+  useEffect(() => first.current?.focus(), []);
   const username = useRef<HTMLInputElement>(null);
   const password = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -66,7 +70,7 @@ function LocationForm({ editing, protection, onDone, onCancel }: { readonly edit
       <div className="settings-location-fields">
         <label className="settings-location-field">
           <span className="settings-muted">{TEXT.labelField}</span>
-          <input className="settings-location-input" data-testid="location-label" value={label} maxLength={LOCATION_LIMITS.maxLabelChars} onChange={(event) => setLabel(event.target.value)} />
+          <input ref={first} className="settings-location-input" data-testid="location-label" value={label} maxLength={LOCATION_LIMITS.maxLabelChars} onChange={(event) => setLabel(event.target.value)} />
         </label>
         <label className="settings-location-field">
           <span className="settings-muted">{TEXT.schemeField}</span>
@@ -112,7 +116,7 @@ function LocationForm({ editing, protection, onDone, onCancel }: { readonly edit
         <button type="button" className="settings-button" data-testid="location-cancel" onClick={onCancel}>
           {TEXT.cancel}
         </button>
-        <button type="submit" className="settings-button settings-button-primary" data-testid="location-save" disabled={busy}>
+        <button type="submit" className="settings-button settings-button-primary" data-testid="location-save" aria-disabled={busy || undefined}>
           {TEXT.save}
         </button>
       </div>
@@ -133,8 +137,10 @@ function LocationRow({ row, onEdit, onChanged }: { readonly row: LocationRowView
   useEffect(() => {
     if (asking) question.current?.focus();
   }, [asking]);
+  // While it is removed the row's buttons do nothing (aria-disabled: focus stays on Remove).
   const remove = () => {
     setAsking(false);
+    removeButton.current?.focus();
     setBusy(true);
     void locationActions.remove(row.id).then((result) => {
       setBusy(false);
@@ -142,7 +148,7 @@ function LocationRow({ row, onEdit, onChanged }: { readonly row: LocationRowView
     });
   };
   return (
-    <li className="settings-toggle" data-testid="location-row" data-profile={row.id}>
+    <li className="row-card-row" data-testid="location-row" data-profile={row.id}>
       <div className="settings-toggle-text">
         <div className="settings-location-head">
           <span className="settings-toggle-label">{row.label}</span>
@@ -156,13 +162,13 @@ function LocationRow({ row, onEdit, onChanged }: { readonly row: LocationRowView
           {row.proxy}
         </span>
         <div className="settings-actions">
-          <button type="button" className="settings-button" data-testid="location-new-tab" disabled={busy} onClick={() => void locationActions.newTab(row.id)}>
+          <button type="button" className="settings-button" data-testid="location-new-tab" aria-disabled={busy || undefined} onClick={() => !busy && void locationActions.newTab(row.id)}>
             {TEXT.openTab}
           </button>
-          <button type="button" className="settings-button" data-testid="location-edit" disabled={busy} onClick={onEdit}>
+          <button type="button" className="settings-button" data-testid="location-edit" aria-disabled={busy || undefined} onClick={() => !busy && onEdit()}>
             {TEXT.edit}
           </button>
-          <button ref={removeButton} type="button" className="settings-button" data-testid="location-remove" disabled={busy} onClick={() => setAsking(true)}>
+          <button ref={removeButton} type="button" className="settings-button" data-testid="location-remove" aria-disabled={busy || undefined} onClick={() => !busy && setAsking(true)}>
             {TEXT.remove}
           </button>
         </div>
@@ -195,6 +201,8 @@ function LocationRow({ row, onEdit, onChanged }: { readonly row: LocationRowView
 
 export function LocationsSettings() {
   const [view, setView] = useState<LocationProfilesView | null>(null);
+  const [readFailed, setReadFailed] = useState(false);
+  const body = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const seq = useRef(0);
@@ -202,19 +210,30 @@ export function LocationsSettings() {
     const mine = (seq.current += 1);
     const found = await locationActions.list();
     // An older answer that arrives after a newer one is dropped.
-    if (mine === seq.current) setView(found);
+    if (mine === seq.current) {
+      setReadFailed(found === null);
+      // A failed read keeps the list last read, and says so.
+      if (found !== null) setView(found);
+    }
     cache.invalidate();
   }, []);
   useEffect(() => void reload(), [reload]);
+  /** The form goes: focus in it goes back to the button that opened it. */
+  const closeForm = () => {
+    const opener = editing?.mode === 'edit' ? `[data-profile="${editing.profile.id}"] [data-testid="location-edit"]` : '[data-testid="location-add"]';
+    const inside = body.current?.querySelector('[data-testid="location-form"]')?.contains(document.activeElement) ?? false;
+    flushSync(() => setEditing(null));
+    if (inside) body.current?.querySelector<HTMLElement>(opener)?.focus();
+  };
   const changed = (text: string) => {
-    setEditing(null);
+    if (editing !== null) closeForm();
     setMessage(text);
     void reload();
   };
   const rows = view ? locationRows(view) : [];
   const full = rows.length >= LOCATION_LIMITS.maxProfiles;
   return (
-    <div className="settings-locations" data-testid="settings-locations-body">
+    <div ref={body} className="settings-locations" data-testid="settings-locations-body">
       <p className="settings-muted">{TEXT.intro}</p>
       <p className="settings-muted" data-testid="location-not-proxied">
         {TEXT.notProxied}
@@ -222,13 +241,27 @@ export function LocationsSettings() {
       <p className="settings-muted" data-testid="location-permissions">
         {TEXT.permissions}
       </p>
-      {view === null ? null : rows.length === 0 ? <p className="settings-muted">{TEXT.empty}</p> : null}
+      {readFailed ? (
+        <>
+          <p className="settings-muted" role="status" data-testid="locations-read-failed">
+            {view === null ? TEXT.readFailed : TEXT.stale}
+          </p>
+          <div className="settings-actions">
+            <button type="button" className="settings-button" data-testid="locations-retry" onClick={() => void reload()}>
+              {TEXT.retry}
+            </button>
+          </div>
+        </>
+      ) : view === null ? (
+        <p className="settings-muted">{TEXT.loading}</p>
+      ) : null}
+      {view !== null && rows.length === 0 ? <p className="settings-muted">{TEXT.empty}</p> : null}
       {rows.length > 0 ? (
-        <ul className="settings-toggles">
+        <ul className="row-card">
           {rows.map((row) =>
             editing?.mode === 'edit' && editing.profile.id === row.id ? (
-              <li key={row.id} className="settings-toggle">
-                <LocationForm editing={editing} protection={view!.protection} onDone={changed} onCancel={() => setEditing(null)} />
+              <li key={row.id} className="row-card-row">
+                <LocationForm editing={editing} protection={view!.protection} onDone={changed} onCancel={closeForm} />
               </li>
             ) : (
               <LocationRow key={row.id} row={row} onEdit={() => setEditing({ mode: 'edit', profile: row.profile })} onChanged={changed} />
@@ -236,7 +269,7 @@ export function LocationsSettings() {
           )}
         </ul>
       ) : null}
-      {editing?.mode === 'new' && view ? <LocationForm editing={editing} protection={view.protection} onDone={changed} onCancel={() => setEditing(null)} /> : null}
+      {editing?.mode === 'new' && view ? <LocationForm editing={editing} protection={view.protection} onDone={changed} onCancel={closeForm} /> : null}
       {editing === null ? (
         <div className="settings-actions">
           <button type="button" className="settings-button" data-testid="location-add" disabled={view === null || full} onClick={() => setEditing({ mode: 'new' })}>

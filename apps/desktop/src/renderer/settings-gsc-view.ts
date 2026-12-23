@@ -28,9 +28,9 @@ export interface GscSection {
 export const GSC_ERROR_MESSAGES: Readonly<Record<GscError, string>> = Object.freeze({
   'browser-failed': "frost couldn't open your browser to connect. Try again.",
   'timed-out': 'Connecting took too long and was stopped. Try again.',
-  cancelled: 'Connecting was cancelled in the browser.',
+  cancelled: 'Connecting was not finished in the browser.',
   'exchange-failed': "Google didn't complete the connection. Try again.",
-  network: "frost couldn't reach Google. Check your connection and try again.",
+  network: "Google didn't give frost a usable answer. Check your connection and try again.",
   'scope-refused': 'Google granted more access than frost asks for, so frost refused it and kept nothing. Try again.',
   'auth-expired': 'Google no longer accepts this connection, so it was disconnected. Connect again.',
 });

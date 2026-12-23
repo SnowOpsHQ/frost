@@ -63,6 +63,24 @@ export function ReloadIcon(props: IconProps) {
   );
 }
 
+export function UndoIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M8 8.5h7a4.8 4.8 0 0 1 0 9.6H9" />
+      <path d="M11.2 5L7.7 8.5l3.5 3.5" />
+    </Icon>
+  );
+}
+
+export function RedoIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M16 8.5H9a4.8 4.8 0 0 0 0 9.6h6" />
+      <path d="M12.8 5l3.5 3.5-3.5 3.5" />
+    </Icon>
+  );
+}
+
 export function StopIcon(props: IconProps) {
   return (
     <Icon {...props}>

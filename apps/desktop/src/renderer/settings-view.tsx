@@ -2,13 +2,14 @@ import { useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent } 
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { TabState } from '@app/specs/browser.spec';
 import type { AccountState, AccountStatus } from '@app/specs/account-state.schema';
-import { ACCOUNT_SETTINGS_TEXT, SETTINGS_SECTIONS, SETTINGS_TITLE, settingsLanding, settingsSectionInView, settingsSectionsShown, type SettingsSectionId } from '@app/specs/account-settings.spec';
-import { currentTheme, setTheme, type Theme } from './theme';
+import { ACCOUNT_SETTINGS_TEXT, SETTINGS_GROUPS, SETTINGS_SECTIONS, SETTINGS_TITLE, settingsLanding, settingsSectionInView, settingsSectionsShown, type SettingsSectionId } from '@app/specs/account-settings.spec';
+import { useFocusKept } from './hooks/useFocusKept';
 import { CloseIcon } from './icons';
 import { actions } from './ipc';
 import { registerPaletteActions, watchPaletteInputs } from './palette/registry';
 import { AccountSettings } from './settings-account';
 import { AiChecksSettings } from './settings-ai-checks';
+import { AppearanceSettings } from './settings-appearance';
 import { DataSourcesSettings } from './settings-data-sources';
 import { GscSettings } from './settings-gsc';
 import { HistorySettings } from './settings-history';
@@ -21,8 +22,7 @@ import './settings.css';
 
 // The Settings view (Phase 4 Task 9; acceptance `account-settings.feature.md`): a sheet that fills the
 // page column while open (the page area below is laid out zero-high by `settings.css`, so the tab's
-// view never covers it), with the Account, Search Console, AI checks (Phase 9 Task 11) and Telemetry
-// sections. Opened by the palette (`settings-palette.ts`), the menu's Settings… (main's
+// view never covers it), with the sections of `SETTINGS_SECTIONS`, listed in `SETTINGS_GROUPS`. Opened by the palette (`settings-palette.ts`), the menu's Settings… (main's
 // `account.settingsWatch` counter), and a
 // sign-in that waits for its confirmation; closed by Close, Esc, History opening, another tab or a new
 // document. While a confirmation waits, History and page changes leave it open and Close / Esc cancel
@@ -30,7 +30,6 @@ import './settings.css';
 // focus goes to the page (else the address bar). The settings sections use main's values and procedures.
 // A section this build has nothing for (accounts or Search Console unconfigured, as main says) is left
 // out, and a request for it lands on the top of the sheet (`settingsSectionsShown`, `settingsLanding`).
-// The header's Theme is a local chrome preference with native Windows colors synced through main.
 // The section list marks the section in view as the content scrolls (`settingsSectionInView`); a
 // request marks its own section until the content is scrolled again.
 
@@ -67,6 +66,8 @@ function SettingsView({ sections, section, focusSeq, account, tabId, closeLabel,
 }) {
   const sheet = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  // A control went with what it did (Connect, Try again): focus goes to its section's heading.
+  useFocusKept(sheet, (near) => (near.closest('.settings-section') ?? sheet.current)?.querySelector<HTMLElement>('.settings-section-title'));
   // The section the list marks: the one asked for, then the one in view as the content scrolls.
   const [current, setCurrent] = useState(section);
   // Where the content was scrolled to by the last request (`null` once scrolled since): until then the
@@ -160,24 +161,25 @@ function SettingsView({ sections, section, focusSeq, account, tabId, closeLabel,
           <h1 className="settings-title" id="settings-title">
             {SETTINGS_TITLE}
           </h1>
-          <label className="settings-theme">
-            Theme
-            <select aria-label="Theme" defaultValue={currentTheme()} onChange={(event) => setTheme(event.currentTarget.value as Theme)}>
-              <option value="system">System</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </label>
           <button type="button" className="settings-close" data-testid="settings-close" aria-label={closeLabel} title={`${closeLabel} (Esc)`} onClick={onClose}>
             <CloseIcon />
           </button>
         </header>
         <div className="settings-body">
           <nav className="settings-nav" aria-label="Settings sections">
-            {entries.map((entry) => (
-              <button key={entry.id} type="button" className="settings-nav-item" data-testid={`settings-nav-${entry.id}`} aria-current={entry.id === current ? 'true' : undefined} onClick={() => onSection(entry.id)}>
-                {entry.label}
-              </button>
+            {SETTINGS_GROUPS.map((group) => (
+              <div key={group.id} className="settings-nav-group" role="group" aria-labelledby={`settings-group-${group.id}`}>
+                <span className="settings-nav-caption" id={`settings-group-${group.id}`}>
+                  {group.label}
+                </span>
+                {entries
+                  .filter((entry) => entry.group === group.id)
+                  .map((entry) => (
+                    <button key={entry.id} type="button" className="settings-nav-item" data-testid={`settings-nav-${entry.id}`} aria-current={entry.id === current ? 'true' : undefined} onClick={() => onSection(entry.id)}>
+                      {entry.label}
+                    </button>
+                  ))}
+              </div>
             ))}
           </nav>
           <div ref={content} className="settings-content" data-testid="settings-content" onScroll={onScroll}>
@@ -187,6 +189,7 @@ function SettingsView({ sections, section, focusSeq, account, tabId, closeLabel,
                   {entry.label}
                 </h2>
                 {entry.id === 'account' ? <AccountSettings state={account} /> : null}
+                {entry.id === 'appearance' ? <AppearanceSettings /> : null}
                 {entry.id === 'search-console' ? <GscSettings /> : null}
                 {entry.id === 'data-sources' ? <DataSourcesSettings /> : null}
                 {entry.id === 'locations' ? <LocationsSettings /> : null}

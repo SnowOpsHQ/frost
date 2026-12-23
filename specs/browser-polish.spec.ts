@@ -336,6 +336,8 @@ export const HISTORY_SETTINGS_TEXT = {
   failed: 'Couldn’t save the setting. Try again.',
   cancelled: 'Nothing changed: your history is kept as before.',
   readFailed: 'Couldn’t read the history settings.',
+  /** Stored, but main's settings could not be read back: what is checked is the last read. */
+  savedUnread: 'Saved, but the settings couldn’t be read again. What is shown may be out of date.',
   retry: 'Try again',
 } as const;
 

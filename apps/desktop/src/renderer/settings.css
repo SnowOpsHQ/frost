@@ -51,32 +51,6 @@
   letter-spacing: -0.01em;
 }
 
-.settings-theme {
-  display: flex;
-  gap: var(--space-3);
-  align-items: center;
-  color: var(--text-muted);
-  font: var(--text-small);
-}
-
-.settings-theme select {
-  border: 1px solid var(--divider);
-  border-radius: var(--r-sm);
-  padding-inline: var(--space-3);
-  height: var(--h-control);
-  min-width: 124px;
-  font: var(--text-body);
-  background: var(--bg-surface);
-  color: var(--text);
-}
-
-.settings-theme select:focus-visible,
-.settings-theme select:open {
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  box-shadow: var(--focus-ring);
-}
-
 /* App Settings replaces the Page Card, so Chromium's top layer can show the
    native picker without a WebContentsView covering it. Let the system draw
    the entire control in forced colours. */
@@ -172,10 +146,6 @@
 }
 
 @container settings (width < 400px) {
-  .settings-theme select {
-    min-width: 0;
-  }
-
   .settings-header {
     padding: var(--space-4) var(--space-3);
     gap: var(--space-2);
@@ -208,9 +178,23 @@
 .settings-nav {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: var(--space-5);
   flex: 0 0 var(--settings-nav-width);
   padding: 0 var(--space-4) var(--space-6) var(--space-6);
+  overflow-y: auto;
+}
+
+.settings-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.settings-nav-caption {
+  padding: var(--space-1) var(--space-4);
+  color: var(--text-muted);
+  font: var(--text-micro);
+  letter-spacing: 0.01em;
 }
 
 .settings-nav-item {
@@ -536,26 +520,7 @@
   box-shadow: var(--focus-ring);
 }
 
-.settings-toggles {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0 0 var(--space-3);
-  padding: 0;
-  list-style: none;
-}
-
-/* A row card: --bg-surface at --r-md with --e-ring, and a transparent border forced colours draw. */
-.settings-toggle {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-5);
-  padding: 11px 15px;
-  border: 1px solid transparent;
-  border-radius: var(--r-md);
-  background: var(--bg-surface);
-  box-shadow: var(--e-ring);
-}
-
+/* What a row stacks when it holds more than a label, its help and one control. */
 .settings-toggle-text {
   display: flex;
   flex-direction: column;
@@ -625,7 +590,23 @@
     flex: none;
     flex-direction: row;
     flex-wrap: wrap;
+    gap: var(--space-1);
     padding: 0 var(--space-6) var(--space-3);
+  }
+
+  /* One wrapping line of sections: the captions keep naming the groups, unseen. */
+  .settings-nav-group {
+    display: contents;
+  }
+
+  .settings-nav-caption {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .settings-content {
@@ -633,9 +614,32 @@
   }
 }
 
-/* The History section's row card (surfaces.css), clear of the note under it. */
-.settings-history .row-card {
+/* A section's row card (surfaces.css), clear of the note under it. */
+.settings-section .row-card {
   margin-bottom: var(--space-3);
+}
+
+/* Telemetry: what each switch sends, a term and its words, across the row under the switch. */
+.settings-facts {
+  display: grid;
+  gap: var(--space-1);
+  flex: 1 1 100%;
+  margin: 0;
+  font: var(--text-small);
+}
+
+.settings-fact {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.settings-fact dt {
+  color: var(--text-muted);
+}
+
+.settings-fact dd {
+  margin: 0;
 }
 
 /* A segmented control of radios, drawn as the canvas's (`.seo-segmented`): a --bg-subtle pill track,

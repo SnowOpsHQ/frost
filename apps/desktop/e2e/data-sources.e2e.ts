@@ -199,6 +199,7 @@ test.describe('as shipped (legal gates closed)', () => {
     await page.getByTestId('ai-answers-query').fill('Is sencha a green tea?');
     await expect(page.getByTestId('ai-answers-ask')).toBeDisabled({ timeout: WAIT });
     await expect(page.getByTestId('ai-answers-ask-note')).toHaveText(LEGAL_GATE_NOTE);
+    await page.getByTestId('ai-answers-tab-settings').click();
     for (const engine of ['perplexity', 'chatgpt'] as const) await expect(page.getByTestId(`ai-answers-engine-note-${engine}`)).toHaveText(LEGAL_GATE_NOTE);
     expect(await ipc('mutation', 'aiAnswers.run', { query: 'Is sencha a green tea?' })).toMatchObject({ status: 'refused', reason: 'unavailable' });
   });
