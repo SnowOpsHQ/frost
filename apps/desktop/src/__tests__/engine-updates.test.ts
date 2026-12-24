@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 
 // @ts-expect-error Plain ESM release script, exercised directly.
-import { assetNames, buildManifest, engineLag, releaseTargets } from '../../../../scripts/engine-updates.mjs';
+import { apiHeaders, assetNames, buildManifest, engineLag, releaseTargets } from '../../../../scripts/engine-updates.mjs';
 import { read } from './workflow-text';
 
 test('engine-dependency', async () => {
@@ -61,7 +61,15 @@ test('engine-watch', () => {
   const workflow = read('.github/workflows/engine-watch.yml');
   expect(workflow).toContain('contents: read');
   expect(workflow).not.toMatch(/secrets\.|: write/);
-  expect(workflow).toContain('node scripts/engine-updates.mjs --watch');
+  expect(workflow).toMatch(/- run: node scripts\/engine-updates\.mjs --watch\n {8}env:\n {10}GITHUB_TOKEN: \$\{\{ github\.token \}\}/);
+  // The token goes to the GitHub API and nowhere else.
+  const api = 'https://api.github.com/repos/SnowOpsHQ/frost/releases?per_page=100&page=1';
+  expect(apiHeaders(api, 'token')).toEqual({ authorization: 'Bearer token' });
+  expect(apiHeaders(api, undefined)).toEqual({});
+  expect(apiHeaders(api, '')).toEqual({});
+  for (const url of ['https://registry.npmjs.org/electron', 'https://github.com/SnowOpsHQ/frost', 'http://api.github.com/', 'https://api.github.com.example.org/']) {
+    expect(apiHeaders(url, 'token'), url).toEqual({});
+  }
 });
 
 test('published feed matches the website release and the desktop trust root', async () => {
