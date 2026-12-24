@@ -1229,9 +1229,9 @@ describe('matches in their sentences', () => {
     // A slow page: Chromium has answered, and the page is read before it scrolls to the match.
     await start(far, one(far), one(far), one(far), one(near, false, 1));
     expect(place()).toEqual(normal);
-    await vi.advanceTimersByTimeAsync(all);
+    await vi.advanceTimersByTimeAsync(FIND_LOOK_AGAIN_MS[0] + FIND_LOOK_AGAIN_MS[1]);
     expect(place().x).toBeLessThan(normal.x);
-    // Seen: no more looks.
+    // Seen: no more looks, though one is left.
     const seen = read.mock.calls.length;
     await vi.advanceTimersByTimeAsync(10 * all);
     expect(read.mock.calls.length).toBe(seen);

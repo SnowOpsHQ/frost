@@ -625,6 +625,8 @@ test('find-makes-way-for-the-match', async () => {
     await view.getByTestId('find-input').fill(words);
     await expect(count).toHaveText('1 of 1');
     await expect(view.getByTestId('find-note')).toHaveText(note);
+    // (Before the box has scrolled Find isn't over it either.)
+    if (selector === '#deep') await expect.poll(() => run(id, `document.querySelector('#box').scrollTop`)).toBeGreaterThan(0);
     await expect.poll(() => meets(selector, words), words).toBe(false);
   }
   await view.getByTestId('find-input').press('Escape');
