@@ -57,8 +57,13 @@ export function engineLag(shipped, registry, now = Date.now()) {
   return { shipped, latest, since, hours: Math.floor((now - Date.parse(since)) / 3_600_000) };
 }
 
+// Anonymous API calls share one rate limit per address, which CI runners exhaust for each other.
+export function apiHeaders(url, token) {
+  return token && new URL(url).origin === 'https://api.github.com' ? { authorization: `Bearer ${token}` } : {};
+}
+
 async function get(url) {
-  const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  const response = await fetch(url, { headers: apiHeaders(url, process.env.GITHUB_TOKEN), signal: AbortSignal.timeout(30_000) });
   assert(response.ok, `${url} returned HTTP ${response.status}`);
   return response;
 }

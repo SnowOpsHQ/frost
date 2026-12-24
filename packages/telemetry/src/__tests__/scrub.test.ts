@@ -215,10 +215,15 @@ describe('scrubbing', () => {
         const ms = performance.now() - start;
         expect(ms, `${rule.id} on ${JSON.stringify(shape)} x ${text.length}`).toBeLessThan(budgetMs);
       }
-      // The scrubber cuts first, so it is fast whatever the patterns.
-      const start = performance.now();
-      const scrubbed = scrub(text);
-      const ms = performance.now() - start;
+      // The scrubber cuts first, so it is fast whatever the patterns. A busy runner can stall one
+      // run past this smaller budget, so the fastest of up to three counts. A slow rule slows all.
+      let scrubbed = '';
+      let ms = Infinity;
+      for (let run = 0; run < 3 && ms >= budgetMs / 4; run++) {
+        const start = performance.now();
+        scrubbed = scrub(text);
+        ms = Math.min(ms, performance.now() - start);
+      }
       expect(ms, `scrubber on ${JSON.stringify(shape)}`).toBeLessThan(budgetMs / 4);
       expect(scrubbed.length).toBeLessThanOrEqual(TELEMETRY_LIMITS.maxScrubInputChars * 4);
     }

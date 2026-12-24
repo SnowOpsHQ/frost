@@ -16,7 +16,10 @@ Extends the Phase 7 update client and Phase 11 Help. The protected release steps
   feed must not suppress other channel checks or engine lag reports. Report the
   upstream date and elapsed hours. Triage immediately, aim to publish applicable critical fixes
   within 24 hours and escalate by 48 hours. Ship independently of feature work, using the same
-  reviewed tag, signing and publication process.
+  reviewed tag, signing and publication process. The job reads the GitHub API with its own
+  read-only token, because the anonymous rate limit is shared by everyone on the runner's
+  address. The token goes to `https://api.github.com` only. Without one (a maintainer's machine)
+  the script reads anonymously.
 
 ## Publishing
 

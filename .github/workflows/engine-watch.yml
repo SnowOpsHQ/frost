@@ -23,3 +23,5 @@ jobs:
           node-version: 24
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: node scripts/engine-updates.mjs --watch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
