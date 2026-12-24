@@ -120,6 +120,8 @@ export const FIND_READ_MAX_CHARS = 2_000_000;
 export const FIND_PLACE_MAX_CHARS = 10_000;
 export const FIND_SETTLE_MS = 150;
 export const FIND_RECT_TOLERANCE_PX = 3;
+/** Between the looks for a match that isn't on screen yet: a page with slow frames scrolls to it after Chromium has answered. */
+export const FIND_LOOK_AGAIN_MS = [100, 300, 900] as const;
 export const FIND_READ_MAX = 200;
 export const FIND_LIST_MAX = 50;
 /** A match in a text field: counted, its text never read out of the page. */

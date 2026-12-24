@@ -1,4 +1,4 @@
-import { FIND_LIST_MAX, FIND_READ_LEAD_MS, FIND_RECT_TOLERANCE_PX, FIND_SETTLE_MS, FIND_TEXT_MAX_CHARS } from '@app/specs/browser-polish.spec';
+import { FIND_LIST_MAX, FIND_LOOK_AGAIN_MS, FIND_READ_LEAD_MS, FIND_RECT_TOLERANCE_PX, FIND_SETTLE_MS, FIND_TEXT_MAX_CHARS } from '@app/specs/browser-polish.spec';
 import type { FloatingFind } from '@app/specs/floating-view.schema';
 import type { FloatingRect } from '@app/specs/floating-view.spec';
 import { runFindReader, type FindReading } from './find-reader';
@@ -227,9 +227,10 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
 
   /**
    * Reads the page again for the place of the active match alone, now that it has scrolled to it. One at a time: how
-   * often Chromium's answers change is the page's process's to say.
+   * often Chromium's answers change is the page's process's to say. A page with slow frames may not have scrolled yet:
+   * while the match isn't on screen it is looked for again (`FIND_LOOK_AGAIN_MS`; `look`: how often it has been).
    */
-  const locate = (tab: Tab, entry: Entry): void => {
+  const locate = (tab: Tab, entry: Entry, look = 0): void => {
     if (entry.locating) {
       entry.locating.again = true;
       return;
@@ -256,6 +257,13 @@ export function createTabFinds(ctx: TabFindContext): TabFinds {
       if (!read || !now) entry.at = first && before ? saidOnScreen(area, before, viewOf(first)) : null;
       else entry.at = before && read.matches[active - read.from]!.field ? placeInField(area, before, now, viewOf(read)) : now;
       ctx.changed();
+      const wait = FIND_LOOK_AGAIN_MS[look];
+      if (!read || !now || !entry.at || wait === undefined) return;
+      const [width, height] = viewOf(read);
+      const seen = read.matches[active - read.from]!.field ? within(entry.at, { x: 0, y: 0, width, height }) : read.seen === active;
+      if (seen) return;
+      clearTimeout(entry.settling);
+      entry.settling = setTimeout(() => locate(tab, entry, look + 1), wait);
     });
   };
 
