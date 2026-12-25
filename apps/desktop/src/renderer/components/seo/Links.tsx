@@ -175,7 +175,12 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
       {value === 'all' ? '' : ` (${relCount(list, value, counts[value])})`}
     </option>
   )), [list, counts]);
-  const rows = useMemo(() => filterLinks(list, filter), [list, type, rel, filter.query]);
+  const rows = useMemo(() => {
+    const matches = filterLinks(list, filter);
+    // Filtering only ever removes rows. Keep the group and row references
+    // when the first characters of a query still match every URL.
+    return matches.length === list.length ? list : matches;
+  }, [list, type, rel, filter.query]);
   const reading = auditCoverage(audit).inputs.links;
   const unchecked = useMemo(() => destinationsUnchecked(list, page.links.total, reading.read === 'part'), [list, page.links.total, reading.read]);
   const findings = audit.findings.filter((finding) => finding.category === 'links');

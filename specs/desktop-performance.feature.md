@@ -86,3 +86,11 @@ as a correctness test.
   Markdown reply with unchanged text, trailer and draw callback does not
   rebuild its links. Editing the reply still draws the new text and
   validates every new link. No chat text is cached outside the component.
+
+- **Scenario: filter-before-results** (renderer `page-panels-focus.test.ts`)
+  — Typing above a long list must not walk the results to find the previous
+  control. A removed or disabled control still falls back to the panel's
+  nominated control or the nearest surviving, focusable predecessor.
+  In Links, when all rows still match a new query, keep the existing groups
+  without parsing their URLs again. A query that drops rows must still
+  update groups, counts, clipboard contents and focus correctly.

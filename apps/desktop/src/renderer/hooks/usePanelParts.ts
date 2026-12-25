@@ -27,8 +27,17 @@ export function useFocusFallback(area: RefObject<HTMLElement | null>, next?: () 
   const root = area.current;
   const at = document.activeElement;
   const held = at && root?.contains(at) ? at : null;
-  const before = held ? [...root!.querySelectorAll<HTMLElement>(CONTROLS)].filter((el) => held.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING).reverse() : [];
-  const sheet = held ? root!.closest('.seo') : null;
+  // Snapshot predecessors while they are still in the DOM. Typing above a table must
+  // not query or compare every control in the rows following the input.
+  const before: HTMLElement[] = [];
+  if (held && root) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+    walker.currentNode = held;
+    for (let el = walker.previousNode(); el && el !== root; el = walker.previousNode()) {
+      if (el instanceof HTMLElement && el.matches(CONTROLS)) before.push(el);
+    }
+  }
+  const sheet = held?.closest('.seo');
   useLayoutEffect(() => {
     if (!held || !gone(held) || (document.activeElement !== document.body && document.activeElement !== held)) return;
     const instead = [next?.(), ...before, ...(area.current?.querySelectorAll<HTMLElement>(CONTROLS) ?? []), ...(sheet?.querySelectorAll<HTMLElement>('[data-testid="seo-rerun"], [data-testid="seo-collapse"]') ?? [])];
