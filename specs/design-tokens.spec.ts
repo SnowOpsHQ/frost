@@ -2838,6 +2838,7 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'devtools.css', element: ['.devtools-link', '.devtools-link:focus-visible'], why: 'a DevTools drawer link (a URL, a hop), focused' },
   { stylesheet: 'devtools.css', element: ['.devtools-sort', '.devtools-sort:focus-visible'], why: 'a DevTools drawer column\'s sort button, focused' },
   { stylesheet: 'devtools.css', element: ['.devtools-row-button', '.devtools-row-button:focus-visible'], why: 'a DevTools drawer row\'s button, focused' },
+  { stylesheet: 'devtools.css', element: ['.devtools-path', '.devtools-row-button:focus-visible .devtools-path'], why: 'a focused Network request draws its ring around the path inside the button' },
   { stylesheet: 'devtools.css', element: ['.devtools-search', '.devtools-search:focus-visible'], why: 'the DevTools drawer\'s search, focused' },
   { stylesheet: 'devtools.css', loadsBefore: ['styles.css'], element: ['.tool', ".tool.devtools-step[aria-disabled='true']", '.tool:focus-visible'], why: 'the Issues details\' Previous or Next at an end of the list, focused' },
   { stylesheet: 'seo-sheet.css', loadsBefore: ['styles.css'], element: ['.tool', '.sheet-audit.tool', ".tool.sheet-audit[aria-disabled='true']", '.tool:focus-visible'], why: 'the SEO Sheet\'s Audit button while an audit runs, focused' },

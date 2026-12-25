@@ -530,8 +530,23 @@
   gap: var(--space-3);
 }
 
-.devtools-name .devtools-row-button {
-  min-width: 0;
+/* The cell's padding also belongs to the name's target. Keep the path
+   aligned with its neighbours and the focus ring inside the target so
+   the scrollport never cuts it off at the first or last request. */
+.devtools-network-table .devtools-row-button {
+  min-width: var(--space-6);
+  max-width: calc(100% + 2 * var(--space-1));
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+}
+
+.devtools-network-table .devtools-row-button:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.devtools-row-button:focus-visible .devtools-path {
+  border-radius: var(--r-xs);
 }
 
 /* The folder is cut first, so the last part stays readable. */
@@ -831,6 +846,7 @@
 .devtools-link:focus-visible,
 .devtools-sort:focus-visible,
 .devtools-row-button:focus-visible,
+.devtools-row-button:focus-visible .devtools-path,
 .devtools-search:focus-visible,
 .devtools-toolbar select:focus-visible {
   outline: 2px solid transparent;

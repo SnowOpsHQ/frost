@@ -294,6 +294,28 @@ test('network-lists-requests-and-filters', async () => {
   await expect(rows()).toHaveCount(all);
 });
 
+// specs/devtools.feature.md — Following a Network request
+test('network-request-targets', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/page`);
+  await contentsIdAt(`${site.origin}/page`);
+  await rowFor('/api').getByTestId('devtools-network-name').click();
+  await expect(page.getByTestId('devtools-network-details')).toBeVisible();
+  for (const path of ['/site.css', '/app.js', '/lib.js']) {
+    const row = rowFor(path);
+    const button = row.getByTestId('devtools-network-name');
+    const frame = (await row.boundingBox())!;
+    const hit = (await button.boundingBox())!;
+    expect(Math.min(hit.width, hit.height), path).toBeGreaterThanOrEqual(24);
+    expect(hit.y).toBeGreaterThanOrEqual(frame.y);
+    expect(hit.y + hit.height).toBeLessThanOrEqual(frame.y + frame.height);
+    expect(frame.height).toBeLessThanOrEqual(30);
+    const type = (await row.getByTestId('devtools-network-type-cell').boundingBox())!;
+    expect(hit.x + hit.width).toBeLessThanOrEqual(type.x);
+  }
+});
+
 test('network-masks-authorization', async () => {
   await setDrawer(true);
   await showTab('network');
@@ -866,6 +888,12 @@ test('network-move-through-requests', async () => {
   await page.keyboard.press('End');
   await expect(names.last()).toBeFocused();
   await expect(names.last()).toBeInViewport({ ratio: 1 });
+  // network-request-targets — at the bottom there is no spare space for a clipped ring.
+  const clearance = await names.last().evaluate((button) => {
+    const ring = [button, ...button.querySelectorAll('*')].find((el) => getComputedStyle(el).boxShadow !== 'none')!;
+    return button.closest('.devtools-table-wrap')!.getBoundingClientRect().bottom - ring.getBoundingClientRect().bottom;
+  });
+  expect(clearance).toBeGreaterThanOrEqual(4);
   await page.keyboard.press('Home');
   await expect(names.first()).toBeFocused();
   await expect(names.first()).toBeInViewport({ ratio: 1 });

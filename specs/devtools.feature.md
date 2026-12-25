@@ -565,3 +565,8 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   and End on names move focus across the filtered requests, including
   across row groups, without changing the open headers. Enter chooses a
   request. Modified keys and text composition remain the input's.
+- **network-request-targets** — Give each request name at least a
+  24 by 24 CSS pixel target, including short paths and names beside
+  a Third-party note. Keep the text aligned with the other cells and
+  the one-line rows compact, including when the details pane is open.
+  Show the whole focus ring and keep neighbouring targets separate.
