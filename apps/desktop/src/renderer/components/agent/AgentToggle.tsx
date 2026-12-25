@@ -3,6 +3,7 @@ import { toggleBadge } from '../../agent-view';
 import { useAgentSelection } from '../../hooks/useAgentState';
 import { AgentSparkIcon } from './agent-icons';
 import type { AgentPanelControl } from './useAgentPanel';
+import { prepareAgentViews } from './useAgentViews';
 import './agent.css';
 
 // The AI agent's toggle, the chrome row's last tool (spec `agent-panel.feature.md`, Toggle; `CHROME_ROW`
@@ -22,6 +23,9 @@ export function AgentToggle({ agent }: { readonly agent: AgentPanelControl }) {
       aria-pressed={agent.open}
       aria-label={AGENT_PANEL_TITLE}
       title={title}
+      onPointerDown={(event) => {
+        if (event.button === 0 && !agent.open) prepareAgentViews();
+      }}
       onClick={() => agent.show(!agent.open)}
     >
       <AgentSparkIcon />

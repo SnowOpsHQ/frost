@@ -16,6 +16,11 @@ import { SKILLS, approval, state as makeState } from './agent-fixtures';
 
 // The panel's state comes from a stand-in for `useAgentState` that the test sets.
 const current = vi.hoisted(() => ({ state: null as AgentState | null }));
+const availability = vi.hoisted(() => ({ views: 'loaded' as 'loaded' | 'failed' | null }));
+vi.mock('../components/agent/useAgentViews', async () => {
+  const views = await import('../components/agent/agent-views');
+  return { useAgentViews: () => availability.views === 'loaded' ? views : availability.views, prepareAgentViews: vi.fn() };
+});
 vi.mock('../hooks/useAgentState', () => ({
   useAgentState: () => current.state,
   useAgentSelection: (select: (state: AgentState | null) => unknown) => select(current.state),
@@ -62,6 +67,7 @@ const click = (id: string) => act(() => byTestId(id)!.dispatchEvent(new MouseEve
 
 beforeEach(() => {
   vi.useFakeTimers();
+  availability.views = 'loaded';
   window.localStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
@@ -80,6 +86,38 @@ test('agent-panel-starts-closed even with legacy open preference', () => {
   window.localStorage.setItem(AGENT_PANEL_STORAGE_KEY, '1');
   show(makeState());
   expect(isOpen()).toBe(false);
+});
+
+// specs/desktop-performance.feature.md — the built module is covered by agent-load.e2e.ts.
+test('agent-views-late', () => {
+  const state = makeState();
+  availability.views = null;
+  show(state);
+  click('agent-toggle');
+  expect(isOpen()).toBe(true);
+  expect(byTestId('agent-input')).toBeNull();
+  const elsewhere = byTestId('seo-open')!;
+  elsewhere.focus();
+  availability.views = 'loaded';
+  show(state);
+  expect(byTestId('agent-input')).not.toBeNull();
+  expect(document.activeElement).toBe(elsewhere);
+
+  availability.views = null;
+  show(state);
+  click('agent-collapse');
+  availability.views = 'loaded';
+  show(state);
+  expect(isOpen()).toBe(false);
+  expect(document.activeElement).toBe(byTestId('agent-toggle'));
+
+  availability.views = 'failed';
+  show(makeState({ running: true, approval: { request: approval(), queued: 0 } }));
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('couldn’t load');
+  expect(byTestId('agent-deny')).not.toBeNull();
+  expect(allowOnce().disabled).toBe(true);
+  click('agent-collapse');
+  expect(document.activeElement).toBe(byTestId('agent-toggle'));
 });
 
 test('agent-panel-swapped-approval-starts-disarmed', () => {

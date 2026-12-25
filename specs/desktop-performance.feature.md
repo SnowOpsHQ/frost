@@ -87,6 +87,23 @@ as a correctness test.
   rebuild its links. Editing the reply still draws the new text and
   validates every new link. No chat text is cached outside the component.
 
+- **Scenario: agent-views-on-first-use** (Electron `agent-load.e2e.ts`)
+  — The closed Agent Panel does not load the chat, composer, Agent
+  Settings and menu controls at startup. The toggle, approval handling
+  and Command Palette actions remain available. Opening Agent Settings
+  from the Command Palette loads those controls once, focuses the
+  requested view and can be followed immediately by switching to chat.
+  Reopening the panel reuses the same local module. Keep the stylesheet
+  and approval controls available even if the module cannot load.
+- **Scenario: agent-views-late** — A slow load must not open a closed
+  panel or move focus away from a control the user chose in the meantime.
+  A failed load must leave an explanation, the Collapse button and any
+  pending approval available, with the rest of the Workspace usable.
+- **Scenario: agent-views-on-press** — A primary press on the Agent
+  Panel toggle can start loading the views while the button is held.
+  A press cancelled outside the button must not open the panel. Merely
+  moving the pointer over the toggle must not load the views.
+
 - **Scenario: filter-before-results** (renderer `page-panels-focus.test.ts`)
   — Typing above a long list must not walk the results to find the previous
   control. A removed or disabled control still falls back to the panel's

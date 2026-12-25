@@ -16,33 +16,15 @@ import { ChevronIcon, PlusIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { usePaneLayout } from '../../sidebar-layout';
 import { AgentApprovalCard } from './AgentApprovalCard';
-import { AgentChat } from './AgentChat';
-import { AgentChatList } from './AgentChatList';
-import { ChatgptComposerBar } from './AgentChatgpt';
-import { AgentComposer } from './AgentComposer';
-import { AgentGrants } from './AgentGrants';
-import { AgentNotice } from './AgentNotice';
-import { AgentSettings } from './AgentSettings';
-import { AgentSkills } from './AgentSkills';
 import { BackIcon, ChatsIcon, SlidersIcon } from './agent-icons';
 import type { AgentPanelControl } from './useAgentPanel';
+import { useAgentViews } from './useAgentViews';
 import './agent.css';
 import './agent-panel.tw.css';
 
-// The AI agent panel (spec `agent-panel.spec.ts`; acceptance `agent-panel.feature.md`). Docked in
-// the workspace row between the page column and the SEO sidebar: page | agent | SEO. Both may be
-// open; each panel gives way before the page goes under its minimum, and the page area shrinks so
-// main lays the tab's view out clear of it (`PageArea` reports its box on every resize).
-// Collapsed it renders nothing in the row (its toggle is the chrome row's `AgentToggle`); the
-// palette's "Toggle AI agent" works either way. Its open state comes from
-// `useAgentPanel`. Read streamed messages here so they do not repaint the Workspace.
-// Everything it shows is main's `AgentState` (`agent.watch`); intents go over the sender-guarded
-// `agent.*` procedures (`agent-actions.ts`). Styling is agent.css only (bundled; strict CSP), and
-// model, page and tool text are React text only. Phase 11 Task 10: the open panel's width is the
-// user's (the separator at its edge next to the page; `sidebar-layout.ts`), and in a narrow window
-// it gives way before the SEO sidebar does.
-
-// The palette's agent actions (`agent-palette.ts`), once per module instance.
+// The Agent Panel is the right dock of the Workspace. Keep the small shell
+// mounted even when closed so palette commands and approvals are never
+// missed. Only the views need the chat controls and their menu libraries.
 const unregisterPaletteActions = registerPaletteActions(...agentPaletteSources());
 import.meta.hot?.dispose(unregisterPaletteActions);
 
@@ -60,6 +42,7 @@ function escapeIsUsed(event: KeyboardEvent<HTMLElement>): boolean {
 export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { readonly tab: TabState | undefined; /** Where main has the floating view, over the window. */ readonly floatingAt?: FloatingRect | null; readonly tabs: readonly TabState[]; readonly agent: AgentPanelControl; /** The SEO Sheet's audit of `tab`, for the empty chat. */ readonly audit?: SeoAuditResponse | null }) {
   const state = useAgentState();
   const { open, folded, setOpen, show, focusAfter, toggleRef: toggle } = agent;
+  const views = useAgentViews(open);
   const [view, setView] = useState<AgentView>('chat');
   const aside = useRef<HTMLElement>(null);
   const present = useExitPresence(open, aside);
@@ -125,7 +108,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
 
   // Focus follows an explicit open or collapse (never a state update); the composer may only be
   // there once the first state arrived.
-  const loaded = state !== null;
+  const loaded = state !== null && (views !== null || state.approval !== null);
   useEffect(() => {
     const target = focusAfter.current;
     if (target === 'toggle' && !open) toggle.current?.focus();
@@ -140,7 +123,16 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
       // While a request waits there is no message box: the card itself, where Escape denies (never a button, so a
       // held Enter answers nothing). While a turn runs the message box is disabled: Stop, or else the head's first button.
       const field = [input.current, picker.current, ...['[data-testid="agent-approval"]', '[data-testid="agent-stop"]', '.agent-head button'].map((place) => aside.current?.querySelector<HTMLElement>(place))].find((el) => el != null && !el.matches(':disabled'));
-      if (!loaded) return;
+      if (!loaded) {
+        // Do not take back focus if the user moves on during the first load.
+        const movedOn = () => { focusAfter.current = null; };
+        document.addEventListener('focusin', movedOn);
+        window.addEventListener('blur', movedOn);
+        return () => {
+          document.removeEventListener('focusin', movedOn);
+          window.removeEventListener('blur', movedOn);
+        };
+      }
       field?.focus();
     }
     focusAfter.current = null;
@@ -235,19 +227,23 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
         ) : (
           <>
             <div className="agent-body">
-              {view === 'chat' ? (
-                <AgentChat active={active} running={state.running} setup={state.setup} audit={chatAudit} onOpenSettings={() => go('settings')} />
+              {views === 'failed' ? (
+                <p className="agent-hint-text" role="alert">The agent controls couldn’t load. Restart frost to try again.</p>
+              ) : views === null ? (
+                <p className="agent-hint-text" role="status">Opening the agent…</p>
+              ) : view === 'chat' ? (
+                <views.AgentChat active={active} running={state.running} setup={state.setup} audit={chatAudit} onOpenSettings={() => go('settings')} />
               ) : view === 'chats' ? (
-                <AgentChatList chats={state.chats} activeId={active?.id ?? null} onSelected={() => go('chat')} onOpenRetention={() => go('history')} chatRetention={state.chatRetention} />
+                <views.AgentChatList chats={state.chats} activeId={active?.id ?? null} onSelected={() => go('chat')} onOpenRetention={() => go('history')} chatRetention={state.chatRetention} />
               ) : (
                 <div className="agent-scroll">
                   {view === 'grants' ? (
-                    <AgentGrants grantsVersion={state.grantsVersion} readToolsAllowed={state.readToolsAllowed} />
+                    <views.AgentGrants grantsVersion={state.grantsVersion} readToolsAllowed={state.readToolsAllowed} />
                   ) : view === 'skills' ? (
-                    <AgentSkills skills={state.skills} />
+                    <views.AgentSkills skills={state.skills} />
                   ) : (
                     // One component for Agent settings and its pages: a ChatGPT plan picked and not stored yet stays picked between them.
-                    <AgentSettings page={view} setup={state.setup} skills={state.skills} grantsCount={state.grantsCount} readToolsAllowed={state.readToolsAllowed} chatRetention={state.chatRetention} mcp={state.mcp} onOpen={go} />
+                    <views.AgentSettings page={view} setup={state.setup} skills={state.skills} grantsCount={state.grantsCount} readToolsAllowed={state.readToolsAllowed} chatRetention={state.chatRetention} mcp={state.mcp} onOpen={go} />
                   )}
                 </div>
               )}
@@ -255,24 +251,26 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
             {/* One request at a time, oldest first; keyed by id, so each new one arms afresh. It stands
                 on the panel's lower edge, so a thread that grows while it waits never moves its answers. */}
             {state.approval !== null ? <AgentApprovalCard key={state.approval.request.id} denyRef={deny} approval={state.approval} covered={covered} floatingAt={floatingAt} context={{ activeChatId: active?.id ?? null, chats: state.chats, tab: tab === undefined ? null : { id: tab.id, url: tab.url } }} /> : null}
-            <footer className="agent-foot" hidden={!agentViewHasComposer(view) && !waiting}>
-              <AgentNotice notice={state.notice} onOpenSettings={agentViewHasComposer(view) ? () => go('settings') : null} onDismissed={() => (input.current ?? picker.current)?.focus()} />
-              <ChatgptComposerBar setup={state.setup} />
-              <AgentComposer
-                chatId={active?.id ?? null}
-                running={state.running}
-                waiting={waiting}
-                stopChatId={runningChatId(state)}
-                inputRef={input}
-                pickerRef={picker}
-                skills={state.skills}
-                attachments={active?.attachments ?? state.draftAttachments ?? []}
-                setup={state.setup}
-                active={active}
-                skillPage={skillPage(active, tabs, tab?.id ?? null)}
-                skillTab={skillTab(active, tabs, tab?.id ?? null)}
-              />
-            </footer>
+            {views !== null && views !== 'failed' ? (
+              <footer className="agent-foot" hidden={!agentViewHasComposer(view) && !waiting}>
+                <views.AgentNotice notice={state.notice} onOpenSettings={agentViewHasComposer(view) ? () => go('settings') : null} onDismissed={() => (input.current ?? picker.current)?.focus()} />
+                <views.ChatgptComposerBar setup={state.setup} />
+                <views.AgentComposer
+                  chatId={active?.id ?? null}
+                  running={state.running}
+                  waiting={waiting}
+                  stopChatId={runningChatId(state)}
+                  inputRef={input}
+                  pickerRef={picker}
+                  skills={state.skills}
+                  attachments={active?.attachments ?? state.draftAttachments ?? []}
+                  setup={state.setup}
+                  active={active}
+                  skillPage={skillPage(active, tabs, tab?.id ?? null)}
+                  skillTab={skillTab(active, tabs, tab?.id ?? null)}
+                />
+              </footer>
+            ) : null}
           </>
         )}
       </div>
