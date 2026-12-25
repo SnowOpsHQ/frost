@@ -1640,6 +1640,26 @@ async function openFromSettings(button: 'agent-open-grants' | 'agent-open-skills
   await page.getByTestId(button).click();
 }
 
+// specs/agent-mcp.feature.md (agent-mcp-fields-in-view)
+test('agent-mcp-fields-in-view', async () => {
+  await launchWith([{ text: ['unused'] }], null);
+  await page.setViewportSize({ width: 1024, height: 690 });
+  await openFromSettings('agent-open-mcp');
+  const args = page.getByTestId('agent-mcp-field-args');
+  const folders = page.getByTestId('agent-mcp-field-read');
+  await page.getByTestId('agent-mcp-field-command').press('Tab');
+  await expect(args).toBeFocused();
+  await expect(args).toBeInViewport({ ratio: 1 });
+  await args.fill('--local');
+  await args.press('Tab');
+  await expect(folders).toBeFocused();
+  await expect(folders).toBeInViewport({ ratio: 1, timeout: 2_000 });
+  await folders.press('Shift+Tab');
+  await expect(args).toBeFocused();
+  await expect(args).toBeInViewport({ ratio: 1 });
+  await expect(args).toHaveValue('--local');
+});
+
 /** Opens a skill's row in the library: its text and its actions are inside. */
 const openSkillRow = (id: string) => page.locator(`[data-testid="agent-skill-item"][data-skill-id="${id}"]`).getByTestId(AGENT_POLISH_TEST_IDS.skillOpen).click();
 

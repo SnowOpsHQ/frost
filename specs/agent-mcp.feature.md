@@ -169,6 +169,10 @@ none at all over HTTP (`mcp-client-answers-ping-refuses-other-server-requests`).
   {server}" → `mcp-settings-section`, `approval-titles-per-tool`
 
 ## End to end
+- **agent-mcp-fields-in-view** — In Agent Settings, tab from the command
+  through Arguments and Folders, then back up the form. Reveal each
+  focused multiline field in the Agent Panel as a whole when it fits,
+  preserving the text and without saving or starting a server.
 - A command server configured in the settings, started (the native dialog answered in main), its
   tool called by the scripted model: the approval says "Untrusted tool from {server}", Allow once,
   the result text shows → `agent-mcp-tool-asks` (`apps/desktop/e2e/agent.e2e.ts`)

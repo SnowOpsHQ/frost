@@ -1079,6 +1079,7 @@
 
 .agent-mcp-lines {
   font: var(--text-mono);
+  scroll-margin-block: var(--space-2);
 }
 
 /* The server catalogue (Phase 8 Task 10): a sheet inside the add form; category chips are toggles. */

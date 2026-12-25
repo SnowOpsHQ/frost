@@ -254,7 +254,14 @@ function AddServer() {
     });
   };
   return (
-    <div className="agent-mcp-add" data-testid="agent-mcp-add">
+    <div
+      className="agent-mcp-add"
+      data-testid="agent-mcp-add"
+      onFocus={({ target }) => {
+        // Chromium reveals the caret alone when part of a multiline field is visible.
+        if (target.matches('.agent-mcp-lines')) target.scrollIntoView?.({ block: 'nearest' });
+      }}
+    >
       <h4 className="agent-field-label">Add a server</h4>
       <div className="agent-key-row">
         <button type="button" className="agent-button" data-testid="agent-mcp-catalogue-open" aria-expanded={catalogueOpen} onClick={() => setCatalogueOpen(!catalogueOpen)}>
