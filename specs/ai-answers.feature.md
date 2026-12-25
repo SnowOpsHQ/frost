@@ -188,3 +188,9 @@ After `ai-search.feature.md`'s ai-search-agent-call-approved-end-to-end, in the 
 - **Scenario: ai-answers-narrow-window** — in the smallest window beside a dock each question stands over
   its engine and position (the sources column is left out), still a table with named columns and rows, and
   the sheet does not scroll sideways; with no domain watched the count of sources stands for the position.
+  The heading, view switch and Close fit on one line in the minimum
+  window. On a short window the cost disclosure and confirmation remain
+  reachable without scrolling sideways. Asking brings focus to the
+  confirmation itself, so a second Enter never spends money. Tab reaches
+  Send. Cancel or Escape within the confirmation restores the unsent
+  question and keyboard focus without a second provider request.

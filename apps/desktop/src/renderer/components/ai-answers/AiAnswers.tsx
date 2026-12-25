@@ -57,6 +57,8 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const ask = useRef<HTMLButtonElement>(null);
+  const confirmation = useRef<HTMLDivElement>(null);
+  const questionId = useId();
   /** The request whose focus was given: a look at the settings and back asks for none. */
   const focused = useRef<number | null>(null);
   const noteId = useId();
@@ -73,6 +75,14 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
   useEffect(() => {
     if (gone) setConfirming(null);
   }, [gone]);
+  // Bring the cost and the question into view together, without arming Send on Enter.
+  useEffect(() => {
+    if (confirming) confirmation.current?.focus();
+  }, [confirming]);
+  const cancel = () => {
+    setConfirming(null);
+    input.current?.focus();
+  };
   // After the frame's own focus (its heading): parents' effects run after their children's.
   useEffect(() => {
     if (focusSeq === null || !visible || focused.current === focusSeq) return;
@@ -147,22 +157,28 @@ function AskForm({ view, visible, focusSeq, say, onAnswer }: { readonly view: Ai
         {control.note}
       </p>
       {confirming !== null && !gone && !control.disabled ? (
-        <div className="ai-answers-confirm ai-answers-confirm-box" role="group" aria-label={TEXT.send} data-testid="ai-answers-confirm">
-          <p className="ai-answers-note">
+        <div
+          ref={confirmation}
+          className="ai-answers-confirm ai-answers-confirm-box"
+          role="group"
+          tabIndex={-1}
+          aria-label={TEXT.send}
+          aria-describedby={questionId}
+          data-testid="ai-answers-confirm"
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.stopPropagation();
+            cancel();
+          }}
+        >
+          <p className="ai-answers-note" id={questionId}>
             Send “<bdi dir="auto">{query}</bdi>” to {confirming.engine === null ? TEXT.defaultEngineChoice : engineLabel(confirming.engine)}? {TEXT.costNote}
           </p>
           <button type="button" className="panel-button panel-button-primary" data-testid="ai-answers-send" onClick={() => void send(confirming.engine)}>
             <span>{TEXT.send}</span>
           </button>
-          <button
-            type="button"
-            className="panel-button"
-            data-testid="ai-answers-cancel"
-            onClick={() => {
-              setConfirming(null);
-              input.current?.focus();
-            }}
-          >
+          <button type="button" className="panel-button" data-testid="ai-answers-cancel" onClick={cancel}>
             <span>{TEXT.cancel}</span>
           </button>
         </div>

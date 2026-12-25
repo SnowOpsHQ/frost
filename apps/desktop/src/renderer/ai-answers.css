@@ -8,6 +8,7 @@
 
 .help:has(> .help-body > .ai-answers) {
   width: min(1040px, 100%);
+  container: answers-sheet / inline-size;
 }
 
 /* The sheet fills the frame's body, so asking sits at its foot when the answers are few. Tabbing scrolls a
@@ -32,6 +33,17 @@
 
 .ai-answers-tabs .seo-segment {
   padding: 0 var(--space-4);
+}
+
+@container answers-sheet (width < 366px) {
+  .help-header {
+    gap: var(--space-2);
+    margin-inline: var(--space-4);
+  }
+
+  .ai-answers-tabs .seo-segment {
+    padding-inline: var(--space-3);
+  }
 }
 
 .ai-answers-panel {
@@ -178,6 +190,12 @@
   border: 1px solid transparent;
   border-radius: var(--r-md);
   box-shadow: var(--e-ring);
+}
+
+.ai-answers-confirm-box:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
 }
 
 /* A destructive confirmation (Delete, Delete all, a shorter retention): --danger-ink. It names
