@@ -598,24 +598,36 @@ test('find-makes-way-for-the-match', async () => {
   await press(id, 'F', ['mod']);
   const view = await findBar();
   const count = view.getByTestId('find-count');
-  /** Where Find is, and `selector` of the page, both in the window. */
-  const meets = async (selector: string) => {
+  /** Whether Find is over `words` in `selector` of the page: the match alone, as in a narrow page it may lie over the rest. */
+  const meets = async (selector: string, words: string) => {
     const at = (await floatingPlace())!;
     const page = await pageBounds();
-    const [x, y, width, height] = (await run(id, `(() => { const r = document.querySelector('${selector}').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; })()`)) as [number, number, number, number];
+    const [x, y, width, height] = (await run(
+      id,
+      `(() => {
+        const text = document.querySelector('${selector}').firstChild;
+        const range = document.createRange();
+        range.setStart(text, text.data.indexOf('${words}'));
+        range.setEnd(text, text.data.indexOf('${words}') + ${words.length});
+        const r = range.getBoundingClientRect();
+        return [r.x, r.y, r.width, r.height];
+      })()`,
+    )) as [number, number, number, number];
     return at.x < page.x + x + width && page.x + x < at.x + at.width && at.y < page.y + y + height && page.y + y < at.y + at.height;
   };
   const pageBounds = async () => (await page.locator('.page-column > .page-area').boundingBox())!;
-  await expect.poll(() => meets('#here')).toBe(true);
+  await expect.poll(() => meets('#here span', 'tea')).toBe(true);
   for (const [words, selector, note] of [
-    ['tea', '#here', 'In the headings. Not in the title or meta description.'],
+    ['tea', '#here span', 'In the headings. Not in the title or meta description.'],
     // Chromium scrolls the box to it: where it was before that says nothing.
     ['cocoa', '#deep', 'Not in the title or meta description.'],
   ] as const) {
     await view.getByTestId('find-input').fill(words);
     await expect(count).toHaveText('1 of 1');
     await expect(view.getByTestId('find-note')).toHaveText(note);
-    await expect.poll(() => meets(selector), words).toBe(false);
+    // (Before the box has scrolled Find isn't over it either.)
+    if (selector === '#deep') await expect.poll(() => run(id, `document.querySelector('#box').scrollTop`)).toBeGreaterThan(0);
+    await expect.poll(() => meets(selector, words), words).toBe(false);
   }
   await view.getByTestId('find-input').press('Escape');
 

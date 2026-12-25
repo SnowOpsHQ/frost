@@ -11,6 +11,7 @@ import {
   DEFAULT_SEARCH_ENGINE,
   findCountLabel,
   FIND_LIST_MAX,
+  FIND_LOOK_AGAIN_MS,
   FIND_NO_MATCHES,
   FIND_READ_MAX,
   FIND_READ_LEAD_MS,
@@ -1207,6 +1208,48 @@ describe('matches in their sentences', () => {
       expect(await go([900, -40, 30, 16], [0, -500, 990, 3_000], second)).toEqual(normal);
       expect(await go([900, 1_200, 30, 16], [900, 1_200, 30, 16], second, false)).toEqual(normal);
     }
+  });
+
+  test('looked-for-again-until-the-page-has-scrolled', async () => {
+    vi.useFakeTimers();
+    const place = () => floatView!.setBounds.mock.lastCall![0] as { x: number; y: number };
+    controller.find.open();
+    controller.floating.measured(controller.floating.getState().key, 200);
+    const normal = place();
+    const one = (rect: number[], field = false, seen = 0) => reading(1, { matches: [{ rect, field, sentence: null }], seen });
+    const start = async (said: number[], ...pages: Reading[]) => {
+      answers = pages;
+      search();
+      await vi.advanceTimersByTimeAsync(0);
+      found(1, 1, said);
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    const all = FIND_LOOK_AGAIN_MS.reduce((sum, ms) => sum + ms, 0);
+    const [far, near] = [[900, 5_000, 30, 16], [900, 100, 30, 16]];
+    // A slow page: Chromium has answered, and the page is read before it scrolls to the match.
+    await start(far, one(far), one(far), one(far), one(near, false, 1));
+    expect(place()).toEqual(normal);
+    await vi.advanceTimersByTimeAsync(FIND_LOOK_AGAIN_MS[0] + FIND_LOOK_AGAIN_MS[1]);
+    expect(place().x).toBeLessThan(normal.x);
+    // Seen: no more looks, though one is left.
+    const seen = read.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10 * all);
+    expect(read.mock.calls.length).toBe(seen);
+    // In a field, whose own box says where it is once it has moved.
+    await start([900, 1_200, 30, 16], one([0, 0, 990, 3_000], true), one([0, 0, 990, 3_000], true), one([0, -1_100, 990, 3_000], true));
+    expect(place()).toEqual(normal);
+    await vi.advanceTimersByTimeAsync(all);
+    expect(place().x).toBeLessThan(normal.x);
+    // Never seen (something covers it): a few looks, and no more. Closed meanwhile: none.
+    await start(far, one(far));
+    const before = read.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(10 * all);
+    expect(read.mock.calls.length).toBe(before + FIND_LOOK_AGAIN_MS.length);
+    await start(far, one(far));
+    const closed = read.mock.calls.length;
+    controller.floating.closeFind(activeId());
+    await vi.advanceTimersByTimeAsync(10 * all);
+    expect(read.mock.calls.length).toBe(closed);
   });
 
   test('one-look-for-the-place-at-a-time', async () => {

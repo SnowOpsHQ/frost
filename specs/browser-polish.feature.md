@@ -72,11 +72,12 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   steps, whatever the page's process answers. (`go-to-steps-to-the-match`, `go-to-refuses-a-stale-reading`, `go-to-is-a-few-steps-at-most`)
 - **Find makes way for the active match** (`floating-view.feature.md`): its place is `selectionArea`, or, where the page had to
   scroll to it (the reader says whether it was on screen, `seen`), one more reading's (one at a time
-  for a tab, however often the answers change); not known, Find stays
+  for a tab, however often the answers change). A page with slow frames may be read before it scrolls: while the match isn't on
+  screen it is looked for again, after each of `FIND_LOOK_AGAIN_MS` and no more. Not known, Find stays
   where it is. In a form field only Chromium knows where the text is: its `selectionArea` stands if it is on screen, else it has
   moved as far as the field has since; the field's own box says only that the match is in it. Where that second reading has
   nothing on the match (out of time, or the page has changed), Chromium's `selectionArea` stands if it is on screen.
-  (`match-under-the-bar-is-uncovered`, `match-in-a-field-is-where-chromium-says`, `no-second-look-keeps-what-chromium-said`, `one-look-for-the-place-at-a-time`, `reader-says-if-the-match-is-on-screen`)
+  (`match-under-the-bar-is-uncovered`, `match-in-a-field-is-where-chromium-says`, `no-second-look-keeps-what-chromium-said`, `one-look-for-the-place-at-a-time`, `looked-for-again-until-the-page-has-scrolled`, `reader-says-if-the-match-is-on-screen`)
 - **The note** under the list says whether the words are in this document's title, meta description and headings
   (`findPlacesNote`), from the same reading, never from an audit or another page. A heading is what is drawn as one: text
   slotted into a component's `h2` is in it. All of a match must lie in one heading: one that only starts or ends there isn't in it.
