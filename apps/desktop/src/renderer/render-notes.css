@@ -240,6 +240,7 @@
 /* With the drawer open the whole Page Sheet can be only 164px tall. Keep a strip of
    the Page Frame in view and let focused controls scroll inside the Page Header. */
 .page-header[data-mode='custom'] {
+  container-name: render-field;
   flex-wrap: wrap;
   height: auto;
   min-height: 40px;
@@ -351,7 +352,7 @@
 }
 
 /* Let the coordinate pairs and actions share the full width below the presets. */
-@container (width < 540px) {
+@container render-field (width < 540px) {
   .render-custom[data-kind='location'] {
     display: grid;
     grid-template-columns: 76px minmax(0, 1fr);

@@ -259,6 +259,9 @@ for the control to sit where the reference's "Location ▾" does.
   invalid custom user agent or location stays in the form, with focus and an error description
   on the affected input. Editing it or choosing a city clears the obsolete message. Only a
   valid Set applies changes.
+- **Scenario: custom-field-follows-the-page-header** — the compact layout responds to the
+  width of the Page Header, including when a dock opens at a fixed window width. Name the
+  header's size container in custom mode so unrelated containers cannot change this layout.
 - **Scenario: custom-field-with-a-short-page-sheet** — leave the SEO Devtools Drawer open at
   its tallest setting in the minimum window. The Custom Render Field stays inside the Page
   Header with some of the Page Frame visible. At narrow widths the coordinate inputs use the
