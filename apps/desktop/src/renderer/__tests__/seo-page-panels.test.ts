@@ -629,6 +629,36 @@ test('schema-value-not-read-to-its-end', async () => {
   expect(optional.map((row) => row.dataset.name)).not.toContain('headline');
 });
 
+// specs/seo-schema.feature.md (schema-outline-reuses-unchanged-nodes)
+test('schema-outline-reuses-unchanged-nodes', async () => {
+  const nodes = Array.from({ length: 80 }, (_, i) => ({ '@type': 'Thing', '@id': `#${i}`, name: `Item ${i}` }));
+  const page = (graph: typeof nodes) => audited({ jsonLd: structured({ '@context': 'https://schema.org', '@graph': graph }), jsonLdTotal: 1 });
+  const audit = page(nodes);
+  const text = audit.schema.entities[30]!.properties[0]!.values[0]!;
+  if (text.kind !== 'text') throw new Error('Expected a text name');
+  const value = text.text;
+  const read = vi.fn(() => value);
+  Object.defineProperty(text, 'text', { get: read });
+  await show(createElement(Schema, { audit, tab: TAB }));
+  await click(one('seo-schema-summary').querySelector<HTMLElement>('[data-testid="seo-schema-show-more"]')!);
+  const lines = all('seo-entity-choose');
+  expect(lines).toHaveLength(nodes.length);
+  expect(read).toHaveBeenCalled();
+  read.mockClear();
+  const selected = () => all('seo-entity-choose').filter((button) => button.hasAttribute('aria-current'));
+  for (const at of [2, 64, 12]) {
+    await click(lines[at]!);
+    expect(selected()).toEqual([lines[at]]);
+    expect(one('seo-schema-node').textContent).toContain(`Item ${at}`);
+  }
+  expect(read).not.toHaveBeenCalled();
+  const revision = page([{ ...nodes[12]!, name: 'Updated' }, ...nodes.filter((_, i) => i !== 12)]);
+  await show(createElement(Schema, { audit: revision, tab: TAB }));
+  expect(selected()).toHaveLength(1);
+  expect(selected()[0]!.textContent).toContain('Updated');
+  expect(one('seo-schema-node').textContent).toContain('Updated');
+});
+
 test('schema-outline-shows-the-followed-node', async () => {
   // The first of eighty nodes points at the last one, past the lines shown.
   const graph = Array.from({ length: 80 }, (_, i) => ({ '@type': 'Thing', '@id': `#${i}`, name: `Thing ${i}`, ...(i === 0 ? { subjectOf: { '@id': '#79' } } : {}) }));

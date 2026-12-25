@@ -846,6 +846,12 @@ div:not([hidden]) + div > .social-kind {
   background: var(--bg-hover);
 }
 
+/* Offscreen names in an expanded outline can wait. Each button already
+   has a fixed height. Keep the focused one drawn with its outer ring. */
+.schema-line:not(:focus) {
+  content-visibility: auto;
+}
+
 .schema-line[aria-current='true'] {
   position: relative;
   background: var(--bg-active);

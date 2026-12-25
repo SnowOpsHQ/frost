@@ -91,6 +91,10 @@ async function startSchemaServer() {
     const html = (body: string) => response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(body);
     if (pathname === '/valid') html(VALID_PAGE(origin));
     else if (pathname === '/optional') html(page_('Organization', ld({ ...ORGANIZATION(origin), sameAs: undefined })));
+    else if (pathname === '/long-outline') {
+      const graph = Array.from({ length: SCHEMA_PANEL_LIMITS.outlineShown + 2 }, (_, i) => ({ '@type': 'Thing', name: `Shoe ${i + 1}` }));
+      html(page_('Shoes', ld({ '@context': 'https://schema.org', '@graph': graph })));
+    }
     else if (pathname === '/many-items') html(page_('A long list', ld({ '@context': 'https://schema.org', '@type': 'ItemList', name: 'Shoes', itemListElement: Array.from({ length: SCHEMA_PANEL_LIMITS.valuesShown + 2 }, (_, i) => ({ '@type': 'ListItem', position: i + 1, name: `Shoe ${i + 1}`, url: `${origin}/shoes/${i + 1}` })) })));
     else if (pathname === '/malformed') html(MALFORMED_PAGE);
     else if (pathname === '/microdata') html(MICRODATA_PAGE);
@@ -258,6 +262,27 @@ test('schema-show-more-keeps-the-focus', async () => {
   await expect(values).toHaveCount(SCHEMA_PANEL_LIMITS.valuesShown + 2);
   await expect(prop('itemListElement').getByTestId('seo-schema-show-more')).toHaveCount(0);
   await expect(values.nth(SCHEMA_PANEL_LIMITS.valuesShown)).toBeFocused();
+});
+
+// specs/seo-schema.feature.md (schema-outline-keyboard-after-expanding)
+test('schema-outline-keyboard-after-expanding', async () => {
+  await audit(`${site.origin}/long-outline`);
+  const outline = page.getByTestId('seo-schema-outline');
+  const lines = outline.getByTestId('seo-entity-choose');
+  await expect(lines).toHaveCount(SCHEMA_PANEL_LIMITS.outlineShown);
+  await page.getByTestId('seo-schema-summary').getByTestId('seo-schema-show-more').press('Enter');
+  const firstAdded = lines.nth(SCHEMA_PANEL_LIMITS.outlineShown);
+  await expect(firstAdded).toBeFocused();
+  await expect(firstAdded).toBeInViewport({ ratio: 1 });
+  const height = await outline.evaluate((el) => el.scrollHeight);
+  await page.keyboard.press('Tab');
+  await expect(lines.last()).toBeFocused();
+  await expect(lines.last()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Enter');
+  await expect(lines.last()).toHaveAttribute('aria-current', 'true');
+  await expect(node()).toContainText(`Shoe ${SCHEMA_PANEL_LIMITS.outlineShown + 2}`);
+  expect(await outline.evaluate((el) => el.scrollHeight)).toBe(height);
+  await expect(lines.first()).toHaveCSS('content-visibility', 'auto');
 });
 
 test('schema-syntax-error-shows-location', async () => {

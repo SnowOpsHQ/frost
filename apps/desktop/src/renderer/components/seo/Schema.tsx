@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { auditCoverage, formatJson, panelStatus, type SchemaBlock, type SchemaEntity, type SchemaIssue, type SchemaValue, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SCHEMA_PANEL_LIMITS, SCHEMA_PARSE_LIMITS, SCHEMA_SYNTAX_LABELS, SCHEMA_URL_PROPERTIES, type SchemaView } from '@app/specs/schema-types.spec';
@@ -299,28 +299,35 @@ interface OutlineProps {
   /** What each line speaks for (`lineIssues`). */
   readonly issues: ReadonlyMap<number, readonly SchemaIssue[]>;
   readonly index: ReadonlyMap<number, SchemaEntity>;
-  readonly chosen: number | null;
-  readonly choose: (entity: number) => void;
+  readonly whole: boolean;
+  readonly choose: (next: SchemaChoice) => void;
 }
 
-function Branch({ nodes, depth, ...outline }: OutlineProps & { readonly nodes: readonly OutlineNode[]; readonly depth: number }) {
-  const { whole } = useNodes();
+// A long outline stays open between choices. Only the previous and next
+// buttons change until the audit itself changes.
+const OutlineLine = memo(function OutlineLine({ entity, issues, index, whole, current, choose }: OutlineProps & { readonly entity: SchemaEntity; readonly current: boolean }) {
+  // A node describing part of a typed one (the same @id) is shown as adding to it.
+  const extended = entity.extends === null ? undefined : index.get(entity.extends);
+  const label = labelOf(entity, whole) || (extended ? labelOf(extended, whole) : entity.topLevel ? (whole ? 'No name' : 'No name read') : '');
+  return (
+    <button type="button" className="schema-line" data-testid="seo-entity-choose" aria-current={current || undefined} onClick={() => choose({ entity: entity.key })}>
+      <PageText value={extended ? `+ ${typesOf(extended)}` : typesOf(entity)} className="schema-type" testId="seo-entity-type" />
+      <PageText value={label} className="schema-name" testId="seo-entity-name" />
+      <LineTag issues={issues.get(entity.key) ?? []} />
+    </button>
+  );
+});
+
+function Branch({ nodes, depth, chosen, ...outline }: OutlineProps & { readonly nodes: readonly OutlineNode[]; readonly depth: number; readonly chosen: number | null }) {
   if (nodes.length === 0) return null;
   return (
     <ul className="schema-branch" data-nested={depth > 0 && depth <= DEEPEST_INDENT}>
       {nodes.map(({ entity, children }) => {
         const mine = outline.issues.get(entity.key) ?? [];
-        // A node describing part of a typed one (the same @id) is shown as adding to it.
-        const extended = entity.extends === null ? undefined : outline.index.get(entity.extends);
-        const label = labelOf(entity, whole) || (extended ? labelOf(extended, whole) : entity.topLevel ? (whole ? 'No name' : 'No name read') : '');
         return (
           <li key={entity.key} data-testid="seo-entity" data-key={entity.key} data-types={entity.types.join(' ')} data-extends={entity.extends ?? undefined} data-syntax={entity.syntax} data-top={entity.topLevel} data-status={SEO_SEVERITIES.find((severity) => mine.some((issue) => issue.severity === severity)) ?? 'pass'}>
-            <button type="button" className="schema-line" data-testid="seo-entity-choose" aria-current={outline.chosen === entity.key || undefined} onClick={() => outline.choose(entity.key)}>
-              <PageText value={extended ? `+ ${typesOf(extended)}` : typesOf(entity)} className="schema-type" testId="seo-entity-type" />
-              <PageText value={label} className="schema-name" testId="seo-entity-name" />
-              <LineTag issues={mine} />
-            </button>
-            <Branch nodes={children} depth={depth + 1} {...outline} />
+            <OutlineLine entity={entity} current={chosen === entity.key} {...outline} />
+            {children.length > 0 ? <Branch nodes={children} depth={depth + 1} chosen={chosen} {...outline} /> : null}
           </li>
         );
       })}
@@ -349,11 +356,11 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
   const start = useMemo(() => worstLine(report), [report]);
   // By what it says: another audit numbers its nodes afresh.
   const [asked, setAsked] = useKept<string | null>('schema-choice', null);
-  const choice = useMemo(() => (asked === null ? null : choiceOf(report, asked)), [asked, report]) ?? start;
+  const choice = useMemo(() => (asked === null ? null : choiceOf(report, asked, ids)), [asked, report, ids]) ?? start;
   // The chosen line is in the outline, wherever it is: a node followed to, or the worst of the page.
   const lines = useMemo(() => outlineLimit(report, limit, choice, SCHEMA_PANEL_LIMITS.outlineShown), [report, limit, choice]);
   const outline = useMemo(() => schemaOutline(report, lines), [report, lines]);
-  const choose = (next: SchemaChoice) => setAsked(choiceId(report, next));
+  const choose = useCallback((next: SchemaChoice) => setAsked(choiceId(report, next, ids)), [report, ids, setAsked]);
   const [asRaw, setAsRaw] = useKept('schema-raw', false);
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLUListElement>(null);
@@ -430,7 +437,7 @@ export function Schema({ audit, tab }: { readonly audit: SeoAudit; readonly tab:
                     <LineTag issues={speaks.blocks.get(group.block.index) ?? []} />
                   </button>
                 ) : null}
-                <Branch nodes={group.nodes} depth={0} issues={speaks.nodes} index={index} chosen={entity?.key ?? null} choose={(key) => choose({ entity: key })} />
+                <Branch nodes={group.nodes} depth={0} issues={speaks.nodes} index={index} whole={whole} chosen={entity?.key ?? null} choose={choose} />
               </li>
             ))}
           </ul>
