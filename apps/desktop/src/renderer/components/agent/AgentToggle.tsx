@@ -26,6 +26,10 @@ export function AgentToggle({ agent }: { readonly agent: AgentPanelControl }) {
       onPointerDown={(event) => {
         if (event.button === 0 && !agent.open) prepareAgentViews();
       }}
+      onKeyDown={(event) => {
+        if (agent.open || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+        if (event.key === 'Enter' || event.key === ' ') prepareAgentViews();
+      }}
       onClick={() => agent.show(!agent.open)}
     >
       <AgentSparkIcon />

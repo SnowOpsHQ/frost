@@ -92,12 +92,16 @@ test('agent-panel-starts-closed even with legacy open preference', () => {
 test('agent-views-late', () => {
   const state = makeState();
   availability.views = null;
-  show(state);
+  show(null);
   click('agent-toggle');
   expect(isOpen()).toBe(true);
   expect(byTestId('agent-input')).toBeNull();
   const elsewhere = byTestId('seo-open')!;
   elsewhere.focus();
+  show(state);
+  expect(byTestId('agent-chat')).toBeNull();
+  expect(byTestId('agent-input')).not.toBeNull();
+  expect(document.activeElement).toBe(elsewhere);
   availability.views = 'loaded';
   show(state);
   expect(byTestId('agent-input')).not.toBeNull();
@@ -118,6 +122,42 @@ test('agent-views-late', () => {
   expect(allowOnce().disabled).toBe(true);
   click('agent-collapse');
   expect(document.activeElement).toBe(byTestId('agent-toggle'));
+});
+
+// specs/desktop-performance.feature.md — agent-first-keystrokes
+test('agent-first-keystrokes', () => {
+  const state = makeState();
+  const send = vi.fn(async () => 'started');
+  actions.send = send;
+  availability.views = null;
+  show(state);
+  click('agent-toggle');
+  const input = byTestId('agent-input') as HTMLTextAreaElement;
+  expect(input).toBe(document.activeElement);
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Check this page');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const press = () => act(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+  expect((byTestId('agent-send') as HTMLButtonElement).disabled).toBe(true);
+  press();
+  expect(send).not.toHaveBeenCalled();
+  input.setSelectionRange(6, 10);
+  availability.views = 'loaded';
+  show(state);
+  expect(byTestId('agent-input')).toBe(input);
+  expect(document.activeElement).toBe(input);
+  expect(input.value).toBe('Check this page');
+  expect([input.selectionStart, input.selectionEnd]).toEqual([6, 10]);
+  expect((byTestId('agent-send') as HTMLButtonElement).disabled).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+  availability.views = 'failed';
+  show(state);
+  expect(byTestId('agent-input')).toBe(input);
+  expect(input.value).toBe('Check this page');
+  expect((byTestId('agent-send') as HTMLButtonElement).disabled).toBe(true);
+  press();
+  expect(send).not.toHaveBeenCalled();
 });
 
 test('agent-panel-swapped-approval-starts-disarmed', () => {

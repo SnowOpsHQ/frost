@@ -3,7 +3,7 @@
 export { AgentChat } from './AgentChat';
 export { AgentChatList } from './AgentChatList';
 export { ChatgptComposerBar } from './AgentChatgpt';
-export { AgentComposer } from './AgentComposer';
+export * as menus from './AgentMenus';
 export { AgentGrants } from './AgentGrants';
 export { AgentNotice } from './AgentNotice';
 export { AgentSettings } from './AgentSettings';

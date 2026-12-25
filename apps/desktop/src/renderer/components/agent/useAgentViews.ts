@@ -18,7 +18,7 @@ function ready(value: Views) {
   for (const listener of listeners) listener();
 }
 
-/** A primary pointer press gives the first open a head start. */
+/** Start loading on press while the button still owns activation and cancellation. */
 export function prepareAgentViews(): void {
   if (requested) return;
   requested = true;

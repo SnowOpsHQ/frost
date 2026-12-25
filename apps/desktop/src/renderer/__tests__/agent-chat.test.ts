@@ -47,6 +47,7 @@ vi.mock('../ipc', () => ({ actions: { openBackgroundTab: vi.fn(async () => 1) } 
 
 const { AgentChat } = await import('../components/agent/AgentChat');
 const { AgentComposer } = await import('../components/agent/AgentComposer');
+const menus = await import('../components/agent/AgentMenus');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -362,7 +363,7 @@ describe('the message box on AI Elements', () => {
   // The menus portal to the document's body (Base UI), so they are looked up there.
   const inDocument = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
   const box = (props: Partial<Parameters<typeof AgentComposer>[0]> = {}) =>
-    act(() => root.render(createElement(AgentComposer, { chatId: CHAT_ID, running: false, stopChatId: null, inputRef: { current: null }, ...props })));
+    act(() => root.render(createElement(AgentComposer, { menus, chatId: CHAT_ID, running: false, stopChatId: null, inputRef: { current: null }, ...props })));
   const open = async (trigger: HTMLElement) => {
     click(trigger);
     await flush();

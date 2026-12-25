@@ -16,6 +16,7 @@ import { ChevronIcon, PlusIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { usePaneLayout } from '../../sidebar-layout';
 import { AgentApprovalCard } from './AgentApprovalCard';
+import { AgentComposer } from './AgentComposer';
 import { BackIcon, ChatsIcon, SlidersIcon } from './agent-icons';
 import type { AgentPanelControl } from './useAgentPanel';
 import { useAgentViews } from './useAgentViews';
@@ -24,7 +25,7 @@ import './agent-panel.tw.css';
 
 // The Agent Panel is the right dock of the Workspace. Keep the small shell
 // mounted even when closed so palette commands and approvals are never
-// missed. Only the views need the chat controls and their menu libraries.
+// missed. Keep the message field mounted while the menus and conversation load.
 const unregisterPaletteActions = registerPaletteActions(...agentPaletteSources());
 import.meta.hot?.dispose(unregisterPaletteActions);
 
@@ -108,7 +109,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
 
   // Focus follows an explicit open or collapse (never a state update); the composer may only be
   // there once the first state arrived.
-  const loaded = state !== null && (views !== null || state.approval !== null);
+  const loaded = state !== null;
   useEffect(() => {
     const target = focusAfter.current;
     if (target === 'toggle' && !open) toggle.current?.focus();
@@ -144,6 +145,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
   const active = state?.active ?? null;
   const covered = tab?.fullscreen != null;
   const waiting = state !== null && state.approval !== null;
+  const controls = views === 'failed' ? null : views;
   // A move inside the panel: the button pressed may go away with its view, so focus lands on the new one's
   // back arrow, or on the message box in the chat.
   const go = (next: AgentView) => {
@@ -251,26 +253,25 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
             {/* One request at a time, oldest first; keyed by id, so each new one arms afresh. It stands
                 on the panel's lower edge, so a thread that grows while it waits never moves its answers. */}
             {state.approval !== null ? <AgentApprovalCard key={state.approval.request.id} denyRef={deny} approval={state.approval} covered={covered} floatingAt={floatingAt} context={{ activeChatId: active?.id ?? null, chats: state.chats, tab: tab === undefined ? null : { id: tab.id, url: tab.url } }} /> : null}
-            {views !== null && views !== 'failed' ? (
-              <footer className="agent-foot" hidden={!agentViewHasComposer(view) && !waiting}>
-                <views.AgentNotice notice={state.notice} onOpenSettings={agentViewHasComposer(view) ? () => go('settings') : null} onDismissed={() => (input.current ?? picker.current)?.focus()} />
-                <views.ChatgptComposerBar setup={state.setup} />
-                <views.AgentComposer
-                  chatId={active?.id ?? null}
-                  running={state.running}
-                  waiting={waiting}
-                  stopChatId={runningChatId(state)}
-                  inputRef={input}
-                  pickerRef={picker}
-                  skills={state.skills}
-                  attachments={active?.attachments ?? state.draftAttachments ?? []}
-                  setup={state.setup}
-                  active={active}
-                  skillPage={skillPage(active, tabs, tab?.id ?? null)}
-                  skillTab={skillTab(active, tabs, tab?.id ?? null)}
-                />
-              </footer>
-            ) : null}
+            <footer className="agent-foot" hidden={!agentViewHasComposer(view) && !waiting}>
+              {controls !== null ? <controls.AgentNotice notice={state.notice} onOpenSettings={agentViewHasComposer(view) ? () => go('settings') : null} onDismissed={() => (input.current ?? picker.current)?.focus()} /> : null}
+              {controls !== null ? <controls.ChatgptComposerBar setup={state.setup} /> : null}
+              <AgentComposer
+                menus={controls?.menus ?? null}
+                chatId={active?.id ?? null}
+                running={state.running}
+                waiting={waiting}
+                stopChatId={runningChatId(state)}
+                inputRef={input}
+                pickerRef={picker}
+                skills={state.skills}
+                attachments={active?.attachments ?? state.draftAttachments ?? []}
+                setup={state.setup}
+                active={active}
+                skillPage={skillPage(active, tabs, tab?.id ?? null)}
+                skillTab={skillTab(active, tabs, tab?.id ?? null)}
+              />
+            </footer>
           </>
         )}
       </div>

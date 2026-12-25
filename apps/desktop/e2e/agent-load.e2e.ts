@@ -7,6 +7,65 @@ import { chromeHelpers } from './helpers';
 
 const views = /^app:\/\/app\/assets\/agent-views-[^/]+\.js$/;
 
+// specs/desktop-performance.feature.md — agent-views-on-key-press
+test('agent-views-on-key-press', async () => {
+  const { app, page } = await launchApp();
+  try {
+    const toggle = page.getByTestId('agent-toggle');
+    const requests: string[] = [];
+    page.on('request', (request) => { if (views.test(request.url())) requests.push(request.url()); });
+    await toggle.focus();
+    expect(requests).toEqual([]);
+    await page.keyboard.down('Space');
+    await expect.poll(() => requests.length).toBe(1);
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    const address = page.getByTestId('address');
+    await address.focus();
+    await page.keyboard.up('Space');
+    await expect(address).toBeFocused();
+    await expect(page.getByTestId('agent-panel')).toHaveCount(0);
+    await toggle.press('Enter');
+    await expect(page.getByTestId('agent-input')).toBeFocused();
+    expect(requests).toHaveLength(1);
+  } finally {
+    await closeApp(app);
+  }
+});
+
+// specs/desktop-performance.feature.md — agent-first-keystrokes
+test('agent-first-keystrokes', async () => {
+  const { app, page } = await launchApp();
+  try {
+    // Observe the first commit with agent state. An IPC wait before the
+    // selected chat is known is separate from the local menu import.
+    const first = await page.evaluateHandle(() => {
+      const seen: { field?: Element | null } = {};
+      const observer = new MutationObserver(() => {
+        const panel = document.querySelector('[data-testid="agent-panel"]');
+        if (!panel || panel.querySelector('[data-testid="agent-loading"]')) return;
+        seen.field = panel.querySelector('[data-testid="agent-input"]');
+        observer.disconnect();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      return seen;
+    });
+    await page.getByTestId('agent-toggle').press('Enter');
+    const input = page.getByTestId('agent-input');
+    await expect(input).toBeFocused();
+    expect(await first.evaluate(({ field }) => field === document.activeElement)).toBe(true);
+    await page.keyboard.type('Inspect this');
+    await page.keyboard.press('Shift+ArrowLeft');
+    await expect(page.getByTestId('agent-chat')).toBeVisible();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('Inspect this');
+    expect(await input.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd])).toEqual([11, 12]);
+    await expect(page.getByTestId('agent-send')).toBeEnabled();
+    await first.dispose();
+  } finally {
+    await closeApp(app);
+  }
+});
+
 test('agent-views-on-press', async () => {
   const { app, page } = await launchApp();
   try {

@@ -92,9 +92,10 @@ as a correctness test.
   validates every new link. No chat text is cached outside the component.
 
 - **Scenario: agent-views-on-first-use** (Electron `agent-load.e2e.ts`)
-  — The closed Agent Panel does not load the chat, composer, Agent
-  Settings and menu controls at startup. The toggle, approval handling
-  and Command Palette actions remain available. Opening Agent Settings
+  — The closed Agent Panel does not load chat history, replies, Agent
+  Settings or the Skill, Model and Effort menus at startup. The toggle,
+  draft field, approval handling and Command Palette actions remain
+  available without the views module. Opening Agent Settings
   from the Command Palette loads those controls once, focuses the
   requested view and can be followed immediately by switching to chat.
   Reopening the panel reuses the same local module. Keep the stylesheet
@@ -107,6 +108,18 @@ as a correctness test.
   Panel toggle can start loading the views while the button is held.
   A press cancelled outside the button must not open the panel. Merely
   moving the pointer over the toggle must not load the views.
+- **Scenario: agent-views-on-key-press** — Tab focus alone does not
+  load the views. Start loading on the activating Enter or Space key
+  press. Let the native button handle opening. Moving focus away while
+  holding Space must not open the panel or steal focus on release.
+- **Scenario: agent-first-keystrokes** — When the agent state is already
+  available, opening Chat View with Enter focuses the actual message
+  field immediately, even if the menus and conversation are still loading.
+  Typing, pasting or selecting text works in that same field throughout.
+  Keep its draft and selection when the views arrive. Never queue or send
+  on Enter while those views are loading or failed. On failure, leave the
+  draft available to copy. Do not steal focus from a user who moved on.
+  Approval and Stop remain available without the menus.
 
 - **Scenario: filter-before-results** (renderer `page-panels-focus.test.ts`)
   — Typing above a long list must not walk the results to find the previous
