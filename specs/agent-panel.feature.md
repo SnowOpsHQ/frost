@@ -474,3 +474,11 @@ to one named test.
   full Agent Settings heading fits next to Back and the four header tools.
   Keep their accessible names and at least a chip-sized target. Long
   user-defined chat names can still ellipsize.
+
+- **agent-jump-to-latest** (Electron) — In Chat View, scrolling up to
+  read earlier messages pauses following the turn. A new reply keeps
+  the reader's place. Offer a compact Jump to latest button below the
+  messages only while away from the end. Activating it moves to the latest
+  message, puts keyboard focus in the conversation and resumes following
+  replies. New chats start at the end. Keep the button out of the way of
+  approvals and hide it when there is nothing below to read.

@@ -2282,3 +2282,30 @@ test('agent-compact-header', async () => {
     expect((await tool.boundingBox())!.width).toBeGreaterThanOrEqual(28);
   }
 });
+
+// specs/agent-panel.feature.md (agent-jump-to-latest)
+test('agent-jump-to-latest', async () => {
+  const paragraphs = Array.from({ length: 20 }, (_, i) => `### Note ${i + 1}\n\nGive the headings on this page useful names.\n\n`);
+  await launchWith([{ text: paragraphs }, { text: ['The summary is ready.'] }, { text: ['The next finding.'] }]);
+  const chat = page.getByTestId('agent-chat');
+  const jump = page.getByTestId('agent-latest');
+  const bottom = () => chat.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+  await send('Review this page.');
+  await expect(chat.getByRole('heading', { name: 'Note 20', exact: true })).toBeVisible();
+  await expect.poll(bottom).toBe(0);
+  await expect(jump).toBeHidden();
+  await chat.evaluate((el) => { el.scrollTop = 0; });
+  await expect(jump).toBeInViewport({ ratio: 1 });
+  await send('Summarize it.');
+  await expect(chat).toContainText('The summary is ready.');
+  await expect(chat.getByRole('heading', { name: 'Note 1', exact: true })).toBeInViewport();
+  await expect(chat.getByText('The summary is ready.')).not.toBeInViewport();
+  await jump.press('Enter');
+  await expect(jump).toBeHidden();
+  await expect(chat).toBeFocused();
+  await expect.poll(bottom).toBe(0);
+  await send('Keep reading.');
+  await expect(chat.getByText('The next finding.')).toBeInViewport();
+  await expect.poll(bottom).toBe(0);
+  await expect(jump).toBeHidden();
+});

@@ -414,6 +414,7 @@ export function AgentChat({
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
+  const [away, setAway] = useState(false);
   const messages = active?.messages ?? [];
   const rows = chatRows(messages);
   const lastUser = messages.findLastIndex((message) => message.kind === 'user');
@@ -463,51 +464,82 @@ export function AgentChat({
     if (el && follow.current) el.scrollTop = el.scrollHeight;
   }, []);
 
-  // A new chat starts at its end.
+  // Keep the reader's place until they return to the end (agent-jump-to-latest).
+  const trackEnd = useCallback((el: HTMLDivElement) => {
+    const atEnd = isAtBottom(el);
+    if (atEnd === follow.current) return;
+    follow.current = atEnd;
+    setAway(!atEnd);
+  }, []);
+  const jump = () => {
+    follow.current = true;
+    setAway(false);
+    scroller.current?.focus({ preventScroll: true });
+    followDrawn();
+  };
   useLayoutEffect(() => {
     follow.current = true;
-  }, [active?.id]);
+    setAway(false);
+  }, [chatId]);
+  useLayoutEffect(followDrawn);
+  // After resizing a dock or returning from a folded panel, the entire
+  // conversation may fit. A resize alone need not emit a scroll event.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && follow.current) el.scrollTop = el.scrollHeight;
-  });
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (!el.clientHeight) return;
+      if (follow.current) followDrawn();
+      else trackEnd(el);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [followDrawn, trackEnd]);
 
   return (
-    <div className="agent-chat" ref={scroller} data-testid="agent-chat" onScroll={(event) => (follow.current = isAtBottom(event.currentTarget))}>
-      {active?.truncated ? <p className="agent-truncated">Earlier messages are not shown.</p> : null}
-      {messages.length === 0 ? (
-        setup.ready ? (
-          <EmptyChat setup={setup} audit={audit} running={running || sending} onStart={start} />
-        ) : (
-          <SetupHint setup={setup} onOpenSettings={onOpenSettings} />
-        )
-      ) : (
-        rows.map((row) =>
-          row.kind === 'user' ? (
-            <UserMessage key={row.message.id} message={row.message} />
+    <>
+      <div className="agent-chat" ref={scroller} data-testid="agent-chat" tabIndex={-1} role="region" aria-label="Conversation" onScroll={(event) => trackEnd(event.currentTarget)}>
+        {active?.truncated ? <p className="agent-truncated">Earlier messages are not shown.</p> : null}
+        {messages.length === 0 ? (
+          setup.ready ? (
+            <EmptyChat setup={setup} audit={audit} running={running || sending} onStart={start} />
           ) : (
-            <ReplyTurnView
-              key={row.messages[0]!.id}
-              chatId={chatId}
-              turn={row}
-              // Only this chat's last reply can still be under way.
-              complete={!(active?.running === true && row.index > lastUser) && !row.messages.some((message) => message.streaming)}
-              surfaceEnabled={!running && row.index > lastUser}
-              onSurfacePress={pressSurface}
-              onRetry={row.index > lastUser ? retry : null}
-              onDrawn={followDrawn}
-            />
-          ),
-        )
-      )}
-      {/* A ChatGPT plan failure: main's fixed copy and its recovery ("Manage usage" first at the usage limit). */}
-      {active?.error && active.chatgptError ? (
-        <ChatgptErrorBanner failure={active.chatgptError} />
-      ) : active?.error ? (
-        <p className="agent-banner" role="alert" data-testid="agent-error" data-tone="error">
-          {active.error}
-        </p>
+            <SetupHint setup={setup} onOpenSettings={onOpenSettings} />
+          )
+        ) : (
+          rows.map((row) =>
+            row.kind === 'user' ? (
+              <UserMessage key={row.message.id} message={row.message} />
+            ) : (
+              <ReplyTurnView
+                key={row.messages[0]!.id}
+                chatId={chatId}
+                turn={row}
+                // Only this chat's last reply can still be under way.
+                complete={!(active?.running === true && row.index > lastUser) && !row.messages.some((message) => message.streaming)}
+                surfaceEnabled={!running && row.index > lastUser}
+                onSurfacePress={pressSurface}
+                onRetry={row.index > lastUser ? retry : null}
+                onDrawn={followDrawn}
+              />
+            ),
+          )
+        )}
+        {/* A ChatGPT plan failure: main's fixed copy and its recovery ("Manage usage" first at the usage limit). */}
+        {active?.error && active.chatgptError ? (
+          <ChatgptErrorBanner failure={active.chatgptError} />
+        ) : active?.error ? (
+          <p className="agent-banner" role="alert" data-testid="agent-error" data-tone="error">
+            {active.error}
+          </p>
+        ) : null}
+      </div>
+      {away && messages.length > 0 ? (
+        <button className="agent-button agent-latest" data-testid="agent-latest" type="button" onClick={jump}>
+          Jump to latest
+          <ChevronIcon />
+        </button>
       ) : null}
-    </div>
+    </>
   );
 }
