@@ -383,6 +383,10 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   finish it once and keep its last width. Opening the dock again starts
   with no drag, even if the pointer button is still down.
   Switching with focus on neutral chrome must not focus the Agent toggle.
+- **Scenario: a-closed-panel-forgets-focus** — Closing the Agent Panel
+  clears its previous focus even if its focused resize handle disappeared
+  during the close. When a new approval opens the panel without moving
+  focus, folding it from the menu leaves focus on neutral chrome.
 - **Scenario: resize-without-pointer-capture** — If a dock separator
   cannot capture its pointer, releasing or cancelling outside the edge
   still ends the drag. A later pointer can start a new drag. Losing window

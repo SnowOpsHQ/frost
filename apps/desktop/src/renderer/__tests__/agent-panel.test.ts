@@ -929,6 +929,31 @@ test('agent-focus-held-for-one-place', async () => {
 });
 
 // specs/workspace-layout.feature.md
+test('a-closed-panel-forgets-focus', () => {
+  vi.stubGlobal('innerWidth', 664);
+  const chrome = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+  try {
+    show(makeState());
+    click('agent-toggle');
+    byTestId('agent-resize')!.focus();
+    expect(document.activeElement).toBe(byTestId('agent-resize'));
+    click('agent-collapse');
+    expect(document.activeElement).toBe(byTestId('agent-toggle'));
+    show(makeState({ running: true, approval: { request: approval(), queued: 0 } }));
+    expect(byTestId('agent-approval')).not.toBeNull();
+    expect(document.activeElement).toBe(byTestId('agent-toggle'));
+    byTestId('agent-toggle')!.blur();
+    expect(document.activeElement).toBe(document.body);
+    click('seo-open');
+    expect(byTestId('agent-panel')!.hidden).toBe(true);
+    expect(document.activeElement).toBe(document.body);
+  } finally {
+    chrome.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+// specs/workspace-layout.feature.md
 test('narrow-docks-preserve-work shows new approvals over a folded Agent Panel', () => {
   vi.stubGlobal('innerWidth', 664);
   try {

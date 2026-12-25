@@ -54,11 +54,14 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
   // A menu command can fold the focused panel. Its separator may already
   // have unmounted. Leave a new focus target or the native page alone.
   useLayoutEffect(() => {
-    if (!folded) return;
-    const active = document.activeElement;
-    if (aside.current?.contains(active) || (focused.current && active === document.body && document.hasFocus())) toggle.current?.focus();
+    if (open) return;
+    if (folded) {
+      const active = document.activeElement;
+      if (aside.current?.contains(active) || (focused.current && active === document.body && document.hasFocus())) toggle.current?.focus();
+    }
+    // A later approval may reopen the panel without focusing it.
     focused.current = false;
-  }, [folded, toggle]);
+  }, [open, folded, toggle]);
   usePaneLayout('agent', present && !folded, aside);
   useHeldFocus(aside, present && !folded);
   /** Whether focus has moved since Enter or Space went down. */
