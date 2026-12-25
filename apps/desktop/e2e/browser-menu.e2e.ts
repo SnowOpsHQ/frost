@@ -137,7 +137,7 @@ test('menu-items-follow-the-page', async () => {
   // Radio groups both ways: Device A → B → A (and the quick tick goes and comes back with it).
   await h.menu(ids.deviceOption.desktop);
   await expect.poll(() => checkedIn(ids.device)).toEqual([ids.deviceOption.desktop]);
-  expect(await item(ids.quick['googlebot-smartphone'])).toMatchObject({ checked: false });
+  await expect.poll(() => item(ids.quick['googlebot-smartphone'])).toMatchObject({ checked: false });
   await h.menu(ids.deviceOption.phone);
   await expect.poll(() => checkedIn(ids.device)).toEqual([ids.deviceOption.phone]);
   await expect.poll(() => item(ids.quick['googlebot-smartphone'])).toMatchObject({ checked: true });
@@ -148,6 +148,8 @@ test('menu-items-follow-the-page', async () => {
   await expect.poll(() => checkedIn(ids.network)).toEqual([ids.networkOption.none]);
 
   // A refused action: the ticked quick profile chosen again. The native click unticks it; nothing is sent; the sync re-ticks it.
+  // The last choice may still be applying: the profile to compare with is the settled one.
+  await expect.poll(async () => (await activeTabState()).renderProfile?.status).not.toBe('applying');
   const before = (await activeTabState()).renderProfile;
   const flipped = await app.evaluate(({ Menu }, id) => {
     const found = Menu.getApplicationMenu()!.getMenuItemById(id)!;
@@ -169,7 +171,7 @@ test('menu-items-follow-the-page', async () => {
   // This tab only: a checkbox, a location preset, and the reset, both ways.
   await h.menu(ids.cssDisabled);
   await expect.poll(() => item(ids.cssDisabled)).toEqual({ checked: true, enabled: true });
-  expect(await item(ids.resetOverrides)).toMatchObject({ enabled: true });
+  await expect.poll(() => item(ids.resetOverrides)).toMatchObject({ enabled: true });
   await h.menu(ids.locationOption.london);
   await expect.poll(() => checkedIn(ids.location)).toEqual([ids.locationOption.london]);
   await h.menu(ids.resetOverrides);

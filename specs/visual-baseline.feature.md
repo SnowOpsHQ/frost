@@ -213,7 +213,7 @@ one file, so it runs in one of the Linux e2e shards; the failed shard uploads
 **First baselines, or after an intended visual change:**
 1. Push the branch. Without a pull request, run CI on it:
    `gh workflow run ci.yml --ref <branch> -f scope=linux`. The `linux` scope runs the Linux jobs
-   only: the baselines come from a Linux e2e shard, and a full run would hold all five macOS
+   only: the baselines come from a Linux e2e shard, and a full run would hold the macOS
    runners while other runs wait for them. (For an intended change, either delete the affected
    baselines first or let CI fail on the difference.)
 2. When the run fails on the visual suite: `gh run download <run-id> -p 'playwright-report-linux-*' -D <dir>`.

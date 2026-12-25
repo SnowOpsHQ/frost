@@ -18,12 +18,13 @@ preflight ─┬─ lint ──────────────────�
            ├─ unit  (a job per platform and shard) ┤
            ├─ e2e   (a job per platform and shard) ┼─ ci-passed ─▶ sign-macos ─▶ release (draft)
            ├─ package-linux ───────────────────────┤
-           ├─ package-macos ───────────────────────┤
+           ├─ package-macos  (after unit) ─────────┤
            └─ package-windows ─────────────────────┘
 ```
 
 `preflight` decides what runs, the jobs after it run side by side, and `ci-passed` succeeds only if
-the run did what the plan said. `ci-passed` is the one check to require on `main`.
+the run did what the plan said. `ci-passed` is the one check to require on `main`. A second
+workflow, `ci-retry.yml`, runs a finished run's lost jobs again (Lost jobs, below).
 
 ## The workflow (`ci-workflows.test.ts`)
 - **Scenario: pipeline-triggers** — the workflow runs for every pull request (no path or branch
@@ -33,11 +34,13 @@ the run did what the plan said. `ci-passed` is the one check to require on `main
   pull-request run is cancelled; no other run is. The top-level token is read-only
   (`contents: read`) — only the tag-gated `release` job elevates its own job permissions to
   `contents: write` — and every `run` step uses bash (Git Bash on Windows). This is the only build workflow. The separate read-only
-  engine monitor runs on a schedule (engine-updates.feature.md).
+  engine monitor runs on a schedule (engine-updates.feature.md), and `ci-retry.yml` runs after
+  each CI run (Lost jobs, below).
 - **Scenario: pipeline-jobs** — the jobs are exactly `preflight`, `lint`, `security`, `unit`, `e2e`,
   `package-linux`, `package-macos`, `package-windows`, `ci-passed`, `sign-macos` and `release`, each with a time
   limit. `preflight` needs nothing; every job in `CI_ALWAYS_JOBS` and `CI_PLATFORM_JOBS` except
-  `preflight` needs `preflight` only, so none waits for another; `ci-passed` needs every job in
+  `preflight` needs `preflight` only, so none waits for another, except `CI_AFTER_UNIT_JOBS`
+  (`package-macos`), which also needs `unit` and so takes the macOS runner the unit job frees; `ci-passed` needs every job in
   `CI_ALWAYS_JOBS` and `CI_PLATFORM_JOBS` and runs whatever their results (`always()`). Only a
   `v*` tag push that passes `ci-passed` can run `sign-macos`. Only successful signing can run `release`.
 - **Scenario: preflight-plans-the-run** — `preflight` compares a pull request's merge commit
@@ -169,7 +172,7 @@ real-model suite reads them: `FROST_INTENT_MODEL_DIR`, else `~/.cache/frost-mode
 - **Scenario: plan-on-demand-scope** — a run on demand (`CI_DISPATCH_EVENT`) with the scope `linux`
   has the plan of a pull request that changes Linux-only paths, whatever the changed files:
   `platforms` off, Linux unit and e2e jobs only. With `all`, or no scope, it is the full plan. The
-  scope narrows no other event. One full run uses all five macOS runners the Free plan runs at once, so a run
+  scope narrows no other event. One full run asks for every macOS runner GitHub starts at once (`CI_MACOS_AT_ONCE`), so a run
   that needs only Linux (fetching screenshot baselines, `visual-baseline.feature.md`) should not
   take them.
 - **Scenario: plan-follows-a-pull-requests-files** — pull requests also treat `semgrep/`,
@@ -185,8 +188,30 @@ real-model suite reads them: `FROST_INTENT_MODEL_DIR`, else `~/.cache/frost-mode
   on for every platform, so a pull request runs every platform's shards and a failed one fails
   the run. A platform whose gating is off (given to `planCi` as `e2eGating`) has no e2e job in a
   pull request's plan and all of them otherwise, each with `gating` off.
-- **Scenario: plan-fits-the-macos-limit** — a full plan holds at most four macOS unit and e2e jobs
-  (with `package-macos`, five: what GitHub's Free plan, which the organisation is on, runs at once).
+- **Scenario: plan-fits-the-macos-limit** — a full plan holds at most `CI_MACOS_AT_ONCE` (three)
+  macOS unit and e2e jobs, and `package-macos` is the one job in `CI_AFTER_UNIT_JOBS`. GitHub's
+  Free plan, which the organisation is on, allows five macOS jobs at once but starts about three
+  without a wait; a job asked for beyond that often waits minutes or is cancelled after 15 with no
+  runner.
+
+## Lost jobs (`ci-plan.test.ts` `ciRetry`, `ci-workflows.test.ts`)
+GitHub sometimes cancels a job because no runner took it ("The job was not acquired by Runner of
+type hosted"): none of its steps ran, yet the run is red. Such a job is lost, not failed.
+- **Scenario: retry-only-lost-jobs** — `ciRetry` asks for a re-run when every job of the attempt
+  that did not succeed, the verdict job aside, was cancelled without a single step. One job that
+  ran and failed, timed out or was cancelled part-way means no re-run, lost jobs or not: a real
+  failure stays red.
+- **Scenario: retry-needs-a-failed-run-with-attempts-left** — only a run that ended as a failure
+  is retried (a superseded or stopped run ends as cancelled and is left alone), and only while its
+  attempt is below `CI_RETRY_MAX_ATTEMPTS` (four: the first and up to three re-runs).
+- **Scenario: retry-script** — `node scripts/ci-retry.mjs` lists the jobs of the attempt named by
+  `GITHUB_REPOSITORY`, `RUN_ID` and `RUN_ATTEMPT`, prints the lost jobs and the decision, and asks
+  GitHub to re-run the failed jobs when `ciRetry` says so. `--dry-run` only prints. A refused
+  re-run or an environment that names no attempt exits 1, the latter before any request.
+- **Scenario: lost-jobs-are-retried** — `ci-retry.yml` runs after every CI run that failed
+  (`workflow_run`, so always with the default branch's files), in one job whose token may re-run
+  workflows (`actions: write`) and read the repository, with pinned actions and no secret. It
+  passes the run's id, attempt and conclusion to the script.
 
 ## The verdict (`ci-plan.test.ts`, `ciVerdict`)
 - **Scenario: verdict-passes-a-full-run** — with `platforms` `'true'` and every job `success`, the
