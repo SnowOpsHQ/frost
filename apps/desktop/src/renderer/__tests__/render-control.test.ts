@@ -490,6 +490,45 @@ describe('custom field', () => {
     expect(actions.setTabOverrides).toHaveBeenCalledWith(4, { cssDisabled: true, cookiesDisabled: false, geolocation: { latitude: 48.8566, longitude: 2.3522, accuracy: 50 } });
   });
 
+  test('custom-field-identifies-the-invalid-input', () => {
+    const a = tab({ id: 4 });
+    header(stateOf([a], 4));
+    header(stateOf([a], 4, { kind: 'location', tabId: 4, seq: 1 }));
+    const city = byId('render-custom-city-sydney')!;
+    for (const [id, value] of [
+      [IDS.customLatitude, '91'],
+      [IDS.customLongitude, '-185'],
+      [IDS.customLatitude, '36.123456'],
+      [IDS.customLongitude, '-36.123456'],
+      [IDS.customAccuracy, '1.5'],
+    ] as const) {
+      act(() => city.click());
+      const input = byId(id) as HTMLInputElement;
+      type(input, value);
+      act(() => byId(IDS.customSet)!.click());
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe(value);
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      const message = byId('render-custom-error')!;
+      expect(message.getAttribute('role')).toBe('alert');
+      expect(document.getElementById(input.getAttribute('aria-describedby')!)).toBe(message);
+      act(() => city.click());
+      expect(byId('render-custom-error')).toBeNull();
+      expect(input.hasAttribute('aria-invalid')).toBe(false);
+    }
+    expect(actions.setTabOverrides).not.toHaveBeenCalled();
+    header(stateOf([a], 4, { kind: 'user-agent', tabId: 4, seq: 2 }));
+    const agent = byId(IDS.customUserAgent) as HTMLInputElement;
+    type(agent, 'boté');
+    act(() => byId(IDS.customSet)!.click());
+    expect(document.activeElement).toBe(agent);
+    expect(agent.getAttribute('aria-invalid')).toBe('true');
+    type(agent, 'bot');
+    expect(byId('render-custom-error')).toBeNull();
+    expect(agent.hasAttribute('aria-invalid')).toBe(false);
+    expect(actions.setRenderProfile).not.toHaveBeenCalled();
+  });
+
   test('location-cities-fill-the-fields', async () => {
     const a = tab({ id: 4 });
     header(stateOf([a], 4));

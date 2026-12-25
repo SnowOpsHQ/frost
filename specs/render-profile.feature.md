@@ -254,6 +254,17 @@ for the control to sit where the reference's "Location ▾" does.
   `custom-user-agent` change, then `setRenderProfile`, the site's pin kept) or the tab's location
   (`setTabOverrides`), closes and returns focus to the address bar's render control. Cancel and Esc
   close without applying and return focus to it. (e2e `custom-field-set-cancel-escape`)
+- **Scenario: custom-field-identifies-the-invalid-input** — location validation identifies
+  the first affected control, including which coordinate has too many decimal places. An
+  invalid custom user agent or location stays in the form, with focus and an error description
+  on the affected input. Editing it or choosing a city clears the obsolete message. Only a
+  valid Set applies changes.
+- **Scenario: custom-field-with-a-short-page-sheet** — leave the SEO Devtools Drawer open at
+  its tallest setting in the minimum window. The Custom Render Field stays inside the Page
+  Header with some of the Page Frame visible. At narrow widths the coordinate inputs use the
+  full row under the grid and presets. The header can scroll vertically to reach every choice,
+  field, action and note. A focused control and its error come into view together. Keyboard
+  users can correct and apply the location or cancel without changing the drawer.
 - **It ends** without applying when another tab becomes active, the tab closes or it goes into HTML
   fullscreen. (`the-field-ends-on-tab-change-close-or-fullscreen`) Focus that was in it goes to the render control;
   focus elsewhere is left alone. (`custom-field-keeps-focus`)

@@ -237,12 +237,17 @@
 
 /* ---- The custom field ---- */
 
-/* It takes the page header's place, which grows to hold it while it is open. */
+/* With the drawer open the whole Page Sheet can be only 164px tall. Keep a strip of
+   the Page Frame in view and let focused controls scroll inside the Page Header. */
 .page-header[data-mode='custom'] {
   flex-wrap: wrap;
   height: auto;
   min-height: 40px;
+  max-height: calc(100% - var(--h-control));
   padding: var(--space-2) var(--space-3);
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scroll-padding-block: var(--space-2);
 }
 
 .render-custom {
@@ -343,6 +348,44 @@
   margin: 0;
   color: var(--danger-ink);
   font: var(--text-small);
+}
+
+/* Let the coordinate pairs and actions share the full width below the presets. */
+@container (width < 540px) {
+  .render-custom[data-kind='location'] {
+    display: grid;
+    grid-template-columns: 76px minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .render-custom[data-kind='location'] .render-custom-main {
+    display: contents;
+  }
+
+  .render-custom .render-custom-grid {
+    align-self: center;
+    width: 100%;
+    height: auto;
+  }
+
+  .render-custom :is(.render-custom-coordinates, .render-custom-error, .render-custom-note) {
+    grid-column: 1 / -1;
+  }
+
+  .render-custom-coordinates {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .render-custom-coordinates .render-custom-labelled {
+    justify-content: space-between;
+    padding-inline: var(--space-3);
+  }
+
+  .render-custom-coordinates .render-button,
+  .render-custom .seo-chip-button {
+    padding-inline: var(--space-2);
+  }
 }
 
 /* The position grid (RENDER_CUSTOM_GRID): the graticule, the equator and prime meridian over it, then the

@@ -138,14 +138,15 @@ export function positionText({ latitude, longitude }: { readonly latitude: numbe
  * The location a custom form stands for, or why not (main would refuse it: `GEOLOCATION_LIMITS`).
  * Never rounded or clamped: the user sees what is wrong.
  */
-export function geolocationOfDraft(draft: GeolocationDraft): { readonly ok: true; readonly geolocation: GeolocationOverride } | { readonly ok: false; readonly error: string } {
+export function geolocationOfDraft(draft: GeolocationDraft): { readonly ok: true; readonly geolocation: GeolocationOverride } | { readonly ok: false; readonly field: keyof GeolocationDraft; readonly error: string } {
   const latitude = coordinate(draft.latitude);
   const longitude = coordinate(draft.longitude);
   const accuracy = coordinate(draft.accuracy);
   const { maxLatitude, maxLongitude, minAccuracy, maxAccuracy, decimals } = GEOLOCATION_LIMITS;
-  if (!Number.isFinite(latitude) || Math.abs(latitude) > maxLatitude) return { ok: false, error: `Latitude: a number from −${maxLatitude} to ${maxLatitude}` };
-  if (!Number.isFinite(longitude) || Math.abs(longitude) > maxLongitude) return { ok: false, error: `Longitude: a number from −${maxLongitude} to ${maxLongitude}` };
-  if (!hasGeolocationPrecision(latitude) || !hasGeolocationPrecision(longitude)) return { ok: false, error: `At most ${decimals} decimals` };
-  if (!Number.isInteger(accuracy) || accuracy < minAccuracy || accuracy > maxAccuracy) return { ok: false, error: `Accuracy: whole metres from ${minAccuracy} to ${maxAccuracy.toLocaleString('en-US')}` };
+  if (!Number.isFinite(latitude) || Math.abs(latitude) > maxLatitude) return { ok: false, field: 'latitude', error: `Enter a latitude from −${maxLatitude} to ${maxLatitude}.` };
+  if (!hasGeolocationPrecision(latitude)) return { ok: false, field: 'latitude', error: `Use at most ${decimals} decimal places for latitude.` };
+  if (!Number.isFinite(longitude) || Math.abs(longitude) > maxLongitude) return { ok: false, field: 'longitude', error: `Enter a longitude from −${maxLongitude} to ${maxLongitude}.` };
+  if (!hasGeolocationPrecision(longitude)) return { ok: false, field: 'longitude', error: `Use at most ${decimals} decimal places for longitude.` };
+  if (!Number.isInteger(accuracy) || accuracy < minAccuracy || accuracy > maxAccuracy) return { ok: false, field: 'accuracy', error: `Enter accuracy in whole metres from ${minAccuracy} to ${maxAccuracy.toLocaleString('en-US')}.` };
   return { ok: true, geolocation: { latitude, longitude, accuracy } };
 }
