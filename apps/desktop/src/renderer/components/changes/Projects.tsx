@@ -440,6 +440,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [selected, setSelected] = useState<string | null>(request?.projectId ?? lastOpenedProject() ?? null);
   const listToggle = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLElement>(null);
   const listId = useId();
   const [listOpen, setListOpen] = useState(request?.addUrl != null || (selected === null && !request?.view));
   // Only in the compact sheet does choosing a project hide the control that had focus.
@@ -521,7 +522,14 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     }
     if (request.view !== null) setView(request.view);
     if (request.addUrl !== null) setListOpen(true);
-    else if (request.view !== null || request.projectId !== null) setListOpen(false);
+    else if (request.view !== null || request.projectId !== null) {
+      const toggle = listToggle.current;
+      if (!list.current?.contains(document.activeElement)) setListOpen(false);
+      else if (toggle?.getClientRects().length) {
+        toggle.focus();
+        setListOpen(false);
+      }
+    }
     setAddUrl(request.addUrl);
   }, [request]);
   // Nothing chosen yet: the first project (Unfiled).
@@ -668,12 +676,18 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
             aria-expanded={listOpen}
             aria-controls={listId}
             onClick={() => setListOpen(!listOpen)}
+            onBlur={(event) => {
+              // Two columns again: the disclosure just disappeared under the keyboard.
+              if (event.relatedTarget || event.currentTarget.getClientRects().length) return;
+              const current = list.current?.querySelector<HTMLButtonElement>('.projects-item-open[aria-current="true"]');
+              (current ?? list.current?.querySelector<HTMLInputElement>('[data-testid="projects-create-name"]'))?.focus();
+            }}
           >
             Project list
             <ChevronIcon />
           </button>
           {/* A field being edited in the wide layout stays visible if the sheet narrows. */}
-          <nav id={listId} className="projects-list" aria-label="Projects" onFocusCapture={() => setListOpen(true)}>
+          <nav ref={list} id={listId} className="projects-list" aria-label="Projects" onFocusCapture={() => setListOpen(true)}>
             <label className="projects-field projects-profile projects-sort">
               <span>Sort by</span>
               <select className="projects-select" data-testid="projects-sort" value={sort} onChange={(event) => setSort(projectSortOf(event.target.value))}>
@@ -716,7 +730,11 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
               </button>
             </form>
           </nav>
-          <div className="projects-main">
+          <div className="projects-main" onFocusCapture={() => {
+            // In two columns, narrowing follows the column in use. In one,
+            // opening the list is an explicit choice that survives tab changes.
+            if (listOpen && !listToggle.current?.getClientRects().length) setListOpen(false);
+          }}>
             {detailNote !== null ? (
               <p className="projects-empty" data-testid="projects-detail-unread">
                 {detailNote}

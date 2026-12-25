@@ -779,6 +779,17 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   row at the minimum supported Page Sheet width, with the whole active
   tab in view. Wide sheets retain both columns and the existing focus rules.
   Narrowing while editing in the list keeps it expanded and focused.
+  After moving from the wide list into the current project, narrowing
+  keeps that project in view with the list closed. Preserve its draft.
+  If widening hides the focused Project list disclosure, move focus to
+  the current project in the newly visible list, or its creation field
+  if nothing is selected.
+
+- **Scenario: projects-list-request-focus** — A request to show a project
+  or one of its views can collapse the compact Project list. If the list
+  held focus, return it to its disclosure so Escape still closes the
+  Projects Sheet. Otherwise leave focus where the user moved it. Never
+  focus the disclosure when both columns fit side by side.
 
 - **Scenario: projects-compact-view-change** — With the list expanded
   above the project, selecting a tab by pointer or keyboard brings the

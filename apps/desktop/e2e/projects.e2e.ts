@@ -314,6 +314,18 @@ test('projects-compact-switch', async () => {
     await expect(toggle).toBeHidden();
     await expect(list).toBeVisible();
     await expect(create).toHaveValue('Draft name');
+    const current = projectItem('Unfiled').getByTestId('projects-item-open');
+    await expect.soft(current).toBeFocused({ timeout: 1500 });
+    await current.click();
+    await settings.click();
+    await page.setViewportSize({ width: 664, height: 540 });
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false', { timeout: 1500 });
+    await expect(settings).toBeFocused();
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 1400, height: 780 });
+    await expect(toggle).toBeHidden();
+    await expect(create).toHaveValue('Draft name');
     await create.focus();
     await page.setViewportSize({ width: 664, height: 540 });
     await expect(toggle).toBeVisible();

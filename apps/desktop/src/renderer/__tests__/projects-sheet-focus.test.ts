@@ -124,6 +124,34 @@ afterEach(async () => {
 });
 
 describe('projects-focus-stays-in-the-sheet', () => {
+  // specs/projects.feature.md — projects-list-request-focus
+  test('projects-list-request-focus on an already open sheet', async () => {
+    await openSheet();
+    const toggle = $('projects-list-toggle')!;
+    const create = $('projects-create-name')!;
+    // jsdom has no layout. With both columns visible the disclosure has no box.
+    await act(async () => create.focus());
+    await act(async () => openProjects({ projectId: P2 }));
+    await flush();
+    expect(document.activeElement).toBe(create);
+    expect.soft(toggle.getAttribute('aria-expanded')).toBe('true');
+    Object.defineProperty(toggle, 'getClientRects', { value: () => [new DOMRect()] });
+    await type('projects-create-name', 'Winter guide');
+    await act(async () => openProjects({ view: 'settings' }));
+    await flush();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle);
+    await press(toggle);
+    expect($<HTMLInputElement>('projects-create-name')!.value).toBe('Winter guide');
+    const settings = $('projects-view-settings')!;
+    await act(async () => settings.focus());
+    await act(async () => openProjects({ view: 'settings' }));
+    await flush();
+    expect(document.activeElement).toBe(settings);
+    await act(async () => void settings.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   test('a removed page gives focus to the one in its place, then to the last, then to what is left', async () => {
     stored.pages = [page('a'), page('b'), page('c')];
     fakes.removePage.mockImplementation(async ({ pageId }: { pageId: string }) => {
