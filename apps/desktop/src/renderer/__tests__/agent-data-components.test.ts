@@ -733,6 +733,53 @@ describe('agent data components', () => {
     calls.skillDetail.mockResolvedValue(null);
   });
 
+  test('skill-editor-returns-to-the-first-invalid-field', async () => {
+    render(createElement(AgentSkills, { skills: SKILLS }));
+    click(byTestId('agent-skill-new'));
+    const save = byTestId('agent-skill-save')!;
+    const name = byTestId('agent-skill-field-name')!;
+    const id = byTestId('agent-skill-field-id')!;
+    const toolError = { field: 'allowedTools', message: 'Check the tools.' };
+    calls.saveSkill.mockResolvedValueOnce({ result: 'invalid', errors: [toolError, { field: 'name', message: 'Give the skill a name.' }] });
+    click(save);
+    await flush();
+    expect(document.activeElement).toBe(name);
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(name.getAttribute('aria-describedby')!)).toBe(byTestId('agent-skill-error-name'));
+    type(name, 'My audit');
+    expect(name.hasAttribute('aria-invalid')).toBe(false);
+    expect(byTestId('agent-skill-error-name')).toBeNull();
+    expect(byTestId('agent-skill-error-allowedTools')).not.toBeNull();
+
+    calls.saveSkill.mockResolvedValueOnce({ result: 'invalid', errors: [toolError] });
+    click(save);
+    await flush();
+    const tools = byTestId('agent-skill-tools')!;
+    expect(document.activeElement).toBe(tools.querySelector('input'));
+    expect(document.getElementById(tools.getAttribute('aria-describedby')!)).toBe(byTestId('agent-skill-error-allowedTools'));
+    calls.saveSkill.mockResolvedValueOnce({ result: 'invalid', errors: [{ field: 'inputs', message: 'Check your placeholders.' }] });
+    click(save);
+    await flush();
+    expect(document.activeElement).toBe(byTestId('agent-skill-ask-targetQuery'));
+    type(byTestId('agent-skill-field-instructions'), 'Read this page.');
+    expect(byTestId('agent-skill-error-inputs')).toBeNull();
+    calls.saveSkill.mockResolvedValueOnce({ result: 'exists' });
+    click(save);
+    await flush();
+    expect(document.activeElement).toBe(id);
+    expect(document.getElementById(id.getAttribute('aria-describedby')!)?.textContent).toBe(AGENT_SAVE_SKILL_MESSAGES.exists);
+    expect((name as HTMLInputElement).value).toBe('My audit');
+
+    // Another control received focus while main was validating. Keep it there.
+    const outside = document.createElement('button');
+    host.append(outside);
+    calls.saveSkill.mockResolvedValueOnce({ result: 'builtin-id' });
+    click(save);
+    outside.focus();
+    await flush();
+    expect(document.activeElement).toBe(outside);
+  });
+
   test('skill-editor-new-and-delete', async () => {
     render(createElement(AgentSkills, { skills: SKILLS }));
     click(byTestId('agent-skill-new'));

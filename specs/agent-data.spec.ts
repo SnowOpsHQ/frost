@@ -316,7 +316,7 @@ export const MAX_SKILL_ERRORS = 12;
 
 export const AGENT_SAVE_SKILL_MESSAGES: Readonly<Record<AgentSaveSkillResultKind, string>> = {
   saved: 'Skill saved.',
-  invalid: 'Fix the fields marked below, then save again.',
+  invalid: 'Correct the marked fields and save again.',
   'builtin-id': 'That id belongs to a built-in skill. Choose another id.',
   exists: 'You already have a skill with that id. Choose another id.',
   'unknown-skill': 'That skill is no longer stored.',

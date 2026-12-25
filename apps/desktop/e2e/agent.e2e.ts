@@ -2309,3 +2309,39 @@ test('agent-jump-to-latest', async () => {
   await expect.poll(bottom).toBe(0);
   await expect(jump).toBeHidden();
 });
+
+// specs/agent-data.feature.md (agent-skill-editor-compact-recovery)
+test('agent-skill-editor-compact-recovery', async () => {
+  await launchWith([{ text: ['unused'] }]);
+  await page.setViewportSize({ width: 664, height: 540 });
+  await openFromSettings('agent-open-skills');
+  await openSkillRow('audit-this-page');
+  await page.getByTestId('agent-skill-duplicate').click();
+  const editor = page.getByTestId('agent-skill-editor');
+  await expect(editor).toHaveAttribute('data-mode', 'update');
+  await expect(page.getByTestId('agent-resize')).toHaveAttribute('aria-valuenow', String(AGENT_PANEL_WIDTH_RANGE.min));
+  const choices = page.getByTestId('agent-skill-inputs').locator('label:has(input[type=checkbox])');
+  await expect(choices).toHaveCount(2);
+  for (const choice of await choices.all()) expect.soft((await choice.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  const hint = page.getByTestId('agent-skill-input-placeholder-userNote');
+  await hint.focus();
+  expect.soft(await editor.evaluate((form) => form.scrollWidth - form.clientWidth)).toBeLessThanOrEqual(1);
+  expect.soft(await page.locator('.agent-scroll').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  const instructions = page.getByTestId('agent-skill-field-instructions');
+  const original = await instructions.inputValue();
+  await instructions.fill(original + ' {{url}}');
+  const save = page.getByTestId('agent-skill-save');
+  await save.click();
+  const error = page.getByTestId('agent-skill-error-instructions');
+  await expect(error).toBeVisible();
+  await expect(instructions).toBeFocused();
+  await expect(instructions).toHaveAccessibleDescription(await error.innerText());
+  await expect(instructions).toBeInViewport({ ratio: 1 });
+  await expect(error).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('agent-skill-error-inputs')).toHaveCount(1);
+  await instructions.fill(original);
+  await expect(error).toHaveCount(0);
+  await expect(page.getByTestId('agent-skill-error-inputs')).toHaveCount(0);
+  await save.click();
+  await expect(editor).toHaveCount(0);
+});

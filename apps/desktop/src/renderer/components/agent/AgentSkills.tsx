@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   filterSkills,
   SKILL_DUPLICATE_LABEL,
+  SKILL_EDITOR_FIELDS,
   SKILL_EXPORT_MESSAGES,
   SKILL_FILE_WORDS,
   SKILL_IMPORT_CONFLICT_MESSAGES,
@@ -10,6 +11,7 @@ import {
   type AgentSaveSkillResult,
   type AgentSkillImportPreview,
   type AgentSkillSaveMode,
+  type SkillEditorField,
 } from '@app/specs/agent-data.spec';
 import { AGENT_POLISH_TEST_IDS, AGENT_SKILLS_WORDS } from '@app/specs/agent-panel.spec';
 import type { AgentSkillView } from '@app/specs/agent-session.spec';
@@ -60,10 +62,10 @@ interface Editing {
   readonly draft: SkillEditorDraft;
 }
 
-function FieldError({ field, message }: { readonly field: string; readonly message: string | undefined }) {
+function FieldError({ field, message, conflict }: { readonly field: SkillEditorField; readonly message: string | undefined; readonly conflict?: boolean }) {
   if (message === undefined) return null;
   return (
-    <p className="agent-field-error" role="alert" data-testid={`agent-skill-error-${field}`}>
+    <p className="agent-field-error" role="alert" id={`agent-skill-error-${field}`} data-testid={conflict ? 'agent-skill-message' : `agent-skill-error-${field}`}>
       {message}
     </p>
   );
@@ -72,10 +74,31 @@ function FieldError({ field, message }: { readonly field: string; readonly messa
 function SkillEditor({ editing, onDone, builtinNames }: { readonly editing: Editing; readonly onDone: (message: string | null) => void; readonly builtinNames: readonly string[] }) {
   const [draft, setDraft] = useState(editing.draft);
   const warnings = skillDraftWarnings(draft, builtinNames);
-  const [result, setResult] = useState<AgentSaveSkillResult | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const [feedback, setFeedback] = useState<{ submitted: SkillEditorDraft; answer: AgentSaveSkillResult } | null>(null);
   const [busy, setBusy] = useState(false);
+  const result = feedback?.answer ?? null;
   const errors = fieldErrors(result);
+  const idConflict = editing.mode === 'create' && (result?.result === 'exists' || result?.result === 'builtin-id');
+  if (idConflict) errors.id = saveSkillMessage(result)!;
+  // The answer describes the submitted draft. Keep errors only on fields still as submitted.
+  if (feedback) {
+    for (const field of SKILL_EDITOR_FIELDS) {
+      if (draft[field] !== feedback.submitted[field]) delete errors[field];
+    }
+    if (draft.instructions !== feedback.submitted.instructions) delete errors.inputs;
+  }
+  const validation = (field: SkillEditorField) => (errors[field] === undefined ? {} : { 'aria-invalid': true, 'aria-describedby': `agent-skill-error-${field}` });
   const slots = draftSlots(draft);
+
+  useLayoutEffect(() => {
+    const editor = form.current;
+    if (!feedback || !editor || (document.activeElement !== document.body && !editor.contains(document.activeElement))) return;
+    const first = editor.querySelector<HTMLElement>('[aria-invalid="true"]');
+    const control = first instanceof HTMLFieldSetElement ? first.querySelector('input') : first;
+    control?.focus({ preventScroll: true });
+    control?.scrollIntoView?.({ block: 'center', inline: 'nearest' });
+  }, [feedback]);
 
   const save = () => {
     if (busy) return;
@@ -83,12 +106,13 @@ function SkillEditor({ editing, onDone, builtinNames }: { readonly editing: Edit
     void agentActions.saveSkill(draftToSkill(draft), editing.mode).then((answer) => {
       setBusy(false);
       if (answer.result === 'saved') onDone(saveSkillMessage(answer));
-      else setResult(answer);
+      else setFeedback({ submitted: draft, answer });
     });
   };
 
   return (
     <form
+      ref={form}
       className="agent-section agent-skill-editor"
       data-testid="agent-skill-editor"
       data-mode={editing.mode}
@@ -103,6 +127,7 @@ function SkillEditor({ editing, onDone, builtinNames }: { readonly editing: Edit
       </label>
       <input
         id="agent-skill-id"
+        {...validation('id')}
         className="agent-text-field"
         data-testid="agent-skill-field-id"
         value={draft.id}
@@ -111,17 +136,18 @@ function SkillEditor({ editing, onDone, builtinNames }: { readonly editing: Edit
         spellCheck={false}
         onChange={(event) => setDraft({ ...draft, id: event.target.value })}
       />
-      <FieldError field="id" message={errors.id} />
+      <FieldError field="id" message={errors.id} conflict={idConflict} />
       <label className="agent-field-label" htmlFor="agent-skill-name">
         Name
       </label>
-      <input id="agent-skill-name" className="agent-text-field" data-testid="agent-skill-field-name" value={draft.name} maxLength={SKILL_LIMITS.maxNameChars * 2} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
+      <input id="agent-skill-name" {...validation('name')} className="agent-text-field" data-testid="agent-skill-field-name" value={draft.name} maxLength={SKILL_LIMITS.maxNameChars * 2} onChange={(event) => setDraft({ ...draft, name: event.target.value })} />
       <FieldError field="name" message={errors.name} />
       <label className="agent-field-label" htmlFor="agent-skill-description">
         Description
       </label>
       <input
         id="agent-skill-description"
+        {...validation('description')}
         className="agent-text-field"
         data-testid="agent-skill-field-description"
         value={draft.description}
@@ -130,8 +156,9 @@ function SkillEditor({ editing, onDone, builtinNames }: { readonly editing: Edit
       />
       <FieldError field="description" message={errors.description} />
 
-      <fieldset className="agent-fieldset" data-testid="agent-skill-tools">
+      <fieldset className="agent-fieldset" data-testid="agent-skill-tools" {...validation('allowedTools')}>
         <legend className="agent-field-label">Tools it may use</legend>
+        <FieldError field="allowedTools" message={errors.allowedTools} />
         {toolChoices().map((tool) => (
           <label key={tool.name} className="agent-toggle" data-risk={tool.risk}>
             <input type="checkbox" data-testid={`agent-skill-tool-${tool.name}`} checked={draft.allowedTools.includes(tool.name)} onChange={(event) => setDraft(toggleTool(draft, tool.name, event.target.checked))} />
@@ -144,13 +171,13 @@ function SkillEditor({ editing, onDone, builtinNames }: { readonly editing: Edit
           </label>
         ))}
       </fieldset>
-      <FieldError field="allowedTools" message={errors.allowedTools} />
 
       <label className="agent-field-label" htmlFor="agent-skill-instructions">
         Instructions
       </label>
       <textarea
         id="agent-skill-instructions"
+        {...validation('instructions')}
         className="agent-input agent-skill-instructions"
         data-testid="agent-skill-field-instructions"
         value={draft.instructions}
@@ -167,8 +194,9 @@ function SkillEditor({ editing, onDone, builtinNames }: { readonly editing: Edit
         ))}
       </ul>
 
-      <fieldset className="agent-fieldset" data-testid="agent-skill-inputs">
+      <fieldset className="agent-fieldset" data-testid="agent-skill-inputs" {...validation('inputs')}>
         <legend className="agent-field-label">Ask the user for</legend>
+        <FieldError field="inputs" message={errors.inputs} />
         {SKILL_INPUT_SLOTS.map((slot) => {
           const input = draft.inputs.find((item) => item.slot === slot);
           return (
@@ -180,38 +208,42 @@ function SkillEditor({ editing, onDone, builtinNames }: { readonly editing: Edit
                 </span>
               </label>
               {input !== undefined ? (
-                <div className="agent-key-row">
-                  <input
-                    className="agent-text-field"
-                    aria-label={`Label for ${slot}`}
-                    data-testid={`agent-skill-input-label-${slot}`}
-                    value={input.label}
-                    maxLength={SKILL_LIMITS.maxInputLabelChars * 2}
-                    onChange={(event) => setDraft(setInputField(draft, slot, 'label', event.target.value))}
-                  />
-                  <input
-                    className="agent-text-field"
-                    aria-label={`Hint for ${slot}`}
-                    placeholder="Hint (optional)"
-                    data-testid={`agent-skill-input-placeholder-${slot}`}
-                    value={input.placeholder}
-                    maxLength={SKILL_LIMITS.maxInputPlaceholderChars * 2}
-                    onChange={(event) => setDraft(setInputField(draft, slot, 'placeholder', event.target.value))}
-                  />
+                <div className="agent-skill-input-fields">
+                  <label className="agent-field-label">
+                    Label
+                    <input
+                      className="agent-text-field"
+                      aria-label={`Label for ${slot}`}
+                      data-testid={`agent-skill-input-label-${slot}`}
+                      value={input.label}
+                      maxLength={SKILL_LIMITS.maxInputLabelChars * 2}
+                      onChange={(event) => setDraft(setInputField(draft, slot, 'label', event.target.value))}
+                    />
+                  </label>
+                  <label className="agent-field-label">
+                    Hint (optional)
+                    <input
+                      className="agent-text-field"
+                      aria-label={`Hint (optional) for ${slot}`}
+                      data-testid={`agent-skill-input-placeholder-${slot}`}
+                      value={input.placeholder}
+                      maxLength={SKILL_LIMITS.maxInputPlaceholderChars * 2}
+                      onChange={(event) => setDraft(setInputField(draft, slot, 'placeholder', event.target.value))}
+                    />
+                  </label>
                 </div>
               ) : null}
             </div>
           );
         })}
       </fieldset>
-      <FieldError field="inputs" message={errors.inputs} />
 
       {warnings.map((warning) => (
         <p key={warning} className="agent-field-warning" role="note" data-testid="agent-skill-warning">
           {warning}
         </p>
       ))}
-      {result !== null ? (
+      {result !== null && !idConflict && (result.result !== 'invalid' || Object.keys(errors).length > 0) ? (
         <p className="agent-key-message" role="status" data-testid="agent-skill-message">
           {saveSkillMessage(result)}
         </p>

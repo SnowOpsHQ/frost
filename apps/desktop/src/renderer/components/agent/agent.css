@@ -875,6 +875,7 @@
 .agent-fieldset {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: var(--space-2);
   margin: var(--space-1) 0 0;
   padding: 0;
@@ -940,6 +941,23 @@
 }
 
 .agent-skill-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.agent-skill-input-row .agent-toggle {
+  align-items: center;
+  min-height: var(--space-6);
+}
+
+.agent-skill-input-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 176px), 1fr));
+  gap: var(--space-3);
+}
+
+.agent-skill-input-fields .agent-field-label {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
