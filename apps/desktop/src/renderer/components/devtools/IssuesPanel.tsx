@@ -110,7 +110,14 @@ export function IssuesPanel({
       </div>
       <div className="devtools-split">
         <div className="devtools-table-wrap">
-          <table className="devtools-table devtools-issue-table">
+          <table
+            className="devtools-table devtools-issue-table"
+            onFocus={({ target }) => {
+              // A sliver of the next column can already be visible. Reveal
+              // the whole keyboard target without moving it on pointer down.
+              if (target.matches(':focus-visible')) target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+            }}
+          >
             <thead>
               <tr>
                 {sortable('severity', 'Severity')}

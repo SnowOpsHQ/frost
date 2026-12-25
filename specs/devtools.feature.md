@@ -583,3 +583,11 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   a Third-party note. Keep the text aligned with the other cells and
   the one-line rows compact, including when the details pane is open.
   Show the whole focus ring and keep neighbouring targets separate.
+
+### Issues keyboard navigation
+
+- **issue-sort-stays-visible** (Electron) — With the details open at the
+  minimum window width, Tab and Shift+Tab through Severity, Category and
+  Rule and back to the issue rows. Each focused button must fit across
+  the visible part of the list, even when only its edge was visible.
+  Scrolling the header into view leaves the selected issue unchanged.

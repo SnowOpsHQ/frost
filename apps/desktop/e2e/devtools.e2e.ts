@@ -463,6 +463,36 @@ test('issues-jump-to-panel', async () => {
   await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', panel);
 });
 
+// specs/devtools.feature.md (issue-sort-stays-visible)
+test('issue-sort-stays-visible', async () => {
+  await setDrawer(true);
+  await showTab('issues');
+  await go(`${site.origin}/page`);
+  await contentsIdAt(`${site.origin}/page`);
+  const selected = page.getByTestId('devtools-issue-details');
+  await expect(selected).toBeVisible({ timeout: AUDIT_WAIT });
+  const title = await selected.getByRole('heading').innerText();
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  try {
+    await page.setViewportSize({ width: CHROME_MIN_CONTENT_WIDTH_PX, height: 540 });
+    const sort = page.getByTestId('devtools-issue-sort');
+    const row = page.getByTestId('devtools-issue-select').first();
+    const category = sort.nth(1);
+    const rule = sort.nth(2);
+    await sort.first().focus();
+    for (const key of ['Tab', 'Shift+Tab']) {
+      for (const button of key === 'Tab' ? [category, rule, row] : [rule, category, sort.first()]) {
+        await page.keyboard.press(key);
+        await expect(button).toBeFocused();
+        await expect(button).toBeInViewport({ ratio: 1, timeout: 2_000 });
+      }
+    }
+    await expect(selected.getByRole('heading')).toHaveText(title);
+  } finally {
+    await page.setViewportSize(before);
+  }
+});
+
 test('devtools-fits-narrow-and-default', async () => {
   await setDrawer(true);
   await go(`${site.origin}/cookies`);

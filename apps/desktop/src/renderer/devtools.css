@@ -448,6 +448,10 @@
   min-width: 720px;
 }
 
+.devtools-issue-table button {
+  scroll-margin-inline: var(--space-2);
+}
+
 .devtools-issue-table th:nth-child(1) {
   width: 112px;
 }
