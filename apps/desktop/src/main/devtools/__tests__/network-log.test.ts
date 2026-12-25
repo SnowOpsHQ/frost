@@ -170,6 +170,43 @@ describe('network log', () => {
     expect(snapshot.notKept).toBe(0);
   });
 
+  // specs/devtools.feature.md — Network recording between views
+  test('network-log-shrinks-a-full-ring-once', () => {
+    const { log } = onPage();
+    log.setPreserve(TAB, true);
+    const start = sent('https://www.example.com/from', { resourceType: 'mainFrame' });
+    const end = sent('https://www.example.com/to', { id: start.id, resourceType: 'mainFrame' });
+    log.sent(start);
+    log.redirected(redirected(start, end.url));
+    log.sent(end);
+    log.responded(responded(end));
+    log.committed(TAB, end.url);
+    const total = NETWORK_LIMITS.closedRingSize + 300;
+    for (let i = 0; i < total; i++) log.sent(sent(`https://www.example.com/${i}.js`));
+    const full = log.rows(TAB)!;
+    log.setFullCapture(false);
+    // Measure only one synchronous recorder callback. No per-eviction list copies.
+    const newest = sent('https://www.example.com/latest.js');
+    const filters = vi.spyOn(Array.prototype, 'filter');
+    let scans: number;
+    try {
+      log.sent(newest);
+      scans = filters.mock.calls.length;
+    } finally {
+      filters.mockRestore();
+    }
+    expect.soft(scans).toBeLessThanOrEqual(1);
+    const delta = log.rows(TAB, full.rev)!;
+    const discarded = total - NETWORK_LIMITS.closedRingSize + 1;
+    expect(delta.removed).toEqual(full.entries.slice(3, 3 + discarded).map((entry) => entry.key));
+    expect(delta.entries.map((entry) => entry.url)).toEqual([newest.url]);
+    const kept = snap(log);
+    expect(kept.notKept).toBe(discarded);
+    expect(kept.entries.slice(0, 3).map((entry) => entry.url)).toEqual([PAGE, start.url, end.url]);
+    expect(kept.entries).toHaveLength(3 + NETWORK_LIMITS.closedRingSize);
+    expect(kept.entries.at(-1)!.url).toBe(newest.url);
+  });
+
   test('network-log-ring-while-closed', () => {
     const { log } = onPage(false);
     const total = NETWORK_LIMITS.closedRingSize + 40;

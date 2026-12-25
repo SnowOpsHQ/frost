@@ -90,6 +90,8 @@ export function createDevtoolsService(options: DevtoolsServiceOptions): Devtools
 
   const changed = (contentsId: number): void => {
     versions.set(contentsId, ++sequence);
+    // A later reader sees the new version. Only a pending watch needs a tab lookup now.
+    if (waiters.length === 0) return;
     const tabId = options.tabIdOf(contentsId);
     if (tabId === null) return;
     for (let i = waiters.length - 1; i >= 0; i--) {

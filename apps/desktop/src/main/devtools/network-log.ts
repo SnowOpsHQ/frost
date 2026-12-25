@@ -333,12 +333,22 @@ export function createNetworkLog(options: NetworkLogOptions = {}): NetworkLog {
 
   /** The closed drawer's ring: the newest `closedRingSize` of the current document, plus its main-frame request. */
   const trimRing = (tab: TabLog): void => {
-    for (;;) {
-      const unpinned = tab.entries.filter((e) => e.document === tab.document && !e.pinned);
-      if (unpinned.length <= L.closedRingSize) return;
-      remove(tab, tab.entries.indexOf(unpinned[0]!), true);
-      tab.docCount -= 1;
-      tab.notKept += 1;
+    if (tab.docCount <= L.closedRingSize) return;
+    // The first request after closing can retire nearly a full log. Count once,
+    // then discard oldest first, skipping preserved documents and pinned hops.
+    let excess = 0;
+    for (const entry of tab.entries) if (entry.document === tab.document && !entry.pinned) excess++;
+    excess -= L.closedRingSize;
+    for (let i = 0; excess > 0; ) {
+      const entry = tab.entries[i]!;
+      if (entry.document !== tab.document || entry.pinned) {
+        i++;
+        continue;
+      }
+      remove(tab, i, true);
+      tab.docCount--;
+      tab.notKept++;
+      excess--;
     }
   };
 

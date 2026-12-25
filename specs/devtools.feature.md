@@ -515,3 +515,17 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   from its Close button returns focus to SEO Devtools in the Status Bar.
 - **Scenario: console-message-count** — One Console message reads “1 message”.
   Distinct and dropped counts keep their existing meanings.
+
+### Network recording between views
+
+- **devtools-version-without-listeners** — Request and console events
+  still advance the per-tab version while the SEO Devtools Drawer is
+  closed. When no watch is pending, they do not look a tab up from the
+  WebContents ID. A late reader sees all the changes and an active watch
+  still wakes on its own tab.
+- **network-log-shrinks-a-full-ring-once** — The first request after
+  closing a full log trims to the newest `closedRingSize` unpinned
+  requests in the current document. Keep every pinned redirect hop
+  and previous documents kept by Preserve log. Do not build a filtered
+  list for each row discarded. Incremental removals stay oldest first,
+  and the byte budget and count agree with the retained requests.
