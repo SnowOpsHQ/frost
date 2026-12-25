@@ -484,10 +484,20 @@
 }
 
 /* A short panel must still show a reply or a Chats row above the message field.
-   A skill form uses the foot's full scroll area. An Approval Card, between the
-   body and the foot, retains its own reading room and button placement. */
+   An Approval Card, between the body and the foot, retains its own reading
+   room and button placement. */
 .agent-body:has(+ .agent-foot:not([hidden]) [data-slot='prompt-input'][data-mode='message']) {
   min-height: min(40%, 96px);
+}
+
+/* Keep a short reply above the skill form without separating its target
+   from Run. Even with Jump to latest, leave 44px clear of any refusal. */
+.agent-body:has(+ .agent-foot:not([hidden]) [data-mode='skill']) {
+  min-height: calc(44px + var(--h-chip) + var(--space-1));
+}
+
+.agent-body:has(+ .agent-foot:not([hidden]) [data-mode='skill']) .agent-latest {
+  margin-block: 0 var(--space-1);
 }
 
 @container agent-panel (height < 320px) {

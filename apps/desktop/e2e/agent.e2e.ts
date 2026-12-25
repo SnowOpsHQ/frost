@@ -458,16 +458,34 @@ test('agent-notice-and-skill-page-fit-a-short-panel', async () => {
     await openSkillMenu();
     await skillOption('audit-this-page').click();
     await expect(page.getByTestId('agent-skill-target')).toContainText('“This page” is another tab: ');
+    const chat = page.getByTestId('agent-chat');
+    const jump = page.getByTestId('agent-latest');
+    const conversationRoom = () => chat.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const foot = document.querySelector('.agent-foot')!.getBoundingClientRect();
+      return { overlaps: box.bottom > foot.top, height: box.height };
+    });
     for (const [width, height] of [[1_280, 680], [664, 560]] as const) {
       await page.setViewportSize({ width, height });
       await settled();
       const run = page.getByTestId('agent-skill-run');
+      // specs/agent-panel.feature.md, agent-notice-and-skill-page-fit-a-short-panel.
+      // A padded Chat View can extend outside a flex item that shrank to zero.
+      await expect(assistantTexts().last()).toBeInViewport({ ratio: 1 });
+      await chat.evaluate((el) => { el.scrollTop = 0; });
+      await expect(jump).toBeInViewport({ ratio: 1 });
+      const space = await conversationRoom();
+      expect.soft(space.overlaps, `form at ${width}x${height}`).toBe(false);
+      expect.soft(space.height, `reply at ${width}x${height}`).toBeGreaterThanOrEqual(44);
+      await jump.press('Enter');
+      await expect(jump).toBeHidden();
       await run.focus();
       await run.evaluate((el) => el.scrollIntoView({ block: 'end' }));
       for (const id of ['agent-skill-target', 'agent-skill-run']) expect.soft(await whole(id), `${id} at ${width}x${height}`).toBe(true);
       // Refused there, it comes into view by itself, and the focus stays on Run.
       await refused({ chatId: null, skillId: 'audit-this-page', page: { tabId: 1, documentSeq: 99, url: 'https://gone.example/' } });
       await expect.poll(() => whole('agent-notice'), `notice at ${width}x${height}`).toBe(true);
+      expect((await conversationRoom()).overlaps).toBe(false);
       await expect(run).toBeFocused();
       // The chat's page moves on while the line is out of view: it comes into view, naming the new page.
       await run.evaluate((el) => el.scrollIntoView({ block: 'end' }));

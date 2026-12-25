@@ -445,6 +445,9 @@ to one named test.
   and a picked skill's other-tab line together with Run, can each be read whole. Refused with Run in view and in focus,
   the refusal comes into view by itself, and the focus stays on Run (`agent-refusal-comes-into-view`). While a request waits the refusal
   gives way to it (two lines of the request, Deny in view) and is back once it is answered.
+  While the form is open, the previous short reply remains in view. Scrolling
+  back leaves at least 44 px for the conversation beside Jump to latest. Neither
+  can paint over the form or intercept clicks on the refusal.
 - **Scenario: agent-and-tall-drawer** — at 664×540 with the SEO Devtools Drawer at its
   tallest, a short reply remains visible above the Agent Composer. The message field,
   the Chats View search field and chat choices are reachable without resizing. Keep
