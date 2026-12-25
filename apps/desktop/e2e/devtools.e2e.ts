@@ -50,6 +50,14 @@ async function startSiteServer() {
     if (path === '/r302') return response.writeHead(302, { Location: '/final', 'X-Robots-Tag': 'noarchive' }).end();
     if (path === '/no-content') return response.writeHead(204).end();
     if (path === '/long-log') return html('<title>Long log</title><script>for(let i=0;i<401;i++)console.info("Entry "+i);console.warn("Warning")</script>');
+    if (path === '/many-requests') return html(`<title>Requests</title><script>
+      async function load() {
+        for (let i = 0; i < 512; i += 16) {
+          await Promise.all(Array.from({ length: 16 }, (_, j) => fetch('/api?batch=' + (i + j)).then(r => r.json())));
+        }
+      }
+      load();
+    </script>`);
     if (path === '/one-message') return html('<title>One message</title><script>console.log("Just one")</script>');
     if (path === '/final') return html('<html lang="en"><title>Final</title><h1>Final</h1></html>');
     // Phase 11 Task 4: a page whose URLs, Referer, Location and Link carry secrets, and one with web storage.
@@ -748,4 +756,119 @@ test('long-console-scrolls-in-groups', async () => {
   await expect(log.locator('tbody')).toHaveCount(1);
   await log.locator('[data-level="all"][data-testid="devtools-console-level"]').click();
   await expect(entries).toHaveCount(402);
+});
+
+// specs/devtools.feature.md — Following a Network request
+test('network-details-and-filter-recovery', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/page`);
+  await contentsIdAt(`${site.origin}/page`);
+  const input = page.getByTestId('devtools-network-search');
+  const details = page.getByTestId('devtools-network-details');
+  const failed = page.getByTestId('devtools-network-failed');
+  const other = page.getByTestId('devtools-network-third-party');
+  const preserve = page.getByTestId('devtools-network-preserve');
+  await rowFor('/api').getByTestId('devtools-network-name').click();
+  await expect(details).toBeVisible();
+  const was = await preserve.getAttribute('aria-pressed');
+  await input.fill('LOGO');
+  await expect(rows()).toHaveCount(1);
+  await expect.soft(details).toHaveCount(0, { timeout: 1_000 });
+  await other.click();
+  await failed.click();
+  await expect(rows()).toHaveCount(0);
+  if (await typeChip('image').isVisible()) await typeChip('image').click();
+  else await page.getByTestId('devtools-network-type-select').selectOption('image');
+  await expect(drawer().getByText('No requests match these filters.')).toBeVisible();
+  await drawer().getByRole('button', { name: 'Clear filters' }).press('Enter');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await expect(page.getByTestId('devtools-network-type-select')).toHaveValue('all');
+  for (const chip of [failed, other]) await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  await expect(preserve).toHaveAttribute('aria-pressed', was!);
+  await expect(details).toContainText('/api');
+});
+
+test('network-keyboard-details', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/page`);
+  await contentsIdAt(`${site.origin}/page`);
+  const request = rowFor('/app.js').getByTestId('devtools-network-name');
+  const region = drawer().getByRole('region', { name: 'Request details' });
+  await request.press('Enter');
+  await expect(request).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Tab');
+  await expect(region).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(request).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Escape');
+  await expect(request).toBeFocused();
+  await expect(request).toHaveAttribute('aria-expanded', 'false');
+  await request.press('Enter');
+  await region.getByRole('button', { name: 'Close request details' }).click();
+  await expect(request).toBeFocused();
+  await expect(region).toHaveCount(0);
+});
+
+test('network-long-log', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/many-requests`);
+  await contentsIdAt(`${site.origin}/many-requests`);
+  const fetches = rows().and(page.locator('[data-type="fetch"]'));
+  await expect(fetches).toHaveCount(512, { timeout: 30_000 });
+  const table = page.locator('.devtools-network-table');
+  const last = fetches.last();
+  const name = last.getByTestId('devtools-network-name');
+  await name.focus();
+  await expect(name).toBeInViewport({ ratio: 1 });
+  await expect(table.getByRole('columnheader')).toHaveCount(7);
+  await expect(last.getByRole('cell')).toHaveCount(7);
+  await expect(table.locator('th').first()).toBeInViewport({ ratio: 1 });
+  const metrics = await last.evaluate((row) => {
+    const heads = row.closest('table')!.querySelectorAll('th');
+    const deltas = [...row.children].map((cell, i) => Math.abs(cell.getBoundingClientRect().left - heads[i]!.getBoundingClientRect().left));
+    const groups = row.closest('table')!.querySelectorAll('tbody');
+    return { delta: Math.max(...deltas), distant: getComputedStyle(groups[0]!).contentVisibility };
+  });
+  expect(metrics.delta).toBeLessThan(1);
+  expect(metrics.distant).toBe('auto');
+  await name.press('Enter');
+  await expect(name).toBeFocused();
+  await expect(page.getByTestId('devtools-network-details')).toContainText('/api?batch=');
+  await page.getByTestId('devtools-network-search').fill('no match');
+  await expect(rows()).toHaveCount(0);
+});
+
+// specs/devtools.feature.md — Following a Network request
+test('network-move-through-requests', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/many-requests`);
+  await contentsIdAt(`${site.origin}/many-requests`);
+  const input = page.getByTestId('devtools-network-search');
+  await input.fill('batch=');
+  const names = rows().getByTestId('devtools-network-name');
+  await expect(names).toHaveCount(512, { timeout: 30_000 });
+  await input.press('Shift+ArrowDown');
+  await expect(input).toBeFocused();
+  await input.press('ArrowDown');
+  await expect(names.first()).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(input).toBeFocused();
+  await names.nth(31).press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await expect(names.nth(32)).toBeFocused();
+  await expect(names.nth(31)).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('End');
+  await expect(names.last()).toBeFocused();
+  await expect(names.last()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Home');
+  await expect(names.first()).toBeFocused();
+  await expect(names.first()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Enter');
+  await expect(names.first()).toHaveAttribute('aria-expanded', 'true');
 });

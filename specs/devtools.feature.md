@@ -536,3 +536,32 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   requires an exact HTTP(S) origin. The worker queue stops at the first
   `ROBOTS_VERDICT_BATCH` eligible entries, continuing on subsequent
   reads. No extra URL objects are retained between reads.
+
+### Following a Network request
+
+- **network-details-and-filter-recovery** — Filtering out the selected
+  request hides its details. Show which filters resulted in an empty list
+  through the active controls and a no-match message. A single Clear
+  filters action resets type, failed, third-party and text together. Focus
+  returns to Filter requests. Restore the selection only if its request
+  is still present. Preserve log is independent of filters.
+- **network-keyboard-details** — Tab from the expanded request goes to
+  its named, scrollable details. Shift+Tab there returns to the request.
+  Escape within the details or Close request details closes only that
+  pane and returns to the request, leaving the drawer and filters intact.
+- **network-long-log** — 512 local fetches retain all their buttons
+  and seven aligned columns, including at the bottom of the list.
+  Allow layout of distant rows to be deferred, keeping every row in
+  the native table, with the headers sticky and no lost keyboard focus.
+- **network-filter-keeps-identical-results** — When filtering keeps
+  every entry, keep the same array to reuse the waterfall and rows.
+- **network-type-controls-stay-put** — Updating a request's status or
+  replacing one tabular count with another of the same length does not
+  toggle the measurement mode for the type chips again. A new type or a
+  count that needs another digit is measured. Width changes still use
+  the existing resize observer.
+- **network-move-through-requests** — Down from Filter requests focuses
+  the first result. Up from there returns to the filter. Up, Down, Home
+  and End on names move focus across the filtered requests, including
+  across row groups, without changing the open headers. Enter chooses a
+  request. Modified keys and text composition remain the input's.

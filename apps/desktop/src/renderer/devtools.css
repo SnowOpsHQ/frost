@@ -407,15 +407,15 @@
   padding-left: var(--space-6);
 }
 
-/* Paint and lay out only the nearby Console messages while the Workspace resizes.
-   A normal table row group cannot skip layout. Keep header and body on the same grid.
-   A full group of 32 one-line entries is about 960px. Never estimate the partial tail. */
-.devtools-console .devtools-table-wrap {
+/* Paint and lay out only nearby log rows as the Workspace resizes. A normal
+   table row group cannot skip layout. Put the header on the same grid as the
+   rows. A full group of 32 entries is about 960px. Never estimate the tail. */
+:is(.devtools-network, .devtools-console) .devtools-table-wrap {
   contain: strict;
 }
 
-.devtools-console-table[data-long],
-.devtools-console-table[data-long] :is(thead, tbody) {
+.devtools-table[data-long],
+.devtools-table[data-long] :is(thead, tbody) {
   display: block;
 }
 
@@ -424,13 +424,22 @@
   grid-template-columns: 104px 56px minmax(0, 1fr) 200px;
 }
 
-.devtools-console-table[data-long] thead {
+.devtools-network-table[data-long] tr {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 92px 72px 72px 92px 22%;
+}
+
+.devtools-network-table[data-long] thead th {
+  width: auto;
+}
+
+.devtools-table[data-long] thead {
   position: sticky;
   top: 0;
   z-index: 1;
 }
 
-.devtools-console-table[data-long] tbody:not(:last-child) {
+.devtools-table[data-long] tbody:not(:last-child) {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 960px;
 }
@@ -623,6 +632,20 @@
   border-left: 1px solid var(--divider);
 }
 
+.devtools-network .devtools-details:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.devtools-network .devtools-details-head {
+  align-items: flex-start;
+}
+
+.devtools-network .devtools-details-head .devtools-close {
+  flex: none;
+  margin-left: auto;
+}
+
 .devtools-details-url {
   margin: 0 0 var(--space-2);
   overflow-wrap: anywhere;
@@ -724,6 +747,10 @@
   margin: 0;
   padding: var(--space-4) var(--space-5);
   color: var(--text-muted);
+}
+
+.devtools-empty > .devtools-button {
+  margin-inline-start: var(--space-3);
 }
 
 /* A console level or an issue's severity: the glyph and the word on one line, in its -ink. */

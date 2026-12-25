@@ -139,6 +139,29 @@ test('network-row-reads-status-first', async () => {
   expect(all('devtools-network-row').map((row) => row.dataset.type)).toEqual(['fetch']);
 });
 
+// specs/devtools.feature.md — Following a Network request
+test('network-type-controls-stay-put', async () => {
+  main.network = log([1, 2, 3].map((key) => request(key)));
+  await network();
+  const box = host.querySelector('.devtools-types')!;
+  const measures: MutationRecord[] = [];
+  const observer = new MutationObserver((changes) => measures.push(...changes));
+  observer.observe(box, { attributeFilter: ['data-measure'] });
+  try {
+    main.network = log([request(2, { rev: 4, status: 500 }), request(4)], { full: false, rev: 4 });
+    await network(2);
+    expect(all('devtools-network-row')).toHaveLength(4);
+    expect.soft(measures).toHaveLength(0);
+    measures.length = 0;
+    main.network = log([5, 6, 7, 8, 9, 10].map((key) => request(key)), { full: false, rev: 10 });
+    await network(3);
+    expect(all('devtools-network-row')).toHaveLength(10);
+    expect(measures.length).toBeGreaterThan(0);
+  } finally {
+    observer.disconnect();
+  }
+});
+
 test('network-rows-redraw-alone', async () => {
   main.network = log([1, 2, 3].map((key) => request(key)));
   await network();

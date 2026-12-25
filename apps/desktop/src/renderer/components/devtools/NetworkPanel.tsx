@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import {
   EXPORT_REDACTION_HINT,
   EXPORT_URLS_REDACTED_NOTE,
@@ -14,8 +14,9 @@ import {
   type NetworkLogAnswer,
   type NetworkTypeFilter,
 } from '@app/specs/devtools.spec';
-import { filterNetwork, formatBytes, formatDuration, hostOf, isFailed, mergeRows, networkTypes, NO_NETWORK_FILTER, requestMark, requestName, ROBOTS_VERDICT_LABELS, statusLabel, waterfall, WATERFALL_WIDTH, type NetworkFilter } from '../../devtools-view';
+import { filterNetwork, formatBytes, formatDuration, hostOf, isFailed, logGroups, mergeRows, networkTypes, NO_NETWORK_FILTER, requestMark, requestName, ROBOTS_VERDICT_LABELS, statusLabel, waterfall, WATERFALL_WIDTH, type NetworkFilter } from '../../devtools-view';
 import { useDocumentMessage, useOneLoad } from '../../hooks/useDevtools';
+import { CloseIcon } from '../../icons';
 import { formatCount } from '../../seo-view';
 import { Chip, ChipGroup } from '../Chips';
 import { StatusMark } from '../StatusMark';
@@ -117,14 +118,19 @@ function useRowHeaders(tabId: number, entry: NetworkEntry): NetworkHeadersAnswer
   return answer?.key === entry.key ? answer.value : null;
 }
 
-function Details({ tabId, entry }: { readonly tabId: number; readonly entry: NetworkEntry }) {
+function Details({ tabId, entry, onClose }: { readonly tabId: number; readonly entry: NetworkEntry; readonly onClose: () => void }) {
   const headers = useRowHeaders(tabId, entry);
   return (
-    <div className="devtools-details" data-testid="devtools-network-details">
-      <p className="devtools-details-url">
-        <span className="devtools-method">{entry.method}</span> <bdi>{entry.url}</bdi>
-        {entry.urlTruncated ? <span className="devtools-muted"> (cut)</span> : null}
-      </p>
+    <div className="devtools-details" data-testid="devtools-network-details" role="region" aria-label="Request details" tabIndex={0}>
+      <div className="devtools-details-head">
+        <p className="devtools-details-url">
+          <span className="devtools-method">{entry.method}</span> <bdi>{entry.url}</bdi>
+          {entry.urlTruncated ? <span className="devtools-muted"> (cut)</span> : null}
+        </p>
+        <button type="button" className="tool devtools-close" aria-label="Close request details" title="Close request details (Esc)" onClick={onClose}>
+          <CloseIcon />
+        </button>
+      </div>
       {entry.redirectTo !== null ? (
         <p className="devtools-muted">
           Redirected to <bdi>{entry.redirectTo}</bdi>
@@ -152,7 +158,7 @@ function Details({ tabId, entry }: { readonly tabId: number; readonly entry: Net
  * `devtools.css`), whatever types the log holds. Measured on the chips themselves (`data-measure`), with
  * the select still drawn, so its open list and its focus stay.
  */
-function useChipsOrSelect(box: RefObject<HTMLDivElement | null>, types: unknown): void {
+function useChipsOrSelect(box: RefObject<HTMLDivElement | null>, labels: string): void {
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -170,7 +176,7 @@ function useChipsOrSelect(box: RefObject<HTMLDivElement | null>, types: unknown)
     const observer = new ResizeObserver(fit);
     observer.observe(el.parentElement!);
     return () => observer.disconnect();
-  }, [box, types]);
+  }, [box, labels]);
 }
 
 const typeLabel = (type: NetworkTypeFilter, all: string) => (type === 'all' ? all : NETWORK_TYPE_LABELS[type]);
@@ -246,25 +252,106 @@ const NetworkRow = memo(function NetworkRow({
   );
 });
 
+const NetworkTable = memo(function NetworkTable({ shown, pageHost, selected, onSelect }: {
+  readonly shown: readonly NetworkEntry[];
+  readonly pageHost: string;
+  readonly selected: number | null;
+  readonly onSelect: (key: number) => void;
+}) {
+  const bars = useMemo(() => waterfall(shown), [shown]);
+  const groups = useMemo(() => logGroups(shown), [shown]);
+  return (
+    <div className="devtools-table-wrap">
+      <table className="devtools-table devtools-network-table" data-long={groups.length > 1 || undefined}>
+        <thead>
+          <tr>
+            <th scope="col">Status</th>
+            <th scope="col">Name</th>
+            <th scope="col">Type</th>
+            <th scope="col">Size</th>
+            <th scope="col">Time</th>
+            <th scope="col">robots.txt</th>
+            <th scope="col">Waterfall</th>
+          </tr>
+        </thead>
+        {groups.map((group, index) => (
+          <tbody key={index}>
+            {group.map((entry) => {
+              const bar = bars.get(entry.key)!;
+              return <NetworkRow key={entry.key} entry={entry} pageHost={pageHost} selected={entry.key === selected} barX={bar.x} barWidth={bar.width} onSelect={onSelect} />;
+            })}
+          </tbody>
+        ))}
+      </table>
+    </div>
+  );
+});
+
 export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
   const { rows: entries, meta: log } = useNetworkRows(tab.id, tab.documentSeq, version);
   const [filter, setFilter] = useState<NetworkFilter>(NO_NETWORK_FILTER);
   const [selected, setSelected] = useState<number | null>(null);
   const shown = useMemo(() => filterNetwork(entries, filter), [entries, filter]);
-  const bars = useMemo(() => waterfall(shown), [shown]);
   const types = useMemo(() => networkTypes(entries, filter.type), [entries, filter.type]);
   const typesBox = useRef<HTMLDivElement>(null);
-  useChipsOrSelect(typesBox, types);
+  // The counts have tabular numerals. Re-measure only when a label changes width.
+  useChipsOrSelect(typesBox, types.map(({ type, count }) => `${type}:${formatCount(count).length}`).join(','));
   const pageHost = hostOf(log?.pageUrl ?? '');
   const onSelect = useCallback((key: number) => setSelected((was) => (was === key ? null : key)), []);
-  const chosen = selected === null ? undefined : entries.find((e) => e.key === selected);
+  const chosen = selected === null ? undefined : shown.find((e) => e.key === selected);
+  const split = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const selectedButton = () => split.current?.querySelector<HTMLButtonElement>('[aria-selected="true"] .devtools-row-button');
+  const closeDetails = () => {
+    (selectedButton() ?? search.current)?.focus();
+    setSelected(null);
+  };
+  // The table's rows collection spans every tbody, including groups outside the viewport.
+  const onRowKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (target === search.current) {
+      const first = split.current?.querySelector<HTMLButtonElement>('.devtools-row-button');
+      if (event.key !== 'ArrowDown' || !first) return;
+      event.preventDefault();
+      first.focus();
+      return;
+    }
+    const row = target.closest('tr');
+    const rows = row?.closest('table')?.rows;
+    if (!row || !rows) return;
+    // Index zero is the sticky heading. Up from the first result returns to the field.
+    const to = event.key === 'Home' ? 1 : event.key === 'End' ? rows.length - 1 : row.rowIndex + (event.key === 'ArrowDown' ? 1 : -1);
+    const next = to === 0 ? search.current : rows[to]?.querySelector('button');
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  };
+  // A request can have hundreds of rows after it. Its headers come next in the tab order.
+  const onDetailsKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!chosen || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeDetails();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const button = selectedButton();
+    const pane = split.current?.querySelector<HTMLElement>('.devtools-details');
+    if (!button || !pane || event.target !== (event.shiftKey ? pane : button)) return;
+    event.preventDefault();
+    (event.shiftKey ? button : pane).focus();
+  };
   const set = (change: Partial<NetworkFilter>) => setFilter((was) => ({ ...was, ...change }));
   const preserve = log?.preserve === true;
   const [exportOpen, setExportOpen] = useState(false);
   const [exportStatus, setExportStatus] = useDocumentMessage(tab);
 
   return (
-    <div className="devtools-network" data-testid="devtools-network">
+    <div className="devtools-network" data-testid="devtools-network" onKeyDown={onRowKey}>
       <div className="devtools-toolbar">
         <div className="devtools-types" ref={typesBox}>
           <ChipGroup label="Type">
@@ -293,11 +380,13 @@ export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
           </Chip>
         </ChipGroup>
         <input
+          ref={search}
           type="search"
           className="devtools-search"
           data-testid="devtools-network-search"
           placeholder="Filter URLs"
           aria-label="Filter requests by URL or method"
+          aria-keyshortcuts="ArrowDown"
           maxLength={NETWORK_SEARCH_MAX_CHARS}
           value={filter.search}
           onChange={(e) => set({ search: e.currentTarget.value })}
@@ -349,30 +438,27 @@ export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
             : ''}
         </p>
       ) : null}
-      <div className="devtools-split">
-        <div className="devtools-table-wrap">
-          <table className="devtools-table devtools-network-table">
-            <thead>
-              <tr>
-                <th scope="col">Status</th>
-                <th scope="col">Name</th>
-                <th scope="col">Type</th>
-                <th scope="col">Size</th>
-                <th scope="col">Time</th>
-                <th scope="col">robots.txt</th>
-                <th scope="col">Waterfall</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((entry) => {
-                const bar = bars.get(entry.key)!;
-                return <NetworkRow key={entry.key} entry={entry} pageHost={pageHost} selected={entry.key === selected} barX={bar.x} barWidth={bar.width} onSelect={onSelect} />;
-              })}
-            </tbody>
-          </table>
-          {entries.length === 0 ? <p className="devtools-empty">No requests recorded yet. Reload the page to record its requests.</p> : null}
-        </div>
-        {chosen ? <Details tabId={tab.id} entry={chosen} /> : null}
+      <div className="devtools-split" ref={split} onKeyDown={onDetailsKey}>
+        {shown.length > 0 ? (
+          <NetworkTable shown={shown} pageHost={pageHost} selected={selected} onSelect={onSelect} />
+        ) : entries.length === 0 ? (
+          <p className="devtools-empty">No requests recorded yet. Reload the page to record its requests.</p>
+        ) : (
+          <div className="devtools-empty">
+            <span>No requests match these filters.</span>
+            <button
+              type="button"
+              className="devtools-button"
+              onClick={() => {
+                setFilter(NO_NETWORK_FILTER);
+                search.current?.focus();
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
+        {chosen ? <Details key={chosen.key} tabId={tab.id} entry={chosen} onClose={closeDetails} /> : null}
       </div>
     </div>
   );

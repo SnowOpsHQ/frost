@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ConsoleEntry, ConsoleLevel } from '@app/specs/devtools.spec';
-import { CONSOLE_LEVELS_WORST_FIRST, shortName, worstFirst } from '../../devtools-view';
+import { CONSOLE_LEVELS_WORST_FIRST, logGroups, shortName, worstFirst } from '../../devtools-view';
 import { useDevtoolsData } from '../../hooks/useDevtools';
 import { formatCount } from '../../seo-view';
 import { Chip, ChipGroup } from '../Chips';
@@ -13,8 +13,6 @@ import { Level, LEVEL_LABELS } from './Level';
 // text (a text node, never markup); nothing can be typed or run here.
 
 const NO_ENTRIES: readonly ConsoleEntry[] = [];
-// Keep native row groups and every entry in the DOM. Only long logs need separate layout boundaries.
-const GROUP_SIZE = 32;
 
 export function ConsolePanel({ tab, version }: DevtoolsPanelProps) {
   const answer = useDevtoolsData(devtoolsApi.console, tab.id, String(version), '', String(tab.documentSeq));
@@ -24,8 +22,7 @@ export function ConsolePanel({ tab, version }: DevtoolsPanelProps) {
   const sorted = useMemo(() => worstFirst(entries), [entries]);
   const ofLevel = (l: ConsoleLevel | 'all') => (l === 'all' ? sorted : sorted.filter((e) => e.level === l));
   const shown = ofLevel(level);
-  const groups: ConsoleEntry[][] = [];
-  for (let i = 0; i < shown.length; i += GROUP_SIZE) groups.push(shown.slice(i, i + GROUP_SIZE));
+  const groups = logGroups(shown);
   return (
     <div className="devtools-console" data-testid="devtools-console">
       <div className="devtools-toolbar">

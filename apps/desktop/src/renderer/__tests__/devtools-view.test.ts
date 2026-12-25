@@ -105,6 +105,14 @@ describe('devtools drawer helpers', () => {
     expect(tabFromStorage(null)).toBe(DEFAULT_DEVTOOLS_TAB);
   });
 
+  // specs/devtools.feature.md — Following a Network request
+  test('network-filter-keeps-identical-results', () => {
+    const entries = [row({ key: 1, url: 'https://example.org/page' }), row({ key: 2, url: 'https://example.org/file' })];
+    expect(filterNetwork(entries, NO_NETWORK_FILTER)).toBe(entries);
+    expect(filterNetwork(entries, { ...NO_NETWORK_FILTER, search: 'HTTP' })).toBe(entries);
+    expect(filterNetwork(entries, { ...NO_NETWORK_FILTER, search: 'file' })).toEqual([entries[1]]);
+  });
+
   test('network-filters', () => {
     const rows = [
       row({ key: 1, type: 'document', url: 'https://www.example.com/' }),

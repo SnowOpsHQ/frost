@@ -117,6 +117,14 @@ export function mergeRows(rows: readonly NetworkEntry[], answer: Extract<Network
   return [...byKey.values()].sort((a, b) => a.key - b.key);
 }
 
+/** A full row group is a layout boundary in long Network and Console logs.
+ * Keep every row available to keyboard navigation and the accessibility tree. */
+export function logGroups<T>(rows: readonly T[]): T[][] {
+  const groups: T[][] = [];
+  for (let i = 0; i < rows.length; i += 32) groups.push(rows.slice(i, i + 32));
+  return groups;
+}
+
 // ---- Network -----------------------------------------------------------------------------------
 
 export interface NetworkFilter {
@@ -133,15 +141,17 @@ export function isFailed(entry: Pick<NetworkEntry, 'state' | 'status'>): boolean
 }
 
 /** The entries `filter` keeps: its type, third-party only, failed only, and the text (in the URL or method, any case), combined. */
-export function filterNetwork<T extends Pick<NetworkEntry, 'type' | 'thirdParty' | 'state' | 'status' | 'url' | 'method'>>(entries: readonly T[], filter: NetworkFilter): T[] {
+export function filterNetwork<T extends Pick<NetworkEntry, 'type' | 'thirdParty' | 'state' | 'status' | 'url' | 'method'>>(entries: readonly T[], filter: NetworkFilter): readonly T[] {
   const needle = filter.search.slice(0, NETWORK_SEARCH_MAX_CHARS).trim().toLowerCase();
-  return entries.filter(
+  if (filter.type === 'all' && !filter.thirdParty && !filter.failed && !needle) return entries;
+  const shown = entries.filter(
     (e) =>
       (filter.type === 'all' || e.type === filter.type) &&
       (!filter.thirdParty || e.thirdParty) &&
       (!filter.failed || isFailed(e)) &&
       (needle === '' || e.url.toLowerCase().includes(needle) || e.method.toLowerCase().includes(needle)),
   );
+  return shown.length === entries.length ? entries : shown;
 }
 
 /** All, then each type in the log with its count over the whole log, in the spec's order; `chosen` stays though none is left. */
