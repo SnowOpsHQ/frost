@@ -2703,7 +2703,7 @@ input {
 /* Page text cut with an ellipsis: a block, so its height comes from padding, not a line-height. */
 .seo-flag.seo-page-text {
   display: inline-block;
-  max-width: 120px;
+  max-width: min(100%, 120px);
   height: auto;
   padding-block: calc(var(--space-1) / 2);
 }

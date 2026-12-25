@@ -406,7 +406,9 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   JavaScript, every row open, never scroll sideways and cut no text but a one-line page value (which
   ends in an ellipsis) at the panel's default, narrowest and widest width. A short value
   (`Not set`, a header's value) is never the one that is cut, and a finding's facts never sit in a
-  column a few letters wide.
+  column a few letters wide. In Links the anchor, path, rel flags and
+  target badge stay in the Link column at all three widths. A long target
+  can end in an ellipsis but never extends into Markup.
 
 ## Working through many links
 
