@@ -55,6 +55,15 @@
   }
 }
 
+@container projects (max-width: 380px) {
+  .projects-view-tab {
+    flex: 1 0 auto;
+    padding-inline: var(--space-1);
+    font: var(--text-small);
+    font-weight: 500;
+  }
+}
+
 .projects-view-panel {
   display: flex;
   flex-direction: column;

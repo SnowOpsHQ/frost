@@ -259,3 +259,54 @@ test('projects-delete-purges', async () => {
     if (holder.__projectBox) dialog.showMessageBox = holder.__projectBox;
   });
 });
+
+// specs/projects.feature.md (Compact Projects Sheet)
+test('projects-compact-switch', async () => {
+  await go(beta());
+  await openSheet();
+  const toggle = page.getByTestId('projects-list-toggle');
+  const list = page.getByRole('navigation', { name: 'Projects' });
+  const create = page.getByTestId('projects-create-name');
+  const tabs = page.getByTestId('projects-views');
+  const settings = page.getByTestId('projects-view-settings');
+  try {
+    await page.setViewportSize({ width: 664, height: 540 });
+    await expect(toggle).toBeVisible();
+    if (await list.isHidden()) await toggle.click();
+    await create.fill('Northern garden');
+    await create.press('Enter');
+    await expect(page.getByTestId('projects-name')).toHaveText('Northern garden');
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(list).toBeHidden();
+    await expect(tabs).toBeInViewport({ ratio: 1 });
+    expect(await tabs.getByRole('tab').evaluateAll((items) => new Set(items.map((el) => el.getBoundingClientRect().top)).size)).toBe(1);
+    await page.getByTestId('projects-view-overview').press('End');
+    await expect(settings).toBeFocused();
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    await toggle.click();
+    await create.fill('Draft name');
+    await toggle.click();
+    await expect(settings).toHaveAttribute('aria-selected', 'true');
+    await toggle.click();
+    await expect(create).toHaveValue('Draft name');
+    await projectItem('Unfiled').getByTestId('projects-item-open').click();
+    await expect(toggle).toBeFocused();
+    await expect(list).toBeHidden();
+    await expect(page.getByTestId('projects-name')).toHaveText('Unfiled');
+    await page.setViewportSize({ width: 1400, height: 780 });
+    await expect(toggle).toBeHidden();
+    await expect(list).toBeVisible();
+    await expect(create).toHaveValue('Draft name');
+    await create.focus();
+    await page.setViewportSize({ width: 664, height: 540 });
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(create).toBeFocused();
+    await create.press('Tab');
+    await expect(list).toBeVisible();
+  } finally {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+    await page.getByTestId('projects-close').click();
+  }
+});

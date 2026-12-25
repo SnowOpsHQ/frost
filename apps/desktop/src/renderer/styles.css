@@ -7702,14 +7702,47 @@ input {
   }
 }
 
-/* A narrow sheet (a tiled window, or the sidebar and the agent panel open beside it): the list above the
-   project. Both are scroll boxes with min-height: 0, so the two rows split the sheet's height and each
-   scrolls on its own. It is the sheet's width that counts, not the window's: a viewport query never fired
-   for a 327px sheet in a 776px window, which left the project a 29px column. */
+.projects-list-toggle {
+  display: none;
+}
+
+/* The sheet can be narrow even in a wide window. Share one scroll box so that
+   the list and the current project never leave one another half a tab high. */
 @container projects (max-width: 640px) {
+  .projects-header {
+    padding-block: var(--space-3);
+  }
+
   .projects-body {
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-1) var(--space-3) var(--space-5);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .projects-list-toggle {
+    display: inline-flex;
+    align-self: flex-start;
+    margin-inline: var(--space-1);
+  }
+
+  .projects-list-toggle[aria-expanded='true'] .icon {
+    transform: rotate(180deg);
+  }
+
+  .projects-list-toggle[aria-expanded='false'] + .projects-list {
+    display: none;
+  }
+
+  .projects-list,
+  .projects-main {
+    flex: none;
+    overflow: visible;
+  }
+
+  .projects-detail {
+    gap: var(--space-3);
   }
 }
 

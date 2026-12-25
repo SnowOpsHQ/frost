@@ -766,3 +766,16 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
 - **Scenario: saved-search-is-named-one-way** — the sheet's list, its form, its toast, the run refusal
   `no-targets` and the delete dialog all say "saved search" (`SAVED_SEARCH_TEXT`); "query" is only the text field's
   word and Bulk add's lines.
+
+## Compact Projects Sheet
+
+- **Scenario: projects-compact-switch** — At a sheet width of 640 px or
+  less, give the list and current project one scrolling column. Show a
+  Project list disclosure so a long list need not compete with the active
+  project. Offer creation on a first visit. Selecting or creating a
+  project closes the list and leaves focus on the disclosure. Reopening
+  the list keeps its draft and the current Project Settings or other
+  view. Opening to add a page shows the list. The four tabs fit on one
+  row at the minimum supported Page Sheet width, with the whole active
+  tab in view. Wide sheets retain both columns and the existing focus rules.
+  Narrowing while editing in the list keeps it expanded and focused.

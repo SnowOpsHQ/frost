@@ -21,7 +21,7 @@ import { focusHeld } from '../../focus-held';
 import { useDraft } from '../../hooks/useDraft';
 import { EscLayers, closeTopLayer, useEscLayer, type EscLayer } from '../../hooks/useEscLayer';
 import { useKeptFocus } from '../../hooks/useKeptFocus';
-import { CloseIcon, PencilIcon, PlusIcon } from '../../icons';
+import { ChevronIcon, CloseIcon, PencilIcon, PlusIcon } from '../../icons';
 import { actions, ipc, projectsActions } from '../../ipc';
 import { registerPaletteActions } from '../../palette/registry';
 import { projectsPaletteSources, retentionPaletteSources } from '../../projects-palette';
@@ -433,6 +433,18 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   const run = useRunState();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [selected, setSelected] = useState<string | null>(request?.projectId ?? lastOpenedProject() ?? null);
+  const listToggle = useRef<HTMLButtonElement>(null);
+  const listId = useId();
+  const [listOpen, setListOpen] = useState(request?.addUrl != null || (selected === null && !request?.view));
+  // Only in the compact sheet does choosing a project hide the control that had focus.
+  const showProject = (id: string) => {
+    setSelected(id);
+    const toggle = listToggle.current;
+    if (toggle?.getClientRects().length) {
+      setListOpen(false);
+      toggle.focus();
+    }
+  };
   /** The list's last read failed: `projects` is an earlier read's, or none. */
   const [listUnread, setListUnread] = useState(false);
   /** There are more projects than the list holds: one it does not have may still exist. */
@@ -502,6 +514,8 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
       setSelected(request.projectId);
     }
     if (request.view !== null) setView(request.view);
+    if (request.addUrl !== null) setListOpen(true);
+    else if (request.view !== null || request.projectId !== null) setListOpen(false);
     setAddUrl(request.addUrl);
   }, [request]);
   // Nothing chosen yet: the first project (Unfiled).
@@ -560,7 +574,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     if (answer?.status === 'created') {
       // What was typed, or chosen, meanwhile stays.
       if (untouched()) resetNewName('');
-      if (shown.current === from && held()) setSelected(answer.project.id);
+      if (shown.current === from && held()) showProject(answer.project.id);
       setStatus(`Created ${answer.project.name}.`);
       notifyProjectsChanged();
       projectWritten(answer.project.id);
@@ -587,7 +601,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     if (show) setStatus(addPageText(answer));
     else sayOf(project)(addPageText(answer));
     if (answer?.status === 'added') setAddUrl((current) => (current === addUrl ? null : current));
-    if (show) setSelected(project.id);
+    if (show) showProject(project.id);
     projectWritten(project.id);
   };
   const favorite = async (project: ProjectSummary, next: boolean) => {
@@ -603,7 +617,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
       setMissingId(null);
       reload();
     }
-    setSelected(projectId);
+    showProject(projectId);
   };
   const openUrl = (url: string) => {
     onClose();
@@ -640,7 +654,20 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
           </p>
         ) : null}
         <div className="projects-body">
-          <nav className="projects-list" aria-label="Projects">
+          <button
+            ref={listToggle}
+            type="button"
+            className="projects-small-button projects-list-toggle"
+            data-testid="projects-list-toggle"
+            aria-expanded={listOpen}
+            aria-controls={listId}
+            onClick={() => setListOpen(!listOpen)}
+          >
+            Project list
+            <ChevronIcon />
+          </button>
+          {/* A field being edited in the wide layout stays visible if the sheet narrows. */}
+          <nav id={listId} className="projects-list" aria-label="Projects" onFocusCapture={() => setListOpen(true)}>
             <label className="projects-field projects-profile projects-sort">
               <span>Sort by</span>
               <select className="projects-select" data-testid="projects-sort" value={sort} onChange={(event) => setSort(projectSortOf(event.target.value))}>
@@ -712,6 +739,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
                   // Another project was chosen meanwhile: it stays.
                   if (shown.current === current.project.id) {
                     setSelected(null);
+                    setListOpen(true);
                     setDetail(undefined);
                   }
                   projectWritten(current.project.id);
