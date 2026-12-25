@@ -23,7 +23,11 @@
   flex-direction: column;
   width: min(var(--history-width), 100%);
   min-height: 0;
-  container: history / inline-size;
+  container: history / size;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scroll-padding-block: var(--space-3);
 }
 
 .history-header {
@@ -462,6 +466,26 @@
     padding-inline: var(--space-1);
     border-inline-start: 0;
     border-top: 1px solid var(--divider);
+  }
+}
+
+/* Below the height of the controls and two readable panes, scroll them together.
+   Bound long lists so the selected visit's details are always close at hand. */
+@container history (height < 360px) {
+  .history-columns {
+    flex: none;
+    grid-template-rows: auto;
+    align-items: start;
+  }
+
+  .history-list {
+    max-height: 320px;
+    overscroll-behavior: auto;
+    scrollbar-width: thin;
+  }
+
+  .history-details {
+    overflow: visible;
   }
 }
 

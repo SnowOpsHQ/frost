@@ -9,6 +9,7 @@ import { isWebUrl } from '@app/specs/web-url.spec';
 import { devtoolsPaletteSources } from '../../devtools-palette';
 import { workspaceGap } from '@app/specs/workspace-layout.spec';
 import { clampHeight, drawerColumn, heightAfterKey, maxHeight } from '../../devtools-view';
+import { pageColumnSheet } from '../../covering-sheet';
 import { useDevtoolsDrawer, useDevtoolsVersion } from '../../hooks/useDevtools';
 import { tablistFocusTarget } from '../../tablist-keys';
 import { CloseIcon } from '../../icons';
@@ -148,11 +149,32 @@ function DrawerResize({ height, setHeight, open }: { readonly height: number; re
     const stack = edge.current?.closest('.devtools')?.parentElement;
     if (!stack) return;
     const chrome = stack.closest('.chrome');
-    const measure = () => setColumn(drawerColumn(stack.clientHeight, chrome ? workspaceGap(chrome.getBoundingClientRect().width) : undefined));
+    const page = stack.querySelector('.page-column');
+    let sheetOpen = pageColumnSheet(page) !== null;
+    let stackHeight = 0;
+    let gap: number | undefined;
+    const update = () => setColumn(drawerColumn(stackHeight, gap, sheetOpen));
+    const measure = () => {
+      stackHeight = stack.clientHeight;
+      gap = chrome ? workspaceGap(chrome.getBoundingClientRect().width) : undefined;
+      update();
+    };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(stack);
-    return () => observer.disconnect();
+    // No measurement on a sheet change or during a drag. Observe the slots only, never
+    // individual rows, typing, the page's changing bounds or a streaming reply.
+    const sheets = new MutationObserver(() => {
+      const next = pageColumnSheet(page) !== null;
+      if (next === sheetOpen) return;
+      sheetOpen = next;
+      update();
+    });
+    if (page) sheets.observe(page, { childList: true });
+    return () => {
+      observer.disconnect();
+      sheets.disconnect();
+    };
   }, []);
   // Closing in the middle of a drag must not leave an old preview on the next open.
   useLayoutEffect(() => {
@@ -172,7 +194,7 @@ function DrawerResize({ height, setHeight, open }: { readonly height: number; re
     if (current?.pointer !== event.pointerId) return;
     drag.current = null;
     setLive(null);
-    if (current.next !== null) setHeight(clampHeight(current.next, column));
+    if (current.next !== null && current.next !== current.start) setHeight(clampHeight(current.next, column));
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const current = drag.current;
@@ -185,7 +207,7 @@ function DrawerResize({ height, setHeight, open }: { readonly height: number; re
     const next = heightAfterKey(shownHeight, event.key, column);
     if (next === null) return;
     event.preventDefault();
-    setHeight(next);
+    if (next !== shownHeight) setHeight(next);
   };
   return (
     <>

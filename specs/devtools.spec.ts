@@ -53,11 +53,14 @@ export const DEVTOOLS_DEFAULT_OPEN = false;
  * was 160 before the folder tabs added the lip). The render notes row, while open, is inside it too
  * (`RENDER_NOTES_MAX_HEIGHT`, `render-profile.spec.ts`: at most 40% of the frame's content box, 46.4px
  * of its 116 under the lip, and its 4px foot margin), so the view then keeps about 65px.
+ * A Page-Column Sheet needs space for a heading, filters and content. Give it 260px under
+ * that same header and lip while leaving the drawer at least its minimum height.
  */
 export const DEVTOOLS_HEIGHT = {
   default: 280,
   min: 140,
   pageMinVisible: 164,
+  sheetMinVisible: 308,
   keyboardStep: 24,
 } as const;
 

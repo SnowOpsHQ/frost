@@ -95,6 +95,16 @@ describe('devtools drawer helpers', () => {
     expect(drawerColumn(800, WORKSPACE_GAP_TIGHT.px)).toBe(800 - WORKSPACE_GAP_TIGHT.px);
   });
 
+  test('drawer-leaves-room-for-a-sheet', () => {
+    for (const gap of [WORKSPACE_GAP.px, WORKSPACE_GAP_TIGHT.px]) {
+      const sheet = drawerColumn(800, gap, true);
+      expect(maxHeight(sheet)).toBe(800 - gap - DEVTOOLS_HEIGHT.sheetMinVisible - 2);
+      expect(maxHeight(drawerColumn(800, gap, false))).toBe(800 - gap - DEVTOOLS_HEIGHT.pageMinVisible);
+      expect(clampHeight(600, drawerColumn(430, gap, true))).toBe(DEVTOOLS_HEIGHT.min);
+      expect(maxHeight(drawerColumn(0, gap, true))).toBeNull();
+    }
+  });
+
   test('drawer-state-from-storage', () => {
     expect(openFromStorage('1')).toBe(true);
     expect(openFromStorage('0')).toBe(false);

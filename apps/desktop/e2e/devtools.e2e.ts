@@ -9,11 +9,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { CLEAR_SITE_DATA, DEVTOOLS_HEIGHT, DEVTOOLS_MENU_ID, DEVTOOLS_STORAGE_KEYS, EXPORT_REDACTION_HINT, EXPORT_URLS_REDACTED_NOTE, HAR_NO_BODY_COMMENT, MASKED_VALUE, NETWORK_TYPE_FILTERS, REDACTED_VALUE } from '@app/specs/devtools.spec';
-import { PAGE_SHEET_INSET, WORKSPACE_GAP } from '@app/specs/workspace-layout.spec';
+import { PAGE_SHEET_INSET, WORKSPACE_GAP, workspaceGap } from '@app/specs/workspace-layout.spec';
 import { HarLogSchema } from '@app/specs/devtools.schema';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { CHROME_MIN_CONTENT_WIDTH_PX } from '@app/specs/tabs.spec';
+import { HISTORY_MENU_ID } from '@app/specs/browser-polish.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
 
@@ -899,4 +900,67 @@ test('network-move-through-requests', async () => {
   await expect(names.first()).toBeInViewport({ ratio: 1 });
   await page.keyboard.press('Enter');
   await expect(names.first()).toHaveAttribute('aria-expanded', 'true');
+});
+
+// specs/devtools.feature.md (drawer-and-sheet-restore-height)
+// specs/browser-polish.feature.md (history-with-little-height)
+test('drawer-and-sheet-restore-height', async () => {
+  const initial = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  for (const visit of ['other', 'compact-history-a', 'compact-history-b', 'compact-history-c']) {
+    const url = `${site.origin}/final?visit=${visit}`;
+    await go(url);
+    await contentsIdAt(url);
+  }
+  const grip = page.getByTestId('devtools-resize');
+  const saved = () => page.evaluate((key) => localStorage.getItem(key), DEVTOOLS_STORAGE_KEYS.height);
+  try {
+    await page.setViewportSize({ width: CHROME_MIN_CONTENT_WIDTH_PX, height: 540 });
+    if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
+    await setDrawer(true);
+    // If the drawer was already open its ResizeObserver must see the smaller window first.
+    const stack = await page.locator('.workspace-stack').evaluate((el) => el.clientHeight);
+    const preferred = String(stack - workspaceGap(CHROME_MIN_CONTENT_WIDTH_PX) - DEVTOOLS_HEIGHT.pageMinVisible);
+    await expect(grip).toHaveAttribute('aria-valuemax', preferred);
+    await grip.press('Home');
+    await grip.press('End');
+    await expect(grip).toHaveAttribute('aria-valuenow', preferred);
+    await expect.poll(saved).toBe(preferred);
+    await menu(HISTORY_MENU_ID);
+    const row = page.getByTestId('history-row').first();
+    await expect(row).toBeVisible();
+    const sheetHeight = () => page.locator('.page-sheet').evaluate((el) => el.getBoundingClientRect().height);
+    await expect.poll(sheetHeight).toBeGreaterThanOrEqual(DEVTOOLS_HEIGHT.sheetMinVisible - 1);
+    const bound = Number(await grip.getAttribute('aria-valuemax'));
+    expect(bound).toBeLessThan(Number(preferred));
+    await expect(grip).toHaveAttribute('aria-valuenow', String(bound));
+    await grip.press('End');
+    expect(await saved()).toBe(preferred);
+    await page.getByTestId('history-clear-open').click();
+    const search = page.getByTestId('history-search');
+    await search.fill('compact-history');
+    await expect(page.getByTestId('history-row')).toHaveCount(3);
+    const list = page.getByTestId('history-list');
+    await expect(list).toHaveAttribute('aria-busy', 'false');
+    expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    await search.press('ArrowDown');
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('ArrowUp');
+    await expect(search).toBeFocused();
+    await expect(search).toBeInViewport({ ratio: 1 });
+    await page.getByTestId('history-close').click();
+    await expect(grip).toHaveAttribute('aria-valuenow', preferred);
+    await setDrawer(false);
+    await menu('help-shortcuts');
+    await setDrawer(true);
+    await expect(grip).toHaveAttribute('aria-valuemax', String(bound));
+    await expect.poll(sheetHeight).toBeGreaterThanOrEqual(DEVTOOLS_HEIGHT.sheetMinVisible - 1);
+    await grip.press('Home');
+    await page.locator('.help-close').click();
+    await expect(grip).toHaveAttribute('aria-valuenow', String(DEVTOOLS_HEIGHT.min));
+    await expect.poll(saved).toBe(String(DEVTOOLS_HEIGHT.min));
+  } finally {
+    await page.setViewportSize(initial);
+    await setDrawer(false);
+  }
 });

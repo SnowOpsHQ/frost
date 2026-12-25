@@ -391,6 +391,16 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   range (`aria-valuemin`, `aria-valuemax`, `aria-valuenow`). `pageMinVisible` (164px) is the page
   sheet's height, its 40px header, the page frame's 4px lip and the 4px foot inset included: the tab's
   view keeps 116px.
+- **Scenario: drawer-leaves-room-for-a-sheet** — opening a Page-Column Sheet temporarily
+  reserves `DEVTOOLS_HEIGHT.sheetMinVisible` for the Page Sheet, subject to the drawer's
+  minimum. Count both the workspace gap and the drawer's two 1px borders outside the strut.
+  The Command Palette, Page Card and Custom Render
+  Field continue to use the normal page minimum.
+- **Scenario: drawer-and-sheet-restore-height** — even at 664×540, opening History or Help
+  alongside a tall drawer leaves room for actual results. The resize separator announces
+  the smaller maximum. Leaving a sheet restores the user's height. An attempt to resize
+  past the limit without moving the edge must not replace that preference. A resize that
+  moves the edge remains a deliberate change. This also works when the drawer opens second.
 - **Scenario: drawer-state-from-storage** — open, height and tab read back from storage, with
   defaults for missing or bad values.
 - **Scenario: network-filters** — type, third-party only, failed only (a failure or a status from

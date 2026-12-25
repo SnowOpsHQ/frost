@@ -325,6 +325,12 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
 
 ## Returning to History search
 
+- **Scenario: history-with-little-height** — when the SEO Devtools Drawer or the clear
+  controls leave too little height, History scrolls to reveal visits and details. The first
+  visit comes fully into view on Arrow Down from search and Arrow Up returns to search.
+  A short list and the details share the same scroll area. A long list remains bounded so
+  details stay reachable. Clear controls remain reachable without clearing anything.
+
 - **Scenario: history-search-to-visit** — Down from Search history moves
   focus to the selected visit without opening it. Up from the first visit
   returns to the field. Leave modified arrows and composing input alone.
