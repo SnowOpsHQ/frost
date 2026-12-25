@@ -853,3 +853,50 @@ test('margin-prioritises-findings without moving the Page Card', async () => {
     await page.emulateMedia({ reducedMotion: null });
   }
 });
+
+// specs/seo-panels.feature.md (Working through many links), specs/desktop-performance.feature.md
+test('links-skip-to-tools and long-panels-keep-their-edges', async () => {
+  await audit(`${site.origin}/many-links`);
+  await railItem('links').click();
+  const rows = page.getByTestId('seo-link-row');
+  await expect(rows).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+  const search = page.getByTestId('seo-links-search');
+  await page.getByTestId('seo-links-rel').press('Tab');
+  const jump = page.getByTestId('seo-links-jump');
+  await expect(jump).toBeFocused();
+  await jump.press('Enter');
+  const highlight = page.locator('.links-foot summary');
+  await expect(highlight).toBeFocused();
+  await expect(highlight).toBeInViewport();
+  await expect(page.getByTestId('seo-link-checks')).toHaveAttribute('data-status', 'idle');
+  await page.getByTestId('seo-links-back').click();
+  await expect(search).toBeFocused();
+  await expect(search).toBeInViewport();
+  const last = rows.last().getByRole('button');
+  await last.press('Enter');
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport();
+  await expect(page.getByTestId('seo-link-url')).toContainText('/m/999');
+  const body = page.locator('.seo-body');
+  expect(await body.evaluate((el) => getComputedStyle(el).getPropertyValue('--seo-panel-width').trim())).toBe('');
+  expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test('links-clear-filters', async () => {
+  await audit(`${site.origin}/links`);
+  await showPanel('links');
+  const search = page.getByTestId('seo-links-search');
+  const reset = page.getByRole('button', { name: 'Clear filters' });
+  await expect(reset).toHaveCount(0);
+  await page.locator('[data-testid="seo-links-type"][data-type="external"]').click();
+  await page.getByTestId('seo-links-rel').selectOption('sponsored');
+  await search.fill('no links like this');
+  await expect(page.getByTestId('seo-link-row')).toHaveCount(0);
+  await expect(reset).toBeVisible();
+  await reset.click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await expect(page.getByTestId('seo-links-rel')).toHaveValue('all');
+  await expect(page.getByTestId('seo-link-row')).toHaveCount(7);
+  await expect(reset).toHaveCount(0);
+});

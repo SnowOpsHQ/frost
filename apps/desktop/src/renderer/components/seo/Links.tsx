@@ -28,6 +28,7 @@ import '../../seo-page.css';
 // writes its own clipboard); the highlight toggles; then the bar that checks the destinations.
 // Every href is text: a row opens its full URL and its actions (a background tab through main, copy).
 
+const JUMP_AFTER = 20;
 const DESTINATION_RULES: ReadonlySet<string> = new Set(CHECKS_RULE_SPECS.filter((rule) => rule.category === 'links').map((rule) => rule.id));
 const TYPE_LABELS: Readonly<Record<LinkTypeFilter, string>> = { all: 'All', internal: 'Internal', external: 'External', other: 'Other' };
 const REL_LABELS: Readonly<Record<LinkRelFilter, string>> = { all: 'Any rel', nofollow: 'nofollow', sponsored: 'sponsored', ugc: 'ugc', followed: 'Followed (none of them)' };
@@ -168,6 +169,12 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
   const list = page.linkList;
   const filter: LinkFilter = { type, rel, query: linkQuery(query) };
   const counts = useMemo(() => linkCounts(list), [list]);
+  const relOptions = useMemo(() => LINK_REL_FILTERS.map((value) => (
+    <option key={value} value={value}>
+      {REL_LABELS[value]}
+      {value === 'all' ? '' : ` (${relCount(list, value, counts[value])})`}
+    </option>
+  )), [list, counts]);
   const rows = useMemo(() => filterLinks(list, filter), [list, type, rel, filter.query]);
   const reading = auditCoverage(audit).inputs.links;
   const unchecked = useMemo(() => destinationsUnchecked(list, page.links.total, reading.read === 'part'), [list, page.links.total, reading.read]);
@@ -195,6 +202,18 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
   const matches = waiting ? LOADING_LINK_CHECK : all ? `${formatCount(shown.length)} ${shown.length === 1 ? 'link' : 'links'}${reading.read === 'full' ? '' : ' read'}` : `${formatCount(shown.length)} of ${formatCount(list.length)} links match`;
   const said = useSaid(waiting ? null : [type, rel, filter.query, brokenOnly].join(), matches);
   const panel = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const tools = useRef<HTMLElement>(null);
+  const long = shown.length > JUMP_AFTER;
+  const filtered = type !== 'all' || rel !== 'all' || query !== '' || brokenOnly;
+  const reset = () => {
+    setType('all');
+    setRel('all');
+    setQuery('');
+    setBrokenOnly(false);
+    setOpenRow(null);
+    search.current?.focus();
+  };
   // The focused row went (filtered out, or the page dropped its link): the filter that is on takes the focus.
   useFocusFallback(panel, () => panel.current?.querySelector<HTMLElement>(brokenOnly ? '[data-testid="seo-links-broken-only"]' : '[data-testid="seo-links-type"][aria-pressed="true"]'));
   return (
@@ -233,7 +252,8 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
               type="search"
               className="seo-search-input"
               data-testid="seo-links-search"
-              placeholder="Search URLs and text"
+              ref={search}
+              placeholder="URL or link text"
               aria-label="Search links"
               value={query}
               spellCheck={false}
@@ -253,12 +273,7 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
               setOpenRow(null);
             }}
           >
-            {LINK_REL_FILTERS.map((value) => (
-              <option key={value} value={value}>
-                {REL_LABELS[value]}
-                {value === 'all' ? '' : ` (${relCount(list, value, counts[value])})`}
-              </option>
-            ))}
+            {relOptions}
           </select>
         </div>
         {list.length > 0 && reading.read !== 'full' ? (
@@ -267,12 +282,22 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
           </p>
         ) : null}
         {/* With every link listed, the chips and the sites say it. */}
-        <p className={all ? 'visually-hidden' : 'links-note'} data-testid="seo-links-shown" data-count={shown.length}>
+        <p className={all || (!waiting && shown.length === 0) ? 'visually-hidden' : 'links-note'} data-testid="seo-links-shown" data-count={shown.length}>
           {matches}
         </p>
         <span className="visually-hidden" role="status">
           {said}
         </span>
+        {filtered || long ? (
+          <div className="links-filter-actions">
+            {filtered && <button type="button" className="seo-action" onClick={reset}>Clear filters</button>}
+            {long && (
+              <button type="button" className="seo-action" data-testid="seo-links-jump" onClick={() => tools.current?.focus()}>
+                Jump to link tools
+              </button>
+            )}
+          </div>
+        ) : null}
         {waiting ? null : shown.length === 0 ? (
           <p className="links-note">
             {list.length > 0 ? (brokenOnly && linkRun ? `${noBrokenShown(linkRun)}.` : 'No links match these filters.') : total > 0 ? `Links not read. The page has ${formatCount(total)}.` : reading.read === 'full' ? 'This page has no links.' : 'No links in the part read.'}
@@ -302,7 +327,7 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
         )}
         <div className="links-foot">
           <KeptDetails id="links-highlight" className="sheet-details">
-            <summary>Highlight on page{['internal', 'external', 'links', 'broken'].includes(tab.highlight) && ` · ${tab.highlight}`}</summary>
+            <summary ref={tools}>Highlight on page{['internal', 'external', 'links', 'broken'].includes(tab.highlight) && ` · ${tab.highlight}`}</summary>
             <div className="links-highlights">
               <HighlightToggle tab={tab} mode="links" label="All links" testId="seo-highlight-links" />
               <HighlightToggle tab={tab} mode="internal" label="Internal" testId="seo-highlight-internal" />
@@ -328,6 +353,11 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
               Copy CSV{waiting ? '' : ` · ${formatCount(shown.length)} ${shown.length === 1 ? 'row' : 'rows'}`}
             </span>
           </button>
+          {long && (
+            <button type="button" className="seo-action" data-testid="seo-links-back" onClick={() => search.current?.focus()}>
+              Back to filters
+            </button>
+          )}
         </div>
       </section>
 

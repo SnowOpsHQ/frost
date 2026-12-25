@@ -13,6 +13,8 @@ import { Level, LEVEL_LABELS } from './Level';
 // text (a text node, never markup); nothing can be typed or run here.
 
 const NO_ENTRIES: readonly ConsoleEntry[] = [];
+// Keep native row groups and every entry in the DOM. Only long logs need separate layout boundaries.
+const GROUP_SIZE = 32;
 
 export function ConsolePanel({ tab, version }: DevtoolsPanelProps) {
   const answer = useDevtoolsData(devtoolsApi.console, tab.id, String(version), '', String(tab.documentSeq));
@@ -22,6 +24,8 @@ export function ConsolePanel({ tab, version }: DevtoolsPanelProps) {
   const sorted = useMemo(() => worstFirst(entries), [entries]);
   const ofLevel = (l: ConsoleLevel | 'all') => (l === 'all' ? sorted : sorted.filter((e) => e.level === l));
   const shown = ofLevel(level);
+  const groups: ConsoleEntry[][] = [];
+  for (let i = 0; i < shown.length; i += GROUP_SIZE) groups.push(shown.slice(i, i + GROUP_SIZE));
   return (
     <div className="devtools-console" data-testid="devtools-console">
       <div className="devtools-toolbar">
@@ -41,7 +45,7 @@ export function ConsolePanel({ tab, version }: DevtoolsPanelProps) {
         <p className="devtools-empty">{entries.length === 0 ? 'No console messages on this page.' : 'No messages at this level.'}</p>
       ) : (
         <div className="devtools-table-wrap">
-          <table className="devtools-table devtools-console-table">
+          <table className="devtools-table devtools-console-table" data-long={groups.length > 1 || undefined}>
             <thead>
               <tr>
                 <th scope="col">Level</th>
@@ -50,23 +54,25 @@ export function ConsolePanel({ tab, version }: DevtoolsPanelProps) {
                 <th scope="col">Source</th>
               </tr>
             </thead>
-            <tbody>
-              {shown.map((entry) => (
-                <tr key={entry.key} className="devtools-row devtools-console-row" data-testid="devtools-console-row" data-level={entry.level}>
-                  <td>
-                    <Level level={entry.level} />
-                  </td>
-                  <td data-testid="devtools-console-count">{entry.count}</td>
-                  <td className="devtools-console-message" data-testid="devtools-console-message">
-                    {entry.message}
-                    {entry.truncated ? <span className="devtools-muted"> (cut)</span> : null}
-                  </td>
-                  <td className="devtools-console-source" title={entry.source}>
-                    <bdi>{entry.source === '' ? '' : `${shortName(entry.source)}:${entry.line}`}</bdi>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+            {groups.map((group, index) => (
+              <tbody key={index}>
+                {group.map((entry) => (
+                  <tr key={entry.key} className="devtools-row devtools-console-row" data-testid="devtools-console-row" data-level={entry.level}>
+                    <td>
+                      <Level level={entry.level} />
+                    </td>
+                    <td data-testid="devtools-console-count">{entry.count}</td>
+                    <td className="devtools-console-message" data-testid="devtools-console-message">
+                      {entry.message}
+                      {entry.truncated ? <span className="devtools-muted"> (cut)</span> : null}
+                    </td>
+                    <td className="devtools-console-source" title={entry.source}>
+                      <bdi>{entry.source === '' ? '' : `${shortName(entry.source)}:${entry.line}`}</bdi>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
           </table>
         </div>
       )}

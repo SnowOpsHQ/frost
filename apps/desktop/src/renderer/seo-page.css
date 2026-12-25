@@ -257,6 +257,7 @@ tbody + tbody > .links-site {
   }
 }
 
+.links-filter-actions,
 .links-foot,
 .links-check-bar,
 .links-check-results {
@@ -265,6 +266,10 @@ tbody + tbody > .links-site {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
+}
+
+.links-filter-actions {
+  margin-top: var(--space-3);
 }
 
 .links-foot {

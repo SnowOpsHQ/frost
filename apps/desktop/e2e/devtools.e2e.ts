@@ -49,6 +49,7 @@ async function startSiteServer() {
     if (path === '/r301') return response.writeHead(301, { Location: '/r302', 'Cache-Control': 'max-age=60' }).end();
     if (path === '/r302') return response.writeHead(302, { Location: '/final', 'X-Robots-Tag': 'noarchive' }).end();
     if (path === '/no-content') return response.writeHead(204).end();
+    if (path === '/long-log') return html('<title>Long log</title><script>for(let i=0;i<401;i++)console.info("Entry "+i);console.warn("Warning")</script>');
     if (path === '/one-message') return html('<title>One message</title><script>console.log("Just one")</script>');
     if (path === '/final') return html('<html lang="en"><title>Final</title><h1>Final</h1></html>');
     // Phase 11 Task 4: a page whose URLs, Referer, Location and Link carry secrets, and one with web storage.
@@ -719,4 +720,32 @@ test('console-message-count', async () => {
   await showTab('console');
   await expect(page.getByTestId('devtools-console-row')).toHaveCount(1);
   await expect(page.getByTestId('devtools-console').locator('.devtools-count')).toHaveText('1 message, 1 distinct');
+});
+
+// specs/desktop-performance.feature.md
+test('long-console-scrolls-in-groups', async () => {
+  await setDrawer(true);
+  await go(`${site.origin}/long-log`);
+  await showTab('console');
+  const log = page.getByTestId('devtools-console');
+  const entries = log.getByTestId('devtools-console-row');
+  await expect(entries).toHaveCount(402);
+  await expect(entries.first()).toContainText('Warning');
+  await expect(entries.last()).toContainText('Entry 400');
+  expect(await log.locator('tbody').count()).toBeGreaterThan(1);
+  expect(await log.locator('tbody').nth(1).evaluate((group) => getComputedStyle(group).contentVisibility)).toBe('auto');
+  await entries.last().scrollIntoViewIfNeeded();
+  await expect(entries.last()).toBeInViewport();
+  const header = log.getByRole('columnheader', { name: 'Message' });
+  await expect(header).toBeInViewport();
+  const title = (await header.boundingBox())!;
+  const last = (await entries.last().getByTestId('devtools-console-message').boundingBox())!;
+  expect(Math.abs(title.x - last.x)).toBeLessThanOrEqual(1);
+  expect(title.y + title.height).toBeLessThanOrEqual(last.y);
+  await log.locator('[data-level="warning"][data-testid="devtools-console-level"]').click();
+  await expect(entries).toHaveCount(1);
+  await expect(entries.first()).toContainText('Warning');
+  await expect(log.locator('tbody')).toHaveCount(1);
+  await log.locator('[data-level="all"][data-testid="devtools-console-level"]').click();
+  await expect(entries).toHaveCount(402);
 });

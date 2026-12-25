@@ -59,3 +59,12 @@ as a correctness test.
   the SEO Devtools Drawer by 72 px over 400 Console messages. Report renderer
   task time separately from elapsed drag time and count height saves. Check
   the final row counts and separator values on each run.
+- **Scenario: long-console-scrolls-in-groups** — For long logs, keep every
+  Console entry in table order while Chromium can skip layout and paint
+  for distant groups. The header stays above the first and last messages,
+  cells still align, level filters preserve counts, and wrapped messages
+  keep all their text. A short log uses the existing table layout.
+- **Scenario: long-panels-keep-their-edges** — A dock's live width stops at
+  the panel frame. Scrolling content can lay itself out independently of
+  the Workspace. The last link remains focusable, expandable and readable
+  with the same shortcut order, with the Page Card still in place.

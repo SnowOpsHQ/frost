@@ -195,7 +195,10 @@ test('link-check-statuses-e2e', async () => {
   await page.getByTestId('seo-links-broken-only').click();
   await expect(page.getByTestId('seo-links-shown')).toHaveAttribute('data-count', '1');
   await expect(page.getByTestId('seo-link-row')).toHaveCount(1);
-  await page.getByTestId('seo-links-broken-only').click();
+  // specs/seo-panels.feature.md (links-clear-filters): reset the check filter without running it again.
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.getByTestId('seo-links-broken-only')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('seo-links-search')).toBeFocused();
   // The broken highlight outlines the one broken link.
   await page.locator('.seo-links summary').filter({ hasText: 'Highlight on page' }).click();
   await page.getByTestId('seo-highlight-broken').click();

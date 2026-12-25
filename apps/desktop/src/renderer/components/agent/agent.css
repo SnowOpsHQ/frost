@@ -173,6 +173,8 @@
 }
 
 .agent-body {
+  /* Only .agent-main uses the drag width. Do not invalidate the conversation on each step. */
+  --agent-panel-width: initial;
   display: flex;
   flex-direction: column;
   flex: 1;

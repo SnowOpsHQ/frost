@@ -407,6 +407,34 @@
   padding-left: var(--space-6);
 }
 
+/* Paint and lay out only the nearby Console messages while the Workspace resizes.
+   A normal table row group cannot skip layout. Keep header and body on the same grid.
+   A full group of 32 one-line entries is about 960px. Never estimate the partial tail. */
+.devtools-console .devtools-table-wrap {
+  contain: strict;
+}
+
+.devtools-console-table[data-long],
+.devtools-console-table[data-long] :is(thead, tbody) {
+  display: block;
+}
+
+.devtools-console-table[data-long] tr {
+  display: grid;
+  grid-template-columns: 104px 56px minmax(0, 1fr) 200px;
+}
+
+.devtools-console-table[data-long] thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.devtools-console-table[data-long] tbody:not(:last-child) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 960px;
+}
+
 .devtools-issue-table {
   min-width: 720px;
 }

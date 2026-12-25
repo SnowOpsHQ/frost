@@ -1106,6 +1106,10 @@ input {
 }
 
 .seo-body {
+  /* The frame consumes the live width. Its scrolling body fills the remaining space,
+     so neither this variable nor intrinsic measurements need to cross the boundary. */
+  --seo-panel-width: initial;
+  contain: strict;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
