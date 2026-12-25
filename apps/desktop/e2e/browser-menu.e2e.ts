@@ -146,6 +146,8 @@ test('menu-items-follow-the-page', async () => {
   await expect.poll(() => checkedIn(ids.network)).toEqual([ids.networkOption['fast-3g']]);
   await h.menu(ids.networkOption.none);
   await expect.poll(() => checkedIn(ids.network)).toEqual([ids.networkOption.none]);
+  // The native menu can tick before the previous network change has reached the page.
+  await expect.poll(async () => (await activeTabState()).renderProfile).toMatchObject({ status: 'active', profile: { network: 'none' } });
 
   // A refused action: the ticked quick profile chosen again. The native click unticks it; nothing is sent; the sync re-ticks it.
   // The last choice may still be applying: the profile to compare with is the settled one.
