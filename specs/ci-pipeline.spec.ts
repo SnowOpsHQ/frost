@@ -310,6 +310,20 @@ export function ciVerdict(input: { readonly needs: Readonly<Record<string, { rea
 /** The workflow that runs a CI run's lost jobs again (`.github/workflows/ci-retry.yml`, `scripts/ci-retry.mjs`). */
 export const CI_RETRY_WORKFLOW = 'ci-retry.yml';
 
+/**
+ * Whether a newer run of the same pull request exists: one of `runs` (the workflow's runs for that
+ * event and branch) with a higher run number from the same head repository. Only a pull request's
+ * runs supersede each other (the workflow cancels the one in progress); a run on `main`, on a tag or
+ * on demand completes whatever comes after it.
+ */
+export function ciRunSuperseded(
+  run: { readonly event: string; readonly number: number; readonly headRepository: number | null },
+  runs: readonly { readonly number: number; readonly headRepository: number | null }[],
+): boolean {
+  if (run.event !== CI_PULL_REQUEST_EVENT) return false;
+  return runs.some((other) => other.number > run.number && other.headRepository === run.headRepository);
+}
+
 /** The most attempts a CI run gets: the first and up to three made by `CI_RETRY_WORKFLOW`. */
 export const CI_RETRY_MAX_ATTEMPTS = 4;
 
@@ -326,8 +340,11 @@ export interface CiRetryJob {
  * how GitHub ends a job no runner took ("The job was not acquired by Runner of type hosted"). The
  * verdict job is left out: it fails because of the others. A job that ran and failed, or was
  * cancelled part-way, is never run again: a real failure stays red.
+ *
+ * `superseded`: a newer run of the same pull request exists. A re-run of the older one joins the
+ * pull request's concurrency group and would cancel the newer run, so it is left alone.
  */
-export function ciRetry(input: { readonly conclusion: string; readonly attempt: number; readonly jobs: readonly CiRetryJob[] }): {
+export function ciRetry(input: { readonly conclusion: string; readonly attempt: number; readonly jobs: readonly CiRetryJob[]; readonly superseded?: boolean }): {
   readonly retry: boolean;
   readonly lost: readonly string[];
   readonly reason: string;
@@ -342,5 +359,6 @@ export function ciRetry(input: { readonly conclusion: string; readonly attempt: 
   const real = unfinished.filter((job) => !lost.includes(job.name)).map((job) => job.name);
   if (real.length > 0) return no(`these jobs ran and did not pass: ${real.join(', ')}`);
   if (input.attempt >= CI_RETRY_MAX_ATTEMPTS) return no(`attempt ${input.attempt} is the last of ${CI_RETRY_MAX_ATTEMPTS}`);
+  if (input.superseded) return no('a newer run of the same pull request exists');
   return { retry: true, lost, reason: `${lost.length} job(s) never got a runner` };
 }

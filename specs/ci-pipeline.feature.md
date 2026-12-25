@@ -204,9 +204,14 @@ type hosted"): none of its steps ran, yet the run is red. Such a job is lost, no
 - **Scenario: retry-needs-a-failed-run-with-attempts-left** — only a run that ended as a failure
   is retried (a superseded or stopped run ends as cancelled and is left alone), and only while its
   attempt is below `CI_RETRY_MAX_ATTEMPTS` (four: the first and up to three re-runs).
+- **Scenario: retry-leaves-a-superseded-run** — a pull request's run is not retried once a newer
+  run of the same pull request exists (`ciRunSuperseded`: a higher run number for the same event,
+  branch and head repository): the re-run would join the pull request's concurrency group and
+  cancel the newer run. Runs on `main`, on a tag and on demand are never superseded.
 - **Scenario: retry-script** — `node scripts/ci-retry.mjs` lists the jobs of the attempt named by
   `GITHUB_REPOSITORY`, `RUN_ID` and `RUN_ATTEMPT`, prints the lost jobs and the decision, and asks
-  GitHub to re-run the failed jobs when `ciRetry` says so. `--dry-run` only prints. A refused
+  GitHub to re-run the failed jobs when `ciRetry` says so, after checking right before that
+  that the run is not superseded. `--dry-run` only prints. A refused
   re-run or an environment that names no attempt exits 1, the latter before any request.
 - **Scenario: lost-jobs-are-retried** — `ci-retry.yml` runs after every CI run that failed
   (`workflow_run`, so always with the default branch's files), in one job whose token may re-run

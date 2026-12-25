@@ -7,14 +7,15 @@
 //
 // Reads GITHUB_REPOSITORY, RUN_ID, RUN_ATTEMPT and RUN_CONCLUSION, and GITHUB_TOKEN for GitHub's
 // API (needed to re-run; a dry run of a public repository works without). It lists the attempt's
-// jobs, prints the decision and, unless it is a dry run, asks GitHub to re-run the failed jobs.
+// jobs, prints the decision and, unless it is a dry run, asks GitHub to re-run the failed jobs. A
+// pull request's run that a newer run has superseded is left alone (`ciRunSuperseded`).
 //
 // The spec is erasable TypeScript with no imports, loaded with Node's built-in type stripping
 // (Node >= 22.18).
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { ciRetry } = await import('../specs/ci-pipeline.spec.ts');
+const { ciRetry, ciRunSuperseded } = await import('../specs/ci-pipeline.spec.ts');
 
 const API = 'https://api.github.com';
 const USAGE = 'usage: node scripts/ci-retry.mjs [--dry-run]';
@@ -49,6 +50,34 @@ export async function main(argv, options) {
   const token = env['GITHUB_TOKEN'];
   const headers = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', ...(token ? { authorization: `Bearer ${token}` } : {}) };
 
+  /** Whether a newer run of the same pull request exists; `null` when GitHub could not say. */
+  async function isSuperseded() {
+    const own = await request(`${API}/repos/${repository}/actions/runs/${run}`, { headers });
+    if (!own.ok) {
+      stderr(`ci-retry: reading the run failed (HTTP ${own.status})`);
+      return null;
+    }
+    const info = await own.json();
+    const event = String(info?.event ?? '');
+    const branch = String(info?.head_branch ?? '');
+    if (!/^\d+$/.test(String(info?.workflow_id ?? '')) || !Number.isInteger(info?.run_number)) {
+      stderr('ci-retry: the run has no workflow or number');
+      return null;
+    }
+    const query = new URLSearchParams({ event, branch, per_page: '100' });
+    const others = await request(`${API}/repos/${repository}/actions/workflows/${info.workflow_id}/runs?${query}`, { headers });
+    if (!others.ok) {
+      stderr(`ci-retry: listing the workflow's runs failed (HTTP ${others.status})`);
+      return null;
+    }
+    const list = (await others.json())?.workflow_runs;
+    const repositoryOf = (entry) => (Number.isInteger(entry?.head_repository?.id) ? entry.head_repository.id : null);
+    return ciRunSuperseded(
+      { event, number: info.run_number, headRepository: repositoryOf(info) },
+      (Array.isArray(list) ? list : []).filter((entry) => entry?.head_branch === branch).map((entry) => ({ number: Number(entry?.run_number), headRepository: repositoryOf(entry) })),
+    );
+  }
+
   const jobs = [];
   for (let page = 1; ; page += 1) {
     const response = await request(`${API}/repos/${repository}/actions/runs/${run}/attempts/${attempt}/jobs?per_page=100&page=${page}`, { headers });
@@ -62,7 +91,14 @@ export async function main(argv, options) {
     if (list.length < 100) break;
   }
 
-  const decision = ciRetry({ conclusion: env['RUN_CONCLUSION'] ?? '', attempt: Number(attempt), jobs });
+  const input = { conclusion: env['RUN_CONCLUSION'] ?? '', attempt: Number(attempt), jobs };
+  let decision = ciRetry(input);
+  if (decision.retry) {
+    // Asked only now, right before the re-run: a newer run of the pull request may have started since.
+    const superseded = await isSuperseded();
+    if (superseded === null) return 1;
+    decision = ciRetry({ ...input, superseded });
+  }
   for (const name of decision.lost) stdout(`lost: ${name}`);
   stdout(`${decision.retry ? 'Retry' : 'No retry'}: ${decision.reason}.`);
   if (!decision.retry || dryRun) return 0;
