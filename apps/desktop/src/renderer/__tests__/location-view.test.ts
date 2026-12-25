@@ -142,7 +142,7 @@ describe('settings › locations', () => {
       const input = host.querySelector(`[data-testid="${testId}"]`) as HTMLInputElement;
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
       setter.call(input, value);
-      input.dispatchEvent(new Event('input', { bubbles: true }));
+      act(() => void input.dispatchEvent(new Event('input', { bubbles: true })));
       return input;
     };
     set('location-label', 'Berlin');

@@ -258,6 +258,7 @@ test('history-is-empty-only-at-its-end', async () => {
   expect(fakes.historyList).toHaveBeenCalledTimes(2);
 
   // A search whose first page holds only rows that were skipped.
+  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   const typed = $<HTMLInputElement>('history-search')!;
   fakes.historyList.mockResolvedValueOnce({ visits: [], next });
   held();
@@ -265,7 +266,8 @@ test('history-is-empty-only-at-its-end', async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(typed, 'page');
     typed.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await vi.waitFor(() => expect(fakes.historyList).toHaveBeenLastCalledWith('page', next, undefined));
+  await act(async () => void (await vi.runOnlyPendingTimersAsync()));
+  expect(fakes.historyList).toHaveBeenLastCalledWith('page', next, undefined);
   expect($('history-empty')).toBeNull();
   // It can't be read: that is said, and it is not asked for again and again.
   await act(async () => answer({ visits: [], next: null, unread: true }));

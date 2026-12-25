@@ -65,7 +65,7 @@ const type = (testId: string, value: string) =>
   });
 /** Presses `element` as the keyboard does: it has the focus. */
 const press = async (element: HTMLElement) => {
-  element.focus();
+  await act(async () => element.focus());
   await act(async () => element.click());
   await flush();
 };
@@ -496,7 +496,7 @@ describe('projects-late-answers: the list and what is typed', () => {
     fakes.create.mockReturnValue(created.promise);
     await type('projects-create-name', 'New');
     await press($('projects-create')!);
-    $('projects-page-url')!.focus();
+    await act(async () => $('projects-page-url')!.focus());
     await answered(created, { status: 'created', project: summary({ id: '01920000-0000-7000-8000-0000000000a3', name: 'New' }) });
     stillTyping();
   });
@@ -556,7 +556,7 @@ describe('projects-late-answers: the list and what is typed', () => {
     fakes.setSite.mockReturnValue(site.promise);
     await type('projects-site-input', 'shop.com');
     await press($('projects-site-save')!);
-    $('projects-site-input')!.focus();
+    await act(async () => $('projects-site-input')!.focus());
     await type('projects-site-input', 'shop.org');
     stored.projects = stored.projects.map((project) => (project.id === P1 ? { ...project, site: { domain: 'shop.com', subdomains: true } } : project));
     await answered(site, { status: 'ok', site: { domain: 'shop.com', subdomains: true } });
@@ -673,7 +673,7 @@ describe('projects-late-answers: the list and what is typed', () => {
 
 describe('projects-esc-closes-one-thing', () => {
   const esc = async (on: HTMLElement) => {
-    on.focus();
+    await act(async () => on.focus());
     await act(async () => void on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
     await flush();
   };
@@ -739,7 +739,7 @@ const LAYERS = [
 
 describe('projects-esc-layers: the one holding focus closes first', () => {
   const esc = async (on: HTMLElement) => {
-    on.focus();
+    await act(async () => on.focus());
     expect(document.activeElement).toBe(on);
     await act(async () => void on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
     await flush();

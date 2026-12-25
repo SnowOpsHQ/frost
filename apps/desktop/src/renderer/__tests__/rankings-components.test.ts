@@ -795,7 +795,7 @@ describe('rankings components', () => {
     fakes.workspace.setFavorite.mockReturnValueOnce(new Promise((resolve) => (answerFavorite = resolve)));
     fakes.projects.list.mockResolvedValue({ projects: [unfiled, { ...shop, favorite: true }, { ...blog, favorite: false }] });
     const blogStar = () => host.querySelector<HTMLButtonElement>(`[data-project="${P2}"] [data-testid="projects-star"]`)!;
-    blogStar().focus();
+    await act(async () => blogStar().focus());
     await act(async () => blogStar().click());
     await act(async () => answerFavorite({ status: 'ok' }));
     await flush();

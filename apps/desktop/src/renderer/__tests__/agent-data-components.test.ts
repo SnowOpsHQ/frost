@@ -347,7 +347,7 @@ describe('agent data components', () => {
     calls.listChats.mockResolvedValueOnce([{ ...chats[0], match: { snippet: 'The <i>oolong</i> is fresh.', start: 4, length: 13 } }]);
     type(byTestId('agent-chats-search'), 'oolong');
     expect(calls.listChats).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(calls.listChats).toHaveBeenCalledWith('active', 'oolong'));
+    await act(async () => vi.waitFor(() => expect(calls.listChats).toHaveBeenCalledWith('active', 'oolong')));
     await flush();
     expect(titles()).toEqual(['First']);
     expect(byTestId('agent-chat-snippet')!.textContent).toBe('The <i>oolong</i> is fresh.');
@@ -356,7 +356,7 @@ describe('agent data components', () => {
     // No hit: said so.
     calls.listChats.mockResolvedValueOnce([]);
     type(byTestId('agent-chats-search'), 'nothing');
-    await vi.waitFor(() => expect(calls.listChats).toHaveBeenLastCalledWith('active', 'nothing'));
+    await act(async () => vi.waitFor(() => expect(calls.listChats).toHaveBeenLastCalledWith('active', 'nothing')));
     await flush();
     expect(titles()).toEqual([]);
     expect(byTestId('agent-chats-no-match')!.textContent).toBe(CHAT_HISTORY_WORDS.noMatch);
@@ -486,7 +486,7 @@ describe('agent data components', () => {
       calls.listChats.mockClear();
       calls.listChats.mockResolvedValueOnce([...answer]);
       run();
-      await vi.waitFor(() => expect(calls.listChats).toHaveBeenCalled());
+      await act(async () => vi.waitFor(() => expect(calls.listChats).toHaveBeenCalled()));
       await flush();
     };
     const enter = () => act(() => field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
@@ -610,7 +610,7 @@ describe('agent data components', () => {
         calls.listChats.mockResolvedValueOnce([{ ...twin, match: { snippet, start: 0, length: 3 } }]);
         type(search, query);
         await before?.();
-        await vi.waitFor(() => expect(calls.listChats).toHaveBeenCalled());
+        await act(async () => vi.waitFor(() => expect(calls.listChats).toHaveBeenCalled()));
         await flush();
         expect(byTestId('agent-chat-snippet')!.textContent).toBe(snippet);
       };

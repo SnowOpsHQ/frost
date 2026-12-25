@@ -232,12 +232,12 @@ describe('what was read, on every surface', () => {
       ],
     },
   ];
-  test.each(PANELS.flatMap(({ name, element, claims }) => claims.map((claim) => [`${name}: ${claim.words.source}`, element, claim] as const)))('coverage-panels-claim-only-what-was-read: %s', (_name, element, { reads, words, on }) => {
-    const said = (audit: SeoAudit) => {
-      act(() => root.render(element(audit)));
+  test.each(PANELS.flatMap(({ name, element, claims }) => claims.map((claim) => [`${name}: ${claim.words.source}`, element, claim] as const)))('coverage-panels-claim-only-what-was-read: %s', async (_name, element, { reads, words, on }) => {
+    const said = async (audit: SeoAudit) => {
+      await act(async () => root.render(element(audit)));
       return host.textContent!;
     };
-    expect(said(runAudit(collectedSnapshot(on)))).toMatch(words);
+    expect(await said(runAudit(collectedSnapshot(on)))).toMatch(words);
     let unread = 0;
     for (const { what, change } of COVERAGE_CASES) {
       const audit = runAudit(collectedSnapshot({ ...on, ...change }));
@@ -246,7 +246,7 @@ describe('what was read, on every surface', () => {
       const whole = typeof reads === 'string' ? areas[reads].read === 'full' : typeof reads === 'function' ? 'fields' in report && reads(report) : reads.every((input) => inputs[input].read === 'full');
       if (whole) continue;
       unread += 1;
-      expect.soft(said(audit), what).not.toMatch(words);
+      expect.soft(await said(audit), what).not.toMatch(words);
     }
     expect(unread).toBeGreaterThan(0);
   });

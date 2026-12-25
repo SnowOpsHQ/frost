@@ -284,12 +284,12 @@ describe('the card', () => {
     await show({ prompt: prompt() });
     await settle();
     get('permission-allow').focus();
-    press();
+    await act(async () => press());
     await wait(0);
     expect(get('permission-prompt').dataset.armed).toBe('false');
     expect(document.activeElement).toBe(get('permission-allow'));
     await wait(PROMPT_ARMING_DELAY_MS);
-    press();
+    await act(async () => press());
     expect(answers()).toHaveLength(2);
   });
 
