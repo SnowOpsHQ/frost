@@ -10,6 +10,7 @@
    chrome row's (AgentToggle.tsx, a .tool drawn pressed by styles.css's .sidebar-toggle rules). */
 
 .agent {
+  --pane-width: var(--agent-panel-width);
   position: relative;
   display: flex;
   flex: 0 1 auto;
@@ -69,8 +70,8 @@
   container: agent-panel / inline-size;
   display: flex;
   flex-direction: column;
-  flex: 0 1 var(--agent-panel-width);
-  width: var(--agent-panel-width);
+  flex: 0 1 var(--pane-width);
+  width: var(--pane-width);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -188,7 +189,7 @@
 
 .agent-body {
   /* Only .agent-main uses the drag width. Do not invalidate the conversation on each step. */
-  --agent-panel-width: initial;
+  --pane-width: var(--agent-panel-width);
   display: flex;
   flex-direction: column;
   flex: 1;

@@ -878,7 +878,19 @@ test('links-skip-to-tools and long-panels-keep-their-edges', async () => {
   await expect(last).toBeInViewport();
   await expect(page.getByTestId('seo-link-url')).toContainText('/m/999');
   const body = page.locator('.seo-body');
-  expect(await body.evaluate((el) => getComputedStyle(el).getPropertyValue('--seo-panel-width').trim())).toBe('');
+  const width = () => body.evaluate((el) => getComputedStyle(el).getPropertyValue('--pane-width').trim());
+  const initial = await width();
+  const separator = page.getByTestId('seo-resize');
+  const before = await separator.getAttribute('aria-valuenow');
+  try {
+    await separator.press('ArrowRight');
+    await expect(separator).not.toHaveAttribute('aria-valuenow', before!);
+    const live = await separator.getAttribute('aria-valuenow');
+    expect(await page.getByTestId('seo-panel').evaluate((el) => getComputedStyle(el).getPropertyValue('--pane-width').trim())).toBe(live + 'px');
+    expect(await width()).toBe(initial);
+  } finally {
+    await separator.press('ArrowLeft');
+  }
   expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 

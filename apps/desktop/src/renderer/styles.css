@@ -973,6 +973,7 @@ input {
    the rail and the panel are two floating --bg-sheet sheets, --space-3 apart; this wrapper draws
    nothing of its own. The frame's text reads the --text-* tokens (Geist). */
 .seo {
+  --pane-width: var(--seo-panel-width);
   /* The rail's width now; what sits beside the rail (the Update Notice) reads it too. */
   --seo-dock-rail: var(--w-rail);
   position: relative;
@@ -1029,8 +1030,8 @@ input {
 .seo-panel {
   display: flex;
   flex-direction: column;
-  flex: 0 1 var(--seo-panel-width);
-  width: var(--seo-panel-width);
+  flex: 0 1 var(--pane-width);
+  width: var(--pane-width);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -1108,7 +1109,7 @@ input {
 .seo-body {
   /* The frame consumes the live width. Its scrolling body fills the remaining space,
      so neither this variable nor intrinsic measurements need to cross the boundary. */
-  --seo-panel-width: initial;
+  --pane-width: var(--seo-panel-width);
   contain: strict;
   display: flex;
   flex-direction: column;
@@ -7714,8 +7715,9 @@ input {
   }
 
   .projects-body {
-    display: flex;
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
+    align-content: start;
     padding: var(--space-1) var(--space-3) var(--space-5);
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -7723,7 +7725,7 @@ input {
 
   .projects-list-toggle {
     display: inline-flex;
-    align-self: flex-start;
+    justify-self: start;
     margin-inline: var(--space-1);
   }
 
@@ -7737,7 +7739,6 @@ input {
 
   .projects-list,
   .projects-main {
-    flex: none;
     overflow: visible;
   }
 

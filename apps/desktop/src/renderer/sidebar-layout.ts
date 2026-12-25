@@ -37,8 +37,6 @@ export interface WidthRange {
 export const PANE_RANGES: Readonly<Record<PaneId, WidthRange>> = { sidebar: SIDEBAR_PANEL_WIDTH_RANGE, agent: AGENT_PANEL_WIDTH_RANGE };
 export const PANE_DEFAULTS: Readonly<Record<PaneId, number>> = { sidebar: SIDEBAR_PANEL_WIDTH, agent: AGENT_PANEL_WIDTH };
 const STORAGE_KEYS: Readonly<Record<PaneId, string>> = { sidebar: SIDEBAR_WIDTH_STORAGE_KEY, agent: AGENT_PANEL_WIDTH_STORAGE_KEY };
-/** The CSS custom property each pane's width is set as (on the pane's own element). */
-const WIDTH_PROPERTIES: Readonly<Record<PaneId, string>> = { sidebar: '--seo-panel-width', agent: '--agent-panel-width' };
 const RESIZE_LABELS: Readonly<Record<PaneId, string>> = { sidebar: SIDEBAR_RESIZE_LABEL, agent: AGENT_PANEL_RESIZE_LABEL };
 
 /** `width` as a whole number in `[range.min, range.max]` (not a number: the minimum). */
@@ -385,7 +383,7 @@ export function usePaneLayout(pane: PaneId, open: boolean, element: RefObject<HT
       const width = layout.snapshot().widths[pane];
       if (width === last) return;
       last = width;
-      dock.style.setProperty(WIDTH_PROPERTIES[pane], `${width}px`);
+      dock.style.setProperty('--pane-width', `${width}px`);
     };
     size();
     return layout.subscribe(size);

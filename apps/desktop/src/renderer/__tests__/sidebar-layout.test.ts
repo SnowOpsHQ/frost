@@ -415,7 +415,8 @@ test('resize-without-rebuilding-panels', () => {
   expect(renders).toBe(before);
   const style = (host.firstElementChild as HTMLElement).style;
   expect(style.getPropertyValue('--page-start')).toBe('546px');
-  expect(style.getPropertyValue('--seo-panel-width')).toBe('440px');
+  expect(style.getPropertyValue('--pane-width')).toBe('440px');
+  expect(style.getPropertyValue('--seo-panel-width')).toBe('');
   act(() => layout.toggleNames());
   expect(host.textContent).toBe('icons');
   act(() => root.unmount());

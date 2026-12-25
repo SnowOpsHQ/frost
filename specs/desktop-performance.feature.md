@@ -65,7 +65,8 @@ as a correctness test.
   cells still align, level filters preserve counts, and wrapped messages
   keep all their text. A short log uses the existing table layout.
 - **Scenario: long-panels-keep-their-edges** — A dock's live width stops at
-  the panel frame. Scrolling content can lay itself out independently of
+  the panel frame. Use a component width property. Neither pane writes
+  the shared width tokens. Scrolling content can lay itself out independently of
   the Workspace. The last link remains focusable, expandable and readable
   with the same shortcut order, with the Page Card still in place.
 
