@@ -3,7 +3,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
-import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
+import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers, cutText, sidewaysScroll } from './helpers';
 
@@ -143,6 +143,7 @@ test('page-panels-hold-long-text', async () => {
       await openAll();
       if (panel === 'links') {
         const labels = body().locator('.links-open .seo-page-text, .links-open .seo-flag');
+        await expect(labels.filter({ hasText: `target ${LONG.slice(0, SNAPSHOT_LIMITS.maxTargetChars)}` })).toHaveCount(1);
         const spill = await labels.evaluateAll((items) => Math.max(...items.map((item) => {
           const cell = item.closest('td')!.getBoundingClientRect();
           const box = item.getBoundingClientRect();
