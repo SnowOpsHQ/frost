@@ -198,8 +198,10 @@ export async function atNarrowestPanel(page: Page, body: () => Promise<void>): P
     await separator.focus();
     for (let i = 0; i < steps; i++) await page.keyboard.press('ArrowRight');
     await separator.blur();
-    const rest = found - (min + steps * keyboardStep);
-    if (rest > 0) {
+    // A loaded runner (Windows most of all) sometimes delivers only part of a drag: drag again for what is left.
+    for (let tries = 0; tries < 3; tries++) {
+      const rest = found - Number(await separator.getAttribute('aria-valuenow'));
+      if (rest <= 0) break;
       const box = (await separator.boundingBox())!;
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
       await page.mouse.move(x, y);
