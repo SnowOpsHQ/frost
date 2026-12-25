@@ -43,8 +43,10 @@ as a correctness test.
   Keep the DOM, tab order and filter counts complete. When the pointer
   is up, Chromium must expose every listed link and image action by name
   to accessibility clients without requiring a user to scroll to it.
-  In a long list of short links a drag must keep the middle row the
-  reader was looking at in place. Check the full list again on release.
+  In a long list of short links or an expanded gallery with tall image
+  details, starting a drag must keep the middle row the reader was looking
+  at in place. Pressing alone must not change the scroll height. Defer
+  distant rows while dragging and check the full list again on release.
   When a row receives keyboard focus, remove paint containment so that the
   focus ring can extend beyond the row.
 - **Scenario: robots-rule-candidates** — On consecutive pages under the same

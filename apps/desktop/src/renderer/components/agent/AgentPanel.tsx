@@ -50,12 +50,14 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
   const [view, setView] = useState<AgentView>('chat');
   const aside = useRef<HTMLElement>(null);
   const present = useExitPresence(open, aside);
+  const focused = useRef(false);
   // A menu command can fold the focused panel. Its separator may already
   // have unmounted. Leave a new focus target or the native page alone.
   useLayoutEffect(() => {
     if (!folded) return;
     const active = document.activeElement;
-    if (aside.current?.contains(active) || (active === document.body && document.hasFocus())) toggle.current?.focus();
+    if (aside.current?.contains(active) || (focused.current && active === document.body && document.hasFocus())) toggle.current?.focus();
+    focused.current = false;
   }, [folded, toggle]);
   usePaneLayout('agent', present && !folded, aside);
   useHeldFocus(aside, present && !folded);
@@ -168,7 +170,13 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
   return (
     <aside ref={aside} hidden={folded} inert={!open} data-exiting={!open && !folded ? true : undefined} className="agent" data-testid="agent-panel" data-open={open} data-view={view} aria-label={AGENT_PANEL_TITLE}
       // The request's card is in every view: an Escape nothing in the panel used denies it from anywhere in it.
-      onFocus={() => void (moved.current = true)}
+      onFocus={() => {
+        focused.current = true;
+        moved.current = true;
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.hidden) focused.current = false;
+      }}
       // A key held down presses nothing it brought focus to, nor what took its button's place (the answers have their own rule).
       onKeyDownCapture={(event) => {
         const { key, repeat, target } = event;

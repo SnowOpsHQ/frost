@@ -12,6 +12,7 @@ import { clampHeight, drawerColumn, heightAfterKey, maxHeight } from '../../devt
 import { pageColumnSheet } from '../../covering-sheet';
 import { useDevtoolsDrawer, useDevtoolsVersion } from '../../hooks/useDevtools';
 import { tablistFocusTarget } from '../../tablist-keys';
+import { captureResize } from '../../resize-pointer';
 import { CloseIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { ConsolePanel } from './ConsolePanel';
@@ -146,7 +147,7 @@ function DrawerResize({ height, setHeight, open, agentOpen }: { readonly height:
   const edge = useRef<HTMLDivElement>(null);
   const [column, setColumn] = useState(0);
   const [live, setLive] = useState<number | null>(null);
-  const drag = useRef<{ pointer: number; y: number; start: number; next: number | null } | null>(null);
+  const drag = useRef<{ pointer: number; y: number; start: number; next: number | null; release: () => void } | null>(null);
   const shownHeight = clampHeight(live ?? height, column);
   useLayoutEffect(() => {
     const stack = edge.current?.closest('.devtools')?.parentElement;
@@ -184,21 +185,18 @@ function DrawerResize({ height, setHeight, open, agentOpen }: { readonly height:
     const current = drag.current;
     if (!current) return;
     drag.current = null;
-    if (edge.current?.hasPointerCapture(current.pointer)) edge.current.releasePointerCapture(current.pointer);
+    current.release();
     setLive(null);
     if (current.next !== null && current.next !== current.start) setHeight(clampHeight(current.next, column));
   }, [column, setHeight]);
   useLayoutEffect(() => {
     if (!open) finish();
   }, [open, finish]);
+  useLayoutEffect(() => () => drag.current?.release(), []);
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (!open || event.button !== 0 || drag.current) return;
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {
-      // The pointer is gone. Follow movement over the separator until the button is up.
-    }
-    drag.current = { pointer: event.pointerId, y: event.clientY, start: shownHeight, next: null };
+    const release = captureResize(event.currentTarget, event.pointerId, finish);
+    drag.current = { pointer: event.pointerId, y: event.clientY, start: shownHeight, next: null, release };
     event.currentTarget.focus();
     event.preventDefault();
   };

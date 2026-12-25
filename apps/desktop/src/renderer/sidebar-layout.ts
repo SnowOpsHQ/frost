@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { captureResize } from './resize-pointer';
 import { AGENT_PANEL_RESIZE_LABEL, AGENT_PANEL_WIDTH, AGENT_PANEL_WIDTH_RANGE, AGENT_PANEL_WIDTH_STORAGE_KEY } from '@app/specs/agent-panel.spec';
 import {
   ALWAYS_PINNED_PANELS,
@@ -394,7 +395,7 @@ export function usePaneLayout(pane: PaneId, open: boolean, element: RefObject<HT
 export function usePaneSeparator(pane: PaneId, layout: WorkspaceLayout = workspaceLayout): SeparatorProps {
   const width = useSyncExternalStore(layout.subscribe, () => layout.snapshot().widths[pane]);
   const max = useSyncExternalStore(layout.subscribe, () => layout.snapshot().max[pane]);
-  const drag = useRef<{ readonly pointer: number; readonly x: number; readonly width: number } | null>(null);
+  const drag = useRef<{ readonly pointer: number; readonly x: number; readonly width: number; readonly release: () => void } | null>(null);
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>) => {
       const { widths, max: limits } = layout.snapshot();
@@ -405,26 +406,24 @@ export function usePaneSeparator(pane: PaneId, layout: WorkspaceLayout = workspa
     },
     [layout, pane],
   );
-  const onPointerDown = useCallback(
-    (event: PointerEvent<HTMLElement>) => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      drag.current = { pointer: event.pointerId, x: event.clientX, width: layout.snapshot().widths[pane] };
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {
-        // No capture (the pointer is gone): the drag still follows while over the separator.
-      }
-      event.currentTarget.focus();
-    },
-    [layout, pane],
-  );
   /** Ends a drag under way (keeping the width it reached); nothing when none is. */
   const endDrag = useCallback(() => {
-    if (drag.current === null) return;
+    const current = drag.current;
+    if (!current) return;
     drag.current = null;
+    current.release();
     layout.persist(pane);
   }, [layout, pane]);
+  const onPointerDown = useCallback(
+    (event: PointerEvent<HTMLElement>) => {
+      if (event.button !== 0 || drag.current) return;
+      event.preventDefault();
+      const release = captureResize(event.currentTarget, event.pointerId, endDrag);
+      drag.current = { pointer: event.pointerId, x: event.clientX, width: layout.snapshot().widths[pane], release };
+      event.currentTarget.focus();
+    },
+    [layout, pane, endDrag],
+  );
   const onPointerMove = useCallback(
     (event: PointerEvent<HTMLElement>) => {
       const start = drag.current;

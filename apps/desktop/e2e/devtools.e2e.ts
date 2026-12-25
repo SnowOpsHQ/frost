@@ -812,6 +812,28 @@ test('drawer-release-without-capture', async () => {
     });
     expect.soft(errors).toEqual([]);
     await expect.soft(edge).toHaveAttribute('aria-valuenow', String(DEVTOOLS_HEIGHT.min + 18), { timeout: 1000 });
+    // No capture: the release can go to another target. An unrelated
+    // pointer must leave this drag alone.
+    await edge.evaluate((el) => {
+      const event = (type: string, pointerId: number, clientY = 200) =>
+        new PointerEvent(type, { bubbles: true, pointerId, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientY });
+      el.dispatchEvent(event('pointerdown', 381));
+      document.body.dispatchEvent(event('pointerup', 280));
+      el.dispatchEvent(event('pointermove', 381, 180));
+      document.body.dispatchEvent(event('pointerup', 381));
+    });
+    const saved = () => page.evaluate((key) => localStorage.getItem(key), DEVTOOLS_STORAGE_KEYS.height);
+    await expect.poll(saved, { timeout: 1500 }).toBe(String(DEVTOOLS_HEIGHT.min + 38));
+    // A pointer already gone may send nothing else. The next press (a new
+    // touch id) must still work, and cancellation elsewhere ends it.
+    await edge.evaluate((el) => {
+      const point = (pointerId: number, clientY: number) => ({ bubbles: true, button: 0, buttons: 1, pointerId, clientY });
+      el.dispatchEvent(new PointerEvent('pointerdown', point(382, 170)));
+      el.dispatchEvent(new PointerEvent('pointerdown', point(383, 160)));
+      el.dispatchEvent(new PointerEvent('pointermove', point(383, 150)));
+      document.body.dispatchEvent(new PointerEvent('pointercancel', point(383, 150)));
+    });
+    await expect.poll(saved).toBe(String(DEVTOOLS_HEIGHT.min + 48));
     // A captured pointer can also report the button up before pointerup.
     await edge.evaluate((el) => el.addEventListener('pointerdown', (event) => {
       el.setAttribute('data-drag-id', String((event as PointerEvent).pointerId));

@@ -673,6 +673,14 @@ test('folding-the-active-dock', async () => {
     await expect(address).toBeFocused();
     await toggle.press('Enter');
     await expect(input).toBeFocused();
+    await input.blur();
+    const neutral = () => page.evaluate(() => document.hasFocus() && document.activeElement === document.body);
+    expect(await neutral()).toBe(true);
+    await menu(SIDEBAR_TOGGLE_MENU_ID);
+    await expect(agent).toBeHidden();
+    expect.soft(await neutral()).toBe(true);
+    await toggle.press('Enter');
+    await expect(input).toBeFocused();
     // A menu command while the primary pointer is still down ends the drag.
     await grip.hover();
     const box = (await grip.boundingBox())!;

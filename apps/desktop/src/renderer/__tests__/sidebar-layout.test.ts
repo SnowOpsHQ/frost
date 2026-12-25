@@ -291,7 +291,7 @@ describe('separator drag', () => {
     const root = createRoot(host);
     const show = (open: boolean) => act(() => root.render(createElement(Pane, { open })));
     const width = () => row.snapshot().input.sidebar.preferred;
-    const target = { setPointerCapture() {}, focus() {} };
+    const target = { setPointerCapture() { throw new Error('Pointer already gone'); }, focus() {} };
     const pointer = (clientX: number, buttons = 1, button = 0) => ({ pointerId: 1, clientX, buttons, button, currentTarget: target, preventDefault() {} }) as never;
     const down = (x: number) => act(() => separator!.onPointerDown(pointer(x)));
     const move = (x: number, buttons = 1) => act(() => separator!.onPointerMove(pointer(x, buttons)));
@@ -314,6 +314,18 @@ describe('separator drag', () => {
     act(() => separator!.onLostPointerCapture(pointer(90)));
     move(60);
     expect(width()).toBe(SIDEBAR_PANEL_WIDTH + 30);
+    expect(store[SIDEBAR_WIDTH_STORAGE_KEY]).toBe(String(SIDEBAR_PANEL_WIDTH + 30));
+
+    // specs/workspace-layout.feature.md — resize-without-pointer-capture
+    down(100);
+    move(123);
+    act(() => document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 })));
+    expect(store[SIDEBAR_WIDTH_STORAGE_KEY]).toBe(String(SIDEBAR_PANEL_WIDTH + 53));
+    move(190);
+    expect(width()).toBe(SIDEBAR_PANEL_WIDTH + 53);
+    down(123);
+    move(100);
+    act(() => window.dispatchEvent(new Event('blur')));
     expect(store[SIDEBAR_WIDTH_STORAGE_KEY]).toBe(String(SIDEBAR_PANEL_WIDTH + 30));
 
     // The pane closing mid-drag ends it; reopened, a stray move changes nothing.

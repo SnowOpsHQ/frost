@@ -382,3 +382,8 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   A folded or closing dock has no live separator. If a drag was under way,
   finish it once and keep its last width. Opening the dock again starts
   with no drag, even if the pointer button is still down.
+  Switching with focus on neutral chrome must not focus the Agent toggle.
+- **Scenario: resize-without-pointer-capture** — If a dock separator
+  cannot capture its pointer, releasing or cancelling outside the edge
+  still ends the drag. A later pointer can start a new drag. Losing window
+  focus also ends a drag without capture. Keep the last width once.

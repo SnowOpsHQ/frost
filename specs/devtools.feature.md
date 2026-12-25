@@ -532,6 +532,9 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   allow movement over the separator and stop when the primary button is
   up, even if its release happened elsewhere. Release any remaining capture.
   Losing capture again or releasing the pointer must not change the result.
+  With no capture, accept a release or cancellation elsewhere in the
+  window. A window blur or the next primary press also ends a stale drag.
+  Keep the last shown height. The new pointer can resize immediately.
 - **Scenario: drawer-navigation-and-return** — In the SEO Devtools Drawer
   tablist, Home and End select and focus the first and last tabs. Closing
   from its Close button returns focus to SEO Devtools in the Status Bar.

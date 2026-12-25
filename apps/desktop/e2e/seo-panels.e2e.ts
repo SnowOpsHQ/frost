@@ -5,7 +5,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { crc32, deflateSync } from 'node:zlib';
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS, SEO_WORLD_ID, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { CONTEXT_MENU_COPY_SEO_LABELS, CONTEXT_MENU_COPY_SEO_VALUES, CONTEXT_MENU_LABELS } from '@app/specs/page-commands.spec';
 import { HEADINGS_CSV_COLUMNS, SEO_EXPORT_KINDS } from '@app/specs/seo-exports.spec';
@@ -903,29 +903,40 @@ test('links-skip-to-tools and long-panels-keep-their-edges', async () => {
   expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
-// specs/desktop-performance.feature.md (distant-rows)
-test('distant-rows keep the middle link in place through a drag', async () => {
-  await audit(`${site.origin}/many-links`);
-  await showPanel('links');
-  const rows = page.getByTestId('seo-link-row');
-  await expect(rows).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
-  const middle = rows.nth(Math.floor(SNAPSHOT_LIMITS.maxLinks / 2));
+async function resizeAtMiddle(rows: Locator): Promise<void> {
+  const middle = rows.nth(Math.floor(await rows.count() / 2));
   await middle.evaluate((row) => row.scrollIntoView({ block: 'center' }));
   await expect(middle).toBeInViewport({ ratio: 1 });
+  const height = () => page.locator('.seo-body').evaluate((body) => body.scrollHeight);
+  await expect(rows.first()).toHaveCSS('content-visibility', 'visible');
   const edge = page.getByTestId('seo-resize');
   await edge.hover();
   const box = (await edge.boundingBox())!;
   const y = (await middle.boundingBox())!.y;
   const x = box.x + box.width / 2;
+  const start = await height();
   try {
     await page.mouse.down();
+    await expect(rows.first()).toHaveCSS('content-visibility', 'auto');
+    expect(await height()).toBe(start);
+    expect(Math.abs((await middle.boundingBox())!.y - y)).toBeLessThanOrEqual(1);
     await page.mouse.move(x + 72, box.y + box.height / 2, { steps: 8 });
     expect(Math.abs((await middle.boundingBox())!.y - y)).toBeLessThanOrEqual(1);
     await page.mouse.move(x, box.y + box.height / 2, { steps: 8 });
   } finally {
     await page.mouse.up();
   }
+  await expect(rows.first()).toHaveCSS('content-visibility', 'visible');
   expect(Math.abs((await middle.boundingBox())!.y - y)).toBeLessThanOrEqual(1);
+}
+
+// specs/desktop-performance.feature.md (distant-rows)
+test('distant-rows keep the middle link in place through a drag', async () => {
+  await audit(`${site.origin}/many-links`);
+  await showPanel('links');
+  const rows = page.getByTestId('seo-link-row');
+  await expect(rows).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+  await resizeAtMiddle(rows);
   const names = await accessibleTree(page, '.links-table');
   expect(names('button').filter(Boolean).length).toBe(SNAPSHOT_LIMITS.maxLinks);
 });
@@ -935,7 +946,11 @@ test('distant-rows keep image controls available by name', async () => {
   await audit(`${site.origin}/many-images`);
   await showPanel('images');
   await page.getByTestId('seo-images-show-all').press('Enter');
-  await expect(page.getByTestId('seo-image-row')).toHaveCount(100);
+  const rows = page.getByTestId('seo-image-row');
+  await expect(rows).toHaveCount(100);
+  await rows.first().locator('.images-open').press('Enter');
+  expect((await rows.first().boundingBox())!.height).toBeGreaterThan(150);
+  await resizeAtMiddle(rows);
   const names = await accessibleTree(page, '.images-list');
   expect(names('button').filter(Boolean).length).toBe(await page.locator('.images-list button').count());
 });
