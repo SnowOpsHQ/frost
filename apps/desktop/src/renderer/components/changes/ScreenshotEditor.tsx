@@ -100,7 +100,7 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
   /** The drawing as it is now, for an answer to what it was. */
   const drawn = useRef(history);
   drawn.current = history;
-  const dragFrom = useRef<ScreenshotEditPoint | null>(null);
+  const drag = useRef<{ pointer: number; from: ScreenshotEditPoint } | null>(null);
   // Clear crop, Undo and Redo go or are disabled at the last step: the editor itself takes focus (Esc, undo).
   useFocusKept(root, () => root.current);
 
@@ -183,25 +183,33 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
   };
 
   const onPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (event.button !== 0 || preview.status !== 'ready') return;
+    if (drag.current || event.button !== 0 || preview.status !== 'ready') return;
     const at = pointOf(event);
     if (tool === 'text') {
       const value = text.trim();
       if (value === '') return say('no-text', 'Type the text first, then click where it goes.');
       return commit({ tool: 'text', color, size: opSizeFor('text', scale), at, text: value });
     }
-    event.currentTarget.setPointerCapture(event.pointerId);
-    dragFrom.current = at;
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    } catch {
+      // A brief contact may be gone before its press reaches the editor.
+      return;
+    }
+    drag.current = { pointer: event.pointerId, from: at };
   };
   const onPointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (dragFrom.current !== null) setDraft(stepBetween(dragFrom.current, pointOf(event)));
+    const current = drag.current;
+    if (current && current.pointer === event.pointerId) setDraft(stepBetween(current.from, pointOf(event)));
   };
-  const onPointerUp = (event: PointerEvent<HTMLCanvasElement>) => {
-    const from = dragFrom.current;
-    dragFrom.current = null;
+  const endDrag = (event: PointerEvent<HTMLCanvasElement>) => {
+    const current = drag.current;
+    if (!current || current.pointer !== event.pointerId) return;
+    drag.current = null;
     setDraft(null);
-    if (from === null) return;
-    const step = stepBetween(from, pointOf(event));
+    if (event.type !== 'pointerup') return;
+    const step = stepBetween(current.from, pointOf(event));
     if (step !== null) commit(step);
   };
 
@@ -319,11 +327,9 @@ function ScreenshotEditor({ entry }: { readonly entry: ScreenshotEntry }) {
               aria-label={screenshotAlt(entry)}
               onPointerDown={onPointerDown}
               onPointerMove={onPointerMove}
-              onPointerUp={onPointerUp}
-              onPointerCancel={() => {
-                dragFrom.current = null;
-                setDraft(null);
-              }}
+              onPointerUp={endDrag}
+              onPointerCancel={endDrag}
+              onLostPointerCapture={endDrag}
             />
           ) : (
             <p className="seo-empty-line">{preview.status === 'loading' ? 'Loading the screenshot…' : 'The image could not be shown.'}</p>

@@ -331,6 +331,19 @@ test('annotate-crop-and-save-a-copy', async () => {
     await page.mouse.up();
   };
 
+  // specs/screenshot.feature.md, Editing. A lost capture cancels the draft
+  // even if the same pointer releases over the canvas a moment later.
+  await page.mouse.move(box.x + box.width / 4, box.y + box.height / 4);
+  await page.mouse.down();
+  await canvas.evaluate((el) => {
+    el.addEventListener('pointermove', (event) => {
+      el.releasePointerCapture((event as PointerEvent).pointerId);
+    }, { once: true });
+  });
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 3 });
+  await page.mouse.up();
+  await expect(page.getByTestId('screenshot-editor-undo')).toBeDisabled();
+
   // An arrow, undone and redone, undone again.
   await page.getByTestId('screenshot-editor-tool-arrow').click();
   await dragOnCanvas([0.7, 0.7], [0.8, 0.8]);
