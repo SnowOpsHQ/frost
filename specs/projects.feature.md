@@ -779,3 +779,11 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   row at the minimum supported Page Sheet width, with the whole active
   tab in view. Wide sheets retain both columns and the existing focus rules.
   Narrowing while editing in the list keeps it expanded and focused.
+
+- **projects-create-and-add-pages** — Add tags and Edit tags have a
+  target at least 24 px tall on the page and search rows. The visible
+  action starts its accessible name. Saving tags returns focus to the
+  same row's Edit tags button, which stays reachable without a pointer.
+  A stacked page with a single line of capture and tag information fits
+  within 64 px at default text size. The tags action starts at or below
+  the bottom edge of the page and Remove buttons.

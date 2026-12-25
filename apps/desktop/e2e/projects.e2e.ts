@@ -138,6 +138,22 @@ test('projects-create-and-add-pages', async () => {
   await expect(pages().nth(0)).toHaveAttribute('data-url', alpha());
   await expect(pages().nth(1)).toHaveAttribute('data-url', beta());
   await expect(pages().first().getByTestId('projects-page-last')).toHaveText(PROJECT_OVERVIEW_TEXT.notYet);
+  const tags = pages().first().getByTestId('projects-page-tags-edit');
+  const box = (await tags.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(24);
+  expect((await pages().first().boundingBox())!.height).toBeLessThanOrEqual(64);
+  for (const action of ['open', 'remove']) {
+    const above = (await pages().first().getByTestId('projects-page-' + action).boundingBox())!;
+    expect(above.y + above.height).toBeLessThanOrEqual(box.y);
+  }
+  await tags.press('Enter');
+  await expect(page.getByTestId('projects-tags-input')).toBeFocused();
+  await page.getByTestId('projects-tags-input').fill('guide');
+  await page.getByTestId('projects-tags-input').press('Enter');
+  await expect(tags).toBeFocused();
+  await expect(tags).toHaveAccessibleName(/^Edit tags/);
+  await expect(pages().first().getByTestId('projects-tag')).toHaveText('guide');
+  expect((await tags.boundingBox())!.height).toBeGreaterThanOrEqual(24);
   // Not a web address: refused, nothing added.
   await page.getByTestId('projects-page-url').fill('javascript:alert(1)');
   await page.getByTestId('projects-page-add').click();

@@ -111,8 +111,6 @@ export function PermissionCard({ prompt, placement, card }: { readonly prompt: F
             <button
               type="button"
               data-testid={`permission-${decision}`}
-              aria-labelledby={`${id}${decision}`}
-              aria-describedby={`${id}${decision}-note`}
               // Never `disabled`: that would drop the focus on it.
               aria-disabled={decision === 'allow' && (answered || !armed)}
               onClick={(event) => {
@@ -121,10 +119,8 @@ export function PermissionCard({ prompt, placement, card }: { readonly prompt: F
                 if (allows(event)) send(decision);
               }}
             >
-              <span id={`${id}${decision}`}>{PERMISSION_PROMPT_LABELS[decision]}</span>
-              <span className="permission-note" id={`${id}${decision}-note`}>
-                {notes[decision]}
-              </span>
+              <span>{PERMISSION_PROMPT_LABELS[decision]}</span>
+              <span className="permission-note">{notes[decision]}</span>
             </button>
           </li>
         ))}

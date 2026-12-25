@@ -211,8 +211,13 @@
     grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
     align-items: center;
     gap: 0 var(--space-4);
-    padding-block: var(--space-2);
+    /* The tags button supplies the remaining padding in the second line. */
+    padding-block: var(--space-2) calc(var(--space-1) / 2);
     border-bottom: 1px solid var(--divider);
+  }
+
+  .project-overview-entry .projects-entry-open {
+    padding-block-end: var(--space-1);
   }
 
   .project-overview-table .project-overview-row > * {

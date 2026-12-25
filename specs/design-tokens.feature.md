@@ -583,7 +583,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   (`schema-optional-property-is-a-field`). A raised control's hover
   overlay skips a pressed one (`HOVER_OVERLAYS_SKIP_PRESSED`): the Inspector's Tree, Rendered and Served
   buttons are `.seo-action`s, and `--accent` on `--bg-hover` over the pressed `--accent-soft` was 3.78:1 in
-  dark. A nameless entity's "No name" is `--text-muted`, as "No anchor text". A pressed filter chip draws
+  dark. On the Inspector's selected row, use `--accent-hover` for the tag on
+  `--bg-selected` (4.5:1 minimum, `inspector-fits-the-narrowest-sheet`). A nameless entity's "No name" is `--text-muted`, as "No anchor text". A pressed filter chip draws
   a `--text-muted` edge on its transparent border (`PRESSED_EDGES`; its fill alone is 1.06:1 off an unpressed
   chip in light), 3:1 or more on its fill and on the card. Three rules of later panels faded a disabled
   chip by `opacity: 0.5` over the shared rule's `--text-faint` (SERP's snippet sources, Changes' shot

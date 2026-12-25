@@ -128,7 +128,9 @@ named test.
   wrapping, never cut, and "Not secure" (`PERMISSION_NOT_SECURE`) when it came over plain http; for an embedded
   requester "<host> (`PERMISSION_PROMPT_EMBEDDED_IN` <top-level host>)", not secure if either is; the full origins
   as its tooltip; then the three answers as a list of buttons, **Allow**, **Block**, **Not now**
-  (`PERMISSION_PROMPT_LABELS`), each with what it lasts. The card is a labelled `role="dialog"` (non-modal),
+  (`PERMISSION_PROMPT_LABELS`), each with what it lasts. Each button's accessible name includes its
+  visible decision followed by its duration or consequence, once, even when the first word is
+  enough to distinguish it (`prompt-names-requesting-origin-e2e`). The card is a labelled `role="dialog"` (non-modal),
   described by the whole sentence, "<host> wants to <`PERMISSION_PROMPT_ACTIONS`>", that never takes focus; Esc
   in it is "Not now". The chrome announces the same sentence once per request with how to reach it
   (`FLOATING_PROMPT_HINT`). A tab whose request isn't on screen shows a dot in the strip and says so to assistive

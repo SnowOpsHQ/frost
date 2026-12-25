@@ -88,10 +88,15 @@
   padding-bottom: var(--space-3);
 }
 
+/* Put the space up to the divider inside the last action's hit area. */
+.ai-card > .ai-checks:has(> .ai-check:last-child > .seo-link-button) {
+  padding-bottom: 0;
+}
+
 .ai-check .seo-link-button {
   min-height: var(--h-chip);
-  margin: 0 0 var(--space-2);
-  padding: 0;
+  margin: 0;
+  padding: var(--space-2) 0;
   border: 0;
   font: var(--text-small);
   text-align: start;

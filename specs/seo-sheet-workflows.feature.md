@@ -134,4 +134,6 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
   The filled present mark and dotted unknown mark remain distinct.
 - **ai-readiness-static-score-before-probes** — In Visibility, Review
   probe requests has at least 24 px in each dimension and remains a
-  preview. It focuses the explanation without making a request.
+  preview. It focuses the explanation without making a request. When
+  last in the checks, its target includes the space to the divider so the
+  summary below does not move to accommodate an extra gap.

@@ -439,6 +439,15 @@ test('inspector-fits-the-narrowest-sheet', async () => {
     await mode.selectOption({ label: 'Text' });
     await expect(query).toHaveAttribute('placeholder', 'Find text');
     await expect(query).toHaveAccessibleDescription(/Contact us/);
+    // specs/design-tokens.feature.md — readable on --bg-selected, in both themes.
+    const tag = row('1.1.6').locator('.inspector-row[data-selected="true"] > .inspector-tag');
+    expect(await tag.evaluate((el) => {
+      const { color } = getComputedStyle(el);
+      const ink = getComputedStyle(el).getPropertyValue('--accent-hover').trim();
+      const canvas = document.createElement('canvas').getContext('2d')!;
+      canvas.fillStyle = color;
+      return canvas.fillStyle === ink;
+    })).toBe(true);
     await expect(mark('1.1.6')).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId('inspector-pick')).toBeInViewport({ ratio: 1 });
   });

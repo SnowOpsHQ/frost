@@ -177,6 +177,8 @@ test('update-notice-in-seo-rail', async () => {
   const before = await pageCard.boundingBox();
   await checkAndSeeOffer();
   await expect(trigger()).toHaveAttribute('aria-expanded', 'true');
+  await expect(trigger()).toHaveAccessibleName(UPDATE_BAR_LABELS.trigger);
+  await expect(trigger()).toHaveAccessibleDescription(/frost .* is available/);
   await expect(pageCard).toBeVisible();
   expect(await pageCard.boundingBox()).toEqual(before);
   await notice().evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)).then(() => undefined));

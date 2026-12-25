@@ -1315,6 +1315,7 @@ const INK = '"Text on a soft status fill uses its -ink colour (≥ 4.5:1)"';
  */
 export const CONTRAST_PAIRS = [
   { fg: '--text', bg: '--accent-soft', over: '--bg-active', under: '--bg-surface', min: 4.5, why: 'selected Schema node notice on its row' },
+  { fg: '--accent-hover', bg: '--bg-selected', min: 4.5, why: 'selected tag in the Inspector tree' },
   { fg: '--text', bg: '--bg-selected', min: 4.5, why: 'selected control labels' },
   { fg: '--text-muted', bg: '--bg-selected', min: 4.5, why: 'expanded finding metadata' },
   { fg: '--warn', bg: '--bg-selected', min: 3, why: 'expanded warning' },

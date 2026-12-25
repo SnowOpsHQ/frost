@@ -84,7 +84,7 @@ export function UpdateNotice({ livePage, sheetOpen, openSheet }: {
       }}>
       {visible && (
         <button ref={trigger} type="button" className="tool update-trigger" data-testid="update-trigger"
-          data-compact={room === 'rail'} aria-label={view.text} title={view.text}
+          data-compact={room === 'rail'} aria-label={labels.trigger} title={view.text}
           aria-expanded={expanded} aria-controls={expanded ? 'update-notice' : undefined} onClick={toggle}>
           {view.kind === 'error' ? <AlertIcon /> : <SendIcon />}
           <span className="update-trigger-label">{labels.trigger}</span>

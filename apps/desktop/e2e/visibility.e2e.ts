@@ -352,6 +352,8 @@ test('ai-readiness-static-score-before-probes', async () => {
   const review = chrome.getByTestId('review-probes');
   const size = (await review.boundingBox())!;
   expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(24);
+  const list = (await chrome.getByTestId('ai-checks').boundingBox())!;
+  expect(Math.abs(list.y + list.height - size.y - size.height)).toBeLessThan(1);
   await review.click();
   await expect(chrome.getByTestId('visibility-disclosure')).toBeFocused();
   await expect(chrome.getByTestId('visibility-run')).toBeEnabled();

@@ -654,6 +654,11 @@
   box-shadow: var(--focus-ring);
 }
 
+.projects-entry-tags .projects-link-button {
+  min-height: 24px;
+  padding-block: var(--space-1);
+}
+
 .projects-entry-tags {
   display: flex;
   flex-wrap: wrap;
