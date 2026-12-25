@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import type { Finding } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
-import { CHECKS_VISIBILITY_NOTICE, CHECKS_WAIT_FOR_AUDIT, LINK_STATUS_KINDS, LINK_STATUS_LABELS, type CheckRunStatus, type LinkCheckResult, type LinkRunState } from '@app/specs/seo-checks.spec';
+import { CHECKS_VISIBILITY_NOTICE, CHECKS_WAIT_FOR_AUDIT, LINK_STATUS_KINDS, LINK_STATUS_LABELS, type CheckRunStatus, type LinkStatusKind, type LinkRunState } from '@app/specs/seo-checks.spec';
 import { pageRefOf, type PageStart } from '@app/specs/page-ref.spec';
 import { checksPaletteSources } from '../../checks-palette';
 import type { Tone } from '../../indexability-view';
-import { knownChecks, linkKindCounts, linkRunSaid, linkRunSummary, linkStatusText, linkTone, LOADING, LOADING_LINK_CHECK, noBrokenNote } from '../../checks-view';
+import { knownChecks, linkKindCounts, linkRunSaid, linkRunSummary, linkTone, LOADING, LOADING_LINK_CHECK, noBrokenNote } from '../../checks-view';
 import { checksActions } from '../../hooks/useChecks';
 import { useSaid } from '../../hooks/usePanelParts';
 import { LinksIcon, StopIcon } from '../../icons';
@@ -58,12 +58,12 @@ export function CheckButton({ running, audited, start, stop, icon, label, testId
 const MARKS: Readonly<Record<Tone, StatusMarkStatus>> = { ok: 'pass', warn: 'warning', error: 'error', muted: 'unchecked' };
 
 /** What is known about a link's destination: "Not checked" until a check answered for it. `run`: the check's status, `null` until main has answered. `cut`: only the start of its address was kept, and the check asked for that. */
-export function LinkDestination({ result, run, cut }: { readonly result: LinkCheckResult | undefined; readonly run: CheckRunStatus | null; readonly cut: boolean }) {
-  const tone = result && !cut ? linkTone(result.kind) : 'muted';
+export function LinkDestination({ kind, text, run, cut }: { readonly kind: LinkStatusKind | undefined; readonly text: string | undefined; readonly run: CheckRunStatus | null; readonly cut: boolean }) {
+  const tone = kind && !cut ? linkTone(kind) : 'muted';
   return (
-    <span className="links-status" data-testid="seo-link-status" data-status={result?.kind ?? (run === null ? 'loading' : run === 'running' ? 'pending' : 'unchecked')} data-tone={tone}>
+    <span className="links-status" data-testid="seo-link-status" data-status={kind ?? (run === null ? 'loading' : run === 'running' ? 'pending' : 'unchecked')} data-tone={tone}>
       <StatusMark status={MARKS[tone]} />
-      <span>{result ? `${linkStatusText(result)}${cut ? ', for a cut address' : ''}` : run === null ? LOADING : run === 'running' ? 'Checking…' : 'Not checked'}</span>
+      <span>{text ? `${text}${cut ? ', for a cut address' : ''}` : run === null ? LOADING : run === 'running' ? 'Checking…' : 'Not checked'}</span>
     </span>
   );
 }

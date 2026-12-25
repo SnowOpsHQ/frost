@@ -95,6 +95,14 @@ as a correctness test.
   without parsing their URLs again. A query that drops rows must still
   update groups, counts, clipboard contents and focus correctly.
 
+- **Scenario: link-progress-keeps-settled-rows** (renderer
+  `table-performance.test.ts`) — Main sends a fresh snapshot as link
+  checks settle. A later answer for a different destination must not
+  reparse an unchanged link's address or redraw its settled row. Apply
+  results by destination, including for multiple anchors on the same
+  URL. An updated status, reason or redirect must reach the row and
+  its open details. A new check clears obsolete answers.
+
 ### Rankings in Projects
 
 - **rankings-scroll-leaves-columns-alone** — With ten competitors on

@@ -5,7 +5,7 @@ import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { LINK_REL_FILTERS, LINK_REL_FLAGS, LINK_TYPE_FILTERS, type LinkRelFilter, type LinkTypeFilter } from '@app/specs/seo-sidebar.spec';
 import { CopyIcon, SearchIcon } from '../../icons';
 import { actions } from '../../ipc';
-import { destinationsUnchecked, linkGroups, linkMarkup, relCount, linkPath } from '../../links-view';
+import { destinationsUnchecked, linkGroups, linkMarkup, relCount, linkPath, linkTargets } from '../../links-view';
 import { formatCount, linkQuery, rowIds } from '../../seo-view';
 import { readScope, sectionAnswer } from '../../sheet-view';
 import { Chip, ChipGroup } from '../Chips';
@@ -14,9 +14,9 @@ import { auditRef, CutNote, Flash, HighlightToggle, IssueList, UrlActions, useFl
 import { PageText } from './parts';
 import { KeptDetails, SheetCard, SheetSection, useKept } from './SheetSection';
 // Phase 2.5 Task 7 (`seo-checks.feature.md`): the link check, its row status and "Broken only".
-import type { CheckRunStatus, LinkCheckResult } from '@app/specs/seo-checks.spec';
+import type { CheckRunStatus, LinkStatusKind } from '@app/specs/seo-checks.spec';
 import { CHECKS_RULE_SPECS } from '@app/specs/seo-checks.spec';
-import { checksFor, earlierFindings, linkResultIndex, LOADING_LINK_CHECK, noBrokenShown } from '../../checks-view';
+import { checksFor, earlierFindings, linkResultIndex, linkStatusText, LOADING_LINK_CHECK, noBrokenShown } from '../../checks-view';
 import { useChecks } from '../../hooks/useChecks';
 import { useFocusFallback, useSaid } from '../../hooks/usePanelParts';
 import { LinkChecks, LinkDestination } from './LinkChecks';
@@ -41,7 +41,9 @@ const LinkRow = memo(function LinkRow({
   onToggle,
   tabId,
   flash,
-  result,
+  kind,
+  statusText,
+  finalUrl,
   run,
   id,
   onOpened,
@@ -49,7 +51,9 @@ const LinkRow = memo(function LinkRow({
   /** What it is known by (`rowIds`): the same link's in a later audit. */
   readonly id: string;
   readonly onOpened: (row: SetExpanded) => void;
-  readonly result: LinkCheckResult | undefined;
+  readonly kind: LinkStatusKind | undefined;
+  readonly statusText: string | undefined;
+  readonly finalUrl: string | null;
   readonly run: CheckRunStatus | null;
   readonly link: PageLink;
   readonly audit: SeoAudit;
@@ -71,7 +75,7 @@ const LinkRow = memo(function LinkRow({
   const cut = link.hrefTruncated === true;
   return (
     <>
-      <tr className="links-row" data-testid="seo-link-row" data-kind={link.kind} data-rel={labels.join(' ')} data-open={open} data-status={result?.kind ?? ''}>
+      <tr className="links-row" data-testid="seo-link-row" data-kind={link.kind} data-rel={labels.join(' ')} data-open={open} data-status={kind ?? ''}>
         <td>
           <button type="button" className="links-open" aria-expanded={open} onClick={() => onToggle(open ? null : setOpen)}>
             {link.text === '' ? <span className="seo-missing links-text">{link.textTruncated ? 'No anchor text read' : 'No anchor text'}</span> : <PageText value={link.text} className="links-text" testId="seo-link-text" />}
@@ -95,7 +99,7 @@ const LinkRow = memo(function LinkRow({
           </span>
         </td>
         <td>
-          <LinkDestination result={result} run={run} cut={cut} />
+          <LinkDestination kind={kind} text={statusText} run={run} cut={cut} />
         </td>
       </tr>
       {open ? (
@@ -109,11 +113,11 @@ const LinkRow = memo(function LinkRow({
               </bdi>
             )}
             <UrlActions tabId={tabId} audit={audit} url={link.href} icons cut={cut} flash={flash} />
-            {result?.finalUrl && result.finalUrl !== link.href ? (
+            {finalUrl && finalUrl !== link.href ? (
               <p className="links-ended">
                 Ends at{' '}
                 <bdi className="seo-mono" dir="auto">
-                  {result.finalUrl}
+                  {finalUrl}
                 </bdi>
               </p>
             ) : null}
@@ -182,14 +186,15 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
     return matches.length === list.length ? list : matches;
   }, [list, type, rel, filter.query]);
   const reading = auditCoverage(audit).inputs.links;
-  const unchecked = useMemo(() => destinationsUnchecked(list, page.links.total, reading.read === 'part'), [list, page.links.total, reading.read]);
+  const targets = useMemo(() => linkTargets(list), [list]);
+  const unchecked = useMemo(() => destinationsUnchecked(list, page.links.total, reading.read === 'part', targets), [list, page.links.total, reading.read, targets]);
   const findings = audit.findings.filter((finding) => finding.category === 'links');
   const markup = findings.filter((finding) => !DESTINATION_RULES.has(finding.ruleId));
   const destinations = findings.filter((finding) => DESTINATION_RULES.has(finding.ruleId));
   const checks = checksFor(useChecks(tab.id), tab.id);
   const linkRun = checks?.links ?? null;
   const earlier = earlierFindings(audit.checkRuns, checks);
-  const resultOf = useMemo(() => linkResultIndex(linkRun ?? undefined), [linkRun]);
+  const resultOf = useMemo(() => linkResultIndex(linkRun ?? undefined, targets), [linkRun, targets]);
   const [asked, setBrokenOnly] = useKept('links-broken', false);
   // Another page's run is idle: its filter goes with it.
   const brokenOnly = asked && linkRun?.status !== 'idle';
@@ -323,9 +328,27 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
                     <PageText value={group.title} />
                   </th>
                 </tr>
-                {group.links.map((link) => (
-                  <LinkRow key={ids.get(link)} id={ids.get(link)!} onOpened={opened} link={link} audit={audit} onToggle={setOpenRow} tabId={tab.id} flash={flash} result={resultOf(link)} run={linkRun?.status ?? null} />
-                ))}
+                {group.links.map((link) => {
+                  // Each watch answer is a fresh snapshot. Only pass the values this row displays.
+                  const result = resultOf(link);
+                  const id = ids.get(link)!;
+                  return (
+                    <LinkRow
+                      key={id}
+                      id={id}
+                      onOpened={opened}
+                      link={link}
+                      audit={audit}
+                      onToggle={setOpenRow}
+                      tabId={tab.id}
+                      flash={flash}
+                      kind={result?.kind}
+                      statusText={result && linkStatusText(result)}
+                      finalUrl={result?.finalUrl ?? null}
+                      run={result ? null : linkRun?.status ?? null}
+                    />
+                  );
+                })}
               </tbody>
             ))}
           </table>

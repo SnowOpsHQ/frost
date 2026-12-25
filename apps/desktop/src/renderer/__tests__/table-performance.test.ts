@@ -5,7 +5,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import { linkTargetKey, runAudit } from '@app/seo-core';
-import { IDLE_LINK_RUN } from '@app/specs/seo-checks.spec';
+import { IDLE_LINK_RUN, type LinkCheckResult } from '@app/specs/seo-checks.spec';
 import { cleanSnapshot } from '../../../../../packages/seo-core/src/__tests__/fixtures';
 import type { TabState } from '@app/specs/browser.spec';
 import { Links } from '../components/seo/Links';
@@ -35,6 +35,43 @@ test('independent-table-rows', async () => {
     await act(() => rootElement.querySelector<HTMLButtonElement>('[data-type="internal"]')!.click());
     expect(rootElement.querySelector('.links-open')?.ariaExpanded).toBe('false');
   } finally {
+    await act(() => root.unmount());
+  }
+});
+
+// specs/desktop-performance.feature.md
+test('link-progress-keeps-settled-rows', async () => {
+  const base = cleanSnapshot();
+  const first = 'https://example.com/first';
+  const last = 'https://example.com/last';
+  const audit = runAudit({ ...base, links: [first, last, last + '#second'].map((href) => ({ ...base.links[0]!, href })) });
+  const read = vi.fn(() => last);
+  Object.defineProperty(audit.page.linkList[1]!, 'href', { get: read });
+  const element = document.createElement('div');
+  const root = createRoot(element);
+  const ok = (url: string): LinkCheckResult => ({ url, kind: 'ok', status: 200, finalUrl: null, method: 'HEAD', reason: null, redirects: 0, cached: false });
+  const update = async (results: LinkCheckResult[]) => {
+    checks.state = { tabId: 1, links: { ...IDLE_LINK_RUN, status: results.length === 2 ? 'done' : 'running', total: 2, settled: results.length, results } };
+    await act(() => root.render(createElement(Links, { audit, audited: true, tab })));
+  };
+  const labels = () => Array.from(element.querySelectorAll('[data-testid="seo-link-status"]'), (node) => node.textContent);
+  try {
+    await update([ok(last)]);
+    expect(labels()).toEqual(['Checking…', '200', '200']);
+    read.mockClear();
+    await update([ok(first), ok(last)]);
+    expect(labels()).toEqual(['200', '200', '200']);
+    expect(read).not.toHaveBeenCalled();
+    await act(() => element.querySelectorAll<HTMLButtonElement>('.links-open')[1]!.click());
+    await update([ok(first), { ...ok(last), kind: 'redirect', redirects: 1, finalUrl: first }]);
+    expect(element.querySelector('.links-ended')?.textContent).toContain(first);
+    await update([ok(first), { ...ok(last), kind: 'skipped', status: null, method: null, reason: 'private' }]);
+    expect(labels()[1]).toContain('Private address');
+    expect(element.querySelector('.links-ended')).toBeNull();
+    await update([]);
+    expect(labels()).toEqual(['Checking…', 'Checking…', 'Checking…']);
+  } finally {
+    checks.state = null;
     await act(() => root.unmount());
   }
 });
