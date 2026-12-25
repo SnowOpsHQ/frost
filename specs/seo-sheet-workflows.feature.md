@@ -149,6 +149,9 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
   JavaScript when unavailable. No ellipsis or horizontal scrolling.
   Escape from the row or Back to score returns to the exact entry point
   with the score in view. It does not navigate or reopen a finding.
+  The same 19 targets are present before and after an audit refresh.
+  Completing the Accessibility check changes its state, keeping the
+  original mark as the destination for Back to score.
 - **serp-intent-model-missing** — Query intent in Visibility has a short
   readable input hint on a narrow SEO Sheet. The query field and Classify
   button remain usable together, even with no model enabled. Expanding the

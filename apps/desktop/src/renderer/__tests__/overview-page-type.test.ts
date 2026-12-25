@@ -264,6 +264,22 @@ describe('Overview says what was not checked', () => {
     expect(await clear(audit({ javascript: { status: 'ready', verdict: null, verdictWhole: false, partial: true } }), DONE)).toBe('No errors or warnings.');
   });
 
+  // specs/seo-sheet-workflows.feature.md — overview-checks-round-trip
+  test('overview-checks-round-trip after Accessibility completes', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const mark = () => one('.result-pick[data-id="accessibility"]')!;
+    await clear(audit());
+    expect(all('.result-pick')).toHaveLength(19);
+    expect(mark().querySelector('.result-mark')!.getAttribute('data-status')).toBe('unchecked');
+    await act(async () => mark().click());
+    expect(document.activeElement).toBe(one('.seo-category[data-category="accessibility"]'));
+    await clear(audit(), DONE);
+    expect(all('.result-pick')).toHaveLength(19);
+    expect(mark().querySelector('.result-mark')!.getAttribute('data-status')).toBe('pass');
+    await act(async () => one('[data-testid="seo-categories"] + button')!.click());
+    expect(document.activeElement).toBe(mark());
+  });
+
   test('preview-does-not-call-an-unread-tag-missing', async () => {
     const text = () => one('[data-testid="seo-preview"]')!.textContent;
     const value = audit();
