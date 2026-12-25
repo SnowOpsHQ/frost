@@ -1,5 +1,5 @@
 import type { OnBeforeRedirectListenerDetails, OnCompletedListenerDetails, OnErrorOccurredListenerDetails, OnResponseStartedListenerDetails, OnSendHeadersListenerDetails } from 'electron';
-import { hostOf, isThirdParty } from '@app/seo-core';
+import { isThirdParty } from '@app/seo-core';
 import {
   CRAWLABLE_TYPES,
   MASKED_VALUE,
@@ -8,6 +8,7 @@ import {
   REDIRECT_KEY_HEADERS,
   REQUEST_HEADER_ALLOWLIST,
   RESPONSE_HEADER_KEEP,
+  ROBOTS_VERDICT_BATCH,
   SECRET_HEADERS,
   type NetworkEntry,
   type NetworkHeadersAnswer,
@@ -104,15 +105,17 @@ export function networkTypeOf(resourceType: unknown): NetworkResourceType {
   return typeof resourceType === 'string' && Object.hasOwn(NETWORK_TYPE_OF, resourceType) ? NETWORK_TYPE_OF[resourceType]! : 'other';
 }
 
-/** Whether `a` and `b` are `http(s)` URLs of one origin. */
-function sameOrigin(a: string, b: string): boolean {
+function parseUrl(value: string): URL | null {
   try {
-    const x = new URL(a);
-    const y = new URL(b);
-    return (x.protocol === 'http:' || x.protocol === 'https:') && x.origin === y.origin;
+    return new URL(value);
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Whether the request is an HTTP(S) URL of the page's origin. */
+function sameOrigin(request: URL | null, page: URL | null): boolean {
+  return (request?.protocol === 'http:' || request?.protocol === 'https:') && request.origin === page?.origin;
 }
 
 /** `url` without its `#fragment`. */
@@ -224,7 +227,7 @@ export interface NetworkLog extends Required<Pick<RequestObserver, 'sent' | 'red
   headers(contentsId: number, key: number): NetworkHeadersAnswer;
   /** The tab's whole log with headers, for the network export; `null` for a tab never recorded. */
   exportSnapshot(contentsId: number): NetworkExportSnapshot | null;
-  /** The current document's requests still waiting for a robots.txt verdict (crawlable, the page's origin). */
+  /** One batch of the current document's requests awaiting a verdict (crawlable, the page's origin). */
   robotsPending(contentsId: number): { readonly key: number; readonly url: string }[];
   /** Records robots.txt verdicts by entry key. */
   setRobots(contentsId: number, verdicts: ReadonlyMap<number, 'allowed' | 'blocked' | 'unknown'>): void;
@@ -477,9 +480,22 @@ export function createNetworkLog(options: NetworkLogOptions = {}): NetworkLog {
     while (tab.mainFrame.size > MAX_MAIN_FRAME_RESPONSES) tab.mainFrame.delete(tab.mainFrame.keys().next().value!);
   };
 
-  const row = (tab: TabLog, e: Entry): NetworkEntry => {
-    const page = tab.pageUrls.get(e.document) ?? tab.pageUrls.get(tab.document) ?? '';
-    const checked = CRAWLABLE.has(e.type) && sameOrigin(e.url, page);
+  // A read can contain several preserved documents. Share each page URL only
+  // within this read, without adding any retained URLs to the recorder's budgets.
+  const pageReader = (tab: TabLog) => {
+    const parsed = new Map<number, URL | null>();
+    return (document: number) => {
+      const page = parsed.get(document);
+      if (page !== undefined) return page;
+      const next = parseUrl(tab.pageUrls.get(document) ?? tab.pageUrls.get(tab.document) ?? '');
+      parsed.set(document, next);
+      return next;
+    };
+  };
+
+  const row = (e: Entry, page: URL | null): NetworkEntry => {
+    const request = parseUrl(e.url);
+    const checked = CRAWLABLE.has(e.type) && sameOrigin(request, page);
     return {
       key: e.key,
       rev: e.rev,
@@ -496,7 +512,7 @@ export function createNetworkLog(options: NetworkLogOptions = {}): NetworkLog {
       startedAt: e.startedAt,
       durationMs: e.endedAt === null ? null : e.endedAt - e.startedAt,
       fromCache: e.fromCache,
-      thirdParty: isThirdParty(hostOf(e.url), hostOf(page)),
+      thirdParty: isThirdParty(request?.host ?? '', page?.host ?? ''),
       robots: checked ? (e.robots ?? 'pending') : 'not-checked',
       requestHeaderCount: e.requestHeaders.length,
       responseHeaderCount: e.responseHeaders.length,
@@ -644,12 +660,13 @@ export function createNetworkLog(options: NetworkLogOptions = {}): NetworkLog {
       const page = whole ? changedRows : changedRows.slice(0, L.maxRowsPerAnswer);
       const more = page.length < changedRows.length;
       const cursor = more ? page.at(-1)!.rev : rev;
+      const pageOf = pageReader(tab);
       return {
         pageUrl: tab.pageUrls.get(tab.document) ?? '',
         rev: cursor,
         full: whole,
         more,
-        entries: page.map((e) => row(tab, e)),
+        entries: page.map((e) => row(e, pageOf(e.document))),
         removed: whole ? [] : tab.removals.filter((r) => r.rev > since && r.rev <= cursor).map((r) => r.key),
         dropped: tab.dropped,
         notKept: tab.notKept,
@@ -675,6 +692,7 @@ export function createNetworkLog(options: NetworkLogOptions = {}): NetworkLog {
     exportSnapshot(contentsId) {
       const tab = tabs.get(contentsId);
       if (!tab) return null;
+      const pageOf = pageReader(tab);
       const documents = [...new Set(tab.entries.map((e) => e.document))].sort((a, b) => a - b);
       return {
         pageUrl: tab.pageUrls.get(tab.document) ?? '',
@@ -684,7 +702,7 @@ export function createNetworkLog(options: NetworkLogOptions = {}): NetworkLog {
         }),
         entries: [...tab.entries]
           .sort((a, b) => a.key - b.key)
-          .map((e) => ({ ...row(tab, e), requestHeaders: e.requestHeaders.map((h) => ({ ...h })), responseHeaders: e.responseHeaders.map((h) => ({ ...h })) })),
+          .map((e) => ({ ...row(e, pageOf(e.document)), requestHeaders: e.requestHeaders.map((h) => ({ ...h })), responseHeaders: e.responseHeaders.map((h) => ({ ...h })) })),
         dropped: tab.dropped,
         notKept: tab.notKept,
         overBudget: { entries: tab.overEntries, bytes: tab.overBytes },
@@ -694,8 +712,16 @@ export function createNetworkLog(options: NetworkLogOptions = {}): NetworkLog {
     robotsPending(contentsId) {
       const tab = tabs.get(contentsId);
       if (!tab) return [];
-      const page = tab.pageUrls.get(tab.document) ?? '';
-      return tab.entries.filter((e) => e.document === tab.document && e.robots === null && CRAWLABLE.has(e.type) && sameOrigin(e.url, page)).map((e) => ({ key: e.key, url: e.url }));
+      const page = parseUrl(tab.pageUrls.get(tab.document) ?? '');
+      if (!page) return [];
+      const pending: { key: number; url: string }[] = [];
+      for (const e of tab.entries) {
+        if (e.document !== tab.document || e.robots !== null || !CRAWLABLE.has(e.type)) continue;
+        if (!sameOrigin(parseUrl(e.url), page)) continue;
+        pending.push({ key: e.key, url: e.url });
+        if (pending.length === ROBOTS_VERDICT_BATCH) break;
+      }
+      return pending;
     },
 
     setRobots(contentsId, verdicts) {

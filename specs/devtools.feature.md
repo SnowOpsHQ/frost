@@ -529,3 +529,10 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   and previous documents kept by Preserve log. Do not build a filtered
   list for each row discarded. Incremental removals stay oldest first,
   and the byte budget and count agree with the retained requests.
+- **network-batches-parse-only-what-they-need** — Reading a snapshot
+  parses each returned URL once and shares the parsed page URL within
+  that response. Preserve log still uses each request's own document.
+  Third-party remains a domain comparison, while a robots.txt verdict
+  requires an exact HTTP(S) origin. The worker queue stops at the first
+  `ROBOTS_VERDICT_BATCH` eligible entries, continuing on subsequent
+  reads. No extra URL objects are retained between reads.
