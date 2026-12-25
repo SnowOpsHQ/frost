@@ -61,7 +61,7 @@ const tab = (id: number, over: Partial<TabState> = {}): TabState => ({ id, url: 
 const stateOf = (tabs: TabState[], floating: BrowserState['floating']) => ({ tabs, activeTabId: 1, focusAddressBarSeq: 0, floating }) as unknown as BrowserState;
 
 test('stop-after-the-address-bar-enters-the-view', async () => {
-  const agent = { state: null, open: false, setOpen: () => undefined, show: () => undefined, focusAfter: { current: null }, toggleRef: { current: null } };
+  const agent = { state: null, open: false, folded: false, setOpen: () => undefined, show: () => undefined, focusAfter: { current: null }, toggleRef: { current: null } };
   const row = (floating: BrowserState['floating']) => render(createElement(ChromeRow, { state: stateOf([tab(1)], floating), tab: undefined, sidebarOpen: false, onToggleSidebar: () => undefined, onOpenOverview: () => undefined, agent }));
   const stop = () => host.querySelector<HTMLElement>('[data-testid="floating-stop"]');
   await row(null);

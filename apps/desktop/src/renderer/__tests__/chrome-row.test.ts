@@ -43,7 +43,7 @@ const stateOf = (tabs: number) => ({ tabs: Array.from({ length: tabs }, (_, i) =
 
 const openOverview = vi.fn();
 function renderRow(tabs: number, active?: TabState): HTMLElement {
-  const agent = { state: null, open: false, setOpen: () => undefined, show: () => undefined, focusAfter: { current: null }, toggleRef: { current: null } };
+  const agent = { state: null, open: false, folded: false, setOpen: () => undefined, show: () => undefined, focusAfter: { current: null }, toggleRef: { current: null } };
   act(() => root.render(createElement(ChromeRow, { state: stateOf(tabs), tab: active, sidebarOpen: false, onToggleSidebar: () => undefined, onOpenOverview: openOverview, agent })));
   return host.querySelector<HTMLElement>('[data-testid="chrome-row"]')!;
 }
@@ -174,10 +174,10 @@ test('page-header-dom-order', () => {
 
 // specs/workspace-feedback.feature.md — cold-start-docks and workspace-entry-points
 test('cold-start-docks ignores an old open SEO Sheet and still toggles', async () => {
-  const { useSidebarOpen } = await import('../hooks/useSidebarOpen');
+  const { useWorkspaceDocks } = await import('../hooks/useWorkspaceDocks');
   window.localStorage.setItem('frost.seo-sidebar.open', '1');
   function Shell() {
-    const [open, , toggle] = useSidebarOpen(0, false);
+    const { sidebarOpen: open, toggleSidebar: toggle } = useWorkspaceDocks(0);
     return createElement('button', { onClick: toggle }, String(open));
   }
   act(() => root.render(createElement(Shell)));

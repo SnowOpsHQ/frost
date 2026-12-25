@@ -28,13 +28,15 @@ const seam = vi.hoisted(() => ({ trusted: false }));
 vi.mock('../trusted-event', () => ({ isTrustedEvent: () => seam.trusted }));
 const { AgentPanel } = await import('../components/agent/AgentPanel');
 const { AgentToggle } = await import('../components/agent/AgentToggle');
+const { useWorkspaceDocks } = await import('../hooks/useWorkspaceDocks');
 const { useAgentPanel } = await import('../components/agent/useAgentPanel');
 const { requestAgentPanel } = await import('../agent-palette');
 
 /** What `App.tsx` does: one `useAgentPanel` for the chrome row's toggle and the panel. */
 function Harness() {
-  const agent = useAgentPanel();
-  return createElement(Fragment, null, createElement(AgentToggle, { agent }), createElement(AgentPanel, { tab: undefined, tabs: [], agent }));
+  const { agentDock, setSidebarOpen } = useWorkspaceDocks(undefined);
+  const agent = useAgentPanel(agentDock);
+  return createElement(Fragment, null, createElement('button', { 'data-testid': 'seo-open', onClick: () => setSidebarOpen(true) }), createElement(AgentToggle, { agent }), createElement(AgentPanel, { tab: undefined, tabs: [], agent }));
 }
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -818,4 +820,28 @@ test('agent-focus-held-for-one-place', async () => {
   });
   await settle();
   expect(document.activeElement).toBe(markdown);
+});
+
+// specs/workspace-layout.feature.md
+test('narrow-docks-preserve-work shows new approvals over a folded Agent Panel', () => {
+  vi.stubGlobal('innerWidth', 664);
+  try {
+    show(makeState());
+    click('agent-toggle');
+    click('seo-open');
+    expect(byTestId('agent-panel')!.hidden).toBe(true);
+    act(() => requestAgentPanel({ kind: 'settings' }));
+    expect(byTestId('agent-panel')!.hidden).toBe(false);
+    expect(document.activeElement).toBe(byTestId('agent-settings-toggle'));
+    click('seo-open');
+    expect(byTestId('agent-panel')!.hidden).toBe(true);
+    byTestId('seo-open')!.focus();
+    show(makeState({ running: true, approval: { request: approval(), queued: 0 } }));
+    expect(byTestId('agent-panel')!.hidden).toBe(false);
+    expect(byTestId('agent-approval')).not.toBeNull();
+    expect(allowOnce().disabled).toBe(true);
+    expect(document.activeElement).toBe(byTestId('seo-open'));
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

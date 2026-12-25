@@ -57,12 +57,12 @@ function escapeIsUsed(event: KeyboardEvent<HTMLElement>): boolean {
 }
 
 export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { readonly tab: TabState | undefined; /** Where main has the floating view, over the window. */ readonly floatingAt?: FloatingRect | null; readonly tabs: readonly TabState[]; readonly agent: AgentPanelControl; /** The SEO Sheet's audit of `tab`, for the empty chat. */ readonly audit?: SeoAuditResponse | null }) {
-  const { state, open, setOpen, show, focusAfter, toggleRef: toggle } = agent;
+  const { state, open, folded, setOpen, show, focusAfter, toggleRef: toggle } = agent;
   const [view, setView] = useState<AgentView>('chat');
   const aside = useRef<HTMLElement>(null);
   const present = useExitPresence(open, aside);
-  usePaneLayout('agent', present, aside);
-  useHeldFocus(aside, present);
+  usePaneLayout('agent', present && !folded, aside);
+  useHeldFocus(aside, present && !folded);
   /** Whether focus has moved since Enter or Space went down. */
   const moved = useRef(true);
   /** The waiting request's Deny. */
@@ -96,10 +96,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
         // The palette restores no focus for these (`focus: 'handler'`): the panel takes it.
         setRequestSeq((seq) => seq + 1);
         if (request.kind === 'toggle') {
-          setOpen((was) => {
-            focusAfter.current = was ? 'toggle' : 'input';
-            return !was;
-          });
+          show(!open);
           setView('chat');
         } else if (request.kind === 'settings') {
           focusAfter.current = 'settings';
@@ -121,7 +118,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
           void agentActions.newChat();
         }
       }),
-    [setOpen, focusAfter],
+    [open, show, setOpen, focusAfter],
   );
 
   // Focus follows an explicit open or collapse (never a state update); the composer may only be
@@ -148,7 +145,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
   }, [open, view, loaded, requestSeq, focusAfter, toggle]);
 
   // Collapsed, it takes no room in the row: no rail, no gap (the page column takes the width).
-  if (!present) return null;
+  if (!present && !folded) return null;
 
   const active = state?.active ?? null;
   const covered = tab?.fullscreen != null;
@@ -164,7 +161,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
   // The new chat works on the active tab, so the active page's audit is about it; an empty chat on another tab gets none.
   const chatAudit = audit?.status === 'ready' && (active === null || active.tabId === null || active.tabId === tab?.id) ? audit.audit : null;
   return (
-    <aside ref={aside} inert={!open} data-exiting={!open ? true : undefined} className="agent" data-testid="agent-panel" data-open="true" data-view={view} aria-label={AGENT_PANEL_TITLE}
+    <aside ref={aside} hidden={folded} inert={!open} data-exiting={!open && !folded ? true : undefined} className="agent" data-testid="agent-panel" data-open={open} data-view={view} aria-label={AGENT_PANEL_TITLE}
       // The request's card is in every view: an Escape nothing in the panel used denies it from anywhere in it.
       onFocus={() => void (moved.current = true)}
       // A key held down presses nothing it brought focus to, nor what took its button's place (the answers have their own rule).

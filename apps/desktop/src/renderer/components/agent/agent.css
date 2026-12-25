@@ -19,6 +19,10 @@
   font: var(--text-body);
 }
 
+.agent[hidden] {
+  display: none;
+}
+
 /* Phase 11 Task 10: the open panel's separator, in the gap past its left edge next to the page
    (`.pane-separator` in styles.css draws it). */
 .agent-separator {
