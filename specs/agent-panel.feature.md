@@ -445,6 +445,13 @@ to one named test.
   and a picked skill's other-tab line together with Run, can each be read whole. Refused with Run in view and in focus,
   the refusal comes into view by itself, and the focus stays on Run (`agent-refusal-comes-into-view`). While a request waits the refusal
   gives way to it (two lines of the request, Deny in view) and is back once it is answered.
+- **Scenario: agent-and-tall-drawer** — at 664×540 with the SEO Devtools Drawer at its
+  tallest, a short reply remains visible above the Agent Composer. The message field,
+  the Chats View search field and chat choices are reachable without resizing. Keep
+  room for the thread and let a long composer scroll. In a short Chats View the
+  retention note scrolls with the list so it cannot cover the search field. Keep the full
+  search hint beside the Active and Archived filters. An Approval Card keeps its own
+  space and arming rules. Collapsing the panel restores the drawer's previous height.
 - **Scenario: agent-approval-needs-room-to-read** — the drawer as tall as it goes, at 1280×680 and 664×560: the message
   box gives way, at least 56px to read in, every line of the address readable. In a window too low even so: the
   reason and Deny in view and no Allow; made taller, the whole delay.

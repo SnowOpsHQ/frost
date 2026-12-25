@@ -394,8 +394,11 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
 - **Scenario: drawer-leaves-room-for-a-sheet** — opening a Page-Column Sheet temporarily
   reserves `DEVTOOLS_HEIGHT.sheetMinVisible` for the Page Sheet, subject to the drawer's
   minimum. Count both the workspace gap and the drawer's two 1px borders outside the strut.
-  The Command Palette, Page Card and Custom Render
-  Field continue to use the normal page minimum.
+  Without a sheet, an open Agent Panel uses `agentMinVisible`. With neither, the Command
+  Palette, Page Card and Custom Render Field continue to use the normal page minimum.
+- **Scenario: drawer-leaves-room-for-the-agent** — the sheet takes priority, then the
+  visible Agent Panel. Folding or closing the panel restores the ordinary limit. Opening
+  or closing a dock does not change the saved preference.
 - **Scenario: drawer-and-sheet-restore-height** — even at 664×540, opening History or Help
   alongside a tall drawer leaves room for actual results. The resize separator announces
   the smaller maximum. Leaving a sheet restores the user's height. An attempt to resize

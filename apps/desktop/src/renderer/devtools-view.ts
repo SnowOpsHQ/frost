@@ -51,12 +51,12 @@ export function tabFromStorage(value: string | null): DevtoolsTabId {
  * The column the drawer and the page share: its parent's (the workspace stack's) height less the
  * gap the drawer's sheet stands under the workspace row (specs/workspace-layout.spec.ts,
  * `WORKSPACE_GAP`, or `gap`: the tight one in a narrow workspace); 0 before layout. A
- * Page-Column Sheet reserves some of that space above the ordinary minimum for its controls.
+ * Page-Column Sheet or Agent Panel needs room for both controls and content.
  */
-export function drawerColumn(parentHeight: number, gap: number = WORKSPACE_GAP.px, sheetOpen = false): number {
-  // CSS caps the normal drawer including its border. For a sheet our shorter strut
+export function drawerColumn(parentHeight: number, gap: number = WORKSPACE_GAP.px, mode: 'page' | 'sheet' | 'agent' = 'page'): number {
+  // CSS caps the normal drawer including its border. For the other two modes our shorter strut
   // determines the height instead, so leave room for the 1px borders on both sides.
-  const extra = sheetOpen ? DEVTOOLS_HEIGHT.sheetMinVisible - DEVTOOLS_HEIGHT.pageMinVisible + 2 : 0;
+  const extra = mode === 'page' ? 0 : DEVTOOLS_HEIGHT[`${mode}MinVisible`] - DEVTOOLS_HEIGHT.pageMinVisible + 2;
   return Math.max(0, parentHeight - gap - extra);
 }
 

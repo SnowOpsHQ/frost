@@ -30,6 +30,10 @@ its own model. frost has no access to that choice.
   default model logo and label fit alongside Effort on the same row after a
   reply, with Send visible and the context meter under the box. Narrower panels and longer
   labels may wrap.
+- **Scenario: agent-and-tall-drawer** — even with the drawer open at the minimum
+  window width, the default model, Effort and Send stay visible together under a short
+  draft. The model keeps its logo and version and all controls retain their full names.
+  Longer model names can still wrap.
 - **Scenario: agent-logo-assets** — Only a fixed set of local images from the
   MIT-licensed `@lobehub/icons-static-svg` package can supply logos. No remote
   requests, injected SVG markup or inline styling. Logos use CSS content or

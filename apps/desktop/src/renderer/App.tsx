@@ -123,7 +123,7 @@ export function App() {
           <AgentPanel tab={tab} tabs={state?.tabs ?? NO_TABS} agent={agent} audit={empty ? null : audit} floatingAt={state?.floatingAt ?? null} />
         </div>
         {/* The SEO devtools drawer (`devtools.feature.md`): a band under the workspace, which shrinks above it. */}
-        <DevtoolsDrawer state={state} tab={tab} audit={empty ? null : audit} onOpenPanel={openPanel} onOpenChange={setDevtoolsOpen} />
+        <DevtoolsDrawer state={state} tab={tab} audit={empty ? null : audit} agentOpen={agentDock.open} onOpenPanel={openPanel} onOpenChange={setDevtoolsOpen} />
       </div>
       <StatusBar tab={tab} notes={notes} notice={notice} ping={ping} connection={connection} devtoolsOpen={devtoolsOpen} onOpenOverview={openOverview} />
       {tab?.fullscreen === 'notice' ? <FullscreenNotice tab={tab} /> : null}

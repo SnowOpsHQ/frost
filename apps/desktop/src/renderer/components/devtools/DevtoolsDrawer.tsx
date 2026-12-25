@@ -42,10 +42,12 @@ export function DevtoolsDrawer({
   state,
   tab,
   audit,
+  agentOpen,
   onOpenPanel,
   onOpenChange,
 }: {
   readonly state: BrowserState | null;
+  readonly agentOpen: boolean;
   readonly tab: TabState | undefined;
   readonly audit: SeoAuditResponse | null;
   readonly onOpenPanel: (panel: SeoPanelId) => void;
@@ -82,7 +84,7 @@ export function DevtoolsDrawer({
 
   return (
     <section className="devtools" data-testid="devtools" aria-label="SEO devtools" ref={root} inert={!open} data-exiting={!open ? true : undefined}>
-      <DrawerResize height={height} setHeight={setHeight} open={open} />
+      <DrawerResize height={height} setHeight={setHeight} open={open} agentOpen={agentOpen} />
       <div className="devtools-body">
         <div className="devtools-head">
           <div className="devtools-tabs" role="tablist" aria-label="Devtools" onKeyDown={onTabKey}>
@@ -139,7 +141,7 @@ export function DevtoolsDrawer({
 }
 
 /** Only this edge and its strut change during a drag. The tab can contain hundreds of rows. */
-function DrawerResize({ height, setHeight, open }: { readonly height: number; readonly setHeight: (next: number) => void; readonly open: boolean }) {
+function DrawerResize({ height, setHeight, open, agentOpen }: { readonly height: number; readonly setHeight: (next: number) => void; readonly open: boolean; readonly agentOpen: boolean }) {
   const edge = useRef<HTMLDivElement>(null);
   const [column, setColumn] = useState(0);
   const [live, setLive] = useState<number | null>(null);
@@ -153,7 +155,7 @@ function DrawerResize({ height, setHeight, open }: { readonly height: number; re
     let sheetOpen = pageColumnSheet(page) !== null;
     let stackHeight = 0;
     let gap: number | undefined;
-    const update = () => setColumn(drawerColumn(stackHeight, gap, sheetOpen));
+    const update = () => setColumn(drawerColumn(stackHeight, gap, sheetOpen ? 'sheet' : agentOpen ? 'agent' : 'page'));
     const measure = () => {
       stackHeight = stack.clientHeight;
       gap = chrome ? workspaceGap(chrome.getBoundingClientRect().width) : undefined;
@@ -175,7 +177,7 @@ function DrawerResize({ height, setHeight, open }: { readonly height: number; re
       observer.disconnect();
       sheets.disconnect();
     };
-  }, []);
+  }, [agentOpen]);
   // Closing in the middle of a drag must not leave an old preview on the next open.
   useLayoutEffect(() => {
     if (open || !drag.current) return;

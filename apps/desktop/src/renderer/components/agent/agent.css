@@ -67,7 +67,7 @@
 
 /* Open: the panel. */
 .agent-main {
-  container: agent-panel / inline-size;
+  container: agent-panel / size;
   display: flex;
   flex-direction: column;
   flex: 0 1 var(--pane-width);
@@ -475,6 +475,73 @@
 
 .agent-foot[hidden] {
   display: none;
+}
+
+/* A short panel must still show a reply or a Chats row above the message field.
+   A skill form uses the foot's full scroll area. An Approval Card, between the
+   body and the foot, retains its own reading room and button placement. */
+.agent-body:has(+ .agent-foot:not([hidden]) [data-slot='prompt-input'][data-mode='message']) {
+  min-height: min(40%, 96px);
+}
+
+@container agent-panel (height < 320px) {
+  .agent-body:has(> .agent-chats-foot) {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scroll-padding-block: var(--space-2);
+  }
+
+  .agent-body:has(> .agent-chats-foot) .agent-scroll {
+    flex: none;
+    overflow: visible;
+  }
+
+  .agent-body:has(+ .agent-foot:not([hidden])) :is(.agent-chat, .agent-scroll) {
+    padding-block: var(--space-2);
+  }
+
+  .agent-body + .agent-foot {
+    padding-block: var(--space-3);
+  }
+
+  .agent-foot [data-slot='input-group-control'] {
+    min-height: var(--h-control);
+    padding-block: var(--space-2);
+  }
+
+  .agent-button.agent-latest {
+    margin-block: var(--space-1);
+  }
+}
+
+/* At the window floor the panel can be narrower than its preferred minimum. Keep
+   the default model and Effort in view without shortening either label. */
+@container agent-panel (width < 320px) {
+  .agent-chats-tools .seo-chip-button {
+    padding-inline: var(--space-2);
+  }
+
+  .agent-foot {
+    padding-inline: var(--space-2);
+  }
+
+  .agent-foot [data-align='block-end'] {
+    padding-inline: var(--space-1);
+  }
+
+  .agent-foot [data-slot='prompt-input-tools'],
+  .agent-foot [data-slot='dropdown-menu-trigger'] {
+    gap: 2px;
+  }
+
+  .agent-foot [data-slot='dropdown-menu-trigger'] {
+    padding-inline: 2px;
+  }
+
+  .agent-foot [data-size='round'] {
+    width: var(--h-chip);
+    height: var(--h-chip);
+  }
 }
 
 /* What holds focus for a control that went away (useHeldFocus.ts) is no control: Tab shows where focus goes on. */
@@ -1119,7 +1186,7 @@
   color: var(--danger-ink);
 }
 
-/* How long chats are kept, under the list, whatever its scroll. */
+/* How long chats are kept. In a short panel this scrolls with the list. */
 .agent-chats-foot {
   flex: none;
   margin: 0;

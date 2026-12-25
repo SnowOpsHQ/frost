@@ -60,6 +60,7 @@ export const DEVTOOLS_HEIGHT = {
   default: 280,
   min: 140,
   pageMinVisible: 164,
+  agentMinVisible: 236,
   sheetMinVisible: 308,
   keyboardStep: 24,
 } as const;

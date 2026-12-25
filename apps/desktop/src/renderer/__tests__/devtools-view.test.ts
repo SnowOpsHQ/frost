@@ -97,12 +97,21 @@ describe('devtools drawer helpers', () => {
 
   test('drawer-leaves-room-for-a-sheet', () => {
     for (const gap of [WORKSPACE_GAP.px, WORKSPACE_GAP_TIGHT.px]) {
-      const sheet = drawerColumn(800, gap, true);
+      const sheet = drawerColumn(800, gap, 'sheet');
       expect(maxHeight(sheet)).toBe(800 - gap - DEVTOOLS_HEIGHT.sheetMinVisible - 2);
-      expect(maxHeight(drawerColumn(800, gap, false))).toBe(800 - gap - DEVTOOLS_HEIGHT.pageMinVisible);
-      expect(clampHeight(600, drawerColumn(430, gap, true))).toBe(DEVTOOLS_HEIGHT.min);
-      expect(maxHeight(drawerColumn(0, gap, true))).toBeNull();
+      expect(maxHeight(drawerColumn(800, gap, 'page'))).toBe(800 - gap - DEVTOOLS_HEIGHT.pageMinVisible);
+      expect(clampHeight(600, drawerColumn(430, gap, 'sheet'))).toBe(DEVTOOLS_HEIGHT.min);
+      expect(maxHeight(drawerColumn(0, gap, 'sheet'))).toBeNull();
     }
+  });
+
+  test('drawer-leaves-room-for-the-agent', () => {
+    const height = 550;
+    const gap = WORKSPACE_GAP_TIGHT.px;
+    const agent = maxHeight(drawerColumn(height, gap, 'agent'))!;
+    expect(agent).toBe(height - gap - DEVTOOLS_HEIGHT.agentMinVisible - 2);
+    expect(agent).toBeGreaterThan(maxHeight(drawerColumn(height, gap, 'sheet'))!);
+    expect(agent).toBeLessThan(maxHeight(drawerColumn(height, gap))!);
   });
 
   test('drawer-state-from-storage', () => {

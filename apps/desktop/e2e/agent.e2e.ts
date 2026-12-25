@@ -2345,3 +2345,52 @@ test('agent-skill-editor-compact-recovery', async () => {
   await save.click();
   await expect(editor).toHaveCount(0);
 });
+
+// specs/agent-panel.feature.md (agent-and-tall-drawer)
+// specs/devtools.feature.md (drawer-leaves-room-for-the-agent)
+// specs/agent-model-logos.feature.md (agent-and-tall-drawer)
+test('agent-and-tall-drawer', async () => {
+  await launchWith([{ text: ['One small change.'] }]);
+  await page.setViewportSize({ width: 664, height: 540 });
+  await page.getByTestId('agent-collapse').click();
+  await expect(panel()).toHaveCount(0);
+  await menu(DEVTOOLS_MENU_ID);
+  const grip = page.getByTestId('devtools-resize');
+  await grip.press('End');
+  const preferred = Number(await grip.getAttribute('aria-valuenow'));
+  await page.getByTestId('agent-toggle').click();
+  const input = page.getByTestId('agent-input');
+  await expect(input).toBeFocused();
+  await send('Help me improve the title.');
+  await expect(assistantTexts().last()).toHaveText('One small change.');
+  await expect(assistantTexts().last()).toBeInViewport({ ratio: 1 });
+  await expect(input).toBeInViewport({ ratio: 1 });
+  const room = () => page.getByTestId('agent-chat').evaluate((el) => el.getBoundingClientRect().height);
+  expect(await room()).toBeGreaterThanOrEqual(80);
+  await input.fill('Draft');
+  const model = page.getByTestId(AGENT_CHAT_TEST_IDS.modelMenu);
+  const effort = page.getByTestId(AGENT_CHAT_TEST_IDS.effortMenu);
+  expect((await model.boundingBox())!.y).toBe((await effort.boundingBox())!.y);
+  for (const control of [input, model, effort, page.getByTestId('agent-send')]) await expect(control).toBeInViewport({ ratio: 1 });
+  await input.fill('');
+  await page.getByTestId('agent-chats-toggle').click();
+  const search = page.getByTestId('agent-chats-search');
+  await search.focus();
+  await expect(search).toBeInViewport({ ratio: 1 });
+  const fits = await search.evaluate((el: HTMLInputElement) => {
+    const style = getComputedStyle(el);
+    const pen = document.createElement('canvas').getContext('2d')!;
+    pen.font = style.font;
+    // Leave room for the search input's built-in clear icon.
+    return pen.measureText(el.placeholder).width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 16 <= el.clientWidth;
+  });
+  expect(fits).toBe(true);
+  const choice = page.locator('.agent-chat-select').first();
+  await choice.focus();
+  await expect(choice).toBeInViewport({ ratio: 1 });
+  await choice.press('Enter');
+  await expect(assistantTexts().last()).toBeInViewport({ ratio: 1 });
+  expect(Number(await grip.getAttribute('aria-valuemax'))).toBeLessThan(preferred);
+  await page.getByTestId('agent-collapse').click();
+  await expect(grip).toHaveAttribute('aria-valuenow', String(preferred));
+});
