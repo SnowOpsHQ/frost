@@ -481,6 +481,10 @@ to one named test.
   full Agent Settings heading fits next to Back and the four header tools.
   Keep their accessible names and at least a chip-sized target. Long
   user-defined chat names can still ellipsize.
+- **agent-normal-minimum-spacing** (Electron) — At the 320px minimum chosen with
+  Home, keep the Agent Header tools and Agent Composer side padding at their
+  regular size. Apply the narrower spacing only when the Workspace forces the
+  outer panel below 320px. The two 1px edges count toward the outer width.
 
 - **agent-jump-to-latest** (Electron) — In Chat View, scrolling up to
   read earlier messages pauses following the turn. A new reply keeps

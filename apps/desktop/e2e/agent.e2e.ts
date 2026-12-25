@@ -2267,6 +2267,21 @@ test('agent-serp-tools-read-the-serp-service', async () => {
 });
 
 
+// specs/agent-panel.feature.md (agent-normal-minimum-spacing)
+test('agent-normal-minimum-spacing', async () => {
+  await launchWith([{ text: ['Ready.'] }]);
+  const grip = page.getByTestId('agent-resize');
+  const spacing = async () => ({
+    tool: (await page.locator('.agent-head-tool').first().boundingBox())!.width,
+    inset: await page.locator('.agent-foot').evaluate((el) => getComputedStyle(el).paddingInlineStart),
+  });
+  await expect(grip).toHaveAttribute('aria-valuenow', String(AGENT_PANEL_WIDTH));
+  const regular = await spacing();
+  await grip.press('Home');
+  await expect(grip).toHaveAttribute('aria-valuenow', String(AGENT_PANEL_WIDTH_RANGE.min));
+  expect(await spacing()).toEqual(regular);
+});
+
 // specs/agent-panel.feature.md (agent-compact-header)
 test('agent-compact-header', async () => {
   await launchWith([{ text: ['Ready.'] }]);

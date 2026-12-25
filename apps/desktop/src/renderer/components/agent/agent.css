@@ -157,9 +157,9 @@
   flex: none;
 }
 
-/* Both docks can shrink below the preferred minimum at the window floor.
-   Keep all five controls, with room for the name of the current view. */
-@container agent-panel (width < 320px) {
+/* The 320px Agent Panel includes two 1px edges. Only below that width do
+   the five controls need to give room to the name of the current view. */
+@container agent-panel (width < 318px) {
   .agent-head {
     padding-inline: var(--space-2);
   }
@@ -516,7 +516,7 @@
 
 /* At the window floor the panel can be narrower than its preferred minimum. Keep
    the default model and Effort in view without shortening either label. */
-@container agent-panel (width < 320px) {
+@container agent-panel (width < 318px) {
   .agent-chats-tools .seo-chip-button {
     padding-inline: var(--space-2);
   }
