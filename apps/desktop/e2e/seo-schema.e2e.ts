@@ -7,6 +7,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { SCHEMA_PANEL_LIMITS } from '@app/specs/schema-types.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { closeApp, launchApp } from './harness';
+import { accessibleTree } from './accessible-tree';
 import { checkReadingKeys, chromeHelpers } from './helpers';
 
 const AUDIT_WAIT = AUDIT_DEBOUNCE_MS + EXTRACT_TIMEOUT_MS + 5_000;
@@ -282,7 +283,8 @@ test('schema-outline-keyboard-after-expanding', async () => {
   await expect(lines.last()).toHaveAttribute('aria-current', 'true');
   await expect(node()).toContainText(`Shoe ${SCHEMA_PANEL_LIMITS.outlineShown + 2}`);
   expect(await outline.evaluate((el) => el.scrollHeight)).toBe(height);
-  await expect(lines.first()).toHaveCSS('content-visibility', 'auto');
+  const names = await accessibleTree(page, '[data-testid="seo-schema-outline"]');
+  expect(names('button').filter((name) => name.includes('Shoe ')).length).toBe(await lines.count());
 });
 
 test('schema-syntax-error-shows-location', async () => {

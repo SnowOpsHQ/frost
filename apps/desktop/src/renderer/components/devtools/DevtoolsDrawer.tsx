@@ -1,5 +1,5 @@
 import { useExitPresence } from '../../hooks/useExitPresence';
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { SeoAuditResponse } from '@app/seo-core';
 import { DEVTOOLS_HEIGHT, DEVTOOLS_TABS, type DevtoolsTabId } from '@app/specs/devtools.spec';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
@@ -63,6 +63,10 @@ export function DevtoolsDrawer({
   const version = useDevtoolsVersion(tab?.id, open && shown !== 'issues');
 
   useEffect(() => onOpenChange?.(open), [open, onOpenChange]);
+  // The menu can close the drawer with focus still inside, even mid-drag.
+  useLayoutEffect(() => {
+    if (!open && root.current?.contains(document.activeElement)) document.querySelector<HTMLButtonElement>('.status-devtools')?.focus();
+  }, [open]);
   // The palette asked for a tab: move focus to it.
   useEffect(() => {
     if (focusSeq > 0) tabButtons.get(shown)?.focus();
@@ -111,10 +115,7 @@ export function DevtoolsDrawer({
             ))}
           </div>
           <span className="devtools-note">Read-only</span>
-          <button type="button" className="tool devtools-close" data-testid="devtools-close" aria-label="Close the devtools drawer" title="Close (Ctrl/⌘+Shift+D)" onClick={() => {
-            setOpen(false);
-            document.querySelector<HTMLButtonElement>('.status-devtools')?.focus();
-          }}>
+          <button type="button" className="tool devtools-close" data-testid="devtools-close" aria-label="Close the devtools drawer" title="Close (Ctrl/⌘+Shift+D)" onClick={() => setOpen(false)}>
             <CloseIcon />
           </button>
         </div>
@@ -178,30 +179,36 @@ function DrawerResize({ height, setHeight, open, agentOpen }: { readonly height:
       sheets.disconnect();
     };
   }, [agentOpen]);
-  // Closing in the middle of a drag must not leave an old preview on the next open.
-  useLayoutEffect(() => {
-    if (open || !drag.current) return;
+  // End once, including on close. Releasing capture can itself send a lost event.
+  const finish = useCallback(() => {
+    const current = drag.current;
+    if (!current) return;
     drag.current = null;
+    if (edge.current?.hasPointerCapture(current.pointer)) edge.current.releasePointerCapture(current.pointer);
     setLive(null);
-  }, [open]);
+    if (current.next !== null && current.next !== current.start) setHeight(clampHeight(current.next, column));
+  }, [column, setHeight]);
+  useLayoutEffect(() => {
+    if (!open) finish();
+  }, [open, finish]);
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || drag.current) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
+    if (!open || event.button !== 0 || drag.current) return;
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // The pointer is gone. Follow movement over the separator until the button is up.
+    }
     drag.current = { pointer: event.pointerId, y: event.clientY, start: shownHeight, next: null };
     event.currentTarget.focus();
     event.preventDefault();
   };
   const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
-    const current = drag.current;
-    if (current?.pointer !== event.pointerId) return;
-    drag.current = null;
-    setLive(null);
-    if (current.next !== null && current.next !== current.start) setHeight(clampHeight(current.next, column));
+    if (drag.current?.pointer === event.pointerId) finish();
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const current = drag.current;
     if (current?.pointer !== event.pointerId) return;
-    if ((event.buttons & 1) === 0) return onPointerEnd(event);
+    if ((event.buttons & 1) === 0) return finish();
     current.next = clampHeight(current.start + current.y - event.clientY, column);
     setLive(current.next);
   };

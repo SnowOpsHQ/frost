@@ -236,8 +236,9 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   updates the current line and its fields without rereading unrelated node values to name
   or label them. A fresh audit supplies fresh values and node numbers. Even if lines move,
   keep the choice that describes the same node, with its new label and properties.
-- **Scenario: schema-outline-keyboard-after-expanding** — the renderer can skip painting
-  offscreen buttons at their fixed height. When the last Show more nodes button disappears,
+- **Scenario: schema-outline-keyboard-after-expanding** — every button in the outline has
+  its name in Chromium's accessibility tree, including the ones above and below the
+  visible part of the list. When the last Show more nodes button disappears,
   focus and the scroll position move to the first new line. Tab reaches the next line
   without a jump in outline height. Enter selects it and the chosen card matches.
 - Second card: the chosen line (at first the worst one, `schema-outline-starts-at-the-worst`): its types,

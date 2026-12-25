@@ -45,8 +45,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A real table whose rows are grids, so a row off screen costs no layout (a table row can't be contained).
-   It runs to the card's edges. */
+/* Grid rows allow independent layout during a drag. The table runs to the card's edges. */
 .links-table {
   display: block;
   margin: var(--space-4) calc(-1 * (var(--space-2) + var(--space-3))) 0;
@@ -102,11 +101,13 @@ tbody + tbody > .links-site {
 .links-row {
   position: relative;
   padding-block: var(--space-3);
+  contain-intrinsic-block-size: auto 60px;
 }
 
-.links-row:not(:focus-within) {
+/* Defer distant rows only while dragging. At rest Chromium must expose even
+   actions far outside the viewport in its accessibility tree. */
+.seo:has(> .seo-separator:active) .seo-body[data-long-list] :is(.links-row, .images-row):not(:focus-within) {
   content-visibility: auto;
-  contain-intrinsic-block-size: auto 60px;
 }
 
 .links-row + .links-row,
@@ -362,6 +363,7 @@ tbody + tbody > .links-site {
 
 .images-row {
   display: grid;
+  contain-intrinsic-block-size: auto 64px;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--space-3);
   align-items: center;
@@ -380,11 +382,6 @@ tbody + tbody > .links-site {
 .images-row[data-lead='true'],
 .images-row + .images-row {
   border-top: 1px solid var(--divider);
-}
-
-.images-row:not(:focus-within) {
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 64px;
 }
 
 .images-row[data-lead='true'] .image-thumbnail {
@@ -844,12 +841,6 @@ div:not([hidden]) + div > .social-kind {
 
 .schema-line:hover {
   background: var(--bg-hover);
-}
-
-/* Offscreen names in an expanded outline can wait. Each button already
-   has a fixed height. Keep the focused one drawn with its outer ring. */
-.schema-line:not(:focus) {
-  content-visibility: auto;
 }
 
 .schema-line[aria-current='true'] {

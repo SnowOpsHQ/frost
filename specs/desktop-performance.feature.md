@@ -39,8 +39,12 @@ as a correctness test.
 - **Scenario: shared-robots-fallback** — Crawlers using the same wildcard group
   share rule matching for a path. Explicit groups, including empty groups, still win.
 - **Scenario: distant-rows** — Expanding a link never reparses the other
-  destinations. Chromium can defer layout of offscreen rows while the DOM,
-  tab order and filter counts cover the full list.
+  destinations. During a drag Chromium can defer layout of offscreen rows.
+  Keep the DOM, tab order and filter counts complete. When the pointer
+  is up, Chromium must expose every listed link and image action by name
+  to accessibility clients without requiring a user to scroll to it.
+  In a long list of short links a drag must keep the middle row the
+  reader was looking at in place. Check the full list again on release.
   When a row receives keyboard focus, remove paint containment so that the
   focus ring can extend beyond the row.
 - **Scenario: robots-rule-candidates** — On consecutive pages under the same
@@ -64,10 +68,12 @@ as a correctness test.
   row count, record the four keystrokes' combined renderer task time in
   milliseconds as `prefixCpu`, and clear the field before dragging.
 - **Scenario: long-console-scrolls-in-groups** — For long logs, keep every
-  Console entry in table order while Chromium can skip layout and paint
-  for distant groups. The header stays above the first and last messages,
+  Console entry in table order and isolate layout work by group during
+  a resize. The header stays above the first and last messages,
   cells still align, level filters preserve counts, and wrapped messages
   keep all their text. A short log uses the existing table layout.
+  Chromium's accessibility tree retains the table, column headers, rows
+  and data cells, including messages outside the viewport.
 - **Scenario: long-panels-keep-their-edges** — A dock's live width stops at
   the panel frame. Use a component width property. Neither pane writes
   the shared width tokens. Only a list of at least 100 links or images uses strict

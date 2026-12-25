@@ -407,9 +407,8 @@
   padding-left: var(--space-6);
 }
 
-/* Paint and lay out only nearby log rows as the Workspace resizes. A normal
-   table row group cannot skip layout. Put the header on the same grid as the
-   rows. A full group of 32 entries is about 960px. Never estimate the tail. */
+/* Isolate layout by group on long logs. Keep headers on the same grid and
+   every row in Chromium's accessibility tree, even outside the viewport. */
 :is(.devtools-network, .devtools-console) .devtools-table-wrap {
   contain: strict;
 }
@@ -439,9 +438,8 @@
   z-index: 1;
 }
 
-.devtools-table[data-long] tbody:not(:last-child) {
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 960px;
+.devtools-table[data-long] tbody {
+  contain: content;
 }
 
 .devtools-issue-table {

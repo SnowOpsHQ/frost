@@ -523,6 +523,15 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   is released, cancelled or lost. Do not rebuild the selected tab for
   every movement. Resizing the window reclamps the range without replacing
   the preferred height. Both keys and drags start at the visible height.
+- **Scenario: drawer-interrupted-drag** — Closing with the menu before
+  releasing the pointer saves the last height once. Reopening while still
+  holding the button does not resume the drag. A menu close from inside
+  the SEO Devtools Drawer returns focus to SEO Devtools in the Status Bar.
+  Preserve focus elsewhere when the drawer was in the background.
+- **Scenario: drawer-release-without-capture** — If pointer capture fails,
+  allow movement over the separator and stop when the primary button is
+  up, even if its release happened elsewhere. Release any remaining capture.
+  Losing capture again or releasing the pointer must not change the result.
 - **Scenario: drawer-navigation-and-return** — In the SEO Devtools Drawer
   tablist, Home and End select and focus the first and last tabs. Closing
   from its Close button returns focus to SEO Devtools in the Status Bar.
@@ -564,8 +573,9 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   pane and returns to the request, leaving the drawer and filters intact.
 - **network-long-log** — 512 local fetches retain all their buttons
   and seven aligned columns, including at the bottom of the list.
-  Allow layout of distant rows to be deferred, keeping every row in
-  the native table, with the headers sticky and no lost keyboard focus.
+  Keep every row in the native table with the headers sticky and no
+  lost keyboard focus. All request buttons and cells must remain in
+  Chromium's accessibility tree, even far outside the viewport.
 - **network-filter-keeps-identical-results** — When filtering keeps
   every entry, keep the same array to reuse the waterfall and rows.
 - **network-type-controls-stay-put** — Updating a request's status or

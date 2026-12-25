@@ -16,6 +16,7 @@ import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { CHROME_MIN_CONTENT_WIDTH_PX } from '@app/specs/tabs.spec';
 import { HISTORY_MENU_ID } from '@app/specs/browser-polish.spec';
 import { closeApp, launchApp } from './harness';
+import { accessibleTree } from './accessible-tree';
 import { chromeHelpers } from './helpers';
 
 /** The site's public-looking name and a third party's (`--host-resolver-rules`), both served by the loopback server. */
@@ -762,6 +763,75 @@ test('drawer-resize-keeps-up', async () => {
   }
 });
 
+// specs/devtools.feature.md (drawer-interrupted-drag)
+test('drawer-interrupted-drag', async () => {
+  await setDrawer(true);
+  const edge = page.getByTestId('devtools-resize');
+  const next = String(DEVTOOLS_HEIGHT.min + 42);
+  await edge.press('Home');
+  await edge.hover();
+  const box = (await edge.boundingBox())!;
+  try {
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 42, { steps: 4 });
+    await expect(edge).toHaveAttribute('aria-valuenow', next);
+    await setDrawer(false);
+    await expect.soft(page.getByTestId('status-devtools')).toBeFocused({ timeout: 1000 });
+    expect.soft(await page.evaluate((key) => localStorage.getItem(key), DEVTOOLS_STORAGE_KEYS.height)).toBe(next);
+    await setDrawer(true);
+    await edge.hover();
+    await page.mouse.move(box.x + box.width / 2, box.y);
+    await expect(edge).toHaveAttribute('aria-valuenow', next, { timeout: 1000 });
+  } finally {
+    await page.mouse.up();
+  }
+  const address = page.getByTestId('address');
+  await address.focus();
+  await setDrawer(false);
+  await expect(address).toBeFocused();
+});
+
+// specs/devtools.feature.md (drawer-release-without-capture)
+test('drawer-release-without-capture', async () => {
+  await setDrawer(true);
+  const edge = page.getByTestId('devtools-resize');
+  const errors: string[] = [];
+  const record = (error: Error) => errors.push(error.message);
+  page.on('pageerror', record);
+  try {
+    await edge.press('Home');
+    // The pointer has already gone. Chromium rejects capture of that id.
+    await edge.evaluate((el) => {
+      const pointer = (type: string, buttons: number, clientY: number) =>
+        el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 380, button: 0, buttons, clientY }));
+      pointer('pointerdown', 1, 200);
+      pointer('pointermove', 1, 182);
+      pointer('pointermove', 0, 150);
+      pointer('pointermove', 1, 100);
+      pointer('lostpointercapture', 0, 100);
+    });
+    expect.soft(errors).toEqual([]);
+    await expect.soft(edge).toHaveAttribute('aria-valuenow', String(DEVTOOLS_HEIGHT.min + 18), { timeout: 1000 });
+    // A captured pointer can also report the button up before pointerup.
+    await edge.evaluate((el) => el.addEventListener('pointerdown', (event) => {
+      el.setAttribute('data-drag-id', String((event as PointerEvent).pointerId));
+    }, { once: true }));
+    await edge.hover();
+    await page.mouse.down();
+    expect(await edge.evaluate((el) => {
+      const pointerId = Number(el.getAttribute('data-drag-id'));
+      el.removeAttribute('data-drag-id');
+      const captured = el.hasPointerCapture(pointerId);
+      el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId, buttons: 0 }));
+      return [captured, el.hasPointerCapture(pointerId)];
+    })).toEqual([true, false]);
+  } finally {
+    await page.mouse.up();
+    page.off('pageerror', record);
+    await setDrawer(false);
+  }
+});
+
 test('drawer-navigation-and-return', async () => {
   await setDrawer(true);
   await showTab('console');
@@ -794,7 +864,6 @@ test('long-console-scrolls-in-groups', async () => {
   await expect(entries.first()).toContainText('Warning');
   await expect(entries.last()).toContainText('Entry 400');
   expect(await log.locator('tbody').count()).toBeGreaterThan(1);
-  expect(await log.locator('tbody').nth(1).evaluate((group) => getComputedStyle(group).contentVisibility)).toBe('auto');
   await entries.last().scrollIntoViewIfNeeded();
   await expect(entries.last()).toBeInViewport();
   const header = log.getByRole('columnheader', { name: 'Message' });
@@ -803,6 +872,12 @@ test('long-console-scrolls-in-groups', async () => {
   const last = (await entries.last().getByTestId('devtools-console-message').boundingBox())!;
   expect(Math.abs(title.x - last.x)).toBeLessThanOrEqual(1);
   expect(title.y + title.height).toBeLessThanOrEqual(last.y);
+  const names = await accessibleTree(page, '.devtools-console-table');
+  expect(names('table')).toHaveLength(1);
+  expect(names('columnheader')).toEqual(['Level', 'Times', 'Message', 'Source']);
+  expect(names('row').length).toBe(403);
+  expect(names('cell').length).toBe(402 * 4);
+  expect(names('cell').at(-2)).toContain('Entry 400');
   await log.locator('[data-level="warning"][data-testid="devtools-console-level"]').click();
   await expect(entries).toHaveCount(1);
   await expect(entries.first()).toContainText('Warning');
@@ -884,11 +959,14 @@ test('network-long-log', async () => {
   const metrics = await last.evaluate((row) => {
     const heads = row.closest('table')!.querySelectorAll('th');
     const deltas = [...row.children].map((cell, i) => Math.abs(cell.getBoundingClientRect().left - heads[i]!.getBoundingClientRect().left));
-    const groups = row.closest('table')!.querySelectorAll('tbody');
-    return { delta: Math.max(...deltas), distant: getComputedStyle(groups[0]!).contentVisibility };
+    return Math.max(...deltas);
   });
-  expect(metrics.delta).toBeLessThan(1);
-  expect(metrics.distant).toBe('auto');
+  expect(metrics).toBeLessThan(1);
+  const names = await accessibleTree(page, '.devtools-network-table');
+  const total = await rows().count();
+  expect(names('columnheader')).toHaveLength(7);
+  expect(names('cell').length).toBe(7 * total);
+  expect(names('button').filter(Boolean).length).toBe(total);
   await name.press('Enter');
   await expect(name).toBeFocused();
   await expect(page.getByTestId('devtools-network-details')).toContainText('/api?batch=');

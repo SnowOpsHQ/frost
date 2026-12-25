@@ -11,6 +11,7 @@ import { CONTEXT_MENU_COPY_SEO_LABELS, CONTEXT_MENU_COPY_SEO_VALUES, CONTEXT_MEN
 import { HEADINGS_CSV_COLUMNS, SEO_EXPORT_KINDS } from '@app/specs/seo-exports.spec';
 import { HIGHLIGHT_STYLES, LINKS_CSV_COLUMNS } from '@app/specs/seo-sidebar.spec';
 import { closeApp, launchApp } from './harness';
+import { accessibleTree } from './accessible-tree';
 import { chromeHelpers } from './helpers';
 
 /** A valid grayscale PNG of `width` × `height` (so the page's images have real intrinsic sizes). */
@@ -116,6 +117,8 @@ async function startPanelServer() {
     if (size) response.writeHead(200, { 'Content-Type': 'image/png' }).end(png(size[0], size[1]));
     else if (pathname === '/links') html(LINKS_PAGE(origin, other));
     else if (pathname === '/many-links') html(MANY_LINKS_PAGE);
+    else if (pathname === '/many-images') html(`<!doctype html><title>Gallery</title><h1>Gallery</h1>${Array.from({ length: 100 }, (_, i) =>
+      `<img src="/img/fallback.png?id=${i}" width="40" height="20" alt="View ${i}">`).join('')}`);
     else if (pathname === '/images') html(IMAGES_PAGE);
     else if (pathname === '/logo') html('<title>Sample site</title><link rel="icon" href="/img/hero.png"><body><h1><picture><img src="/img/hero.png" alt="Watch Baywatch 2027"></picture></h1></body>');
     else if (pathname === '/social') html(SOCIAL_PAGE(origin));
@@ -863,6 +866,8 @@ test('links-skip-to-tools and long-panels-keep-their-edges', async () => {
   await railItem('links').click();
   const rows = page.getByTestId('seo-link-row');
   await expect(rows).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+  const names = await accessibleTree(page, '.links-table');
+  expect(names('button').filter(Boolean).length).toBe(SNAPSHOT_LIMITS.maxLinks);
   const search = page.getByTestId('seo-links-search');
   await page.getByTestId('seo-links-rel').press('Tab');
   const jump = page.getByTestId('seo-links-jump');
@@ -896,6 +901,43 @@ test('links-skip-to-tools and long-panels-keep-their-edges', async () => {
     await separator.press('ArrowLeft');
   }
   expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+// specs/desktop-performance.feature.md (distant-rows)
+test('distant-rows keep the middle link in place through a drag', async () => {
+  await audit(`${site.origin}/many-links`);
+  await showPanel('links');
+  const rows = page.getByTestId('seo-link-row');
+  await expect(rows).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+  const middle = rows.nth(Math.floor(SNAPSHOT_LIMITS.maxLinks / 2));
+  await middle.evaluate((row) => row.scrollIntoView({ block: 'center' }));
+  await expect(middle).toBeInViewport({ ratio: 1 });
+  const edge = page.getByTestId('seo-resize');
+  await edge.hover();
+  const box = (await edge.boundingBox())!;
+  const y = (await middle.boundingBox())!.y;
+  const x = box.x + box.width / 2;
+  try {
+    await page.mouse.down();
+    await page.mouse.move(x + 72, box.y + box.height / 2, { steps: 8 });
+    expect(Math.abs((await middle.boundingBox())!.y - y)).toBeLessThanOrEqual(1);
+    await page.mouse.move(x, box.y + box.height / 2, { steps: 8 });
+  } finally {
+    await page.mouse.up();
+  }
+  expect(Math.abs((await middle.boundingBox())!.y - y)).toBeLessThanOrEqual(1);
+  const names = await accessibleTree(page, '.links-table');
+  expect(names('button').filter(Boolean).length).toBe(SNAPSHOT_LIMITS.maxLinks);
+});
+
+// specs/desktop-performance.feature.md (distant-rows)
+test('distant-rows keep image controls available by name', async () => {
+  await audit(`${site.origin}/many-images`);
+  await showPanel('images');
+  await page.getByTestId('seo-images-show-all').press('Enter');
+  await expect(page.getByTestId('seo-image-row')).toHaveCount(100);
+  const names = await accessibleTree(page, '.images-list');
+  expect(names('button').filter(Boolean).length).toBe(await page.locator('.images-list button').count());
 });
 
 test('links-clear-filters', async () => {
