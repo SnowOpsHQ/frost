@@ -473,6 +473,7 @@ export function AgentChat({
     // before ResizeObserver. The reader has not moved away from the reply.
     if (follow.current && el.scrollTop === followedTop.current) return;
     const atEnd = isAtBottom(el);
+    if (atEnd) followedTop.current = el.scrollTop;
     if (atEnd === follow.current) return;
     follow.current = atEnd;
     setAway(!atEnd);

@@ -376,3 +376,9 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   focus is elsewhere). Restore both when there is room again. Never write
   a preferred width on a window resize. If both minimum widths fit, a user
   may explicitly open both even after automatic folding on Agent Panel open.
+- **Scenario: folding-the-active-dock** — When the menu opens the SEO Sheet
+  over a focused Agent Panel, return focus to the Agent toggle in the Chrome
+  Row. Keep focus where the user moved it if the new target is visible.
+  A folded or closing dock has no live separator. If a drag was under way,
+  finish it once and keep its last width. Opening the dock again starts
+  with no drag, even if the pointer button is still down.

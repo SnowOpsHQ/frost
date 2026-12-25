@@ -104,6 +104,10 @@ as a correctness test.
   Chat View observes its new height. An unchanged scroll position
   still follows that reply. Moving up to read immediately stops following,
   and subsequent replies respect that choice.
+- **Scenario: agent-return-to-end** — Returning to the end by hand resumes
+  following. The same late scroll rule applies at the new position, even
+  for a small adjustment within the end threshold. A deliberate scroll
+  back to an older reply then releases following again.
 
 - **Scenario: agent-views-on-first-use** (Electron `agent-load.e2e.ts`)
   — The closed Agent Panel does not load the Chats View, Agent Settings

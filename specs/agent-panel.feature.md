@@ -496,3 +496,7 @@ to one named test.
   message, puts keyboard focus in the conversation and resumes following
   replies. New chats start at the end. Keep the button out of the way of
   approvals and hide it when there is nothing below to read.
+- **agent-approval-while-reading** (Electron) — When an approval arrives
+  while Jump to latest has focus, focus moves to the request itself. Escape
+  denies that request. The reader stays in place and can still return to
+  the latest reply afterwards.

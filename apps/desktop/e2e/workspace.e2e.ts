@@ -10,9 +10,9 @@ import { BROWSER_MENU_IDS } from '@app/specs/browser-menu.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { fitRenderViewport } from '@app/specs/render-profile.spec';
-import { AGENT_PANEL_WIDTH } from '@app/specs/agent-panel.spec';
+import { AGENT_PANEL_WIDTH, AGENT_PANEL_WIDTH_STORAGE_KEY } from '@app/specs/agent-panel.spec';
 import { SEO_CATEGORIES } from '@app/specs/seo-rules.spec';
-import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH, SIDEBAR_RAIL_NAMED_WIDTH } from '@app/specs/seo-sidebar.spec';
+import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH, SIDEBAR_RAIL_NAMED_WIDTH, SIDEBAR_TOGGLE_MENU_ID } from '@app/specs/seo-sidebar.spec';
 import { NARROW_WINDOW, PAGE_SHEET_INSET, pageViewRadius, TIGHT_WORKSPACE_BELOW, WORKSPACE_GAP, WORKSPACE_GAP_TIGHT, workspaceGap, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
 import { floatingHelpers } from './floating-helpers';
 import { closeApp, launchApp } from './harness';
@@ -644,6 +644,58 @@ test('resizing-keeps-the-focused-dock', async () => {
     await page.getByTestId('agent-collapse').click();
     await expect(agent).toHaveCount(0);
   } finally {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+// specs/workspace-layout.feature.md (folding-the-active-dock)
+test('folding-the-active-dock', async () => {
+  await go(`${origin}/fold`);
+  await contentsIdAt(`${origin}/fold`);
+  const agent = page.getByTestId('agent-panel');
+  const toggle = page.getByTestId('agent-toggle');
+  const input = page.getByTestId('agent-input');
+  const grip = page.getByTestId('agent-resize');
+  try {
+    await page.setViewportSize({ width: 900, height: 600 });
+    if (!(await agent.isVisible())) await toggle.click();
+    await input.fill('Unsent');
+    await menu(SIDEBAR_TOGGLE_MENU_ID);
+    await expect(agent).toBeHidden();
+    await expect.soft(toggle).toBeFocused({ timeout: 1500 });
+    await toggle.press('Enter');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('Unsent');
+    const address = page.getByTestId('address');
+    await address.focus();
+    await menu(SIDEBAR_TOGGLE_MENU_ID);
+    await expect(agent).toBeHidden();
+    await expect(address).toBeFocused();
+    await toggle.press('Enter');
+    await expect(input).toBeFocused();
+    // A menu command while the primary pointer is still down ends the drag.
+    await grip.hover();
+    const box = (await grip.boundingBox())!;
+    const width = Number(await grip.getAttribute('aria-valuenow'));
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 32, box.y + box.height / 2);
+    const changed = Number(await grip.getAttribute('aria-valuenow'));
+    expect(changed).toBeGreaterThan(width);
+    await menu(SIDEBAR_TOGGLE_MENU_ID);
+    await expect(agent).toBeHidden();
+    await expect.soft(grip).toHaveCount(0, { timeout: 1000 });
+    await expect(toggle).toBeFocused({ timeout: 1500 });
+    await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), AGENT_PANEL_WIDTH_STORAGE_KEY)).toBe(String(changed));
+    await toggle.press('Enter');
+    await expect(grip).toHaveAttribute('aria-valuenow', String(changed));
+    await grip.hover();
+    await page.mouse.move(box.x - 50, box.y + box.height / 2);
+    await page.mouse.up();
+    await expect(grip).toHaveAttribute('aria-valuenow', String(changed));
+    await page.getByTestId('agent-collapse').click();
+    await expect(agent).toHaveCount(0);
+  } finally {
+    await page.mouse.up();
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
   }
 });

@@ -2,7 +2,7 @@ import { PaneSeparator } from '../PaneSeparator';
 import { useExitPresence } from '../../hooks/useExitPresence';
 import { useAgentState } from '../../hooks/useAgentState';
 import { useHeldFocus } from '../../hooks/useHeldFocus';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { TabState } from '@app/specs/browser.spec';
 import type { SeoAuditResponse } from '@app/seo-core';
@@ -50,6 +50,13 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
   const [view, setView] = useState<AgentView>('chat');
   const aside = useRef<HTMLElement>(null);
   const present = useExitPresence(open, aside);
+  // A menu command can fold the focused panel. Its separator may already
+  // have unmounted. Leave a new focus target or the native page alone.
+  useLayoutEffect(() => {
+    if (!folded) return;
+    const active = document.activeElement;
+    if (aside.current?.contains(active) || (active === document.body && document.hasFocus())) toggle.current?.focus();
+  }, [folded, toggle]);
   usePaneLayout('agent', present && !folded, aside);
   useHeldFocus(aside, present && !folded);
   /** Whether focus has moved since Enter or Space went down. */
@@ -179,7 +186,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
         deny.current();
       }}
     >
-      <PaneSeparator pane="agent" />
+      {open ? <PaneSeparator pane="agent" /> : null}
       <div className="agent-main" data-waiting={waiting && view === 'chat' ? true : undefined}>
         <header className="agent-head">
           {backTo !== null ? (

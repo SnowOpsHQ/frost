@@ -126,6 +126,41 @@ describe('agent chat on AI Elements', () => {
     expect(top).toBe(400);
   });
 
+  // specs/desktop-performance.feature.md — agent-return-to-end
+  test('agent-return-to-end', async () => {
+    const turn = chat([user('u1', 'Review'), reply('a1', 'Done.', [])]);
+    await draw(turn);
+    const region = one('agent-chat')!;
+    let height = 400;
+    let top = 0;
+    Object.defineProperties(region, {
+      scrollHeight: { value: 900 },
+      clientHeight: { get: () => height },
+      scrollTop: { get: () => top, set: (y: number) => { top = Math.min(y, 900 - height); } },
+    });
+    const scroll = (position: number) => {
+      top = position;
+      act(() => region.dispatchEvent(new Event('scroll')));
+    };
+    await draw(turn);
+    scroll(230);
+    expect(one('agent-latest')).not.toBeNull();
+    height = 330;
+    scroll(570);
+    expect(one('agent-latest')).toBeNull();
+    // Adjust the last few pixels. A late scroll at that offset is still at the end.
+    scroll(564);
+    height = 260;
+    scroll(564);
+    expect(one('agent-latest')).toBeNull();
+    await draw(turn);
+    expect(top).toBe(640);
+    scroll(570);
+    expect(one('agent-latest')).not.toBeNull();
+    await draw(turn);
+    expect(top).toBe(570);
+  });
+
   test('trace-rows-title-and-fold', async () => {
     // The titles, per status and tool.
     expect(traceTitle(card({ toolName: 'page_text', status: 'requested' }))).toBe(AGENT_TRACE_TITLES.page_text.doing);

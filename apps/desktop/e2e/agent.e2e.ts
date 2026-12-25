@@ -2393,6 +2393,37 @@ test('agent-jump-to-latest', async () => {
   await expect(jump).toBeHidden();
 });
 
+// specs/agent-panel.feature.md (agent-approval-while-reading)
+test('agent-approval-while-reading', async () => {
+  const next = `${site.origin}/next`;
+  await launchWith([
+    { text: Array.from({ length: 20 }, (_, i) => `### Finding ${i + 1}\n\nThis page is missing a heading.\n\n`) },
+    { toolCalls: [{ toolName: 'navigate', input: { url: next } }] },
+    { text: ['Stayed here.'] },
+  ]);
+  const chat = page.getByTestId('agent-chat');
+  const jump = page.getByTestId('agent-latest');
+  await send('Explain the findings.');
+  await expect(chat.getByRole('heading', { name: 'Finding 20' })).toBeInViewport();
+  await page.getByTestId('agent-input').fill('Open the next page.');
+  await chat.evaluate((el) => { el.scrollTop = 0; });
+  await expect(jump).toBeVisible();
+  // Move to Jump immediately after Send, before the scripted model can answer.
+  expect(await jump.evaluate((button) => {
+    document.querySelector<HTMLButtonElement>('[data-testid="agent-send"]')!.click();
+    button.focus();
+    return document.activeElement === button;
+  })).toBe(true);
+  await expect(approvalCard()).toBeFocused();
+  await expect(jump).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(approvalCard()).toHaveCount(0);
+  await expect(chat).toContainText('Stayed here.');
+  await expect(chat.getByRole('heading', { name: 'Finding 1', exact: true })).toBeInViewport();
+  await jump.press('Enter');
+  await expect(chat.getByText('Stayed here.')).toBeInViewport();
+});
+
 // specs/agent-data.feature.md (agent-skill-editor-compact-recovery)
 test('agent-skill-editor-compact-recovery', async () => {
   await launchWith([{ text: ['unused'] }]);
