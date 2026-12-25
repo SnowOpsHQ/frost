@@ -25,6 +25,69 @@ const body = Array.from({ length: 200 }, (_, i) =>
 const html = `<!doctype html><html lang="en"><title>Heavy SEO benchmark page</title>
 <script type="application/ld+json">${graph}</script><main><h1>Heavy SEO benchmark</h1>${body}</main></html>`;
 
+// Measure renderer work independently of Playwright travel time, display refresh and GPU scheduling.
+// The window, fixtures and gesture distances are identical on both builds. No timing asserts.
+async function interactions(app, page, rows) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Performance.enable', { timeDomain: 'threadTicks' });
+  const cpu = async () => {
+    const { metrics } = await cdp.send('Performance.getMetrics');
+    return metrics.find(({ name }) => name === 'TaskDuration').value * 1000;
+  };
+  const frames = () => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+  const drag = async (id, dx, dy) => {
+    const handle = page.getByTestId(id);
+    const { x, y, width, height } = await handle.boundingBox();
+    const startX = x + width / 2, startY = y + height / 2;
+    const value = Number(await handle.getAttribute('aria-valuenow'));
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await frames();
+    const before = await cpu();
+    const start = performance.now();
+    await page.mouse.move(startX + dx, startY + dy, { steps: 24 });
+    await page.mouse.up();
+    await frames();
+    const elapsed = performance.now() - start;
+    const work = (await cpu()) - before;
+    assert.equal(Number(await handle.getAttribute('aria-valuenow')), value + dx - dy);
+    return { elapsed, work };
+  };
+  await page.waitForSelector('[data-testid="seo-link-checks"][data-status="idle"]');
+  await frames();
+  const search = page.getByTestId('seo-links-search');
+  const filter = async (text, count) => {
+    const before = await cpu();
+    await search.fill(text);
+    await page.waitForFunction((n) => document.querySelectorAll('[data-testid="seo-link-row"]').length === n, count);
+    await frames();
+    return (await cpu()) - before;
+  };
+  const narrow = await filter('topic-19', 11);
+  const restore = await filter('', 400);
+  const sidebar = await drag('seo-resize', 96, 0);
+  await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('toggle-devtools-drawer').click());
+  await page.locator('[data-testid="devtools-tab"][data-tab="console"]').click();
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].contentView.children[0].webContents.executeJavaScript(
+    'for (let i = 0; i < 400; ++i) console.info("Benchmark item " + i)',
+  ));
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="devtools-console-row"]').length >= 400);
+  await frames();
+  await page.evaluate(() => {
+    const original = Storage.prototype.setItem;
+    window.benchWrites = 0;
+    Storage.prototype.setItem = function (key, value) {
+      if (this === localStorage && key === 'frost.devtools.height') window.benchWrites++;
+      return original.call(this, key, value);
+    };
+  });
+  const drawer = await drag('devtools-resize', 0, -72);
+  const writes = await page.evaluate(() => window.benchWrites);
+  assert.equal(await rows.count(), 400);
+  await cdp.detach();
+  return { filterCpu: narrow, restoreCpu: restore, sidebarCpu: sidebar.work, sidebarMs: sidebar.elapsed, drawerCpu: drawer.work, drawerMs: drawer.elapsed, drawerWrites: writes };
+}
+
 async function desktop(url) {
   const profile = mkdtempSync(join(tmpdir(), 'frost-bench-'));
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(ELECTRON_RUN_AS_NODE|FROST_)/.test(key)));
@@ -69,7 +132,7 @@ async function desktop(url) {
       return times.reduce((a, b) => a + b, 0);
     });
     if (process.env.BENCH_SCREENSHOT) await page.screenshot({ path: process.env.BENCH_SCREENSHOT });
-    return { launch, score, panels, journey, toggle };
+    return { launch, score, panels, journey, toggle, ...await interactions(app, page, rows) };
   } finally {
     await app?.close();
     rmSync(profile, { recursive: true, force: true });

@@ -1,3 +1,4 @@
+import { PaneSeparator } from './PaneSeparator';
 import { UpdateNotice } from './UpdateNotice';
 import { SETTINGS_BUTTON } from '@app/specs/account-settings.spec';
 import { cancelTargetQueryFocus, documentKey as pageKey } from '../content-palette';
@@ -725,7 +726,7 @@ export function SeoSidebar({
   const aside = useRef<HTMLElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const present = useExitPresence(open, sheet);
-  const { separator } = usePaneLayout('sidebar', present && !folded, aside);
+  usePaneLayout('sidebar', present && !folded, aside);
   const [unpinned, togglePinned] = useSidebarPins();
   const railNames = useRailNames();
   // Focus for a panel's rail item once it is rendered (an unpinned panel's item appears only once it is open).
@@ -1038,7 +1039,7 @@ export function SeoSidebar({
           </footer>
         </div>
       ) : null}
-      {open ? <div className="pane-separator seo-separator" data-testid="seo-resize" {...separator} /> : null}
+      {open ? <PaneSeparator pane="sidebar" /> : null}
     </aside>
   );
 }

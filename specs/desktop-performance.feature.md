@@ -46,3 +46,16 @@ as a correctness test.
 - **Scenario: robots-rule-candidates** — On consecutive pages under the same
   path prefix, skip rules already excluded by that prefix in large groups. Keep
   root, wildcard and end-anchored rules, preserving group order and Allow ties.
+- **Scenario: resize-without-rebuilding-panels** — Dragging a dock updates the
+  separator range, dock width and Address Bar alignment immediately. While the
+  SEO Rail stays in the same mode, changes to the drawn width alone do not
+  render the Chrome Row, SEO Sheet contents or Agent Panel contents again.
+- **Scenario: report-new-page-bounds-only** — When several observers detect
+  the same geometry, send the Page Card bounds once. A change to position,
+  size, coverage or Address Bar alignment still reaches main immediately.
+  After a failed send the next observation can retry.
+- **Scenario: measure-busy-workspace** — On the same loopback page, filter
+  400 links to 11 and clear the search. Drag the SEO Sheet 96 px, then grow
+  the SEO Devtools Drawer by 72 px over 400 Console messages. Report renderer
+  task time separately from elapsed drag time and count height saves. Check
+  the final row counts and separator values on each run.

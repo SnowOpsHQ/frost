@@ -25,6 +25,8 @@ import {
   worstStatus,
   usePageStart,
   usePaneLayout,
+  usePaneSeparator,
+  useRailNames,
   type LayoutInput,
   type SeparatorProps,
 } from '../sidebar-layout';
@@ -276,10 +278,14 @@ describe('separator drag', () => {
     );
     row.setWorkspace(2_000);
     let separator: SeparatorProps | null = null;
+    function Edge() {
+      separator = usePaneSeparator('sidebar', row);
+      return null;
+    }
     function Pane({ open }: { open: boolean }) {
       const ref = useRef<HTMLElement>(null);
-      separator = usePaneLayout('sidebar', open, ref, row).separator;
-      return createElement('aside', { ref });
+      usePaneLayout('sidebar', open, ref, row);
+      return createElement('aside', { ref }, open ? createElement(Edge) : null);
     }
     const host = document.createElement('div');
     const root = createRoot(host);
@@ -385,4 +391,32 @@ describe('rail pins', () => {
     expect(railPanels(unpinned, 'overview')).not.toContain('links');
     expect(railPanels(unpinned, null)).not.toContain('links');
   });
+});
+
+// specs/desktop-performance.feature.md
+test('resize-without-rebuilding-panels', () => {
+  const layout = createWorkspaceLayout(() => null, () => undefined);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  let renders = 0;
+  function Docks() {
+    renders++;
+    const ref = useRef<HTMLElement>(null);
+    usePaneLayout('sidebar', true, ref, layout);
+    usePageStart(ref, layout);
+    const rail = useRailNames(layout);
+    return createElement('aside', { ref }, rail.named ? 'names' : 'icons');
+  }
+  act(() => root.render(createElement(Docks)));
+  act(() => layout.setWorkspace(1800));
+  const before = renders;
+  act(() => void layout.resize('sidebar', 440, false));
+  act(() => layout.setDrawn(530));
+  expect(renders).toBe(before);
+  const style = (host.firstElementChild as HTMLElement).style;
+  expect(style.getPropertyValue('--page-start')).toBe('546px');
+  expect(style.getPropertyValue('--seo-panel-width')).toBe('440px');
+  act(() => layout.toggleNames());
+  expect(host.textContent).toBe('icons');
+  act(() => root.unmount());
 });

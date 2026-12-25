@@ -1,3 +1,4 @@
+import { PaneSeparator } from '../PaneSeparator';
 import { useExitPresence } from '../../hooks/useExitPresence';
 import { useHeldFocus } from '../../hooks/useHeldFocus';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
@@ -60,7 +61,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
   const [view, setView] = useState<AgentView>('chat');
   const aside = useRef<HTMLElement>(null);
   const present = useExitPresence(open, aside);
-  const { separator } = usePaneLayout('agent', present, aside);
+  usePaneLayout('agent', present, aside);
   useHeldFocus(aside, present);
   /** Whether focus has moved since Enter or Space went down. */
   const moved = useRef(true);
@@ -183,7 +184,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
         deny.current();
       }}
     >
-      <div className="pane-separator agent-separator" data-testid="agent-resize" {...separator} />
+      <PaneSeparator pane="agent" />
       <div className="agent-main" data-waiting={waiting && view === 'chat' ? true : undefined}>
         <header className="agent-head">
           {backTo !== null ? (

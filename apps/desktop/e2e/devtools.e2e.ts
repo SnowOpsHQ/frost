@@ -49,6 +49,7 @@ async function startSiteServer() {
     if (path === '/r301') return response.writeHead(301, { Location: '/r302', 'Cache-Control': 'max-age=60' }).end();
     if (path === '/r302') return response.writeHead(302, { Location: '/final', 'X-Robots-Tag': 'noarchive' }).end();
     if (path === '/no-content') return response.writeHead(204).end();
+    if (path === '/one-message') return html('<title>One message</title><script>console.log("Just one")</script>');
     if (path === '/final') return html('<html lang="en"><title>Final</title><h1>Final</h1></html>');
     // Phase 11 Task 4: a page whose URLs, Referer, Location and Link carry secrets, and one with web storage.
     if (path === '/r-token') return response.writeHead(302, { Location: '/final?code=codesecret-e2e&lang=en' }).end();
@@ -661,4 +662,61 @@ test('storage-shows-local-and-session-keys-masked', async () => {
   // Same origin: the keys are still there, masked.
   await expect(page.locator('[data-testid="devtools-web-storage"][data-area="local"] [data-key="auth_token"]')).toHaveAttribute('data-masked', 'true');
   expect(await page.content()).not.toContain(LOCAL_SECRET);
+});
+
+// specs/devtools.feature.md (Resizing and returning to the page)
+test('drawer-resize-keeps-up', async () => {
+  await setDrawer(true);
+  const edge = page.getByTestId('devtools-resize');
+  const saved = () => page.evaluate((key) => localStorage.getItem(key), DEVTOOLS_STORAGE_KEYS.height);
+  const height = Number(await edge.getAttribute('aria-valuenow'));
+  const previous = await saved();
+  const box = (await edge.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  try {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 36, { steps: 6 });
+    await expect(edge).toHaveAttribute('aria-valuenow', String(height + 36));
+    expect(await saved()).toBe(previous);
+  } finally {
+    await page.mouse.up();
+  }
+  await expect.poll(saved).toBe(String(height + 36));
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  try {
+    await edge.press('End');
+    const preferred = await edge.getAttribute('aria-valuenow');
+    await page.setViewportSize({ width: before.width, height: before.height - 140 });
+    await expect.poll(async () => Number(await edge.getAttribute('aria-valuenow'))).toBeLessThan(Number(preferred));
+    expect(await saved()).toBe(preferred);
+    const shown = Number(await edge.getAttribute('aria-valuemax'));
+    await edge.press('ArrowDown');
+    await expect(edge).toHaveAttribute('aria-valuenow', String(shown - DEVTOOLS_HEIGHT.keyboardStep));
+  } finally {
+    await page.setViewportSize(before);
+    await setDrawer(false);
+  }
+});
+
+test('drawer-navigation-and-return', async () => {
+  await setDrawer(true);
+  await showTab('console');
+  await page.keyboard.press('End');
+  await expect(tabButton('issues')).toBeFocused();
+  await expect(tabButton('issues')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Home');
+  await expect(tabButton('network')).toBeFocused();
+  await page.getByTestId('devtools-close').press('Enter');
+  await expect(page.getByTestId('status-devtools')).toBeFocused();
+  await expect(drawer()).toHaveCount(0);
+});
+
+test('console-message-count', async () => {
+  await setDrawer(true);
+  await go(`${site.origin}/one-message`);
+  await showTab('console');
+  await expect(page.getByTestId('devtools-console-row')).toHaveCount(1);
+  await expect(page.getByTestId('devtools-console').locator('.devtools-count')).toHaveText('1 message, 1 distinct');
 });

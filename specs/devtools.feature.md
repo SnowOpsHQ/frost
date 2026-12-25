@@ -502,3 +502,16 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
 - **Scenario: storage-shows-local-and-session-keys-masked** — the Storage tab lists the page's local
   and session keys with sizes and masked values (no value in the chrome); Reveal shows one; a
   navigation masks it again.
+
+## Resizing and returning to the page
+
+- **Scenario: drawer-resize-keeps-up** — A drag changes the visible height
+  and accessible range as it moves. Save the result once when the pointer
+  is released, cancelled or lost. Do not rebuild the selected tab for
+  every movement. Resizing the window reclamps the range without replacing
+  the preferred height. Both keys and drags start at the visible height.
+- **Scenario: drawer-navigation-and-return** — In the SEO Devtools Drawer
+  tablist, Home and End select and focus the first and last tabs. Closing
+  from its Close button returns focus to SEO Devtools in the Status Bar.
+- **Scenario: console-message-count** — One Console message reads “1 message”.
+  Distinct and dropped counts keep their existing meanings.

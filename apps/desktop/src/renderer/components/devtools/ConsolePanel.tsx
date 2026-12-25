@@ -33,7 +33,7 @@ export function ConsolePanel({ tab, version }: DevtoolsPanelProps) {
           ))}
         </ChipGroup>
         <span className="devtools-count" aria-live="polite">
-          {log?.status === 'ready' ? `${log.total} messages, ${entries.length} distinct` : ''}
+          {log?.status === 'ready' ? `${log.total} ${log.total === 1 ? 'message' : 'messages'}, ${entries.length} distinct` : ''}
           {log?.status === 'ready' && log.dropped > 0 ? ` (${log.dropped} more not kept)` : ''}
         </span>
       </div>
