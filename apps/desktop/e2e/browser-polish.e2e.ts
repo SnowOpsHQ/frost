@@ -1130,6 +1130,7 @@ test('shortcuts-compact-header', async () => {
   });
 });
 
+// specs/feedback.feature.md (feedback-compact-writing)
 test('feedback-compact-writing', async () => {
   await compactHelp('feedback', async () => {
     const sheet = page.getByTestId('feedback-view');
@@ -1138,9 +1139,20 @@ test('feedback-compact-writing', async () => {
     await expect(sheet.locator('#feedback-public')).toBeInViewport({ ratio: 1 });
     await expect(sheet.locator('.feedback-type small')).toHaveCount(3);
     for (const hint of await sheet.locator('.feedback-type small').all()) await expect(hint).toBeInViewport({ ratio: 1 });
-    await expect(message).toBeInViewport({ ratio: 0.5 });
+    await expect(message).toBeInViewport({ ratio: 1, timeout: 2_000 });
+    const emptyHeight = await message.evaluate((el) => {
+      const css = getComputedStyle(el);
+      const room = el.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+      return { height: el.clientHeight, lines: room / parseFloat(css.lineHeight) };
+    });
+    expect(emptyHeight.lines).toBeGreaterThanOrEqual(3);
+    const draft = 'The page title disappeared.\n'.repeat(6);
+    await message.fill(draft);
+    expect(await message.evaluate((el) => el.clientHeight)).toBeGreaterThan(emptyHeight.height);
     await sheet.getByRole('radio').first().press('ArrowDown');
     await expect(sheet.getByRole('radio').nth(1)).toBeChecked();
+    await expect(message).toHaveValue(draft);
+    await message.fill('');
     expect(await cutText(sheet)).toEqual([]);
   });
 });

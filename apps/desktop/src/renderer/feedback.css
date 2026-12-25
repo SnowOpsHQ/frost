@@ -345,6 +345,12 @@
     margin-bottom: var(--space-4);
   }
 
+  /* Three full lines and their padding fit below the notice and choices.
+     Field sizing still grows the box as the draft gets longer. */
+  .feedback .feedback-question + textarea {
+    min-height: 5.5lh;
+  }
+
   .feedback-additions .row-card-label {
     flex-basis: 100%;
   }
