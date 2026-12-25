@@ -469,3 +469,8 @@ to one named test.
   said; choosing Medium on a Gemini model is stored (the select still reads Medium after the state
   comes back) and, on switching to a Grok model, reads Auto while the stored level returns on a
   model that offers it.
+
+- **agent-compact-header** (Electron) — At minimum Agent Panel width the
+  full Agent Settings heading fits next to Back and the four header tools.
+  Keep their accessible names and at least a chip-sized target. Long
+  user-defined chat names can still ellipsize.

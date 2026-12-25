@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { moveChoice } from './settings-choice-keys';
 import { AI_CHECKS_COPY as COPY, type AiCheckMode } from '@app/specs/ai-checks.spec';
 import { requestAgentPanel } from './agent-palette';
 import { modelLabel } from './agent-view';
@@ -45,7 +46,7 @@ export function AiChecksSettings({ tabId }: { readonly tabId: number | undefined
   return (
     <div className="settings-ai-checks" data-testid="ai-checks-section" data-mode={mode ?? undefined}>
       <p className="settings-text">{COPY.settings.intro}</p>
-      <ul className="row-card" role="radiogroup" aria-label={COPY.settings.modesLabel}>
+      <ul className="row-card" role="radiogroup" onKeyDown={moveChoice} aria-label={COPY.settings.modesLabel}>
         {items.map((item) => (
           <li key={item.mode} className="row-card-row">
             <button

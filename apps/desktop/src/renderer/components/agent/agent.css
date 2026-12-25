@@ -66,6 +66,7 @@
 
 /* Open: the panel. */
 .agent-main {
+  container: agent-panel / inline-size;
   display: flex;
   flex-direction: column;
   flex: 0 1 var(--agent-panel-width);
@@ -153,6 +154,19 @@
 
 .agent-head-tool {
   flex: none;
+}
+
+/* Both docks can shrink below the preferred minimum at the window floor.
+   Keep all five controls, with room for the name of the current view. */
+@container agent-panel (width < 320px) {
+  .agent-head {
+    padding-inline: var(--space-2);
+  }
+
+  .tool.agent-head-tool {
+    width: calc(var(--h-control) - var(--space-1));
+    height: calc(var(--h-control) - var(--space-1));
+  }
 }
 
 .agent-head-tool .icon {

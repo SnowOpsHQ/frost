@@ -2266,3 +2266,19 @@ test('agent-serp-tools-read-the-serp-service', async () => {
   }
 });
 
+
+// specs/agent-panel.feature.md (agent-compact-header)
+test('agent-compact-header', async () => {
+  await launchWith([]);
+  await page.setViewportSize({ width: 664, height: 540 });
+  await page.getByTestId('agent-settings-toggle').click();
+  const title = page.getByTestId(AGENT_POLISH_TEST_IDS.headTitle);
+  await expect(title).toHaveText('Agent settings');
+  expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const tools = page.locator('.agent-head-tool');
+  await expect(tools).toHaveCount(5);
+  for (const tool of await tools.all()) {
+    await expect(tool).toBeInViewport({ ratio: 1 });
+    expect((await tool.boundingBox())!.width).toBeGreaterThanOrEqual(28);
+  }
+});

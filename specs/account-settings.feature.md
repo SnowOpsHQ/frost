@@ -193,3 +193,18 @@ to one named test.
 - `settings-sign-in-needs-confirmation` — Sign in opens the authorize page; after the browser leg the view asks "Sign in to frost as <email>?" with the fingerprint the browser shows, the question focused; an immediate click and Enter on "Confirm sign-in" do nothing; Esc does not hide it silently (it cancels, tested in the unit tests); a deliberate click after the delay signs in; then the account shows as active.
 - `settings-telemetry-toggles-follow-main` — the switches start off, show main's answers, and keep their state across a restart on the same profile.
 - `settings-search-console-connect-disconnect` — Connect (no plan needed: on the default `free` plan as on any) opens Google's read-only consent; after the browser leg the view shows Connected; Disconnect revokes and shows Connect again.
+
+## App Settings in a compact Page Column
+
+- **settings-compact-controls** (Electron) — At the smallest window with the
+  SEO Sheet open, the section list uses at most two rows for six sections
+  or three for eight. The labels fit, and the content owns most of the
+  height below the header. All three Theme options share one line. The
+  four History retention choices still form two pairs.
+- **settings-keyboard-choices** (Electron) — Tab enters Theme at the selected
+  option. Unmodified arrow keys move and select, wrapping at either end.
+  Home and End reach the first and last option. The rest of the group
+  takes no extra Tab stops. In History retention and AI checks the same
+  keys move focus **only**, preserving the separate Tab stops, the explicit
+  Enter or Space to request a change and main's confirmation. Simply
+  exploring the choices must never change consent or request a deletion.

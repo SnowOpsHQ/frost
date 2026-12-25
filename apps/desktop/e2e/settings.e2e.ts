@@ -426,6 +426,58 @@ test('settings-fits-default-and-narrow', async () => {
   }
 });
 
+// specs/account-settings.feature.md (App Settings in a compact Page Column)
+test('settings-compact-controls', async () => {
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
+  try {
+    await page.setViewportSize({ width: NARROW_WINDOW.width, height: 540 });
+    await openSettled();
+    const rows = (selector: string) => settings().locator(selector).evaluateAll((items) => new Set(items.map((el) => el.getBoundingClientRect().y)).size);
+    expect(await rows('[data-theme-choice]')).toBe(1);
+    expect(await rows('[data-testid="history-retention"]')).toBe(2);
+    expect(await rows('.settings-nav-item')).toBeLessThanOrEqual(Math.ceil((await settings().locator('.settings-nav-item').count()) / 3));
+    // The three group captions are intentionally screen-reader-only here.
+    for (const section of await settings().locator('.settings-nav-item').all()) {
+      await expect(section).toBeInViewport({ ratio: 1 });
+      expect(await section.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    }
+    expect(await settings().locator('.settings-body').evaluate((el) => el.querySelector('.settings-content')!.clientHeight / el.clientHeight)).toBeGreaterThan(0.6);
+  } finally {
+    await page.getByTestId('settings-close').click();
+    await page.setViewportSize(before);
+  }
+});
+
+test('settings-keyboard-choices', async () => {
+  await openSettled();
+  await theme('System').click();
+  await theme('System').press('ArrowLeft');
+  await expect(theme('Dark')).toBeFocused();
+  await expect(theme('Dark')).toBeChecked();
+  await page.keyboard.press('ArrowDown');
+  await expect(theme('System')).toBeChecked();
+  await page.keyboard.press('End');
+  await expect(theme('Dark')).toBeChecked();
+  await page.keyboard.press('Home');
+  await expect(theme('System')).toBeChecked();
+  await page.keyboard.press('Tab');
+  await expect(theme('Light')).not.toBeFocused();
+  for (const testId of ['history-retention', 'ai-checks-mode']) {
+    const choices = page.getByTestId(testId);
+    const checked = () => choices.evaluateAll((items) => items.map((el) => el.getAttribute('aria-checked')));
+    const initial = await checked();
+    await choices.first().press('ArrowUp');
+    await expect(choices.last()).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(choices.first()).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(choices.last()).toBeFocused();
+    expect(await checked()).toEqual(initial);
+  }
+  await page.getByTestId('settings-close').click();
+});
+
 test('settings-telemetry-toggles-follow-main', async () => {
   await palette('settings.telemetry', 'telemetry');
   for (const channel of ['usage', 'errors'] as const) await expect(toggle(channel)).toHaveAttribute('aria-checked', 'false');

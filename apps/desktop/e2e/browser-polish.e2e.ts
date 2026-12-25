@@ -1092,3 +1092,46 @@ test('whats-new-after-version-change', async () => {
     await rm(profile, { recursive: true, force: true, maxRetries: 5 });
   }
 });
+
+// specs/help.feature.md and specs/feedback.feature.md
+async function compactHelp(item: 'shortcuts' | 'feedback', check: () => Promise<void>): Promise<void> {
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const opened = (await page.getByTestId('seo-sidebar').getAttribute('data-open')) === 'true';
+  try {
+    if (!opened) await page.getByTestId('seo-toggle').click();
+    await page.setViewportSize({ width: NARROW_WINDOW.width, height: 540 });
+    await menu('help-' + item);
+    await expect(page.getByTestId(item + '-view')).toBeVisible();
+    await check();
+  } finally {
+    await page.keyboard.press('Escape');
+    await page.setViewportSize(before);
+    if (!opened) await page.getByTestId('seo-toggle').click();
+  }
+}
+
+test('shortcuts-compact-header', async () => {
+  await compactHelp('shortcuts', async () => {
+    const field = page.getByTestId('shortcuts-find');
+    const title = page.locator('#shortcuts-view-title');
+    expect(await title.evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(1.1);
+    expect((await field.boundingBox())!.width).toBeGreaterThan(170);
+    await field.fill('zoom');
+    await expect(page.getByTestId('shortcut')).toHaveCount(3);
+  });
+});
+
+test('feedback-compact-writing', async () => {
+  await compactHelp('feedback', async () => {
+    const sheet = page.getByTestId('feedback-view');
+    const message = sheet.locator('#feedback-message');
+    await expect(message).toBeFocused();
+    await expect(sheet.locator('#feedback-public')).toBeInViewport({ ratio: 1 });
+    await expect(sheet.locator('.feedback-type small')).toHaveCount(3);
+    for (const hint of await sheet.locator('.feedback-type small').all()) await expect(hint).toBeInViewport({ ratio: 1 });
+    await expect(message).toBeInViewport({ ratio: 0.5 });
+    await sheet.getByRole('radio').first().press('ArrowDown');
+    await expect(sheet.getByRole('radio').nth(1)).toBeChecked();
+    expect(await cutText(sheet)).toEqual([]);
+  });
+});

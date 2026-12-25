@@ -113,6 +113,10 @@
 
 /* ---- Keyboard shortcuts ---- */
 
+.help:has(.shortcuts-find) {
+  container: shortcuts / inline-size;
+}
+
 /* Beside a field the title takes its own width; the field gives way first. */
 .help-title:has(+ .shortcuts-find) {
   flex-basis: auto;
@@ -131,6 +135,23 @@
   background: var(--bg-subtle);
   color: var(--text-faint);
   cursor: text;
+}
+
+@container shortcuts (width < 460px) {
+  .help-header {
+    flex-wrap: wrap;
+    margin-inline: var(--space-5);
+    padding-block: var(--space-3) var(--space-4);
+  }
+
+  .shortcuts-find {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .help-body {
+    padding: var(--space-5);
+  }
 }
 
 .shortcuts-find:focus-within {

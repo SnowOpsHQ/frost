@@ -326,6 +326,25 @@
     gap: var(--space-2);
   }
 
+  /* Keep every choice and its hint beside the radio. Leave ample room to
+     start writing without scrolling the public destination out of view. */
+  .feedback-type {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    min-height: var(--h-control);
+    column-gap: var(--space-2);
+    padding: var(--space-1) var(--space-3);
+  }
+
+  .feedback-type small {
+    grid-column: 3;
+    text-align: end;
+  }
+
+  .feedback .feedback-public,
+  .feedback-types {
+    margin-bottom: var(--space-4);
+  }
+
   .feedback-additions .row-card-label {
     flex-basis: 100%;
   }
@@ -341,7 +360,7 @@
   }
 
   .help-body {
-    padding-inline: var(--space-5);
+    padding: var(--space-4) var(--space-5);
   }
 
   .feedback-review pre {

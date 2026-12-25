@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { moveChoice } from './settings-choice-keys';
 import { currentTheme, setTheme, type Theme } from './theme';
 
 // The Settings view's Appearance section (acceptance `margin.feature.md`, App Settings): the theme, a
@@ -19,7 +20,7 @@ export function AppearanceSettings() {
         <span className="row-card-label" id="settings-theme-label">
           Theme
         </span>
-        <div className="settings-segmented" role="radiogroup" aria-labelledby="settings-theme-label">
+        <div className="settings-segmented" role="radiogroup" onKeyDown={(event) => moveChoice(event, true)} aria-labelledby="settings-theme-label">
           {THEMES.map((entry) => (
             <button
               key={entry.id}
@@ -28,6 +29,7 @@ export function AppearanceSettings() {
               className="settings-segment"
               data-theme-choice={entry.id}
               aria-checked={entry.id === theme}
+              tabIndex={entry.id === theme ? 0 : -1}
               onClick={() => {
                 setTheme(entry.id);
                 setShown(entry.id);

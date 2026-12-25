@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { moveChoice } from './settings-choice-keys';
 import type { HistoryRetentionAnswer } from '@app/ipc-contract';
 import { HISTORY_RETENTIONS, HISTORY_SETTINGS_TEXT as TEXT, type HistoryRetention } from '@app/specs/browser-polish.spec';
 import { actions } from './ipc';
@@ -75,7 +76,7 @@ export function HistorySettings() {
           <span className="row-card-label" id="history-retention-label">
             {TEXT.retentionLabel}
           </span>
-          <div className="settings-segmented" role="radiogroup" aria-labelledby="history-retention-label">
+          <div className="settings-segmented" role="radiogroup" onKeyDown={moveChoice} aria-labelledby="history-retention-label">
             {HISTORY_RETENTIONS.map((entry) => (
               <button
                 key={entry.id}
