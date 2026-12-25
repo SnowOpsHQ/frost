@@ -1241,7 +1241,7 @@ export const SourceLines = memo(function SourceLines({
 }) {
   const marked = useMemo(() => new Set(matches), [matches]);
   return (
-    <ol className="inspector-source-lines" aria-label={INSPECTOR_LABELS.sourceLines} data-testid="inspector-source-lines" ref={listRef}>
+    <ol className="inspector-source-lines" tabIndex={0} aria-label={INSPECTOR_LABELS.sourceLines} data-testid="inspector-source-lines" ref={listRef}>
       {rows.slice(start, end).map((row, offset) => {
         const i = start + offset;
         return (

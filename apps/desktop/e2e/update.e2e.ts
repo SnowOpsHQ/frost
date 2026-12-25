@@ -28,7 +28,7 @@ import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { artifactBytes, manifestFor, sha256Hex, signEnvelope, startFakeFeed, testSigningKey, type FakeFeed } from '../src/main/update/__tests__/fake-feed';
 import { closeApp, launchApp, startLoopbackServer } from './harness';
-import { chromeHelpers } from './helpers';
+import { checkReadingKeys, chromeHelpers } from './helpers';
 import { selfSignedCertificate } from './tls';
 
 /**
@@ -44,7 +44,7 @@ const TLS = selfSignedCertificate();
 const PIN = new X509Certificate(TLS.cert).fingerprint256.replace(/:/g, '').toLowerCase();
 const PLATFORM = updatePlatformKey(process.platform, process.arch);
 const BYTES = artifactBytes(256 * 1024, 11);
-const NOTES = 'frost 99.0.0\n\n- <b>Not bold</b>: notes are plain text.\n- Fixes.';
+const NOTES = 'frost 99.0.0\n\n- <b>Not bold</b>: notes are plain text.\n- Fixes.' + '\n- Another fix.'.repeat(20);
 /**
  * What Chromium may add to an update request on its own (beside `host` and the update agent): its
  * transport headers. Anything else (a cookie, a referrer, an origin, `accept-language`, a client
@@ -255,6 +255,7 @@ test('update-available-download-verify-show', async () => {
   await page.getByTestId('update-release-notes').click();
   await expect(page.getByTestId('about-view').getByTestId('update-notes')).toHaveText(NOTES);
   await expect(page.getByTestId('update-notes')).toBeInViewport({ ratio: 1 });
+  await checkReadingKeys(page.getByTestId('update-notes-toggle'), page.getByTestId('update-notes'), UPDATE_BAR_LABELS.releaseNotes);
   await page.getByTestId('about-view-close').click();
   await page.setViewportSize(wide);
   // Existing secondary actions are still available in About frost after dismissal.

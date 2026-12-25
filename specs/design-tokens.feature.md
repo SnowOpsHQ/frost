@@ -1654,6 +1654,16 @@ update notice's track each have their own stylesheet (`page-fallback.css`, `rend
   navigation guard aborts that. No `session.webRequest` listener is used: one per event per session
   would replace the app's own.)
 
+## End to end, scrolling text
+
+- **Scenario: keyboard-reading-blocks** — Inspector's Rendered and Served source lines, Schema's Raw
+  JSON-LD, Indexability's expanded robots.txt and the release notes in About frost each have an
+  explicit, named tab stop. Tab from the preceding control shows the shared focus ring with an
+  outline in forced colours. Leave space above and below for the whole 4px ring when the text block
+  fits the panel. End scrolls the focused text to its last line and Shift+Tab returns to
+  that control. Keep the text inert and selectable. Exercise the long forms in `rendered-and-served-source`,
+  `schema-valid-page-shows-clean-tree`, `robots-disallow-e2e` and `update-available-download-verify-show`.
+
 ## End to end, the panels at 300px (each in its panel's suite, at the default width and after Home on the separator)
 - **Scenario: lcp-late-image-e2e** (`seo-speed.e2e.ts`) — every navigation phase is at least
   `NAVIGATION_PHASE_MIN_WIDTH` wide, in order, none starting before the one before it ends, inside the axis;

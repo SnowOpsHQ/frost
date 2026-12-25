@@ -230,6 +230,7 @@ function Fields({ id, entity, optional }: { /** What names the node in any audit
 /** A block's text: pretty-printed when it parsed; as written otherwise, with the error's character marked. */
 function RawView({ block }: { readonly block: SchemaBlock }) {
   const pre = useRef<HTMLPreElement>(null);
+  const readingBlock = { ref: pre, role: 'region', 'aria-label': 'Raw JSON-LD', tabIndex: 0 } as const;
   const mark = useRef<HTMLElement>(null);
   const pretty = useMemo(() => (block.status === 'valid' ? formatJson(block.text) : null), [block]);
   const error = block.status === 'invalid' ? block.error : null;
@@ -240,7 +241,7 @@ function RawView({ block }: { readonly block: SchemaBlock }) {
   if (pretty) {
     return (
       <>
-        <pre className="seo-raw" data-testid="seo-schema-raw" ref={pre}>
+        <pre className="seo-raw" data-testid="seo-schema-raw" {...readingBlock}>
           <RawText text={pretty.text} />
         </pre>
         {pretty.cut ? <p className="schema-note">Shortened for display; Copy JSON copies the same text.</p> : null}
@@ -257,7 +258,7 @@ function RawView({ block }: { readonly block: SchemaBlock }) {
           </span>
           <PageText value={error.message} lines={2} />
         </p>
-        <pre className="seo-raw" data-testid="seo-schema-raw" data-invalid="true" ref={pre}>
+        <pre className="seo-raw" data-testid="seo-schema-raw" data-invalid="true" {...readingBlock}>
           <RawText text={excerpt.before} />
           <mark className="seo-raw-mark" data-testid="seo-schema-error-mark" data-end={excerpt.at === '' || excerpt.at === '\n'} ref={mark}>
             {excerpt.at === '' || excerpt.at === '\n' ? ' ' : <RawText text={excerpt.at} />}
@@ -272,7 +273,7 @@ function RawView({ block }: { readonly block: SchemaBlock }) {
     <>
       <p className="schema-note">{block.length > block.text.length ? `frost read the first ${formatCount(block.text.length)} of its ${formatCount(block.length)} characters` : `frost stopped after ${formatCount(block.text.length)} characters, before its end,`} and did not parse it.</p>
       {block.text !== '' ? (
-        <pre className="seo-raw" data-testid="seo-schema-raw" ref={pre}>
+        <pre className="seo-raw" data-testid="seo-schema-raw" {...readingBlock}>
           <RawText text={block.text} />
         </pre>
       ) : null}

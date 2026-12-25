@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { INSPECTOR_LABELS, INSPECTOR_PICK_HINT, INSPECTOR_REFUSAL_MESSAGES, INSPECTOR_REGION_LABELS, INSPECTOR_SOURCE_NOTES } from '@app/specs/inspector.spec';
 import { closeApp, launchApp, pageAt } from './harness';
-import { atNarrowestPanel, chromeHelpers } from './helpers';
+import { atNarrowestPanel, checkReadingKeys, chromeHelpers } from './helpers';
 
 /**
  * A page with landmarks, an H1, a link and a frame holding a link of its own. Its own capture
@@ -317,6 +317,8 @@ test('rendered-and-served-source', async () => {
   await page.getByTestId('inspector-find').press('Enter');
   await expect(page.getByTestId('inspector-find-count')).toHaveText(/^1 \/ [1-9]\d*$/);
   await expect(page.locator('[data-testid="inspector-source-row"][aria-current="true"]')).toContainText('Inspect me');
+  const lines = page.getByTestId('inspector-source-lines');
+  await checkReadingKeys(page.getByTestId('inspector-find-next'), lines, INSPECTOR_LABELS.sourceLines);
   // Copy source: main writes its own reading of the source.
   await app.evaluate(({ clipboard }) => clipboard.writeText('before'));
   await page.getByTestId('inspector-copy-source').click();
@@ -329,6 +331,7 @@ test('rendered-and-served-source', async () => {
   await expect(page.getByTestId('inspector-source')).toContainText(INSPECTOR_SOURCE_NOTES.served);
   const served = await sourceText();
   expect(served).toBe(PAGE_HTML);
+  await checkReadingKeys(page.getByTestId('inspector-find'), lines, INSPECTOR_LABELS.sourceLines);
   expect(served).not.toContain('<div id="added">');
   await page.getByTestId('inspector-copy-source').click();
   await expect(page.getByTestId('inspector-source-status')).toHaveText(INSPECTOR_LABELS.sourceCopied);

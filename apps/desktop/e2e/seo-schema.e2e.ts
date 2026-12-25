@@ -7,7 +7,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { SCHEMA_PANEL_LIMITS } from '@app/specs/schema-types.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { closeApp, launchApp } from './harness';
-import { chromeHelpers } from './helpers';
+import { checkReadingKeys, chromeHelpers } from './helpers';
 
 const AUDIT_WAIT = AUDIT_DEBOUNCE_MS + EXTRACT_TIMEOUT_MS + 5_000;
 const ld = (value: unknown) => `<script type="application/ld+json">${JSON.stringify(value)}</script>`;
@@ -212,6 +212,7 @@ test('schema-valid-page-shows-clean-tree', async () => {
   const pretty = JSON.stringify(PRODUCT(site.origin), null, 2);
   await view('raw').click();
   await expect(node().getByTestId('seo-schema-raw')).toBeVisible();
+  await checkReadingKeys(node().getByTestId('seo-schema-copy'), node().getByTestId('seo-schema-raw'), 'Raw JSON-LD');
   expect(await rawText()).toBe(pretty);
   await app.evaluate(({ clipboard }) => clipboard.writeText('before'));
   await node().getByTestId('seo-schema-copy').click();

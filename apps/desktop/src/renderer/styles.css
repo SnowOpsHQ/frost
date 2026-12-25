@@ -3048,6 +3048,21 @@ input {
   border-color: var(--danger);
 }
 
+/* A scrollable text block is one stop between the controls on either side. */
+.seo-raw,
+.inspector-source-lines,
+.update-notes {
+  scroll-margin-block: var(--space-2);
+}
+
+.seo-raw:focus-visible,
+.inspector-source-lines:focus-visible,
+.update-notes:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
+}
+
 /* The character where parsing stopped: --danger-ink on --danger-soft ringed in --danger; forced colours
    draw its transparent outline. */
 .seo-raw-mark {

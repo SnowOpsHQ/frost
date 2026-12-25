@@ -5,6 +5,27 @@ import { SIDEBAR_PANEL_WIDTH_RANGE } from '@app/specs/seo-sidebar.spec';
 /** A modifier for `press`: `mod` is Cmd on macOS and Ctrl elsewhere. */
 export type KeyModifier = 'mod' | 'control' | 'shift' | 'alt';
 
+/** specs/design-tokens.feature.md · keyboard-reading-blocks. A read-only scroller in the tab order. */
+export async function checkReadingKeys(previous: Locator, block: Locator, name: string): Promise<void> {
+  await previous.press('Tab');
+  await expect(block).toBeFocused();
+  await expect(block).toHaveAccessibleName(name);
+  expect(await block.evaluate((el) => el.tabIndex)).toBe(0);
+  await expect(block).not.toHaveCSS('box-shadow', 'none');
+  await expect(block).toHaveCSS('outline-width', '2px');
+  const clearance = await block.evaluate((el) => {
+    const frame = el.closest('.seo-body, .help-body')!.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return Math.min(box.top - frame.top, frame.bottom - box.bottom);
+  });
+  expect(clearance).toBeGreaterThanOrEqual(4);
+  expect(await block.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+  await block.press('End');
+  await expect.poll(() => block.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(1);
+  await block.press('Shift+Tab');
+  await expect(previous).toBeFocused();
+}
+
 /**
  * The e2e helpers the suites share, bound to a suite's current app and chrome page (getters, as
  * suites relaunch). Everything acts through main (`app.evaluate`) or the chrome page; nothing here

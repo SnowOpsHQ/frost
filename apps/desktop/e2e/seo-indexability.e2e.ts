@@ -7,7 +7,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { INDEXABILITY_VERDICT_LABELS, ROBOTS_FETCH_LIMITS } from '@app/specs/seo-indexability.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
 import { closeApp, launchApp } from './harness';
-import { chromeHelpers } from './helpers';
+import { checkReadingKeys, chromeHelpers } from './helpers';
 
 const AUDIT_WAIT = AUDIT_DEBOUNCE_MS + EXTRACT_TIMEOUT_MS + 5_000;
 /** How long after its first audit a page's robots.txt fetch may still settle (its own deadline). */
@@ -141,7 +141,8 @@ test('x-robots-noindex-header-e2e', async () => {
 });
 
 test('robots-disallow-e2e', async () => {
-  const s = await site({ '/robots.txt': text('# keep crawlers out of drafts\nUser-agent: *\nDisallow: /drafts/\n'), '/drafts/post': page200('<link rel="canonical" href="{origin}/drafts/post">') });
+  const robots = '# keep crawlers out of drafts\nUser-agent: *\nDisallow: /drafts/\n' + '# Keep out of search results.\n'.repeat(30);
+  const s = await site({ '/robots.txt': text(robots), '/drafts/post': page200('<link rel="canonical" href="{origin}/drafts/post">') });
   await audit(`${s.origin}/drafts/post`);
   await expect(verdict()).toHaveAttribute('data-verdict', 'not-indexable');
   await expect(page.getByTestId('seo-index-reason')).toHaveText(['robots.txt blocks Googlebot (line 3: Disallow: /drafts/)']);
@@ -153,7 +154,9 @@ test('robots-disallow-e2e', async () => {
   // View robots.txt: the file as text.
   await page.getByTestId('seo-index-signal-robots').locator('summary').click();
   await page.getByTestId('seo-index-view-robots').click();
-  expect(await page.getByTestId('seo-index-robots-text').evaluate((pre) => pre.textContent)).toBe('# keep crawlers out of drafts\nUser-agent: *\nDisallow: /drafts/\n');
+  const source = page.getByTestId('seo-index-robots-text');
+  expect(await source.textContent()).toBe(robots);
+  await checkReadingKeys(page.getByTestId('seo-index-view-robots'), source, 'robots.txt');
   // Fetched once by main (cached for the origin), with no cookie and frost's usual user agent.
   expect(s.requestsFor('/robots.txt')).toHaveLength(1);
   // Open robots.txt: in a background tab (which loads it once more, as a page).
