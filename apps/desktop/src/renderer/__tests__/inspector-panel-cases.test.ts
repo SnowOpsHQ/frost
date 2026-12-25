@@ -105,6 +105,45 @@ beforeEach(async () => {
   show = (url, documentSeq = 1) => draw(createElement(Inspector, { tab: tabAt(url, documentSeq) }));
 });
 
+// specs/desktop-performance.feature.md (inspector-keeps-unrelated-rows)
+test('inspector-keeps-unrelated-rows', async () => {
+  let labels = 0;
+  let visits = 0;
+  const sibling: InspectorChild = {
+    ...rowOf(2, 'p'),
+    get childElementCount() {
+      visits++;
+      return 0;
+    },
+    get classes() {
+      labels++;
+      return ['caption'];
+    },
+  };
+  await opened([rowOf(0, 'h1'), rowOf(1, 'img'), sibling, rowOf(3, 'hr')]);
+  expect(row('1.2')!.textContent).toContain('p.caption');
+  expect(labels).toBeGreaterThan(0);
+  labels = 0;
+  visits = 0;
+  await type('ca');
+  await type('cap');
+  expect(visits).toBe(0);
+  await act(async () => row('1.0')!.focus());
+  await act(async () => {
+    row('1.0')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  });
+  expect(focused()).toBe(row('1.1'));
+  expect(all('[role="treeitem"][tabindex="0"]')).toEqual([row('1.1')]);
+  expect(labels).toBe(0);
+
+  // A reused row still answers its own click, including a changed label.
+  await pressRow('1.2');
+  expect(nodes.at(-1)!.input.path).toEqual([1, 2]);
+  await sayNode(nodes.at(-1)!, 'today', rowOf(2, 'p', { classes: ['heading'] }));
+  expect(row('1.2')!.textContent).toContain('p.heading');
+  expect(row('1.2')!.getAttribute('aria-selected')).toBe('true');
+});
+
 panelCases('inspector', {
   'partial-answer': async () => {
     await opened([rowOf(0, 'p')], true);

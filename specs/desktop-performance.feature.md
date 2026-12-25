@@ -132,3 +132,14 @@ as a correctness test.
   column changes on scroll, or when opening the export options. A new
   table answer or resized container recalculates what fits, keeps the
   horizontal position when possible and preserves keyboard focus.
+
+### Inspector
+
+- **inspector-keeps-unrelated-rows** — Typing in the Inspector search
+  field and stepping between two tree items must not rebuild the labels
+  and descriptions of unchanged siblings. When there are no search
+  results to clear, editing the query must not walk the expanded tree.
+  Keep one tree tab stop, reveal the selected element and update its
+  preview when the document is read again. Opening a branch, showing
+  search results or selecting a descendant still hides counts from an
+  earlier reading.
