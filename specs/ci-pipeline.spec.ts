@@ -341,24 +341,30 @@ export interface CiRetryJob {
  * verdict job is left out: it fails because of the others. A job that ran and failed, or was
  * cancelled part-way, is never run again: a real failure stays red.
  *
+ * `stale`: the run is no longer at this attempt, finished and failed (the retry came late, or was
+ * replayed). GitHub re-runs a run, not an attempt, so a late retry would re-run whatever the latest
+ * attempt left.
+ *
  * `superseded`: a newer run of the same pull request exists. A re-run of the older one joins the
  * pull request's concurrency group and would cancel the newer run, so it is left alone.
  */
-export function ciRetry(input: { readonly conclusion: string; readonly attempt: number; readonly jobs: readonly CiRetryJob[]; readonly superseded?: boolean }): {
+export function ciRetry(input: { readonly conclusion: string; readonly attempt: number; readonly jobs: readonly CiRetryJob[]; readonly stale?: boolean; readonly superseded?: boolean }): {
   readonly retry: boolean;
   readonly lost: readonly string[];
   readonly reason: string;
 } {
   const verdicts: readonly string[] = [CI_VERDICT_NAME, CI_LINUX_VERDICT_NAME];
   const unfinished = input.jobs.filter((job) => !verdicts.includes(job.name) && job.conclusion !== 'success' && job.conclusion !== 'skipped');
-  const lost = unfinished.filter((job) => job.conclusion === 'cancelled' && job.steps === 0).map((job) => job.name);
+  const isLost = (job: CiRetryJob) => job.conclusion === 'cancelled' && job.steps === 0;
+  const lost = unfinished.filter(isLost).map((job) => job.name);
   const no = (reason: string) => ({ retry: false, lost, reason });
   if (input.conclusion !== 'failure') return no(`the run ended as ${JSON.stringify(input.conclusion)}, not as a failure`);
   if (!Number.isInteger(input.attempt) || input.attempt < 1) return no(`the attempt is not a number (${JSON.stringify(input.attempt)})`);
   if (lost.length === 0) return no('no job was lost for want of a runner');
-  const real = unfinished.filter((job) => !lost.includes(job.name)).map((job) => job.name);
+  const real = unfinished.filter((job) => !isLost(job)).map((job) => job.name);
   if (real.length > 0) return no(`these jobs ran and did not pass: ${real.join(', ')}`);
   if (input.attempt >= CI_RETRY_MAX_ATTEMPTS) return no(`attempt ${input.attempt} is the last of ${CI_RETRY_MAX_ATTEMPTS}`);
+  if (input.stale) return no('the run has moved on from this attempt');
   if (input.superseded) return no('a newer run of the same pull request exists');
   return { retry: true, lost, reason: `${lost.length} job(s) never got a runner` };
 }

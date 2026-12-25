@@ -49,7 +49,7 @@ describe('CI pipeline', () => {
       if (id === CI_RELEASE_JOB) expect(text, id).toMatch(/^ {4}permissions:\n {6}contents: write$/m);
       else expect(text, id).not.toMatch(/^\s*permissions:/m);
     }
-    expect(workflow).toMatch(/^concurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n(?: {2}#.*\n)* {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
+    expect(workflow).toMatch(/^concurrency:\n(?: {2}#.*\n)* {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\$\{\{ github\.event_name != 'pull_request' && github\.run_attempt > 1 && format\('-rerun-\{0\}', github\.run_id\) \|\| '' \}\}\n(?: {2}#.*\n)* {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
     expect(workflow).toMatch(/^defaults:\n {2}run:\n(?: {4}#.*\n)* {4}shell: bash$/m);
     // No job or step picks another shell.
     for (const { steps } of jobs) for (const step of steps) expect(step.shell).toBeUndefined();

@@ -50,8 +50,8 @@ export async function main(argv, options) {
   const token = env['GITHUB_TOKEN'];
   const headers = { accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', ...(token ? { authorization: `Bearer ${token}` } : {}) };
 
-  /** Whether a newer run of the same pull request exists; `null` when GitHub could not say. */
-  async function isSuperseded() {
+  /** Whether the run has moved on from this attempt (`stale`) or a newer run of the same pull request exists; `null` when GitHub could not say. */
+  async function runNow() {
     const own = await request(`${API}/repos/${repository}/actions/runs/${run}`, { headers });
     if (!own.ok) {
       stderr(`ci-retry: reading the run failed (HTTP ${own.status})`);
@@ -64,6 +64,9 @@ export async function main(argv, options) {
       stderr('ci-retry: the run has no workflow or number');
       return null;
     }
+    const stale = info.run_attempt !== Number(attempt) || info.status !== 'completed' || info.conclusion !== 'failure';
+    // Only a pull request's runs supersede each other.
+    if (stale || event !== 'pull_request') return { stale, superseded: false };
     const query = new URLSearchParams({ event, branch, per_page: '100' });
     const others = await request(`${API}/repos/${repository}/actions/workflows/${info.workflow_id}/runs?${query}`, { headers });
     if (!others.ok) {
@@ -72,10 +75,11 @@ export async function main(argv, options) {
     }
     const list = (await others.json())?.workflow_runs;
     const repositoryOf = (entry) => (Number.isInteger(entry?.head_repository?.id) ? entry.head_repository.id : null);
-    return ciRunSuperseded(
+    const superseded = ciRunSuperseded(
       { event, number: info.run_number, headRepository: repositoryOf(info) },
       (Array.isArray(list) ? list : []).filter((entry) => entry?.head_branch === branch).map((entry) => ({ number: Number(entry?.run_number), headRepository: repositoryOf(entry) })),
     );
+    return { stale, superseded };
   }
 
   const jobs = [];
@@ -94,10 +98,11 @@ export async function main(argv, options) {
   const input = { conclusion: env['RUN_CONCLUSION'] ?? '', attempt: Number(attempt), jobs };
   let decision = ciRetry(input);
   if (decision.retry) {
-    // Asked only now, right before the re-run: a newer run of the pull request may have started since.
-    const superseded = await isSuperseded();
-    if (superseded === null) return 1;
-    decision = ciRetry({ ...input, superseded });
+    // Asked only now, right before the re-run: the run may have been re-run already, and a newer run
+    // of the pull request may have started.
+    const now = await runNow();
+    if (now === null) return 1;
+    decision = ciRetry({ ...input, ...now });
   }
   for (const name of decision.lost) stdout(`lost: ${name}`);
   stdout(`${decision.retry ? 'Retry' : 'No retry'}: ${decision.reason}.`);

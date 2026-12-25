@@ -31,7 +31,8 @@ workflow, `ci-retry.yml`, runs a finished run's lost jobs again (Lost jobs, belo
   filter), for pushes to `main` and to `v*` tags, and on demand (`workflow_dispatch`, e.g.
   `gh workflow run ci.yml --ref <branch>` for a branch without a pull request). On demand it takes
   one input, `scope`: a choice of `CI_SCOPES` (`all`, `linux`) that defaults to `all`. A superseded
-  pull-request run is cancelled; no other run is. The top-level token is read-only
+  pull-request run is cancelled; no other run is. A re-run of a run on `main`, on a tag or on
+  demand has a concurrency group of its own, so it never takes the place of a newer run that waits. The top-level token is read-only
   (`contents: read`) — only the tag-gated `release` job elevates its own job permissions to
   `contents: write` — and every `run` step uses bash (Git Bash on Windows). This is the only build workflow. The separate read-only
   engine monitor runs on a schedule (engine-updates.feature.md), and `ci-retry.yml` runs after
@@ -204,6 +205,9 @@ type hosted"): none of its steps ran, yet the run is red. Such a job is lost, no
 - **Scenario: retry-needs-a-failed-run-with-attempts-left** — only a run that ended as a failure
   is retried (a superseded or stopped run ends as cancelled and is left alone), and only while its
   attempt is below `CI_RETRY_MAX_ATTEMPTS` (four: the first and up to three re-runs).
+- **Scenario: retry-leaves-a-run-that-moved-on** — GitHub re-runs a run, not an attempt. A retry
+  that comes late (the run is at another attempt, not finished, or no longer failed) asks for
+  nothing (`stale`).
 - **Scenario: retry-leaves-a-superseded-run** — a pull request's run is not retried once a newer
   run of the same pull request exists (`ciRunSuperseded`: a higher run number for the same event,
   branch and head repository): the re-run would join the pull request's concurrency group and

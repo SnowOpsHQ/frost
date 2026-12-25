@@ -291,6 +291,9 @@ describe('ciRetry', () => {
     const jobs = [passed, lost, verdict];
     expect(ciRetry({ conclusion: 'failure', attempt: 1, jobs, superseded: false }).retry).toBe(true);
     expect(ciRetry({ conclusion: 'failure', attempt: 1, jobs, superseded: true })).toMatchObject({ retry: false, lost: [lost.name] });
+    expect(ciRetry({ conclusion: 'failure', attempt: 1, jobs, stale: true }).retry).toBe(false);
+    // A job that ran and failed under a lost job's name is still a real failure.
+    expect(ciRetry({ conclusion: 'failure', attempt: 1, jobs: [lost, { ...lost, conclusion: 'failure', steps: 4 }, verdict] }).retry).toBe(false);
     const run = { event: 'pull_request', number: 7, headRepository: 1 };
     const older = { number: 6, headRepository: 1 };
     const newer = { number: 8, headRepository: 1 };
@@ -307,12 +310,12 @@ describe('ciRetry', () => {
     type Retry = (argv: readonly string[], options: { env: Readonly<Record<string, string | undefined>>; fetch?: typeof fetch; stdout?: (line: string) => void; stderr?: (line: string) => void }) => Promise<number>;
     const { main: retry } = (await import(pathToFileURL(path.join(ROOT, 'scripts/ci-retry.mjs')).href)) as { main: Retry };
     const env = { GITHUB_REPOSITORY: 'SnowOpsHQ/frost', RUN_ID: '42', RUN_ATTEMPT: '2', RUN_CONCLUSION: 'failure', GITHUB_TOKEN: 'token' };
-    const api = (jobs: readonly object[], rerun = 201, later: readonly object[] = []) => {
+    const api = (jobs: readonly object[], rerun = 201, later: readonly object[] = [], now: object = {}) => {
       const calls: { url: string; method: string; authorization: string | undefined }[] = [];
       const fetch = (async (url: string, init?: { method?: string; headers?: Record<string, string> }) => {
         calls.push({ url, method: init?.method ?? 'GET', authorization: init?.headers?.['authorization'] });
         if (init?.method === 'POST') return { ok: rerun === 201, status: rerun, json: async () => ({}) };
-        if (url.endsWith('/actions/runs/42')) return { ok: true, status: 200, json: async () => ({ event: 'pull_request', head_branch: 'fix/a b', workflow_id: 9, run_number: 7, head_repository: { id: 1 } }) };
+        if (url.endsWith('/actions/runs/42')) return { ok: true, status: 200, json: async () => ({ event: 'pull_request', head_branch: 'fix/a b', workflow_id: 9, run_number: 7, head_repository: { id: 1 }, run_attempt: 2, status: 'completed', conclusion: 'failure', ...now }) };
         if (url.includes('/actions/workflows/9/runs?')) return { ok: true, status: 200, json: async () => ({ workflow_runs: [{ run_number: 7, head_branch: 'fix/a b', head_repository: { id: 1 } }, ...later] }) };
         return { ok: true, status: 200, json: async () => ({ jobs }) };
       }) as unknown as typeof globalThis.fetch;
@@ -339,6 +342,17 @@ describe('ciRetry', () => {
     expect(await retry([], { env, fetch: superseded.fetch, ...quiet })).toBe(0);
     expect(superseded.calls.map((call) => call.method)).toEqual(['GET', 'GET', 'GET']);
     expect(out.at(-1)).toContain('newer run');
+    // The run moved on (re-run already, running again, or passed since): GitHub re-runs a run, not an attempt.
+    for (const now of [{ run_attempt: 3 }, { status: 'in_progress', conclusion: null }, { conclusion: 'success' }]) {
+      const late = api(listed, 201, [], now);
+      expect(await retry([], { env, fetch: late.fetch, ...quiet }), JSON.stringify(now)).toBe(0);
+      expect(late.calls.map((call) => call.method), JSON.stringify(now)).toEqual(['GET', 'GET']);
+      expect(out.at(-1)).toContain('moved on');
+    }
+    // A run on main is never superseded: its runs are not listed.
+    const onMain = api(listed, 201, [{ run_number: 8, head_branch: 'fix/a b', head_repository: { id: 1 } }], { event: 'push' });
+    expect(await retry([], { env, fetch: onMain.fetch, ...quiet })).toBe(0);
+    expect(onMain.calls.map((call) => call.method)).toEqual(['GET', 'GET', 'POST']);
     expect(out).toContain('lost: E2E · macOS 1/2');
     // A dry run, a real failure and a spent run ask for nothing.
     const dry = api(listed);

@@ -25,7 +25,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A re-run on main, on a tag or on demand gets a group of its own: in the shared one it would take
+  # the place of a newer run that is waiting, and so cancel it.
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name != 'pull_request' && github.run_attempt > 1 && format('-rerun-{0}', github.run_id) || '' }}
   # Superseded pull-request runs are cancelled; every run on main, on a tag or on demand completes.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
