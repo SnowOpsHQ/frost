@@ -201,6 +201,51 @@ test('crawl-pages-and-structure-show-the-site', async () => {
   await chrome.getByTestId('crawl-tab-pages').click();
 });
 
+// specs/site-crawl.feature.md — Compact Site Crawl and clearing filters
+test('crawl-pages-fit-and-recover', async () => {
+  const pages = chrome.getByTestId('crawl-pages');
+  const first = chrome.getByTestId('crawl-page').first();
+  const indexable = chrome.getByTestId('crawl-filter-indexable');
+  await expect(first).toBeVisible();
+  const sidebar = chrome.getByTestId('seo-sidebar');
+  const closed = await sidebar.getAttribute('data-open') !== 'true';
+  if (closed) await chrome.getByTestId('seo-toggle').click();
+  const options = chrome.getByTestId('crawl-options');
+  await options.click();
+  await chrome.getByTestId('crawl-interval').selectOption(String(CRAWL_INTERVAL_MS.min));
+  await options.click();
+  try {
+    for (const width of [664, 820, 1024]) {
+      await chrome.setViewportSize({ width, height: 540 });
+      await expect.poll(() => chrome.evaluate(() => innerWidth)).toBe(width);
+      expect.soft(await pages.evaluate((el) => el.scrollWidth - el.clientWidth), String(width)).toBeLessThanOrEqual(1);
+      expect.soft(await options.locator(':scope > span').evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(1.1);
+      await expect(pages.getByRole('columnheader')).toHaveCount(8);
+      await expect(pages.getByRole('columnheader', { name: 'Served-HTML score' })).toHaveCount(1);
+      await expect(first.getByRole('rowheader')).toHaveCount(1);
+      await expect(first.getByRole('cell')).toHaveCount(7);
+      if ((await pages.boundingBox())!.width < 664) {
+        const column = first.getByRole('cell').last();
+        expect.soft(await column.evaluate((el) => getComputedStyle(el).textAlign)).toBe('start');
+        const header = (await first.getByRole('rowheader').boundingBox())!;
+        const metrics = await first.getByRole('cell').evaluateAll((cells) => cells.map((el) => el.getBoundingClientRect().top));
+        expect.soft(Math.min(...metrics), String(width)).toBeGreaterThanOrEqual(header.y + header.height - 1);
+      }
+    }
+    await chrome.getByTestId('crawl-filter-status').and(chrome.locator('[data-status="4xx"]')).click();
+    await indexable.selectOption('yes');
+    await expect(chrome.getByTestId('crawl-range')).toHaveText('No pages match these filters.');
+    await expect(pages.getByRole('table')).toHaveCount(0);
+    await chrome.getByRole('button', { name: 'Clear filters' }).press('Enter');
+    await expect(chrome.getByTestId('crawl-filter-status').and(chrome.locator('[data-status="all"]'))).toBeFocused();
+    await expect(indexable).toHaveValue('');
+    await expect(chrome.getByTestId('crawl-page')).toHaveCount(CRAWL_PAGE_PATHS.length);
+  } finally {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+    if (closed) await chrome.getByTestId('seo-toggle').click();
+  }
+});
+
 test('crawl-exports-csv-through-mains-dialog', async () => {
   const file = path.join(scratch, 'crawl.csv');
   // Main's save dialog, answered in main (test-only), so main's own code path runs; the renderer never names the file.

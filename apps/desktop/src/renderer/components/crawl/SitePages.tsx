@@ -100,6 +100,9 @@ function Findings({ row }: { readonly row: CrawlPageListRow }) {
   );
 }
 
+// Reuse the visible column headings when the row folds under its page name.
+const metricLabel = new Map(CRAWL_PAGE_COLUMNS.map(({ id, short, label }) => [id, short ?? label]));
+
 function PageRow({ row, startUrl, robots, onOpenUrl }: { readonly row: CrawlPageListRow; readonly startUrl: string; /** The run's pages disagree on robots.txt: this one says its own. */ readonly robots: boolean; readonly onOpenUrl: (url: string) => void }) {
   const target = openTargetOf(row);
   const flags = pageFlagsText(row);
@@ -136,7 +139,7 @@ function PageRow({ row, startUrl, robots, onOpenUrl }: { readonly row: CrawlPage
         ) : null}
         <Findings row={row} />
       </th>
-      <td>
+      <td data-label={metricLabel.get('status')}>
         {row.status === null ? (
           '—'
         ) : (
@@ -145,12 +148,12 @@ function PageRow({ row, startUrl, robots, onOpenUrl }: { readonly row: CrawlPage
           </span>
         )}
       </td>
-      <td>{yesNo(row.indexable)}</td>
-      <td className="crawl-number">{numberOr(row.score)}</td>
-      <td className="crawl-number">{row.findings.length}</td>
-      <td className="crawl-number">{numberOr(row.wordCount)}</td>
-      <td className="crawl-number">{row.inlinks}</td>
-      <td className="crawl-number">{row.depth}</td>
+      <td data-label={metricLabel.get('indexable')}>{yesNo(row.indexable)}</td>
+      <td className="crawl-number" data-label={metricLabel.get('score')}>{numberOr(row.score)}</td>
+      <td className="crawl-number" data-label={metricLabel.get('findings')}>{row.findings.length}</td>
+      <td className="crawl-number" data-label={metricLabel.get('words')}>{numberOr(row.wordCount)}</td>
+      <td className="crawl-number" data-label={metricLabel.get('inlinks')}>{row.inlinks}</td>
+      <td className="crawl-number" data-label={metricLabel.get('depth')}>{row.depth}</td>
     </tr>
   );
 }
@@ -161,6 +164,12 @@ export function SitePages({ pages, startUrl, onOpenUrl }: { readonly pages: Craw
   const { query, setQuery, answered, summary } = pages;
   const filter = (change: { readonly [K in keyof CrawlPageFilter]?: CrawlPageFilter[K] | undefined }) => setQuery((was) => pagesQueryWith(was, { filter: change }));
   const { status, indexable, finding, depth, linksCut } = query.filter;
+  const allStatuses = useRef<HTMLButtonElement>(null);
+  const filtered = Object.keys(query.filter).length > 0;
+  const clearFilters = () => {
+    allStatuses.current?.focus();
+    setQuery((was) => ({ ...was, filter: {}, offset: 0 }));
+  };
   const counts = statusCounts(summary?.statuses ?? []);
   /** A chip's count, once the run's have been read. */
   const countOf = (pages: number) => (summary === null ? {} : { count: String(pages) });
@@ -176,7 +185,7 @@ export function SitePages({ pages, startUrl, onOpenUrl }: { readonly pages: Craw
     <section className="crawl-pages" aria-label={CRAWL_VIEW_TEXT.pagesTab}>
       <div className="crawl-toolbar" role="group" aria-label="Filter and sort pages">
         <ChipGroup label={CRAWL_PAGE_FILTER_LABELS.status}>
-          <Chip pressed={status === undefined} {...countOf(counts.total)} data-testid="crawl-filter-status" data-status="all" onClick={() => filter({ status: undefined })}>
+          <Chip ref={allStatuses} pressed={status === undefined} {...countOf(counts.total)} data-testid="crawl-filter-status" data-status="all" onClick={() => filter({ status: undefined })}>
             All
           </Chip>
           {CRAWL_STATUS_CLASSES.filter((value) => counts.classes.has(value) || status === value).map((value) => (
@@ -212,6 +221,11 @@ export function SitePages({ pages, startUrl, onOpenUrl }: { readonly pages: Craw
         <Chip pressed={linksCut === true} data-testid="crawl-filter-links-cut" onClick={() => filter({ linksCut: linksCut === true ? undefined : true })}>
           {CRAWL_PAGE_FILTER_LABELS.linksCut}
         </Chip>
+        {filtered ? (
+          <button type="button" className="crawl-link-button" data-testid="crawl-clear-filters" onClick={clearFilters}>
+            Clear filters
+          </button>
+        ) : null}
         <span className="crawl-sort">
           <select className="crawl-chip-select" data-testid="crawl-sort" aria-label="Sort" value={query.sort} onChange={(event) => setQuery((was) => pagesQueryWith(was, { sort: event.target.value as CrawlPageSort }))}>
             {CRAWL_PAGE_SORTS.map((sort) => (
@@ -230,31 +244,33 @@ export function SitePages({ pages, startUrl, onOpenUrl }: { readonly pages: Craw
       {answer !== null && answer !== 'loading' && answer.status === 'refused' ? <p className="crawl-note">{CRAWL_REFUSAL_TEXT[answer.reason]}</p> : null}
       {answer !== null && answer !== 'loading' && answer.status === 'ok' ? (
         <>
-          <div className="crawl-table-wrap" data-testid="crawl-pages" data-pending={pending || undefined} aria-busy={pending}>
+          <div className="crawl-table-wrap" data-testid="crawl-pages" hidden={!answer.rows.length} data-pending={pending || undefined} aria-busy={pending}>
             {pending ? <p className="crawl-note crawl-pending">Loading pages…</p> : null}
-            <table className="crawl-table">
-              <thead>
-                <tr>
-                  {CRAWL_PAGE_COLUMNS.map((column) => (
-                    <th key={column.id} scope="col" className={NUMBER_COLUMNS.has(column.id) ? 'crawl-number' : undefined} data-column={column.id} title={column.short === undefined ? undefined : column.label}>
-                      {column.short === undefined ? (
-                        column.label
-                      ) : (
-                        <>
-                          <span aria-hidden="true">{column.short}</span>
-                          <span className="visually-hidden">{column.label}</span>
-                        </>
-                      )}
-                    </th>
+            {answer.rows.length > 0 ? (
+              <table className="crawl-table">
+                <thead>
+                  <tr>
+                    {CRAWL_PAGE_COLUMNS.map((column) => (
+                      <th key={column.id} scope="col" className={NUMBER_COLUMNS.has(column.id) ? 'crawl-number' : undefined} data-column={column.id} title={column.short === undefined ? undefined : column.label}>
+                        {column.short === undefined ? (
+                          column.label
+                        ) : (
+                          <>
+                            <span aria-hidden="true">{column.short}</span>
+                            <span className="visually-hidden">{column.label}</span>
+                          </>
+                        )}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {answer.rows.map((row) => (
+                    <PageRow key={row.url} row={row} startUrl={startUrl} robots={robots.split} onOpenUrl={onOpenUrl} />
                   ))}
-                </tr>
-              </thead>
-              <tbody>
-                {answer.rows.map((row) => (
-                  <PageRow key={row.url} row={row} startUrl={startUrl} robots={robots.split} onOpenUrl={onOpenUrl} />
-                ))}
-              </tbody>
-            </table>
+                </tbody>
+              </table>
+            ) : null}
           </div>
           <div className="crawl-paging">
             <p className="crawl-note" data-testid="crawl-robots">
@@ -266,8 +282,8 @@ export function SitePages({ pages, startUrl, onOpenUrl }: { readonly pages: Craw
                 <span>Previous</span>
               </button>
             ) : null}
-            <span className="crawl-note crawl-range" data-testid="crawl-range">
-              {pending ? 'Loading pages…' : paging.text}
+            <span className="crawl-note crawl-range" role="status" data-testid="crawl-range">
+              {pending ? 'Loading pages…' : filtered && total === 0 && counts.total > 0 ? 'No pages match these filters.' : paging.text}
             </span>
             {paging.prev !== null || paging.next !== null ? (
               <button type="button" className="panel-button" data-testid="crawl-next" aria-disabled={paging.next === null || undefined} onClick={() => paging.next !== null && setQuery((was) => pagesQueryWith(was, { offset: paging.next! }))}>

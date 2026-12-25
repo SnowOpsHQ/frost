@@ -857,3 +857,21 @@ scenarios run in order. No network: every name maps to loopback.
   1 000 ms) at the site; the gap across the quit and relaunch about 1.6 s; never two in flight. A fresh
   crawl fetcher after a restart has no pacing state, so the first call after Resume is not held by the
   last one before the quit; the restart itself took longer than the interval.
+
+### Compact Site Crawl and clearing filters
+
+- **crawl-pages-fit-and-recover** — When the Page Column cannot fit the
+  eight columns, each page's address and findings stand above its seven
+  labelled values. No sideways scroll inside the table, even at the
+  minimum window size. Keep the native row, column headers (including
+  Served-HTML score), status, marks, links and sort order. Keep the
+  interval and its unit on the same line in Options. The default host,
+  page limit and half-second interval fit on one line at 664px, even
+  beside the SEO Sheet. Compact metric labels align with their values.
+- **crawl-sheet-clear-filters** — A run with no matching pages says
+  “No pages match these filters.” once the answer arrives. No blank
+  header row. Clear filters drops all the filters together, keeps the
+  current sort and direction and starts at the first page. Focus moves
+  to the All status chip, and the run totals and options stay the same.
+  A new query in progress, a run with no pages or a failed read does
+  not claim that filters caused an empty result.
