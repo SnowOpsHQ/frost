@@ -264,6 +264,10 @@ chrome's start), `components/UpdateNotice.tsx` (mounted in the SEO Rail) and
 - **Scenario: update-notice-release-notes** — with signed notes, Release notes opens About frost with
   them unfolded (plain text there, as before) and in view, also where Updates is below the version card in a
   narrow window (e2e `update-available-download-verify-show`). No notes, no button.
+- **Scenario: update-notice-clears-open-sheets** — keep the Update Notice out of Page-Column Sheets,
+  even over the Start View. If the SEO Sheet has room, bound the notice to it. Otherwise show the
+  Update button in the SEO Rail as for a live page. Opening release notes leaves every line clear.
+  Closing a sheet restores the notice's previous state unless the user dismissed it.
 - **Scenario: update-notice-live-page** — keep controls clear of the native Page Card. If a live
   page leaves no room beside the SEO Rail, show the labelled Update button there. Activating it
   opens the SEO Sheet to make room, like More Panels. If the open SEO Sheet is still too narrow,
