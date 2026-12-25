@@ -5,7 +5,8 @@
  * `scripts/ci-plan.mjs verdict`, which is `ciVerdict()`. Checked by
  * `apps/desktop/src/__tests__/ci-plan.test.ts` (this file and the script) and
  * `apps/desktop/src/__tests__/ci-workflows.test.ts` (the workflow). Acceptance list:
- * `ci-pipeline.feature.md`.
+ * `ci-pipeline.feature.md`. `ciRetry()` is what `scripts/ci-retry.mjs` asks for
+ * `.github/workflows/ci-retry.yml`.
  *
  * Self-contained (no imports, erasable TypeScript only) so the script can load it with Node's
  * built-in type stripping.
@@ -24,15 +25,27 @@ export const CI_PLATFORM_LABELS = { linux: 'Linux', macos: 'macOS', windows: 'Wi
  * The other workspaces' tests then run in one more job (`packages`). `0`: a single job runs every
  * workspace's tests (`turbo run test`).
  *
- * macOS is `0` because GitHub's Free plan, which the organisation is on, runs at most five macOS
- * jobs at once (and twenty jobs in all): one unit job, the e2e shards and the package job are
- * exactly five. Windows has the most shards because the desktop suite takes over twice as long
+ * macOS is `0` so that its unit job and its e2e shards are `CI_MACOS_AT_ONCE` jobs. Windows has the
+ * most shards because the desktop suite takes over twice as long
  * there (file-backed SQLite syncs every write).
  */
 export const CI_UNIT_DESKTOP_SHARDS = { linux: 2, macos: 0, windows: 3 } as const satisfies Record<CiPlatform, number>;
 
-/** How many jobs share the e2e suite (`playwright test --shard=<i>/<n>`) on each platform. */
-export const CI_E2E_SHARDS = { linux: 4, macos: 3, windows: 4 } as const satisfies Record<CiPlatform, number>;
+/**
+ * How many macOS jobs a run asks for at once. GitHub's Free plan, which the organisation is on,
+ * allows five (and twenty jobs in all), but in practice starts about three and makes the rest wait:
+ * over 80 runs (2026-12-22 to 2026-12-25) a macOS job asked for while at most three were in flight
+ * started within seconds, and of those asked for beyond that, half were cancelled after 15 minutes
+ * without ever getting a runner ("The job was not acquired by Runner of type hosted"). So the unit
+ * job and the e2e shards are three, and `CI_AFTER_UNIT_JOBS` start once the unit jobs are done.
+ */
+export const CI_MACOS_AT_ONCE = 3;
+
+/**
+ * How many jobs share the e2e suite (`playwright test --shard=<i>/<n>`) on each platform. macOS has
+ * two so that a run stays within `CI_MACOS_AT_ONCE`.
+ */
+export const CI_E2E_SHARDS = { linux: 4, macos: 2, windows: 4 } as const satisfies Record<CiPlatform, number>;
 
 /**
  * Whether a failed e2e shard fails its job, and so the run. Every platform does (Windows since
@@ -57,7 +70,7 @@ export const CI_DISPATCH_EVENT = 'workflow_dispatch';
  *
  * `linux` is enough to fetch screenshot baselines (specs/visual-baseline.feature.md), which only
  * the Linux e2e jobs make, and it leaves the macOS runners to the runs that need them: one full
- * run uses all five the Free plan runs at once, so a second run waits for them.
+ * run asks for as many as GitHub starts at once (`CI_MACOS_AT_ONCE`), so a second run waits for them.
  */
 export const CI_SCOPES = ['all', 'linux'] as const;
 export type CiScope = (typeof CI_SCOPES)[number];
@@ -182,6 +195,12 @@ export const CI_ALWAYS_JOBS = ['preflight', 'lint', 'security', 'unit', 'e2e'] a
 /** The jobs `ci-passed` waits for that run only when the plan's `platforms` is on. */
 export const CI_PLATFORM_JOBS = ['package-linux', 'package-macos', 'package-windows'] as const;
 
+/**
+ * The platform jobs that also wait for `unit`, so that they take the macOS runner its unit job
+ * frees instead of a fourth one. The macOS e2e shards run longer than both together.
+ */
+export const CI_AFTER_UNIT_JOBS = ['package-macos'] as const satisfies readonly (typeof CI_PLATFORM_JOBS)[number][];
+
 /** The job every other job's result is folded into: the one check to require on `main`. */
 export const CI_VERDICT_JOB = 'ci-passed';
 
@@ -286,4 +305,66 @@ export function ciVerdict(input: { readonly needs: Readonly<Record<string, { rea
     if (!known.includes(job) && result(job) !== 'success') problems.push(`${job}: ${result(job)}`);
   }
   return { ok: problems.length === 0, problems };
+}
+
+/** The workflow that runs a CI run's lost jobs again (`.github/workflows/ci-retry.yml`, `scripts/ci-retry.mjs`). */
+export const CI_RETRY_WORKFLOW = 'ci-retry.yml';
+
+/**
+ * Whether a newer run of the same pull request exists: one of `runs` (the workflow's runs for that
+ * event and branch) with a higher run number from the same head repository. Only a pull request's
+ * runs supersede each other (the workflow cancels the one in progress); a run on `main`, on a tag or
+ * on demand completes whatever comes after it.
+ */
+export function ciRunSuperseded(
+  run: { readonly event: string; readonly number: number; readonly headRepository: number | null },
+  runs: readonly { readonly number: number; readonly headRepository: number | null }[],
+): boolean {
+  if (run.event !== CI_PULL_REQUEST_EVENT) return false;
+  return runs.some((other) => other.number > run.number && other.headRepository === run.headRepository);
+}
+
+/** The most attempts a CI run gets: the first and up to three made by `CI_RETRY_WORKFLOW`. */
+export const CI_RETRY_MAX_ATTEMPTS = 4;
+
+/** One job of a run's attempt, as GitHub's API lists it. `steps`: how many it holds (none for a job that never started). */
+export interface CiRetryJob {
+  readonly name: string;
+  readonly conclusion: string | null;
+  readonly steps: number;
+}
+
+/**
+ * Whether to run a finished CI attempt's failed jobs again: only when the run failed, has attempts
+ * left, and every job that did not succeed is a lost one: cancelled without a single step, which is
+ * how GitHub ends a job no runner took ("The job was not acquired by Runner of type hosted"). The
+ * verdict job is left out: it fails because of the others. A job that ran and failed, or was
+ * cancelled part-way, is never run again: a real failure stays red.
+ *
+ * `stale`: the run is no longer at this attempt, finished and failed (the retry came late, or was
+ * replayed). GitHub re-runs a run, not an attempt, so a late retry would re-run whatever the latest
+ * attempt left.
+ *
+ * `superseded`: a newer run of the same pull request exists. A re-run of the older one joins the
+ * pull request's concurrency group and would cancel the newer run, so it is left alone.
+ */
+export function ciRetry(input: { readonly conclusion: string; readonly attempt: number; readonly jobs: readonly CiRetryJob[]; readonly stale?: boolean; readonly superseded?: boolean }): {
+  readonly retry: boolean;
+  readonly lost: readonly string[];
+  readonly reason: string;
+} {
+  const verdicts: readonly string[] = [CI_VERDICT_NAME, CI_LINUX_VERDICT_NAME];
+  const unfinished = input.jobs.filter((job) => !verdicts.includes(job.name) && job.conclusion !== 'success' && job.conclusion !== 'skipped');
+  const isLost = (job: CiRetryJob) => job.conclusion === 'cancelled' && job.steps === 0;
+  const lost = unfinished.filter(isLost).map((job) => job.name);
+  const no = (reason: string) => ({ retry: false, lost, reason });
+  if (input.conclusion !== 'failure') return no(`the run ended as ${JSON.stringify(input.conclusion)}, not as a failure`);
+  if (!Number.isInteger(input.attempt) || input.attempt < 1) return no(`the attempt is not a number (${JSON.stringify(input.attempt)})`);
+  if (lost.length === 0) return no('no job was lost for want of a runner');
+  const real = unfinished.filter((job) => !isLost(job)).map((job) => job.name);
+  if (real.length > 0) return no(`these jobs ran and did not pass: ${real.join(', ')}`);
+  if (input.attempt >= CI_RETRY_MAX_ATTEMPTS) return no(`attempt ${input.attempt} is the last of ${CI_RETRY_MAX_ATTEMPTS}`);
+  if (input.stale) return no('the run has moved on from this attempt');
+  if (input.superseded) return no('a newer run of the same pull request exists');
+  return { retry: true, lost, reason: `${lost.length} job(s) never got a runner` };
 }

@@ -1,7 +1,7 @@
 # The CI pipeline (acceptance: specs/ci-pipeline.feature.md; the security gates:
 # specs/ci-gates.feature.md; the packages: specs/{linux,macos,windows}-package.feature.md).
 # `preflight` plans the run, the jobs after it run side by side, and `ci-passed` folds every result
-# into the one check to require.
+# into the one check to require. A job no runner took is run again by ci-retry.yml.
 name: CI
 
 # Branch pushes are covered by their pull request; `main` and `v*` tags run on push. A branch
@@ -25,9 +25,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A re-run on main, on a tag or on demand gets a group of its own: in the shared one it would take
+  # the place of a newer run that is waiting, and so cancel it.
+  group: ${{ github.workflow }}-${{ github.ref }}${{ github.event_name != 'pull_request' && github.run_attempt > 1 && format('-rerun-{0}', github.run_id) || '' }}
   # Superseded pull-request runs are cancelled; every run on main, on a tag or on demand completes.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Only a new run cancels: a re-run of an older one waits instead, so it never stops a newer commit's run that is already in progress.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
 
 defaults:
   run:
@@ -319,9 +322,12 @@ jobs:
 
   # zip and dmg for Apple Silicon (specs/macos-package.feature.md). Ad-hoc signed: no signing
   # secret is passed (specs/macos-package.spec.ts MAC_SIGNING_ENV).
+  # It waits for `unit` and so takes the macOS runner the unit job frees: a run then never asks for
+  # more macOS jobs at once than GitHub starts without a wait (specs/ci-pipeline.spec.ts,
+  # CI_MACOS_AT_ONCE). The macOS e2e shards run longer than both, so the run ends no later.
   package-macos:
     name: Package · macOS arm64
-    needs: preflight
+    needs: [preflight, unit]
     if: ${{ needs.preflight.outputs.platforms == 'true' }}
     runs-on: macos-15
     timeout-minutes: 30

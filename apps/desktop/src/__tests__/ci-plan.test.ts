@@ -8,7 +8,14 @@ import {
   CI_DEFAULT_SCOPE,
   CI_DISPATCH_EVENT,
   CI_E2E_GATING,
+  CI_AFTER_UNIT_JOBS,
   CI_E2E_SHARDS,
+  CI_LINUX_VERDICT_NAME,
+  CI_VERDICT_NAME,
+  CI_MACOS_AT_ONCE,
+  CI_RETRY_MAX_ATTEMPTS,
+  ciRetry,
+  ciRunSuperseded,
   CI_PLATFORM_JOBS,
   CI_PLATFORM_LABELS,
   CI_PLATFORMS,
@@ -238,8 +245,131 @@ describe('planCi', () => {
   test('plan-fits-the-macos-limit', () => {
     const macos = [...full.unit, ...full.e2e].filter((job) => job.os === CI_RUNNERS.macos);
     expect(macos.length).toBeGreaterThan(0);
-    // With `package-macos`: five, the limit of concurrent macOS jobs.
-    expect(macos.length).toBeLessThanOrEqual(4);
+    // What GitHub starts at once without a wait. `package-macos` comes after the unit job.
+    expect(macos.length).toBeLessThanOrEqual(CI_MACOS_AT_ONCE);
+    expect(CI_AFTER_UNIT_JOBS).toEqual(['package-macos']);
+  });
+});
+
+describe('ciRetry', () => {
+  const passed = { name: 'Lint', conclusion: 'success', steps: 9 };
+  const skipped = { name: 'Draft GitHub Release', conclusion: 'skipped', steps: 0 };
+  const lost = { name: 'E2E · macOS 1/2', conclusion: 'cancelled', steps: 0 };
+  const verdict = { name: CI_VERDICT_NAME, conclusion: 'failure', steps: 7 };
+
+  test('retry-only-lost-jobs', () => {
+    const run = { conclusion: 'failure', attempt: 1, jobs: [passed, skipped, lost, { ...lost, name: 'Package · macOS arm64' }, verdict] };
+    expect(ciRetry(run)).toMatchObject({ retry: true, lost: ['E2E · macOS 1/2', 'Package · macOS arm64'] });
+    // The Linux-only verdict is left out the same way.
+    expect(ciRetry({ ...run, jobs: [passed, { ...lost, name: 'E2E · Linux 2/4' }, { ...verdict, name: CI_LINUX_VERDICT_NAME }] }).retry).toBe(true);
+
+    // A job that ran: failed, cancelled part-way or timed out. Never run again, with or without a lost one.
+    for (const ran of [{ name: 'E2E · Windows 2/4', conclusion: 'failure', steps: 12 }, { name: 'Unit · macOS', conclusion: 'cancelled', steps: 3 }, { name: 'Unit · macOS', conclusion: 'timed_out', steps: 6 }, { name: 'Unit · macOS', conclusion: null, steps: 0 }]) {
+      for (const jobs of [[passed, lost, ran, verdict], [passed, ran, verdict]]) {
+        const decision = ciRetry({ conclusion: 'failure', attempt: 1, jobs });
+        expect(decision.retry, ran.conclusion ?? 'null').toBe(false);
+      }
+      expect(ciRetry({ conclusion: 'failure', attempt: 1, jobs: [lost, ran, verdict] }).reason).toContain(ran.name);
+    }
+    // Only the verdict failed (a plan problem), or nothing did.
+    expect(ciRetry({ conclusion: 'failure', attempt: 1, jobs: [passed, verdict] }).retry).toBe(false);
+    expect(ciRetry({ conclusion: 'failure', attempt: 1, jobs: [] }).retry).toBe(false);
+  });
+
+  test('retry-needs-a-failed-run-with-attempts-left', () => {
+    const jobs = [passed, lost, verdict];
+    // A superseded or stopped run is `cancelled`, and its jobs look lost: it is left alone.
+    for (const conclusion of ['cancelled', 'success', 'skipped', '']) expect(ciRetry({ conclusion, attempt: 1, jobs }).retry, conclusion).toBe(false);
+    expect(CI_RETRY_MAX_ATTEMPTS).toBe(4);
+    for (let attempt = 1; attempt <= CI_RETRY_MAX_ATTEMPTS + 2; attempt += 1) {
+      expect(ciRetry({ conclusion: 'failure', attempt, jobs }).retry, String(attempt)).toBe(attempt < CI_RETRY_MAX_ATTEMPTS);
+    }
+    for (const attempt of [0, -1, 1.5, Number.NaN]) expect(ciRetry({ conclusion: 'failure', attempt, jobs }).retry, String(attempt)).toBe(false);
+  });
+
+  test('retry-leaves-a-superseded-run', () => {
+    const jobs = [passed, lost, verdict];
+    expect(ciRetry({ conclusion: 'failure', attempt: 1, jobs, superseded: false }).retry).toBe(true);
+    expect(ciRetry({ conclusion: 'failure', attempt: 1, jobs, superseded: true })).toMatchObject({ retry: false, lost: [lost.name] });
+    expect(ciRetry({ conclusion: 'failure', attempt: 1, jobs, stale: true }).retry).toBe(false);
+    // A job that ran and failed under a lost job's name is still a real failure.
+    expect(ciRetry({ conclusion: 'failure', attempt: 1, jobs: [lost, { ...lost, conclusion: 'failure', steps: 4 }, verdict] }).retry).toBe(false);
+    const run = { event: 'pull_request', number: 7, headRepository: 1 };
+    const older = { number: 6, headRepository: 1 };
+    const newer = { number: 8, headRepository: 1 };
+    expect(ciRunSuperseded(run, [older, { ...run }])).toBe(false);
+    expect(ciRunSuperseded(run, [older, newer])).toBe(true);
+    // A fork's branch of the same name is another pull request.
+    expect(ciRunSuperseded(run, [{ number: 8, headRepository: 2 }, { number: 9, headRepository: null }])).toBe(false);
+    // Runs on main, on a tag and on demand complete whatever comes after.
+    for (const event of ['push', 'workflow_dispatch']) expect(ciRunSuperseded({ ...run, event }, [newer]), event).toBe(false);
+  });
+
+  test('retry-script', async () => {
+    /** The script's `main` (it is plain JavaScript; this is the part the test uses). */
+    type Retry = (argv: readonly string[], options: { env: Readonly<Record<string, string | undefined>>; fetch?: typeof fetch; stdout?: (line: string) => void; stderr?: (line: string) => void }) => Promise<number>;
+    const { main: retry } = (await import(pathToFileURL(path.join(ROOT, 'scripts/ci-retry.mjs')).href)) as { main: Retry };
+    const env = { GITHUB_REPOSITORY: 'SnowOpsHQ/frost', RUN_ID: '42', RUN_ATTEMPT: '2', RUN_CONCLUSION: 'failure', GITHUB_TOKEN: 'token' };
+    const api = (jobs: readonly object[], rerun = 201, later: readonly object[] = [], now: object = {}) => {
+      const calls: { url: string; method: string; authorization: string | undefined }[] = [];
+      const fetch = (async (url: string, init?: { method?: string; headers?: Record<string, string> }) => {
+        calls.push({ url, method: init?.method ?? 'GET', authorization: init?.headers?.['authorization'] });
+        if (init?.method === 'POST') return { ok: rerun === 201, status: rerun, json: async () => ({}) };
+        if (url.endsWith('/actions/runs/42')) return { ok: true, status: 200, json: async () => ({ event: 'pull_request', head_branch: 'fix/a b', workflow_id: 9, run_number: 7, head_repository: { id: 1 }, run_attempt: 2, status: 'completed', conclusion: 'failure', ...now }) };
+        if (url.includes('/actions/workflows/9/runs?')) return { ok: true, status: 200, json: async () => ({ workflow_runs: [{ run_number: 7, head_branch: 'fix/a b', head_repository: { id: 1 } }, ...later] }) };
+        return { ok: true, status: 200, json: async () => ({ jobs }) };
+      }) as unknown as typeof globalThis.fetch;
+      return { calls, fetch };
+    };
+    const listed = [{ name: 'Lint', conclusion: 'success', steps: [{}] }, { name: 'E2E · macOS 1/2', conclusion: 'cancelled', steps: [] }, { name: CI_VERDICT_NAME, conclusion: 'failure', steps: [{}] }];
+    const jobsUrl = 'https://api.github.com/repos/SnowOpsHQ/frost/actions/runs/42/attempts/2/jobs?per_page=100&page=1';
+    const rerunUrl = 'https://api.github.com/repos/SnowOpsHQ/frost/actions/runs/42/rerun-failed-jobs';
+    const out: string[] = [];
+    const quiet = { stdout: (line: string) => void out.push(line), stderr: (line: string) => void out.push(line) };
+
+    // Lost jobs only: it lists that attempt's jobs, then asks for the failed ones again.
+    const lostOnly = api(listed);
+    expect(await retry([], { env, fetch: lostOnly.fetch, ...quiet })).toBe(0);
+    const runsUrl = 'https://api.github.com/repos/SnowOpsHQ/frost/actions/workflows/9/runs?event=pull_request&branch=fix%2Fa+b&per_page=100';
+    expect(lostOnly.calls).toEqual([
+      { url: jobsUrl, method: 'GET', authorization: 'Bearer token' },
+      { url: 'https://api.github.com/repos/SnowOpsHQ/frost/actions/runs/42', method: 'GET', authorization: 'Bearer token' },
+      { url: runsUrl, method: 'GET', authorization: 'Bearer token' },
+      { url: rerunUrl, method: 'POST', authorization: 'Bearer token' },
+    ]);
+    // A newer run of the same pull request: nothing is asked for, or the re-run would cancel it.
+    const superseded = api(listed, 201, [{ run_number: 8, head_branch: 'fix/a b', head_repository: { id: 1 } }]);
+    expect(await retry([], { env, fetch: superseded.fetch, ...quiet })).toBe(0);
+    expect(superseded.calls.map((call) => call.method)).toEqual(['GET', 'GET', 'GET']);
+    expect(out.at(-1)).toContain('newer run');
+    // The run moved on (re-run already, running again, or passed since): GitHub re-runs a run, not an attempt.
+    for (const now of [{ run_attempt: 3 }, { status: 'in_progress', conclusion: null }, { conclusion: 'success' }]) {
+      const late = api(listed, 201, [], now);
+      expect(await retry([], { env, fetch: late.fetch, ...quiet }), JSON.stringify(now)).toBe(0);
+      expect(late.calls.map((call) => call.method), JSON.stringify(now)).toEqual(['GET', 'GET']);
+      expect(out.at(-1)).toContain('moved on');
+    }
+    // A run on main is never superseded: its runs are not listed.
+    const onMain = api(listed, 201, [{ run_number: 8, head_branch: 'fix/a b', head_repository: { id: 1 } }], { event: 'push' });
+    expect(await retry([], { env, fetch: onMain.fetch, ...quiet })).toBe(0);
+    expect(onMain.calls.map((call) => call.method)).toEqual(['GET', 'GET', 'POST']);
+    expect(out).toContain('lost: E2E · macOS 1/2');
+    // A dry run, a real failure and a spent run ask for nothing.
+    const dry = api(listed);
+    expect(await retry(['--dry-run'], { env, fetch: dry.fetch, ...quiet })).toBe(0);
+    const real = api([...listed, { name: 'E2E · Linux 1/4', conclusion: 'failure', steps: [{}] }]);
+    expect(await retry([], { env, fetch: real.fetch, ...quiet })).toBe(0);
+    const spent = api(listed);
+    expect(await retry([], { env: { ...env, RUN_ATTEMPT: String(CI_RETRY_MAX_ATTEMPTS) }, fetch: spent.fetch, ...quiet })).toBe(0);
+    for (const { calls } of [dry, real, spent]) expect(calls.map((call) => call.method)).not.toContain('POST');
+    // A refused re-run and a bad environment fail the step; nothing is asked of an unnamed run.
+    expect(await retry([], { env, fetch: api(listed, 403).fetch, ...quiet })).toBe(1);
+    for (const bad of [{ RUN_ID: '' }, { RUN_ID: '42/../7' }, { RUN_ATTEMPT: 'x' }, { GITHUB_REPOSITORY: 'frost' }]) {
+      const none = api(listed);
+      expect(await retry([], { env: { ...env, ...bad }, fetch: none.fetch, ...quiet }), JSON.stringify(bad)).toBe(1);
+      expect(none.calls).toEqual([]);
+    }
+    expect(await retry(['--now'], { env, fetch: api(listed).fetch, ...quiet })).toBe(2);
   });
 });
 

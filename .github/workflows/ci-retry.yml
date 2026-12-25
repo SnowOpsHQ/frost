@@ -1,0 +1,41 @@
+# Runs a CI run's lost jobs again (acceptance: specs/ci-pipeline.feature.md, Lost jobs). GitHub
+# sometimes cancels a job after 15 minutes because no runner took it, macOS most of all. Nothing
+# ran, yet the run is red until someone re-runs it. This does that, and nothing else: a job that
+# ran and failed is never run again (scripts/ci-retry.mjs, specs/ci-pipeline.spec.ts `ciRetry`).
+name: CI retry
+
+# `workflow_run` always uses this file and the scripts of the default branch, never a pull
+# request's, so the write token below never meets code from a branch.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  retry:
+    name: Retry jobs that got no runner
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The script loads its spec with Node's type stripping. Nothing is installed.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - run: node scripts/ci-retry.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}

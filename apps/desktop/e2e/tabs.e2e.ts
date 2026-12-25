@@ -666,6 +666,8 @@ test('audit-result-follows-the-page', async () => {
   await expect(sidebar).toHaveAttribute('data-open', 'true');
   await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', 'overview');
   await page.getByTestId('seo-toggle').click();
+  // A closing sheet leaves the layout only when its exit ends, and the tabs move with it: hover after that.
+  await expect(page.getByTestId('seo-panel')).toHaveCount(0);
   // The next page has none until its own audit; an empty tab has none at all, and the first keeps its own.
   await page.getByTestId('new-tab').click();
   await expect(pill).toHaveCount(0);

@@ -638,6 +638,8 @@ test('history-row-keeps-its-title', async () => {
   };
   try {
     if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) === 'true') await page.getByTestId('seo-toggle').click();
+    // A closing sheet keeps its width until its exit ends, then leaves in one step: measure after that.
+    await expect(page.getByTestId('seo-panel')).toHaveCount(0);
     // Just above the width where the details go under the list, where the list is narrowest beside them.
     for (const width of [681, 760, 840, 900, 1000]) {
       const found = await at(width);

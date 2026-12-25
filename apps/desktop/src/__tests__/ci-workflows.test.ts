@@ -2,6 +2,7 @@
 import { readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import {
+  CI_AFTER_UNIT_JOBS,
   CI_ALWAYS_JOBS,
   CI_DEFAULT_SCOPE,
   CI_LINUX_VERDICT_NAME,
@@ -11,6 +12,7 @@ import {
   CI_PLATFORM_JOBS,
   CI_RELEASE_ARTIFACTS,
   CI_RELEASE_JOB,
+  CI_RETRY_WORKFLOW,
   CI_REQUIRE_BUBBLEWRAP_ENV,
   CI_REQUIRE_INTENT_MODEL_ENV,
   CI_SCOPE_ENV,
@@ -47,13 +49,31 @@ describe('CI pipeline', () => {
       if (id === CI_RELEASE_JOB) expect(text, id).toMatch(/^ {4}permissions:\n {6}contents: write$/m);
       else expect(text, id).not.toMatch(/^\s*permissions:/m);
     }
-    expect(workflow).toMatch(/^concurrency:\n {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\n(?: {2}#.*\n)* {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
+    expect(workflow).toMatch(/^concurrency:\n(?: {2}#.*\n)* {2}group: \$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}\$\{\{ github\.event_name != 'pull_request' && github\.run_attempt > 1 && format\('-rerun-\{0\}', github\.run_id\) \|\| '' \}\}\n(?: {2}#.*\n)* {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' && github\.run_attempt == 1 \}\}$/m);
     expect(workflow).toMatch(/^defaults:\n {2}run:\n(?: {4}#.*\n)* {4}shell: bash$/m);
     // No job or step picks another shell.
     for (const { steps } of jobs) for (const step of steps) expect(step.shell).toBeUndefined();
 
     // The one workflow: the platform packages are jobs of it.
-    expect(readdirSync(new URL('../../../../.github/workflows/', import.meta.url)).sort()).toEqual(['ci.yml', 'engine-watch.yml']);
+    expect(readdirSync(new URL('../../../../.github/workflows/', import.meta.url)).sort()).toEqual(['ci-retry.yml', 'ci.yml', 'engine-watch.yml']);
+  });
+
+  test('lost-jobs-are-retried', () => {
+    const retry = read(`.github/workflows/${CI_RETRY_WORKFLOW}`);
+    // After every CI run, from the default branch's files: no pull request's code meets the token.
+    expect(triggers(retry).trimEnd()).toBe("  workflow_run:\n    workflows: [CI]\n    types: [completed]");
+    expect(retry).not.toMatch(/pull_request|secrets\.|github\.event\.workflow_run\.head_|ref:/);
+    const [only, ...rest] = jobsOf(retry);
+    expect(rest).toEqual([]);
+    expect(only!.keys).toMatchObject({ if: "${{ github.event.workflow_run.conclusion == 'failure' }}", 'runs-on': 'ubuntu-24.04', 'timeout-minutes': '5' });
+    // Read-only at the top; the one job may re-run a run and nothing more.
+    expect(retry).toMatch(/^permissions:\n {2}contents: read\n\n/m);
+    expect(only!.text).toMatch(/^ {4}permissions:\n {6}actions: write\n {6}contents: read$/m);
+    expect(retry.match(/: write$/gm)).toEqual([': write']);
+    for (const step of only!.steps) if (step.uses) expect(PINNED_USES.test(step.uses), step.uses).toBe(true);
+    expect(only!.steps.map((step) => step.uses ?? step.run)).toEqual([expect.stringMatching(/^actions\/checkout@/), expect.stringMatching(/^actions\/setup-node@/), 'node scripts/ci-retry.mjs']);
+    expect(only!.steps[0]!.with).toBe('persist-credentials: false');
+    expect(only!.steps[2]!.env).toBe(['GITHUB_TOKEN: ${{ github.token }}', 'RUN_ID: ${{ github.event.workflow_run.id }}', 'RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}', 'RUN_CONCLUSION: ${{ github.event.workflow_run.conclusion }}'].join('\n'));
   });
 
   test('pipeline-jobs', () => {
@@ -65,7 +85,9 @@ describe('CI pipeline', () => {
       expect(keys['runs-on'], id).toBeTruthy();
     }
     expect(job('preflight').keys['needs']).toBeUndefined();
-    for (const id of others.filter((other) => other !== 'preflight')) expect(job(id).keys['needs'], id).toBe('preflight');
+    // `CI_AFTER_UNIT_JOBS` also wait for `unit`: they take the macOS runner its unit job frees.
+    const afterUnit: readonly string[] = CI_AFTER_UNIT_JOBS;
+    for (const id of others.filter((other) => other !== 'preflight')) expect(job(id).keys['needs'], id).toBe(afterUnit.includes(id) ? '[preflight, unit]' : 'preflight');
     const verdict = job(CI_VERDICT_JOB);
     expect(verdict.keys['needs']).toBe(`[${others.join(', ')}]`);
     expect(verdict.keys['if']).toBe('${{ always() }}');
