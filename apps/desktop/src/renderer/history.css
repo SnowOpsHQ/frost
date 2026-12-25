@@ -190,6 +190,11 @@
   overscroll-behavior: contain;
 }
 
+.history-list:only-child {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+}
+
 .history-empty {
   margin: var(--space-8) 0;
   color: var(--text-muted);
@@ -462,6 +467,11 @@
 
 /* A narrow page column: the search takes its own row. */
 @container history (max-width: 440px) {
+  .history-header {
+    gap: var(--space-2);
+    padding-block: var(--space-3);
+  }
+
   .history-search {
     flex-basis: 100%;
     order: 3;

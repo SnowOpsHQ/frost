@@ -322,3 +322,16 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
   `enforceSender`, validate their input strictly and fail closed without their service. The engine in
   use reaches the chrome in the browser state, not through a `settings.*` query.
   (`polish-router-guards-and-validates`)
+
+## Returning to History search
+
+- **Scenario: history-search-to-visit** — Down from Search history moves
+  focus to the selected visit without opening it. Up from the first visit
+  returns to the field. Leave modified arrows and composing input alone.
+  Down does nothing for an empty list, an in-flight read or results for a
+  previous search. Enter on a visit keeps its existing behaviour.
+- **Scenario: history-empty-recovery** — An empty filtered listing offers
+  Clear filters. One activation removes both the project and text filters,
+  keeps History open and focuses search. It never clears records. A failed
+  first read instead offers Try again, preserving the filters. Neither
+  action appears on a genuinely empty history.

@@ -489,6 +489,11 @@ test('history-lists-searches-deletes-clears', async () => {
   await page.getByTestId('history-search').fill('BETA');
   await expect(rows()).toHaveCount(1);
   await expect(rows().first()).toContainText('Beta page');
+  // specs/browser-polish.feature.md (history-search-to-visit)
+  await page.keyboard.press('ArrowDown');
+  await expect(row('beta')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByTestId('history-search')).toBeFocused();
   await page.getByTestId('history-delete').click();
   await expect(rows()).toHaveCount(0);
   await expect(page.getByTestId('history-empty')).toBeVisible();
@@ -565,8 +570,12 @@ test('history-project-filter-and-clear-hour', async () => {
   await expect(row('mango').getByTestId('history-changes')).toHaveCount(0);
   await page.getByTestId('history-search').fill('kiwi');
   await expect(page.getByTestId('history-empty')).toHaveText(HISTORY_NO_MATCHES);
-  await page.getByTestId('history-search').fill('');
-  await filter.getByRole('button', { name: HISTORY_ALL_PAGES_LABEL }).click();
+  // specs/browser-polish.feature.md (history-empty-recovery)
+  await page.getByTestId('history-reset').click();
+  await expect(page.getByTestId('history-search')).toBeFocused();
+  await expect(page.getByTestId('history-search')).toHaveValue('');
+  await expect(filter.getByRole('button', { name: HISTORY_ALL_PAGES_LABEL })).toHaveAttribute('aria-pressed', 'true');
+  await expect(row('mango')).toBeVisible();
   await expect(row('kiwi')).toBeVisible();
 
   // "Last hour" asks in main, naming the range: Cancel keeps everything, Clear removes the hour's visits.
