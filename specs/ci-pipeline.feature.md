@@ -189,8 +189,8 @@ real-model suite reads them: `FROST_INTENT_MODEL_DIR`, else `~/.cache/frost-mode
   `CI_E2E_SHARDS`, each exactly once, on that platform's image, `gating` as `CI_E2E_GATING` says:
   on for every platform, so a failed shard fails the run. A pull request runs the shards of the
   platforms in `CI_E2E_ON_PULL_REQUESTS`: Linux and Windows, not macOS, whose free runners are too
-  scarce to make every pull request wait for them. macOS's shards run on every push to `main`, on
-  tags and on demand; its unit job and its package job still run in a pull request. A platform whose gating is off (given to `planCi` as `e2eGating`) has no e2e job in a
+  scarce to make every pull request wait for them. macOS's shards run in every other run that
+  covers every platform (pushes to `main`, tags, runs on demand); its unit job and its package job still run in a pull request. A platform whose gating is off (given to `planCi` as `e2eGating`) has no e2e job in a
   pull request's plan and all of them otherwise, each with `gating` off.
 - **Scenario: plan-fits-the-macos-limit** — a full plan holds at most `CI_MACOS_AT_ONCE` (three)
   macOS unit and e2e jobs, and `package-macos` is the one job in `CI_AFTER_UNIT_JOBS`. GitHub's

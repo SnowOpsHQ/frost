@@ -60,7 +60,8 @@ export const CI_E2E_GATING: Readonly<Record<CiPlatform, boolean>> = { linux: tru
  * Whether a pull request runs a platform's e2e shards. macOS does not: GitHub's free macOS runners
  * are scarce, and over two days of runs (2026-12-22 to 2026-12-25) its e2e jobs waited 5 to 10
  * minutes for one or were cancelled without one, on about every second run, so they set how long
- * every pull request took. They run on every push to `main`, on tags and on demand
+ * every pull request took. They run in every other run that covers every platform: pushes to `main`,
+ * tags and runs on demand
  * (`gh workflow run ci.yml --ref <branch>` for a branch whose change is macOS-specific), where a
  * lost job is run again by `CI_RETRY_WORKFLOW`. A pull request still runs macOS's unit tests and
  * builds and checks its package.
