@@ -1106,11 +1106,15 @@ input {
   transform: rotate(90deg);
 }
 
-.seo-body {
-  /* The frame consumes the live width. Its scrolling body fills the remaining space,
-     so neither this variable nor intrinsic measurements need to cross the boundary. */
-  --pane-width: var(--seo-panel-width);
+/* The scroll area fills the frame. Isolate high row counts without changing the
+   rounding of fractional line heights on other panels. */
+.seo-body[data-long-list] {
   contain: strict;
+}
+
+.seo-body {
+  /* The frame consumes the live width. Its children keep a stable value. */
+  --pane-width: var(--seo-panel-width);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -2629,6 +2633,7 @@ input {
   color: var(--text);
 }
 
+.seo-segment[aria-pressed='true'] .seo-segment-count,
 .seo-chip-button[aria-pressed='true'] .seo-segment-count {
   color: currentColor;
 }
@@ -5978,8 +5983,8 @@ input {
   box-shadow: var(--focus-ring);
 }
 
-/* A place mark (T, H1, D, U): --accent on --accent-soft where the phrase is, its letter dimmed where it
-   is not (DISABLED_INK); the transparent border is the edge forced colours draw. */
+/* A place mark (T, H1, D, U): --accent on --accent-soft where the phrase is, readable plain text where
+   it is absent. The transparent border is the edge forced colours draw. */
 .seo-ngram-place {
   display: inline-grid;
   place-items: center;
@@ -5994,7 +5999,7 @@ input {
 }
 
 .seo-ngram-place[data-present='false'] {
-  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
+  color: var(--text-muted);
 }
 
 /* Not known: its letter in full in a dotted edge. */

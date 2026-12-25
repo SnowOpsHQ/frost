@@ -554,8 +554,8 @@ export const FORCED_COLOURS_BUSY = [
   // Compliance (Indexability, Page Speed and Compliance's PR): an impact with no violated rule is a
   // dimmed tile (--text-faint, where its tinted edge and fill went).
   { stylesheet: 'styles.css', element: ['.seo-a11y-tally-item', ".seo-a11y-tally-item[data-count='0']"], why: 'the accessibility tally\'s tile for an impact with no violated rule ("0 Minor")' },
-  // Content: a place an n-gram is not in is its letter dimmed (--text-faint at half strength) where a
-  // place it is in is --accent on --accent-soft; forced colours replace both, so the dimmed one is GrayText.
+  // Content: a place an n-gram is not in uses --text-muted where a
+  // place it is in is --accent on --accent-soft; forced colours replace both, so the absent one is GrayText.
   { stylesheet: 'styles.css', element: ['.seo-ngram-place', ".seo-ngram-place[data-present='false']"], why: 'Content: an n-gram\'s place mark (T, H1, D, U) for a place the phrase is not in' },
   // Projects (the Changes panel's surface PR): a sheet button is --text-faint on --bg-subtle with no shadow when disabled (it faded).
   { stylesheet: 'styles.css', element: ['.projects-small-button', ".projects-small-button[aria-disabled='true']"], why: 'a Projects sheet button, disabled (Add the current page with no page, Save while tags save)' },
@@ -1314,6 +1314,7 @@ const INK = '"Text on a soft status fill uses its -ink colour (≥ 4.5:1)"';
  * on-colour buttons on every surface; checked against `tokens.css` in both themes.
  */
 export const CONTRAST_PAIRS = [
+  { fg: '--text', bg: '--accent-soft', over: '--bg-active', under: '--bg-surface', min: 4.5, why: 'selected Schema node notice on its row' },
   { fg: '--text', bg: '--bg-selected', min: 4.5, why: 'selected control labels' },
   { fg: '--text-muted', bg: '--bg-selected', min: 4.5, why: 'expanded finding metadata' },
   { fg: '--warn', bg: '--bg-selected', min: 3, why: 'expanded warning' },

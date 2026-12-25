@@ -380,6 +380,7 @@ test('inspector-marks-headings-links-and-images', async () => {
   await expect(page.getByTestId('inspector')).toHaveAttribute('data-state', 'ready');
   await expect(row('1')).toHaveAttribute('aria-expanded', 'false');
   await expect(mark('')).toHaveText('de');
+  await expect(row('')).toHaveAccessibleName('<html> de');
   await open('1');
   await expect(mark('1.0')).toHaveText('2 links');
   await open('1.1');
@@ -389,6 +390,7 @@ test('inspector-marks-headings-links-and-images', async () => {
   await expect(mark('1.1.6')).toHaveAttribute('data-warn', 'true');
   await expect(mark('1.1.6').locator('.status-mark')).toBeVisible();
   await expect(row('1.1.6')).toHaveAccessibleName('<img> No alt');
+  await expect(row('1.1.6')).toHaveAccessibleDescription('steps.png');
   await row('1.1.6').click();
   await expect(details()).toHaveAttribute('data-tag', 'img');
   await expect(page.getByTestId('inspector-seo').locator('dt').first()).toHaveText('alt');
@@ -429,6 +431,14 @@ test('inspector-fits-the-narrowest-sheet', async () => {
     expect(await page.getByTestId('inspector').evaluate((panel) => panel.scrollWidth - panel.clientWidth)).toBeLessThanOrEqual(0);
     const tree = page.getByTestId('inspector-tree');
     expect(await tree.evaluate((list) => list.scrollWidth - list.clientWidth)).toBeLessThanOrEqual(0);
+    const query = page.getByTestId('inspector-search-query');
+    const mode = page.getByTestId('inspector-search-mode');
+    await mode.selectOption({ label: 'CSS selector' });
+    await expect(query).toHaveAttribute('placeholder', 'CSS selector');
+    await expect(query).toHaveAccessibleDescription(/main h2/);
+    await mode.selectOption({ label: 'Text' });
+    await expect(query).toHaveAttribute('placeholder', 'Find text');
+    await expect(query).toHaveAccessibleDescription(/Contact us/);
     await expect(mark('1.1.6')).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId('inspector-pick')).toBeInViewport({ ratio: 1 });
   });

@@ -786,7 +786,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     if (!entry) return null;
     const expandable = entry.row.childElementCount > 0;
     const expanded = expandable && entry.expanded;
-    const labelId = `${ids}-row-${key || 'root'}`;
+    const previewId = `${ids}-preview-${key || 'root'}`;
     const label = `<${rowLabel(entry.row)}>`;
     const more = moreKey(key);
     // How many links are inside is not said beside them, nor beside what was read of them at another moment.
@@ -800,7 +800,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
         aria-level={level}
         aria-expanded={expandable ? expanded : undefined}
         aria-selected={details?.key === key}
-        aria-labelledby={mark ? `${labelId} ${labelId}-mark` : labelId}
+        aria-describedby={preview !== '' ? previewId : undefined}
         tabIndex={tabKey === key ? 0 : -1}
         data-testid="inspector-row"
         data-path={key}
@@ -831,16 +831,14 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
           >
             {expandable ? <ChevronIcon /> : null}
           </span>
-          <span className="inspector-tag" id={labelId}>
-            {label}
-          </span>
+          <span className="inspector-tag">{label}</span>
           {entry.row.shadow ? <span className="inspector-shadow">{INSPECTOR_LABELS.shadow}</span> : null}
           {preview !== '' ? (
-            <bdi className="inspector-preview" dir="auto">
+            <bdi className="inspector-preview" dir="auto" id={previewId} aria-hidden="true">
               {preview}
             </bdi>
           ) : null}
-          <RowMark mark={mark} id={`${labelId}-mark`} />
+          <RowMark mark={mark} />
         </span>
         {expanded && entry.kids ? (
           <ul role="group" className="inspector-group">
@@ -961,7 +959,8 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
               spellCheck={false}
               autoComplete="off"
               aria-label={searchMode === 'text' ? 'Search element text' : 'Search by CSS selector'}
-              placeholder={searchMode === 'text' ? 'Find text, e.g. Contact us' : 'CSS, e.g. main h2'}
+              placeholder={searchMode === 'text' ? 'Find text' : 'CSS selector'}
+              title={searchMode === 'text' ? 'Try Contact us' : 'Try main h2'}
               maxLength={INSPECTOR_SEARCH_LIMITS.maxQueryChars}
               data-testid="inspector-search-query"
               value={searchQuery}
@@ -1019,10 +1018,10 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
 }
 
 /** What a row says for search, at its end: a warning with its mark. */
-function RowMark({ mark, id }: { readonly mark: ReturnType<typeof rowMark>; readonly id?: string }) {
+function RowMark({ mark }: { readonly mark: ReturnType<typeof rowMark> }) {
   if (mark === null) return null;
   return (
-    <span className="inspector-mark" id={id} data-testid="inspector-mark" data-warn={mark.warn}>
+    <span className="inspector-mark" data-testid="inspector-mark" data-warn={mark.warn}>
       {mark.warn ? <StatusMark status="warning" /> : null}
       <bdi>{mark.text}</bdi>
     </span>

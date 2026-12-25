@@ -89,6 +89,7 @@
 }
 
 .ai-check .seo-link-button {
+  min-height: var(--h-chip);
   margin: 0 0 var(--space-2);
   padding: 0;
   border: 0;

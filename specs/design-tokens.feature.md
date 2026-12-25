@@ -516,7 +516,9 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   was an `--accent` edge with a halo. The **rel select** is the same field. The **segmented control** is the
   canvas's: an `--r-pill` track on `--bg-subtle` with `--space-1` inside and between, its segments
   `--h-chip` pills in `--text-muted` (`--text` hovered), the chosen one raised (`--bg-surface`, `--e-raised`,
-  `--text`; it was `--seo-card` with a literal shadow), each count `--text-faint`; a disabled segment
+  `--text`; it was `--seo-card` with a literal shadow), each count `--text-faint`
+  except on a selected segment, where it takes the label's colour for contrast on `--bg-selected`
+  (`content-panel-on-article`). A disabled segment
   (Schema's Fields for a block that did not parse) is `--text-faint`, where it faded. **Filter chips** are
   the canvas's chips: `--h-chip` pills on `--bg-subtle` (they were outlined by `--border-field`) in
   `--text-muted`, pressed `--accent` on `--accent-soft`. **Rows** (a link, an image) are ruled by
@@ -575,7 +577,10 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   notice count, which is the frame's info badge) take `--accent-hover` (6.19 light, 5.03 dark hovered;
   6.80 and 5.96 at rest); `CONTRAST_PAIRS` composes the tinted badges over the hovered row (`under`), and
   the `-ink` on `-soft` badges pass there (alt, missing alt, loading flags, an entity's warning and
-  error counts: 5.30 or more); the neutral badges' `--bg-subtle` is opaque. A raised control's hover
+  error counts: 5.30 or more); the neutral badges' `--bg-subtle` is opaque.
+  The selected Schema node's notice count takes the row's text colour. The stronger
+  `--bg-active` under its tint must still give at least 4.5:1 in both themes
+  (`schema-optional-property-is-a-field`). A raised control's hover
   overlay skips a pressed one (`HOVER_OVERLAYS_SKIP_PRESSED`): the Inspector's Tree, Rendered and Served
   buttons are `.seo-action`s, and `--accent` on `--bg-hover` over the pressed `--accent-soft` was 3.78:1 in
   dark. A nameless entity's "No name" is `--text-muted`, as "No anchor text". A pressed filter chip draws
@@ -870,8 +875,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   on `--accent-soft` with a `--text-muted` edge on its transparent border (`PRESSED_EDGES`; it was a 50%
   `--accent` edge on a 14% tint) and `Highlight` under forced colours (`FORCED_COLOURS_PRESSED`), focus
   the ring (it was a 2px `--accent` outline); a place mark (T, H1, D, U) an 18px `--r-xs` badge in
-  `--text-micro`, a place the phrase is in `--accent` on `--accent-soft`, one it is not in `--text-faint`
-  at half strength (`DISABLED_INK`) and `GrayText` under forced colours (`FORCED_COLOURS_BUSY`), with a
+  `--text-micro`, a place the phrase is in `--accent` on `--accent-soft`, one it is not in `--text-muted`
+  at full contrast and `GrayText` under forced colours (`FORCED_COLOURS_BUSY`), with a
   transparent edge forced colours draw. **Readability:** the score `--text-display`, its band
   `--text-body` at weight 600 in `--text-muted`, the formula and the scale's ends `--text-small` in
   `--text-faint`, the scale's marker `--accent` on `--track`; its tiles On-Page's stat tiles

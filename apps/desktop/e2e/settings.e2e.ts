@@ -452,6 +452,9 @@ test('settings-compact-controls', async () => {
 test('settings-keyboard-choices', async () => {
   await openSettled();
   await theme('System').click();
+  const modes = page.getByTestId('ai-checks-section').getByRole('radiogroup');
+  await expect(modes.getByRole('radio')).toHaveCount(3);
+  await expect(modes.getByRole('listitem')).toHaveCount(0);
   await theme('System').press('ArrowLeft');
   await expect(theme('Dark')).toBeFocused();
   await expect(theme('Dark')).toBeChecked();

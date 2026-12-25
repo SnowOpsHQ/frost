@@ -117,7 +117,7 @@ export function useHelpSheet(sheet: HelpSheet, { tab, historySeq, onOpen }: Help
 }
 
 /** A Help sheet's frame: heading, Close (and Esc), focus on open, focus back to the page on close. */
-export function HelpSheetFrame({ testId, title, closeLabel, focusSeq, onClose, actions, children }: { readonly testId: string; readonly title: string; readonly closeLabel: string; readonly focusSeq: number; readonly onClose: () => void; /** Controls of the sheet's own, in its header before Close. */ readonly actions?: ReactNode; readonly children: ReactNode }) {
+export function HelpSheetFrame({ testId, title, closeLabel, focusSeq, onClose, actions, scrollLabel, children }: { readonly testId: string; readonly scrollLabel?: string; readonly title: string; readonly closeLabel: string; readonly focusSeq: number; readonly onClose: () => void; /** Controls of the sheet's own, in its header before Close. */ readonly actions?: ReactNode; readonly children: ReactNode }) {
   const sheet = useRef<HTMLElement>(null);
   const titleId = `${testId}-title`;
   // Before paint, so a key pressed as soon as the sheet shows (Esc) reaches it, not the field that had focus.
@@ -152,7 +152,9 @@ export function HelpSheetFrame({ testId, title, closeLabel, focusSeq, onClose, a
             <CloseIcon />
           </button>
         </header>
-        <div className="help-body">{children}</div>
+        <div className="help-body" role={scrollLabel ? 'region' : undefined} aria-label={scrollLabel} tabIndex={scrollLabel ? 0 : undefined}>
+          {children}
+        </div>
       </div>
     </section>
   );
@@ -220,6 +222,7 @@ function Shortcuts({ focusSeq, close }: { readonly focusSeq: number; readonly cl
   return (
     <HelpSheetFrame
       testId="shortcuts-view"
+      scrollLabel="Shortcut list"
       title={SHORTCUTS_TEXT.title}
       closeLabel={SHORTCUTS_TEXT.close}
       focusSeq={focusSeq}

@@ -66,7 +66,9 @@ as a correctness test.
   keep all their text. A short log uses the existing table layout.
 - **Scenario: long-panels-keep-their-edges** — A dock's live width stops at
   the panel frame. Use a component width property. Neither pane writes
-  the shared width tokens. Scrolling content can lay itself out independently of
+  the shared width tokens. Only a list of at least 100 links or images uses strict
+  containment. Ordinary panels retain the reference spacing, including
+  fractional line heights. Long lists lay themselves out independently of
   the Workspace. The last link remains focusable, expandable and readable
   with the same shortcut order, with the Page Card still in place.
 

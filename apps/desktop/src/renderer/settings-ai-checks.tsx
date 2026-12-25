@@ -48,7 +48,7 @@ export function AiChecksSettings({ tabId }: { readonly tabId: number | undefined
       <p className="settings-text">{COPY.settings.intro}</p>
       <ul className="row-card" role="radiogroup" onKeyDown={moveChoice} aria-label={COPY.settings.modesLabel}>
         {items.map((item) => (
-          <li key={item.mode} className="row-card-row">
+          <li key={item.mode} className="row-card-row" role="presentation">
             <button
               type="button"
               role="radio"

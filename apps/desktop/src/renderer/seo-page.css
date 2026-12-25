@@ -897,6 +897,11 @@ div:not([hidden]) + div > .social-kind {
   font-variant-numeric: tabular-nums;
 }
 
+/* The selected row puts a stronger background under the notice tint. */
+.schema-line[aria-current='true'] > .schema-tag[data-severity='info'] {
+  color: currentColor;
+}
+
 .schema-tag[data-severity='warning'] {
   background: var(--warn-soft);
   color: var(--warn-ink);

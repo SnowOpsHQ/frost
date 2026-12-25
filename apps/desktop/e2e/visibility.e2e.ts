@@ -348,7 +348,11 @@ test('ai-readiness-static-score-before-probes', async () => {
   await expect(aiCheck('agent-reachability')).toHaveAttribute('data-status', 'not-checked');
   await expect(aiCheck('llms-txt')).toHaveAttribute('data-status', 'not-checked');
   // seo-sheet-workflows.feature.md 13B. The shortcut discloses the request without initiating it.
-  await chrome.getByTestId('review-probes').click();
+  // specs/seo-sheet-workflows.feature.md (Reading controls at compact widths)
+  const review = chrome.getByTestId('review-probes');
+  const size = (await review.boundingBox())!;
+  expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(24);
+  await review.click();
   await expect(chrome.getByTestId('visibility-disclosure')).toBeFocused();
   await expect(chrome.getByTestId('visibility-run')).toBeEnabled();
   // The Overview's tile says the same.

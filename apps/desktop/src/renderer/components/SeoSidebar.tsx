@@ -777,6 +777,7 @@ export function SeoSidebar({
   const audited = !sample && tab !== undefined && response !== null && current.categories.length > 0;
   const status = sample ? 'Practice only' : (toolStatus ?? 'No page selected');
   const ready = response?.status === 'ready' ? response : null;
+  const manyRows = ready && ((panel === 'links' && ready.audit.page.linkList.length >= 100) || (panel === 'images' && ready.audit.page.imageList.length >= 100));
   const address = ready?.url ?? tab?.url ?? '';
   const host = hostOf(address);
   const path = host ? new URL(address).pathname : '';
@@ -997,6 +998,7 @@ export function SeoSidebar({
               key={panel}
               ref={body}
               className="seo-body"
+              data-long-list={manyRows || undefined}
               onScroll={(event) => {
                 if (!away) scrolled.current = event.currentTarget.scrollTop;
               }}
@@ -1032,7 +1034,7 @@ export function SeoSidebar({
               <span role="status">{audited ? (pending ? 'Auditing this page…' : 'Audit unavailable') : status}</span>
             )}
             {onQuickOpen && (
-              <button className="finding-quick" type="button" aria-label="Quick open" onClick={onQuickOpen}>
+              <button className="finding-quick" type="button" onClick={onQuickOpen}>
                 <kbd>{shortcutLabel('Mod+K', /\bMac/.test(navigator.userAgent))}</kbd> Quick open
               </button>
             )}

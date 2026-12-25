@@ -227,6 +227,10 @@ test('schema-optional-property-is-a-field', async () => {
   await audit(`${site.origin}/optional`);
   const tag = entity('Organization').getByTestId('seo-entity-issue-count');
   await expect(tag).toHaveText('1 optional');
+  // specs/design-tokens.feature.md — the notice keeps its contrast on the active row.
+  const chosen = entity('Organization').getByTestId('seo-entity-choose');
+  await expect(chosen).toHaveAttribute('aria-current', 'true');
+  expect(await tag.evaluate((el) => getComputedStyle(el).color)).toBe(await chosen.evaluate((el) => getComputedStyle(el).color));
   const optional = node().getByTestId('seo-prop-optional');
   await expect(optional).toHaveCount(1);
   await expect(optional).toHaveAttribute('data-name', 'sameAs');

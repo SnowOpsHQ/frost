@@ -185,3 +185,6 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
   with the SEO Sheet open the Keyboard shortcuts heading fits in one
   line beside Close. Give the filter a full line of its own so its prompt
   is readable. Find and Esc keep their behavior.
+- **shortcuts-compact-header** also includes reaching and scrolling the
+  shortcut list with the keyboard after the filter and Close. The scroll
+  region is named and shows a focus indicator. Esc still closes the sheet.

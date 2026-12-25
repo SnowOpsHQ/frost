@@ -208,3 +208,5 @@ to one named test.
   keys move focus **only**, preserving the separate Tab stops, the explicit
   Enter or Space to request a change and main's confirmation. Simply
   exploring the choices must never change consent or request a deletion.
+- In **settings-keyboard-choices**, the AI checks radio group contains
+  three radios. The wrappers that lay out the rows have no list item role.

@@ -776,7 +776,10 @@ test('relief-finding-and-command', async () => {
   const { finding } = await missingAltFinding();
   // The open finding is one card; its head draws no face of its own.
   await expect(finding).not.toHaveCSS('box-shadow', 'none');
-  await page.getByRole('button', { name: 'Quick open' }).click();
+  // specs/seo-sheet-workflows.feature.md (Reading controls at compact widths)
+  const quick = page.getByRole('button', { name: 'Quick open' });
+  await expect(quick).toHaveAccessibleName(process.platform === 'darwin' ? '⌘K Quick open' : 'Ctrl+K Quick open');
+  await quick.click();
   await page.getByTestId('command-palette-input').fill('settings');
   const active = page.locator(".palette-option[data-active='true']");
   await expect(active).toHaveAttribute('data-action', 'settings.open');
@@ -878,6 +881,7 @@ test('links-skip-to-tools and long-panels-keep-their-edges', async () => {
   await expect(last).toBeInViewport();
   await expect(page.getByTestId('seo-link-url')).toContainText('/m/999');
   const body = page.locator('.seo-body');
+  await expect(body).toHaveCSS('contain', 'strict');
   const width = () => body.evaluate((el) => getComputedStyle(el).getPropertyValue('--pane-width').trim());
   const initial = await width();
   const separator = page.getByTestId('seo-resize');
@@ -897,6 +901,8 @@ test('links-skip-to-tools and long-panels-keep-their-edges', async () => {
 test('links-clear-filters', async () => {
   await audit(`${site.origin}/links`);
   await showPanel('links');
+  // specs/desktop-performance.feature.md (long-panels-keep-their-edges)
+  expect(await page.locator('.seo-body').evaluate((body) => getComputedStyle(body).contain)).toBe('none');
   const search = page.getByTestId('seo-links-search');
   const reset = page.getByRole('button', { name: 'Clear filters' });
   await expect(reset).toHaveCount(0);

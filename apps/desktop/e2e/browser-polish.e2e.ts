@@ -1100,6 +1100,9 @@ async function compactHelp(item: 'shortcuts' | 'feedback', check: () => Promise<
   try {
     if (!opened) await page.getByTestId('seo-toggle').click();
     await page.setViewportSize({ width: NARROW_WINDOW.width, height: 540 });
+    // A new empty tab can replace another empty tab between these tests.
+    // Wait for the chrome to receive the new tab before opening its sheet.
+    await chromeCaughtUp();
     await menu('help-' + item);
     await expect(page.getByTestId(item + '-view')).toBeVisible();
     await check();
@@ -1116,6 +1119,12 @@ test('shortcuts-compact-header', async () => {
     const title = page.locator('#shortcuts-view-title');
     expect(await title.evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(1.1);
     expect((await field.boundingBox())!.width).toBeGreaterThan(170);
+    const list = page.getByRole('region', { name: 'Shortcut list' });
+    await field.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(list).toBeFocused();
+    await page.keyboard.press('End');
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
     await field.fill('zoom');
     await expect(page.getByTestId('shortcut')).toHaveCount(3);
   });
