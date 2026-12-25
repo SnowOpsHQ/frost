@@ -31,7 +31,7 @@ workflow, `ci-retry.yml`, runs a finished run's lost jobs again (Lost jobs, belo
   filter), for pushes to `main` and to `v*` tags, and on demand (`workflow_dispatch`, e.g.
   `gh workflow run ci.yml --ref <branch>` for a branch without a pull request). On demand it takes
   one input, `scope`: a choice of `CI_SCOPES` (`all`, `linux`) that defaults to `all`. A superseded
-  pull-request run is cancelled; no other run is. Only a new pull-request run cancels: a re-run of an older one waits
+  pull-request run is cancelled; no other run is. Only a new pull-request run cancels: a re-run of an older one waits (it never stops a run already in progress)
   for the group instead. A re-run of a run on `main`, on a tag or on
   demand has a concurrency group of its own, so it never takes the place of a newer run that waits. The top-level token is read-only
   (`contents: read`) — only the tag-gated `release` job elevates its own job permissions to
