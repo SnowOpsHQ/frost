@@ -1,5 +1,6 @@
 import { PaneSeparator } from '../PaneSeparator';
 import { useExitPresence } from '../../hooks/useExitPresence';
+import { useAgentState } from '../../hooks/useAgentState';
 import { useHeldFocus } from '../../hooks/useHeldFocus';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
@@ -33,8 +34,8 @@ import './agent-panel.tw.css';
 // open; each panel gives way before the page goes under its minimum, and the page area shrinks so
 // main lays the tab's view out clear of it (`PageArea` reports its box on every resize).
 // Collapsed it renders nothing in the row (its toggle is the chrome row's `AgentToggle`); the
-// palette's "Toggle AI agent" works either way. Its open state and main's `AgentState` come from
-// `useAgentPanel` (held by `App.tsx`, shared with the toggle).
+// palette's "Toggle AI agent" works either way. Its open state comes from
+// `useAgentPanel`. Read streamed messages here so they do not repaint the Workspace.
 // Everything it shows is main's `AgentState` (`agent.watch`); intents go over the sender-guarded
 // `agent.*` procedures (`agent-actions.ts`). Styling is agent.css only (bundled; strict CSP), and
 // model, page and tool text are React text only. Phase 11 Task 10: the open panel's width is the
@@ -57,7 +58,8 @@ function escapeIsUsed(event: KeyboardEvent<HTMLElement>): boolean {
 }
 
 export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { readonly tab: TabState | undefined; /** Where main has the floating view, over the window. */ readonly floatingAt?: FloatingRect | null; readonly tabs: readonly TabState[]; readonly agent: AgentPanelControl; /** The SEO Sheet's audit of `tab`, for the empty chat. */ readonly audit?: SeoAuditResponse | null }) {
-  const { state, open, folded, setOpen, show, focusAfter, toggleRef: toggle } = agent;
+  const state = useAgentState();
+  const { open, folded, setOpen, show, focusAfter, toggleRef: toggle } = agent;
   const [view, setView] = useState<AgentView>('chat');
   const aside = useRef<HTMLElement>(null);
   const present = useExitPresence(open, aside);

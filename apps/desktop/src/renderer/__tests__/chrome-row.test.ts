@@ -43,7 +43,7 @@ const stateOf = (tabs: number) => ({ tabs: Array.from({ length: tabs }, (_, i) =
 
 const openOverview = vi.fn();
 function renderRow(tabs: number, active?: TabState): HTMLElement {
-  const agent = { state: null, open: false, folded: false, setOpen: () => undefined, show: () => undefined, focusAfter: { current: null }, toggleRef: { current: null } };
+  const agent = { open: false, folded: false, setOpen: () => undefined, show: () => undefined, focusAfter: { current: null }, toggleRef: { current: null } };
   act(() => root.render(createElement(ChromeRow, { state: stateOf(tabs), tab: active, sidebarOpen: false, onToggleSidebar: () => undefined, onOpenOverview: openOverview, agent })));
   return host.querySelector<HTMLElement>('[data-testid="chrome-row"]')!;
 }

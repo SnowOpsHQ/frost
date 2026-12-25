@@ -50,7 +50,7 @@ import { AiAnswersSheet } from './components/ai-answers/AiAnswers';
 // `page-commands.spec`, `web-url.spec`); `browser.spec` is imported for its types only (its Zod
 // schemas must stay out of this bundle: strict Trusted Types).
 
-// Agent streaming updates App frequently. The SEO Sheet has independent inputs.
+// Keep changes to the surrounding Workspace out of the independently updated SEO Sheet.
 const SeoSidebar = memo(Sidebar);
 const NO_TABS: readonly TabState[] = [];
 

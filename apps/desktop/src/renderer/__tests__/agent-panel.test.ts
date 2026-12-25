@@ -16,7 +16,10 @@ import { SKILLS, approval, state as makeState } from './agent-fixtures';
 
 // The panel's state comes from a stand-in for `useAgentState` that the test sets.
 const current = vi.hoisted(() => ({ state: null as AgentState | null }));
-vi.mock('../hooks/useAgentState', () => ({ useAgentState: () => current.state }));
+vi.mock('../hooks/useAgentState', () => ({
+  useAgentState: () => current.state,
+  useAgentSelection: (select: (state: AgentState | null) => unknown) => select(current.state),
+}));
 /** An action the test answers itself; every other one answers `true` at once. */
 const actions = vi.hoisted(() => ({}) as Record<string, (...args: unknown[]) => Promise<unknown>>);
 vi.mock('../agent-actions', () => ({

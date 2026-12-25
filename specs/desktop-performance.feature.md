@@ -68,3 +68,18 @@ as a correctness test.
   the panel frame. Scrolling content can lay itself out independently of
   the Workspace. The last link remains focusable, expandable and readable
   with the same shortcut order, with the Page Card still in place.
+
+- **Scenario: agent-stream-keeps-the-workspace-still** (renderer
+  `agent-state-hook.test.ts`) — The Agent Panel receives every new state
+  from the shared watch. Streaming a turn must not re-render the Workspace
+  controller with each message update. The collapsed toggle still reflects
+  running, approval and idle. Each new approval opens the panel once,
+  even if one waiting request replaces another, without taking focus.
+  A repeated state for the same request must not reopen a collapsed panel.
+  Callers share a single long poll, including after mount and teardown.
+
+- **Scenario: agent-stream-keeps-finished-markdown** (renderer
+  `agent-markdown.test.ts`) — When a later reply streams, a completed
+  Markdown reply with unchanged text, trailer and draw callback does not
+  rebuild its links. Editing the reply still draws the new text and
+  validates every new link. No chat text is cached outside the component.

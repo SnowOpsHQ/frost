@@ -1,5 +1,6 @@
 import { AGENT_PANEL_TITLE } from '@app/specs/agent-panel.spec';
 import { toggleBadge } from '../../agent-view';
+import { useAgentSelection } from '../../hooks/useAgentState';
 import { AgentSparkIcon } from './agent-icons';
 import type { AgentPanelControl } from './useAgentPanel';
 import './agent.css';
@@ -10,7 +11,7 @@ import './agent.css';
 // running, an approval waiting). Collapsing the panel moves focus here (`toggleRef`).
 
 export function AgentToggle({ agent }: { readonly agent: AgentPanelControl }) {
-  const badge = agent.open ? null : toggleBadge(agent.state);
+  const badge = useAgentSelection((state) => agent.open ? null : toggleBadge(state));
   const title = agent.open ? 'Collapse the AI agent' : 'Open the AI agent';
   return (
     <button

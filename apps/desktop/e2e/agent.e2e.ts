@@ -2269,7 +2269,7 @@ test('agent-serp-tools-read-the-serp-service', async () => {
 
 // specs/agent-panel.feature.md (agent-compact-header)
 test('agent-compact-header', async () => {
-  await launchWith([]);
+  await launchWith([{ text: ['Ready.'] }]);
   await page.setViewportSize({ width: 664, height: 540 });
   await page.getByTestId('agent-settings-toggle').click();
   const title = page.getByTestId(AGENT_POLISH_TEST_IDS.headTitle);
