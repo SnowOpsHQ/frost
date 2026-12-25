@@ -65,6 +65,14 @@ async function interactions(app, page, rows) {
   };
   const narrow = await filter('topic-19', 11);
   const restore = await filter('', 400);
+  // Isolate keystrokes that keep every result from the cost of removing and restoring rows.
+  const prefixStart = await cpu();
+  await search.pressSequentially('http');
+  await frames();
+  const prefixCpu = (await cpu()) - prefixStart;
+  assert.equal(await search.inputValue(), 'http');
+  assert.equal(await rows.count(), 400);
+  await filter('', 400);
   const sidebar = await drag('seo-resize', 96, 0);
   await app.evaluate(({ Menu }) => Menu.getApplicationMenu().getMenuItemById('toggle-devtools-drawer').click());
   await page.locator('[data-testid="devtools-tab"][data-tab="console"]').click();
@@ -85,7 +93,11 @@ async function interactions(app, page, rows) {
   const writes = await page.evaluate(() => window.benchWrites);
   assert.equal(await rows.count(), 400);
   await cdp.detach();
-  return { filterCpu: narrow, restoreCpu: restore, sidebarCpu: sidebar.work, sidebarMs: sidebar.elapsed, drawerCpu: drawer.work, drawerMs: drawer.elapsed, drawerWrites: writes };
+  return {
+    filterCpu: narrow, restoreCpu: restore, prefixCpu,
+    sidebarCpu: sidebar.work, sidebarMs: sidebar.elapsed,
+    drawerCpu: drawer.work, drawerMs: drawer.elapsed, drawerWrites: writes,
+  };
 }
 
 async function desktop(url) {
@@ -190,7 +202,12 @@ const server = createServer((req, res) => {
 await new Promise((done) => server.listen(0, '127.0.0.1', done));
 const runs = [];
 try {
-  for (let i = 0; i < 7; i++) runs.push(await desktop(`http://127.0.0.1:${server.address().port}/heavy`));
+  for (let i = 0; i < 7; i++) {
+    const run = await desktop(`http://127.0.0.1:${server.address().port}/heavy`);
+    // specs/desktop-performance.feature.md · measure-link-prefix
+    assert.ok(Number.isFinite(run.prefixCpu), 'measure-link-prefix: missing renderer task time');
+    runs.push(run);
+  }
 } finally {
   server.close();
 }

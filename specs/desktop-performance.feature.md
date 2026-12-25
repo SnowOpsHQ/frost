@@ -59,6 +59,10 @@ as a correctness test.
   the SEO Devtools Drawer by 72 px over 400 Console messages. Report renderer
   task time separately from elapsed drag time and count height saves. Check
   the final row counts and separator values on each run.
+- **Scenario: measure-link-prefix** (manual `scripts/bench-desktop.mjs`) — also
+  type `http` one key at a time. All 400 links still match. Check the input and
+  row count, record the four keystrokes' combined renderer task time in
+  milliseconds as `prefixCpu`, and clear the field before dragging.
 - **Scenario: long-console-scrolls-in-groups** — For long logs, keep every
   Console entry in table order while Chromium can skip layout and paint
   for distant groups. The header stays above the first and last messages,
