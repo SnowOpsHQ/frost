@@ -211,6 +211,12 @@
   cursor: auto;
 }
 
+/* The column gives Chat View its size. A new reply only changes what
+   scrolls inside it, even as the composer grows to fit a multiline draft. */
+.agent-chat {
+  contain: strict;
+}
+
 .agent-chat:focus-visible {
   outline: 2px solid transparent;
   outline-offset: -2px;

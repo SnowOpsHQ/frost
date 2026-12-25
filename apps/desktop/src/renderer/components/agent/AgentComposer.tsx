@@ -117,7 +117,7 @@ function PlusIcon() {
 }
 
 export function AgentComposer({
-  menus,
+  menus: controls,
   chatId,
   running,
   waiting = false,
@@ -131,8 +131,8 @@ export function AgentComposer({
   skillPage = null,
   skillTab = null,
 }: {
-  /** No menu or conversation has loaded yet. Allow drafting but never queue a send. */
-  readonly menus: typeof import('./AgentMenus') | null;
+  /** Use the active chat while the menus load. Preserve a draft if loading fails. */
+  readonly menus: typeof import('./AgentMenus') | 'failed' | null;
   /** The selected chat (`null`: the next message starts a new one). */
   readonly chatId: string | null;
   readonly running: boolean;
@@ -156,6 +156,7 @@ export function AgentComposer({
   /** That page's tab (`skillTab` in `agent-view.ts`). */
   readonly skillTab?: SkillTab | null;
 }) {
+  const menus = controls === 'failed' ? null : controls;
   const [drafts, setDrafts] = useState<ReadonlyMap<string | null, Draft>>(new Map());
   const { text, skillId, pickedPage, fields } = drafts.get(chatId) ?? EMPTY_DRAFT;
   // Of the chat this render shows: an answer that comes after a switch still changes the draft it is about.
@@ -189,7 +190,7 @@ export function AgentComposer({
   }, [running, inputRef, pickerRef]);
 
   const send = () => {
-    if (menus === null || !canSend(text, running, sending)) return;
+    if (controls === 'failed' || !canSend(text, running, sending)) return;
     setSending(true);
     void agentActions.send(chatId, text).then((result) => {
       setSending(false);
@@ -197,7 +198,7 @@ export function AgentComposer({
     });
   };
   const runSkill = () => {
-    if (menus === null || skill === null || running || sending) return;
+    if (controls === 'failed' || skill === null || running || sending) return;
     setSending(true);
     void agentActions.send(chatId, skillRequest(skill, fields, skillPage)).then((result) => {
       setSending(false);
@@ -419,9 +420,9 @@ export function AgentComposer({
             {running ? (
               stopButton
             ) : skill !== null ? (
-              <PromptInputSubmit label={AGENT_TOOLBAR_WORDS.run} data-testid="agent-skill-run" disabled={menus === null || sending} icon={<SendIcon />} />
+              <PromptInputSubmit label={AGENT_TOOLBAR_WORDS.run} data-testid="agent-skill-run" disabled={controls === 'failed' || sending} icon={<SendIcon />} />
             ) : (
-              <PromptInputSubmit label={AGENT_TOOLBAR_WORDS.send} data-testid="agent-send" disabled={menus === null || !canSend(text, running, sending)} icon={<SendIcon />} />
+              <PromptInputSubmit label={AGENT_TOOLBAR_WORDS.send} data-testid="agent-send" disabled={controls === 'failed' || !canSend(text, running, sending)} icon={<SendIcon />} />
             )}
           </PromptInputTools>
         </PromptInputFooter>

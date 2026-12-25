@@ -414,6 +414,7 @@ export function AgentChat({
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
+  const followedTop = useRef(0);
   const [away, setAway] = useState(false);
   const messages = active?.messages ?? [];
   const rows = chatRows(messages);
@@ -461,11 +462,16 @@ export function AgentChat({
   // A reply's Markdown commits on its own when its chunk loads: follow it to the end if the list was there.
   const followDrawn = useCallback(() => {
     const el = scroller.current;
-    if (el && follow.current) el.scrollTop = el.scrollHeight;
+    if (!el || !follow.current) return;
+    el.scrollTop = el.scrollHeight;
+    followedTop.current = el.scrollTop;
   }, []);
 
   // Keep the reader's place until they return to the end (agent-jump-to-latest).
   const trackEnd = useCallback((el: HTMLDivElement) => {
+    // A scroll from followDrawn can arrive after the composer grew and
+    // before ResizeObserver. The reader has not moved away from the reply.
+    if (follow.current && el.scrollTop === followedTop.current) return;
     const atEnd = isAtBottom(el);
     if (atEnd === follow.current) return;
     follow.current = atEnd;

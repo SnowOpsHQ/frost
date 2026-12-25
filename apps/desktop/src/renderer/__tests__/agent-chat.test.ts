@@ -99,6 +99,33 @@ afterEach(() => {
 });
 
 describe('agent chat on AI Elements', () => {
+  // specs/desktop-performance.feature.md — agent-late-scroll-after-resize
+  test('agent-late-scroll-after-resize', async () => {
+    const turn = chat([user('u1', 'Read it'), reply('a1', 'Done.', [])]);
+    await draw(turn);
+    const region = one('agent-chat')!;
+    let height = 520;
+    let top = 0;
+    Object.defineProperties(region, {
+      scrollHeight: { value: 1100 },
+      clientHeight: { get: () => height },
+      scrollTop: { get: () => top, set: (y: number) => { top = Math.min(y, 1100 - height); } },
+    });
+    await draw(turn);
+    expect(top).toBe(580);
+    // The draft grew before Chromium delivered the earlier scroll event.
+    height = 460;
+    act(() => region.dispatchEvent(new Event('scroll')));
+    expect(one('agent-latest')).toBeNull();
+    await draw(turn);
+    expect(top).toBe(640);
+    top = 400;
+    act(() => region.dispatchEvent(new Event('scroll')));
+    expect(one('agent-latest')).not.toBeNull();
+    await draw(turn);
+    expect(top).toBe(400);
+  });
+
   test('trace-rows-title-and-fold', async () => {
     // The titles, per status and tool.
     expect(traceTitle(card({ toolName: 'page_text', status: 'requested' }))).toBe(AGENT_TRACE_TITLES.page_text.doing);

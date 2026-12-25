@@ -99,7 +99,7 @@ test('agent-views-late', () => {
   const elsewhere = byTestId('seo-open')!;
   elsewhere.focus();
   show(state);
-  expect(byTestId('agent-chat')).toBeNull();
+  expect(byTestId('agent-chat')).not.toBeNull();
   expect(byTestId('agent-input')).not.toBeNull();
   expect(document.activeElement).toBe(elsewhere);
   availability.views = 'loaded';
@@ -134,13 +134,13 @@ test('agent-first-keystrokes', () => {
   click('agent-toggle');
   const input = byTestId('agent-input') as HTMLTextAreaElement;
   expect(input).toBe(document.activeElement);
+  expect(byTestId('agent-chat')).not.toBeNull();
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Check this page');
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   const press = () => act(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
-  expect((byTestId('agent-send') as HTMLButtonElement).disabled).toBe(true);
-  press();
+  expect((byTestId('agent-send') as HTMLButtonElement).disabled).toBe(false);
   expect(send).not.toHaveBeenCalled();
   input.setSelectionRange(6, 10);
   availability.views = 'loaded';
@@ -158,6 +158,31 @@ test('agent-first-keystrokes', () => {
   expect((byTestId('agent-send') as HTMLButtonElement).disabled).toBe(true);
   press();
   expect(send).not.toHaveBeenCalled();
+});
+
+// specs/desktop-performance.feature.md — agent-send-before-menus
+test('agent-send-before-menus', async () => {
+  const state = makeState();
+  const send = vi.fn(async () => 'refused');
+  actions.send = send;
+  availability.views = null;
+  show(state);
+  click('agent-toggle');
+  const input = byTestId('agent-input') as HTMLTextAreaElement;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Check the links');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  });
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledWith(state.active?.id ?? null, 'Check the links');
+  availability.views = 'loaded';
+  show(state);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(input.value).toBe('Check the links');
+  expect(input.disabled).toBe(false);
 });
 
 test('agent-panel-swapped-approval-starts-disarmed', () => {

@@ -16,7 +16,10 @@ import { ChevronIcon, PlusIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { usePaneLayout } from '../../sidebar-layout';
 import { AgentApprovalCard } from './AgentApprovalCard';
+import { AgentChat } from './AgentChat';
+import { ChatgptComposerBar } from './AgentChatgpt';
 import { AgentComposer } from './AgentComposer';
+import { AgentNotice } from './AgentNotice';
 import { BackIcon, ChatsIcon, SlidersIcon } from './agent-icons';
 import type { AgentPanelControl } from './useAgentPanel';
 import { useAgentViews } from './useAgentViews';
@@ -25,7 +28,7 @@ import './agent-panel.tw.css';
 
 // The Agent Panel is the right dock of the Workspace. Keep the small shell
 // mounted even when closed so palette commands and approvals are never
-// missed. Keep the message field mounted while the menus and conversation load.
+// missed. Keep the conversation, usage notices and message field ready while the menus load.
 const unregisterPaletteActions = registerPaletteActions(...agentPaletteSources());
 import.meta.hot?.dispose(unregisterPaletteActions);
 
@@ -145,7 +148,6 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
   const active = state?.active ?? null;
   const covered = tab?.fullscreen != null;
   const waiting = state !== null && state.approval !== null;
-  const controls = views === 'failed' ? null : views;
   // A move inside the panel: the button pressed may go away with its view, so focus lands on the new one's
   // back arrow, or on the message box in the chat.
   const go = (next: AgentView) => {
@@ -231,10 +233,11 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
             <div className="agent-body">
               {views === 'failed' ? (
                 <p className="agent-hint-text" role="alert">The agent controls couldn’t load. Restart frost to try again.</p>
-              ) : views === null ? (
+              ) : null}
+              {view === 'chat' ? (
+                <AgentChat active={active} running={state.running} setup={state.setup} audit={chatAudit} onOpenSettings={() => go('settings')} />
+              ) : views === 'failed' ? null : views === null ? (
                 <p className="agent-hint-text" role="status">Opening the agent…</p>
-              ) : view === 'chat' ? (
-                <views.AgentChat active={active} running={state.running} setup={state.setup} audit={chatAudit} onOpenSettings={() => go('settings')} />
               ) : view === 'chats' ? (
                 <views.AgentChatList chats={state.chats} activeId={active?.id ?? null} onSelected={() => go('chat')} onOpenRetention={() => go('history')} chatRetention={state.chatRetention} />
               ) : (
@@ -254,10 +257,10 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
                 on the panel's lower edge, so a thread that grows while it waits never moves its answers. */}
             {state.approval !== null ? <AgentApprovalCard key={state.approval.request.id} denyRef={deny} approval={state.approval} covered={covered} floatingAt={floatingAt} context={{ activeChatId: active?.id ?? null, chats: state.chats, tab: tab === undefined ? null : { id: tab.id, url: tab.url } }} /> : null}
             <footer className="agent-foot" hidden={!agentViewHasComposer(view) && !waiting}>
-              {controls !== null ? <controls.AgentNotice notice={state.notice} onOpenSettings={agentViewHasComposer(view) ? () => go('settings') : null} onDismissed={() => (input.current ?? picker.current)?.focus()} /> : null}
-              {controls !== null ? <controls.ChatgptComposerBar setup={state.setup} /> : null}
+              <AgentNotice notice={state.notice} onOpenSettings={agentViewHasComposer(view) ? () => go('settings') : null} onDismissed={() => (input.current ?? picker.current)?.focus()} />
+              <ChatgptComposerBar setup={state.setup} />
               <AgentComposer
-                menus={controls?.menus ?? null}
+                menus={views === 'failed' ? 'failed' : views?.menus ?? null}
                 chatId={active?.id ?? null}
                 running={state.running}
                 waiting={waiting}

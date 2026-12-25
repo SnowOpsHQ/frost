@@ -91,11 +91,25 @@ as a correctness test.
   rebuild its links. Editing the reply still draws the new text and
   validates every new link. No chat text is cached outside the component.
 
+- **Scenario: agent-conversation-layout** (Electron `agent.e2e.ts`) —
+  Lay out the conversation independently of its surrounding dock. The
+  scroll area takes its size from the space between the Agent Header and
+  the Agent Composer, regardless of how many replies precede the current
+  one. Growing a multiline draft and shrinking it again keep a reader at
+  the end if they were there. Earlier text and links remain in the
+  document. Keyboard focus can still reveal the first and the last link
+  of a long reply without moving or covering the Agent Composer.
+- **Scenario: agent-late-scroll-after-resize** — The scroll event from
+  following a reply may arrive after the composer grows but before
+  Chat View observes its new height. An unchanged scroll position
+  still follows that reply. Moving up to read immediately stops following,
+  and subsequent replies respect that choice.
+
 - **Scenario: agent-views-on-first-use** (Electron `agent-load.e2e.ts`)
-  — The closed Agent Panel does not load chat history, replies, Agent
-  Settings or the Skill, Model and Effort menus at startup. The toggle,
-  draft field, approval handling and Command Palette actions remain
-  available without the views module. Opening Agent Settings
+  — The closed Agent Panel does not load the Chats View, Agent Settings
+  or the Skill, Model and Effort menus at startup. The active conversation,
+  usage notices, draft field, approval handling and Command Palette
+  actions remain available without the views module. Opening Agent Settings
   from the Command Palette loads those controls once, focuses the
   requested view and can be followed immediately by switching to chat.
   Reopening the panel reuses the same local module. Keep the stylesheet
@@ -113,13 +127,16 @@ as a correctness test.
   press. Let the native button handle opening. Moving focus away while
   holding Space must not open the panel or steal focus on release.
 - **Scenario: agent-first-keystrokes** — When the agent state is already
-  available, opening Chat View with Enter focuses the actual message
-  field immediately, even if the menus and conversation are still loading.
+  available, opening Chat View with Enter shows the active conversation
+  and usage notices and focuses the actual message field immediately.
   Typing, pasting or selecting text works in that same field throughout.
-  Keep its draft and selection when the views arrive. Never queue or send
-  on Enter while those views are loading or failed. On failure, leave the
-  draft available to copy. Do not steal focus from a user who moved on.
-  Approval and Stop remain available without the menus.
+  Keep its draft and selection when the menus arrive. Do not steal focus
+  from a user who moved on. On failure, leave the draft available to copy,
+  with sending disabled. Approval and Stop remain available.
+- **Scenario: agent-send-before-menus** — After the conversation and
+  message field are available, Enter on a valid message sends it once
+  even if the menus are still loading. A refused message stays editable.
+  Finishing the import must not initiate or repeat a send.
 
 - **Scenario: filter-before-results** (renderer `page-panels-focus.test.ts`)
   — Typing above a long list must not walk the results to find the previous

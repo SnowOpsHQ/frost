@@ -2318,6 +2318,36 @@ test('agent-compact-header', async () => {
   }
 });
 
+// specs/desktop-performance.feature.md — agent-conversation-layout
+test('agent-conversation-layout', async () => {
+  const links = Array.from({ length: 36 }, (_, i) => `Read [guide ${i}](https://example.test/guides/${i}) for this section.\n\n`);
+  await launchWith([{ text: links }]);
+  const chat = page.getByTestId('agent-chat');
+  const input = page.getByTestId('agent-input');
+  const guides = chat.getByTestId('agent-markdown-link');
+  const room = () => chat.evaluate((el) => el.clientHeight);
+  const bottom = () => chat.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+  await send('List all guides.');
+  await expect(guides).toHaveCount(links.length);
+  await expect(input).toBeEnabled();
+  await expect.poll(bottom).toBe(0);
+  const initial = await room();
+  await input.fill('First line\nSecond line\nThird line\nFourth line\nFifth line');
+  await expect.poll(room).toBeLessThan(initial);
+  await expect.poll(bottom).toBe(0);
+  await input.fill('');
+  await expect.poll(room).toBe(initial);
+  await expect.poll(bottom).toBe(0);
+  await guides.first().focus();
+  await expect(guides.first()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Tab');
+  await expect(guides.nth(1)).toBeFocused();
+  await guides.last().focus();
+  await expect(guides.last()).toBeInViewport({ ratio: 1 });
+  await expect(input).toBeInViewport({ ratio: 1 });
+  await expect(chat).toHaveCSS('contain', 'strict');
+});
+
 // specs/agent-panel.feature.md (agent-jump-to-latest)
 test('agent-jump-to-latest', async () => {
   const paragraphs = Array.from({ length: 20 }, (_, i) => `### Note ${i + 1}\n\nGive the headings on this page useful names.\n\n`);
