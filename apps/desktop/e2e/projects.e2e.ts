@@ -326,3 +326,46 @@ test('projects-compact-switch', async () => {
     await page.getByTestId('projects-close').click();
   }
 });
+
+// specs/projects.feature.md — projects-compact-view-change
+test('projects-compact-view-change', async () => {
+  await go(beta());
+  await openSheet();
+  const toggle = page.getByTestId('projects-list-toggle');
+  const create = page.getByTestId('projects-create-name');
+  const rankings = page.getByTestId('projects-view-rankings');
+  const settings = page.getByTestId('projects-view-settings');
+  const domain = page.getByTestId('projects-site-input');
+  const open = page.getByTestId('rankings-open-settings');
+  try {
+    await page.setViewportSize({ width: 664, height: 540 });
+    await expect(toggle).toBeVisible();
+    if (await create.isHidden()) await toggle.click();
+    await create.fill('Winter guide');
+    await create.press('Enter');
+    await expect(page.getByTestId('projects-name')).toHaveText('Winter guide');
+    await toggle.click();
+    await create.fill('Next guide');
+    await rankings.click();
+    await expect(rankings).toBeFocused();
+    await expect(rankings).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('rankings-range')).toBeInViewport({ ratio: 1 });
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await expect(open).toHaveAccessibleName('Open Project Settings');
+    expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    await create.focus();
+    await rankings.press('End');
+    await expect(settings).toBeFocused();
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    await expect(domain).toBeInViewport({ ratio: 1 });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(create).toHaveValue('Next guide');
+    await rankings.click();
+    await open.click();
+    await expect(domain).toBeFocused();
+    await expect(domain).toBeInViewport({ ratio: 1 });
+  } finally {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+    await page.getByTestId('projects-close').click();
+  }
+});

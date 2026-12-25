@@ -648,7 +648,7 @@ export function Rankings({
             <>
               {' '}
               <button type="button" className="projects-link-button" data-testid="rankings-open-settings" onClick={onOpenSettings}>
-                Open Settings
+                Open Project Settings
               </button>
             </>
           ) : null}

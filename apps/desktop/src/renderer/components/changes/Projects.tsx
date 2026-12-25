@@ -288,6 +288,12 @@ function RunProgress({ run, onCancel }: { readonly run: RunState; readonly onCan
 /** The project's views as a tablist: real buttons, the selected one in the tab order, arrows move between them. */
 function ViewSwitch({ view, panelId, onView }: { readonly view: ProjectViewId; readonly panelId: string; readonly onView: (view: ProjectViewId) => void }) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  // The new view can be taller than the old one. After it mounts, leave room
+  // for its first controls below the tab, without moving a reader on refresh.
+  useLayoutEffect(() => {
+    const active = buttons.current[PROJECT_VIEWS.indexOf(view)];
+    if (active === document.activeElement) active?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [view]);
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const target = tablistFocusTarget(event.key, index, PROJECT_VIEWS.length);
     if (target === null) return;
@@ -363,7 +369,7 @@ function ProjectView({
   const panelId = useId();
   const detailRef = useRef<HTMLDivElement>(null);
   const focusSettings = useRef(false);
-  // "Open Settings" (the Rankings view's no-site notice): focus goes to the site input once it shows.
+  // The button in the Rankings notice goes straight to the site's domain.
   useEffect(() => {
     if (view !== 'settings' || !focusSettings.current) return;
     focusSettings.current = false;

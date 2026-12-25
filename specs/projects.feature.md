@@ -780,6 +780,15 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
   tab in view. Wide sheets retain both columns and the existing focus rules.
   Narrowing while editing in the list keeps it expanded and focused.
 
+- **Scenario: projects-compact-view-change** — With the list expanded
+  above the project, selecting a tab by pointer or keyboard brings the
+  start of that view into the same scroll area. At 664 × 540 the active
+  tab and the first controls below it are fully visible together. Keep
+  focus on the selected tab, the disclosure open and the creation draft
+  intact. Do not move the view again when data arrives. The no-site
+  notice in Rankings names Project Settings, with a button at least 24 px
+  high. Activating it still focuses the field for the site's domain.
+
 - **projects-create-and-add-pages** — Add tags and Edit tags have a
   target at least 24 px tall on the page and search rows. The visible
   action starts its accessible name. Saving tags returns focus to the
