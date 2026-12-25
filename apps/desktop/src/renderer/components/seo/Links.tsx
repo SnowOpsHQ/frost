@@ -19,7 +19,7 @@ import { CHECKS_RULE_SPECS } from '@app/specs/seo-checks.spec';
 import { checksFor, earlierFindings, linkResultIndex, linkStatusText, LOADING_LINK_CHECK, noBrokenShown } from '../../checks-view';
 import { useChecks } from '../../hooks/useChecks';
 import { useFocusFallback, useSaid } from '../../hooks/usePanelParts';
-import { LinkChecks, LinkDestination } from './LinkChecks';
+import { LinkChecks, LinkDestinationCell } from './LinkChecks';
 import '../../seo-page.css';
 
 // Links (acceptance `seo-panels.feature.md`, Panels): one table of the page's links (the snapshot's
@@ -92,15 +92,11 @@ const LinkRow = memo(function LinkRow({
             ) : null}
           </button>
         </td>
-        <td>
-          <span className="links-status" data-testid="seo-link-markup">
-            <StatusMark status={markup.status} />
-            {markup.text}
-          </span>
+        <td className="links-status" data-testid="seo-link-markup">
+          <StatusMark status={markup.status} />
+          {markup.text}
         </td>
-        <td>
-          <LinkDestination kind={kind} text={statusText} run={run} cut={cut} />
-        </td>
+        <LinkDestinationCell kind={kind} text={statusText} run={run} cut={cut} />
       </tr>
       {open ? (
         <tr className="links-detail" data-testid="seo-link-detail">

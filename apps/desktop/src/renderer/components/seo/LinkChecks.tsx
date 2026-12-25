@@ -58,13 +58,13 @@ export function CheckButton({ running, audited, start, stop, icon, label, testId
 const MARKS: Readonly<Record<Tone, StatusMarkStatus>> = { ok: 'pass', warn: 'warning', error: 'error', muted: 'unchecked' };
 
 /** What is known about a link's destination: "Not checked" until a check answered for it. `run`: the check's status, `null` until main has answered. `cut`: only the start of its address was kept, and the check asked for that. */
-export function LinkDestination({ kind, text, run, cut }: { readonly kind: LinkStatusKind | undefined; readonly text: string | undefined; readonly run: CheckRunStatus | null; readonly cut: boolean }) {
+export function LinkDestinationCell({ kind, text, run, cut }: { readonly kind: LinkStatusKind | undefined; readonly text: string | undefined; readonly run: CheckRunStatus | null; readonly cut: boolean }) {
   const tone = kind && !cut ? linkTone(kind) : 'muted';
   return (
-    <span className="links-status" data-testid="seo-link-status" data-status={kind ?? (run === null ? 'loading' : run === 'running' ? 'pending' : 'unchecked')} data-tone={tone}>
+    <td className="links-status" data-testid="seo-link-status" data-status={kind ?? (run === null ? 'loading' : run === 'running' ? 'pending' : 'unchecked')} data-tone={tone}>
       <StatusMark status={MARKS[tone]} />
       {text ? `${text}${cut ? ', for a cut address' : ''}` : run === null ? LOADING : run === 'running' ? 'Checking…' : 'Not checked'}
-    </span>
+    </td>
   );
 }
 

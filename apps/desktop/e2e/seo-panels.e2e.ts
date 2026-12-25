@@ -874,11 +874,12 @@ test('links-skip-to-tools, long-panels-keep-their-edges and restore-link-labels'
   await expect(search).toBeFocused();
   const labels = rows.locator('.links-status');
   await expect(labels).toHaveCount(SNAPSHOT_LIMITS.maxLinks * 2);
-  expect(await labels.evaluateAll((items) => items.every((item) =>
-    item.childElementCount === 1 && item.firstElementChild!.matches('.status-mark[aria-hidden="true"]') && item.textContent!.trim() !== '',
-  ))).toBe(true);
   const names = await accessibleTree(page, '.links-table');
   expect(names('button').filter(Boolean).length).toBe(SNAPSHOT_LIMITS.maxLinks);
+  expect(names('cell').filter(Boolean).length).toBe(SNAPSHOT_LIMITS.maxLinks * 3);
+  expect(await labels.evaluateAll((items) => items.every((item) =>
+    item.matches('td') && item.childElementCount === 1 && item.firstElementChild!.matches('.status-mark[aria-hidden="true"]') && item.textContent!.trim() !== '',
+  ))).toBe(true);
   await page.getByTestId('seo-links-rel').press('Tab');
   const jump = page.getByTestId('seo-links-jump');
   await expect(jump).toBeFocused();

@@ -162,8 +162,10 @@ as a correctness test.
   Narrow 1,000 Links results to one and clear the filter. Keep focus in
   the search field and expose all 1,000 named buttons again. Stack the
   anchor, path and optional flags in one column within the row. Each of
-  the 2,000 status labels needs only its decorative mark and plain text,
-  without another element around the text. Long labels still wrap.
+  the 2,000 status cells contains just its decorative mark and plain
+  text. Avoid an extra container inside each cell when rebuilding the
+  list. Chromium must still expose all 3,000 named data cells, including
+  the markup and destination of each link. Long labels still wrap.
 
 - **Scenario: link-progress-keeps-settled-rows** (renderer
   `table-performance.test.ts`) — Main sends a fresh snapshot as link
