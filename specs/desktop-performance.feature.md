@@ -158,6 +158,13 @@ as a correctness test.
   without parsing their URLs again. A query that drops rows must still
   update groups, counts, clipboard contents and focus correctly.
 
+- **Scenario: restore-link-labels** (Electron `seo-panels.e2e.ts`) —
+  Narrow 1,000 Links results to one and clear the filter. Keep focus in
+  the search field and expose all 1,000 named buttons again. Stack the
+  anchor, path and optional flags in one column within the row. Each of
+  the 2,000 status labels needs only its decorative mark and plain text,
+  without another element around the text. Long labels still wrap.
+
 - **Scenario: link-progress-keeps-settled-rows** (renderer
   `table-performance.test.ts`) — Main sends a fresh snapshot as link
   checks settle. A later answer for a different destination must not

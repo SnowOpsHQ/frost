@@ -63,7 +63,7 @@ export function LinkDestination({ kind, text, run, cut }: { readonly kind: LinkS
   return (
     <span className="links-status" data-testid="seo-link-status" data-status={kind ?? (run === null ? 'loading' : run === 'running' ? 'pending' : 'unchecked')} data-tone={tone}>
       <StatusMark status={MARKS[tone]} />
-      <span>{text ? `${text}${cut ? ', for a cut address' : ''}` : run === null ? LOADING : run === 'running' ? 'Checking…' : 'Not checked'}</span>
+      {text ? `${text}${cut ? ', for a cut address' : ''}` : run === null ? LOADING : run === 'running' ? 'Checking…' : 'Not checked'}
     </span>
   );
 }

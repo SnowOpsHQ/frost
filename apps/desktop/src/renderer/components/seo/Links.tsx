@@ -95,7 +95,7 @@ const LinkRow = memo(function LinkRow({
         <td>
           <span className="links-status" data-testid="seo-link-markup">
             <StatusMark status={markup.status} />
-            <span>{markup.text}</span>
+            {markup.text}
           </span>
         </td>
         <td>

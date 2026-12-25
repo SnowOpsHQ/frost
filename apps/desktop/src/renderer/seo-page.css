@@ -117,7 +117,8 @@ tbody + tbody > .links-site {
 
 /* The row's button covers its row: the whole line opens it. */
 .links-open {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 2px;
   width: 100%;
   min-width: 0;
