@@ -8,6 +8,7 @@ import {
   CI_DEFAULT_SCOPE,
   CI_DISPATCH_EVENT,
   CI_E2E_GATING,
+  CI_E2E_ON_PULL_REQUESTS,
   CI_AFTER_UNIT_JOBS,
   CI_E2E_SHARDS,
   CI_LINUX_VERDICT_NAME,
@@ -48,7 +49,10 @@ interface PlanModule {
 }
 const cli = (await import(pathToFileURL(SCRIPT).href)) as PlanModule;
 
+const platformOfOs = (os: string): CiPlatform => CI_PLATFORMS.find((candidate) => CI_RUNNERS[candidate] === os)!;
 const full = planCi({ event: 'push', changed: [] });
+/** A pull request's plan with every platform on: the full one without the e2e shards it leaves to main (`CI_E2E_ON_PULL_REQUESTS`). */
+const fullPullRequest = { ...full, e2e: full.e2e.filter((job) => CI_E2E_ON_PULL_REQUESTS[platformOfOs(job.os)]) };
 const platformOf = (os: string): CiPlatform => {
   const platform = CI_PLATFORMS.find((candidate) => CI_RUNNERS[candidate] === os);
   if (!platform) throw new Error(`no platform runs on ${os}`);
@@ -82,7 +86,7 @@ describe('planCi', () => {
       for (const changed of [site, docs, [...site, ...docs]]) {
         expect(planCi({ ...trigger, changed })).toEqual(linux);
         for (const file of ['apps/desktop/src/main/index.ts', 'specs/website.spec.ts', '.github/workflows/ci.yml', 'website-old/a.js']) {
-          expect(planCi({ ...trigger, changed: [...changed, file] }), file).toEqual(full);
+          expect(planCi({ ...trigger, changed: [...changed, file] }), file).toEqual(trigger === main ? full : fullPullRequest);
         }
       }
     }
@@ -175,10 +179,10 @@ describe('planCi', () => {
       // One such file among Linux-only ones is enough.
       expect(planCi({ event: 'pull_request', changed: [...linuxOnly, file] }).platforms, file).toBe(true);
     }
-    // With platforms on, a pull request's plan is the full one: every platform's e2e shards gate.
+    // With platforms on, a pull request's plan is the full one without the e2e shards it leaves to main.
     const plan = planCi({ event: 'pull_request', changed: ['package.json'] });
     expect(plan.unit).toEqual(full.unit);
-    expect(plan.e2e).toEqual(full.e2e);
+    expect(plan.e2e).toEqual(fullPullRequest.e2e);
   });
 
   test('plan-unit-covers-every-suite-once', () => {
@@ -215,15 +219,21 @@ describe('planCi', () => {
         expect(job.name.startsWith(CI_PLATFORM_LABELS[platform]), job.name).toBe(true);
       }
       const inPullRequest = pullRequest.e2e.filter((job) => job.os === CI_RUNNERS[platform]);
-      expect(inPullRequest, platform).toEqual(CI_E2E_GATING[platform] ? jobs : []);
+      expect(inPullRequest, platform).toEqual(CI_E2E_GATING[platform] && CI_E2E_ON_PULL_REQUESTS[platform] ? jobs : []);
     }
     for (const job of full.e2e) platformOf(job.os);
     expect(new Set(full.e2e.map((job) => job.id)).size).toBe(full.e2e.length);
     expect(new Set(full.e2e.map((job) => job.name)).size).toBe(full.e2e.length);
     for (const job of full.e2e) expect(job.id, job.id).toMatch(/^[a-z0-9-]+$/);
-    // Every platform gates: a pull request runs all of them, and a failed shard fails the run.
+    // Every platform gates: a failed shard fails the run.
     expect(CI_E2E_GATING).toEqual({ linux: true, macos: true, windows: true });
-    expect(pullRequest.e2e).toEqual(full.e2e);
+    // A pull request leaves macOS's shards to main, tags and runs on demand, and keeps its unit job.
+    expect(CI_E2E_ON_PULL_REQUESTS).toEqual({ linux: true, macos: false, windows: true });
+    expect(pullRequest.e2e).toEqual(full.e2e.filter((job) => job.os !== CI_RUNNERS.macos));
+    expect(pullRequest.unit).toEqual(full.unit);
+    expect(pullRequest.platforms).toBe(true);
+    for (const event of ['push', 'workflow_dispatch']) expect(planCi({ event, changed: [] }).e2e, event).toEqual(full.e2e);
+    expect(planCi({ event: 'push', ref: 'refs/heads/main', changed: ['package.json'] }).e2e).toEqual(full.e2e);
     expect(full.e2e.every((job) => job.gating)).toBe(true);
 
     // A platform switched off (while its suite is repaired): out of a pull request's plan, in every
@@ -236,7 +246,7 @@ describe('planCi', () => {
       expect(inPush.e2e.filter((job) => job.os === CI_RUNNERS[off]), off).toEqual(offJobs);
       expect(inPush.e2e.filter((job) => job.os !== CI_RUNNERS[off]), off).toEqual(others);
       const inPull = planCi({ event: 'pull_request', changed: ['package.json'], e2eGating });
-      expect(inPull.e2e, off).toEqual(others);
+      expect(inPull.e2e, off).toEqual(others.filter((job) => job.os !== CI_RUNNERS.macos));
       expect(inPull.unit, off).toEqual(full.unit);
       expect(planCi({ event: 'workflow_dispatch', changed: [], e2eGating }).e2e, off).toEqual(inPush.e2e);
     }

@@ -49,11 +49,23 @@ export const CI_E2E_SHARDS = { linux: 4, macos: 2, windows: 4 } as const satisfi
 
 /**
  * Whether a failed e2e shard fails its job, and so the run. Every platform does (Windows since
- * 2026-11-13, once its harness issues were fixed). A platform set to `false` here, for the time its
+ * 2026-11-13, once its harness issues were fixed), in the runs that have its shards
+ * (`CI_E2E_ON_PULL_REQUESTS`). A platform set to `false` here, for the time its
  * suite is being repaired, reports a failed shard as a warning instead and has no e2e job in a
  * pull request's plan.
  */
 export const CI_E2E_GATING: Readonly<Record<CiPlatform, boolean>> = { linux: true, macos: true, windows: true };
+
+/**
+ * Whether a pull request runs a platform's e2e shards. macOS does not: GitHub's free macOS runners
+ * are scarce, and over two days of runs (2026-12-22 to 2026-12-25) its e2e jobs waited 5 to 10
+ * minutes for one or were cancelled without one, on about every second run, so they set how long
+ * every pull request took. They run on every push to `main`, on tags and on demand
+ * (`gh workflow run ci.yml --ref <branch>` for a branch whose change is macOS-specific), where a
+ * lost job is run again by `CI_RETRY_WORKFLOW`. A pull request still runs macOS's unit tests and
+ * builds and checks its package.
+ */
+export const CI_E2E_ON_PULL_REQUESTS: Readonly<Record<CiPlatform, boolean>> = { linux: true, macos: false, windows: true };
 
 export const CI_PULL_REQUEST_EVENT = 'pull_request';
 
@@ -165,7 +177,7 @@ export function planCi(input: {
       }
     }
     const gating = (input.e2eGating ?? CI_E2E_GATING)[platform];
-    if (!gating && pullRequest) continue;
+    if (pullRequest && (!gating || !CI_E2E_ON_PULL_REQUESTS[platform])) continue;
     const e2eShards = CI_E2E_SHARDS[platform];
     for (let i = 1; i <= e2eShards; i += 1) {
       e2e.push({ id: `${platform}-${i}`, name: `${label} ${i}/${e2eShards}`, os, shard: `${i}/${e2eShards}`, gating });
