@@ -288,10 +288,16 @@ function PositionChart({ points, competitors, siteHost }: { readonly points: rea
   );
 }
 
+/** Main's last answer, and the range and tag it is for. */
+interface TableRead {
+  readonly filter: RankFilter;
+  readonly answer: RankTableAnswer | null;
+}
+
 /** The rank table's card: a table wider than it scrolls sideways inside it, and it says so. */
-function TableScroller({ children }: { readonly children: ReactNode }) {
+function TableScroller({ reading, children }: { readonly reading: TableRead; readonly children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const { wide, more, onScroll } = useTableFit(box);
+  const { wide, more, onScroll } = useTableFit(box, reading);
   const id = useId();
   return (
     <>
@@ -512,8 +518,7 @@ export function Rankings({
   const id = useId();
   const apiCheck = useApiCheck({ projectId, refreshKey, busy, say, onChecked });
   const [filter, setFilter] = useState<RankFilter>({ range: DEFAULT_RANK_RANGE, tag: null });
-  /** Main's last answer, and the range and tag it is for. */
-  const [read, setRead] = useState<{ readonly filter: RankFilter; readonly answer: RankTableAnswer | null } | undefined>(undefined);
+  const [read, setRead] = useState<TableRead>();
   const [selected, setSelected] = useState<string | null>(null);
   const [kind, setKind] = useState<RankCsvKind>('table');
   const [exportOpen, setExportOpen] = useState(false);
@@ -659,8 +664,8 @@ export function Rankings({
         </p>
       ) : null}
 
-      {rows.length > 0 ? (
-        <TableScroller>
+      {read && rows.length > 0 ? (
+        <TableScroller reading={read}>
           <table className="rankings-table" data-testid="rankings-table">
             <thead>
               <tr>

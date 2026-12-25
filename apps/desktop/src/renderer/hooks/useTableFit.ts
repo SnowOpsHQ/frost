@@ -7,9 +7,10 @@ export type MoreColumns = 'start' | 'end' | 'both';
  * Fits a table into the box that scrolls it (acceptance `rankings.feature.md`, A table wider than its
  * sheet): its Trend column gives way first (`data-trend="hidden"` on the box, set here and not rendered,
  * so the table can be measured with it), then the box scrolls. `wide`: the box scrolls; `more`: where the
- * hidden columns are. Call `onScroll` as it scrolls.
+ * hidden columns are. Pass the immutable read that supplied the rows and columns as `content`.
+ * Call `onScroll` as it scrolls.
  */
-export function useTableFit(box: RefObject<HTMLElement | null>): { readonly wide: boolean; readonly more: MoreColumns | undefined; readonly onScroll: () => void } {
+export function useTableFit(box: RefObject<HTMLElement | null>, content: object): { readonly wide: boolean; readonly more: MoreColumns | undefined; readonly onScroll: () => void } {
   const [fit, setFit] = useState<{ wide: boolean; more: MoreColumns | undefined }>({ wide: false, more: undefined });
   const read = useCallback(() => {
     const element = box.current;
@@ -31,8 +32,9 @@ export function useTableFit(box: RefObject<HTMLElement | null>): { readonly wide
     element.scrollLeft = at;
     read();
   }, [box, read]);
-  // Its rows and columns may differ after any render; its room changes with the sheet.
-  useLayoutEffect(measure);
+  // Only new data or a resize can change the fit. Updating an edge hint must not
+  // temporarily unhide Trend and force the browser to lay out the table twice.
+  useLayoutEffect(measure, [measure, content]);
   useLayoutEffect(() => {
     if (box.current === null || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);

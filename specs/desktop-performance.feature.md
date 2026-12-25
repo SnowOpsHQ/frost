@@ -94,3 +94,12 @@ as a correctness test.
   In Links, when all rows still match a new query, keep the existing groups
   without parsing their URLs again. A query that drops rows must still
   update groups, counts, clipboard contents and focus correctly.
+
+### Rankings in Projects
+
+- **rankings-scroll-leaves-columns-alone** — With ten competitors on
+  a narrow Rankings tab, scrolling between the two ends only updates the
+  edge indicators. The Trend column stays hidden throughout. No temporary
+  column changes on scroll, or when opening the export options. A new
+  table answer or resized container recalculates what fits, keeps the
+  horizontal position when possible and preserves keyboard focus.

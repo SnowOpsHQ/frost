@@ -484,6 +484,51 @@ describe('rankings components', () => {
   });
 
   // spec: specs/rankings.feature.md — A table wider than its sheet
+  // specs/desktop-performance.feature.md — Rankings in Projects
+  test('rankings-scroll-leaves-columns-alone', async () => {
+    const card = 500;
+    let withTrend = 850;
+    let trendReads = 0;
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => card);
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      if (this.dataset['trend'] === 'hidden') return Math.max(card, withTrend - 100);
+      if (this.dataset['testid'] === 'rankings-scroller') trendReads++;
+      return Math.max(card, withTrend);
+    });
+    try {
+      const render = (refreshKey: number) => act(async () => root.render(createElement(Rankings, { projectId: P1, refreshKey, busy: false, onOpenUrl: vi.fn(), say: vi.fn(), onChecked: vi.fn() })));
+      const rivals = Array.from({ length: 10 }, (_, n) => `rival-${n}.net`);
+      fakes.rankings.table.mockResolvedValue({ ...tableAnswer([row(KEY_A, 'tea')]), competitors: rivals });
+      await render(1);
+      const cardElement = $('rankings-scroller')!;
+      expect(cardElement.dataset['trend']).toBe('hidden');
+      cardElement.focus();
+      trendReads = 0;
+      for (const [at, more] of [[50, 'both'], [250, 'start'], [0, 'end'], [60, 'both']] as const) {
+        await act(async () => {
+          cardElement.scrollLeft = at;
+          cardElement.dispatchEvent(new Event('scroll'));
+        });
+        expect(cardElement.dataset['more']).toBe(more);
+      }
+      expect(document.activeElement).toBe(cardElement);
+      expect.soft(trendReads).toBe(0);
+      await click('rankings-export');
+      expect($('rankings-export-kind')).not.toBeNull();
+      expect.soft(trendReads).toBe(0);
+      expect(cardElement.scrollLeft).toBe(60);
+      // An incoming answer may now fit, even if the box did not change width.
+      withTrend = 490;
+      fakes.rankings.table.mockResolvedValue(tableAnswer([row(KEY_A, 'tea')]));
+      await render(2);
+      expect(cardElement.dataset['trend']).toBeUndefined();
+      expect(cardElement.dataset['more']).toBeUndefined();
+      expect(cardElement.tabIndex).toBe(-1);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   test('rankings-table-gives-way-then-scrolls', async () => {
     // 600px of columns, and 100px of Trend while it shows, in a card of `card` px.
     let card = 800;
