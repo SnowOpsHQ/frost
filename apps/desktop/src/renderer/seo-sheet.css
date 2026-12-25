@@ -498,10 +498,40 @@ s.cut-lost {
   font-weight: 600;
 }
 
+/* A single, larger route to the same list as the narrow marks. */
 .overview-strip-label {
-  margin: var(--space-4) 0 var(--space-1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  width: 100%;
+  margin: var(--space-3) 0 0;
+  padding: var(--space-1) 0;
+  border: 0;
+  border-radius: var(--r-xs);
+  background: transparent;
   color: var(--text-muted);
   font: var(--text-small);
+  text-align: start;
+  cursor: pointer;
+}
+
+.overview-strip-label .icon {
+  flex: none;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+}
+
+.overview-strip-label:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.overview-strip-label:focus-visible,
+.seo-category:focus {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
 }
 
 /* Only the results this page has, in columns as wide as the longest. */

@@ -2054,7 +2054,8 @@ input {
 
 .seo-categories {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Each check needs room for both its name and a result like “Partial · 1 issue”. */
+  grid-template-columns: repeat(auto-fit, minmax(min(196px, 100%), 1fr));
   gap: var(--space-1) var(--space-4);
   margin: 0;
   padding: 0;
@@ -2073,14 +2074,14 @@ input {
 .seo-category-name {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .seo-category-state {
-  flex: none;
+  max-width: 55%;
   color: var(--text-muted);
+  text-align: end;
+  overflow-wrap: anywhere;
 }
 
 /* ---- On-Page ------------------------------------------------------------------------------- */

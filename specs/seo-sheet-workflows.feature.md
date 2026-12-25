@@ -137,3 +137,19 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
   preview. It focuses the explanation without making a request. When
   last in the checks, its target includes the space to the divider so the
   summary below does not move to accommodate an extra gap.
+
+## Reading the check results
+
+- **overview-checks-round-trip** — The Result Strip stays compact and in
+  category order. Its heading is a separate whole-row button at least
+  24 px high that reaches the list without aiming at a tiny mark. Start at
+  the first check. Picking a mark still goes to its own row. A focused row
+  is obvious even on a white card. The full name and the state of every
+  category remain readable, including Page speed when it is partial and
+  JavaScript when unavailable. No ellipsis or horizontal scrolling.
+  Escape from the row or Back to score returns to the exact entry point
+  with the score in view. It does not navigate or reopen a finding.
+- **serp-intent-model-missing** — Query intent in Visibility has a short
+  readable input hint on a narrow SEO Sheet. The query field and Classify
+  button remain usable together, even with no model enabled. Expanding the
+  disclosure reveals the form directly, without a second heading or card.

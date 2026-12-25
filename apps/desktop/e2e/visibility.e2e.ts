@@ -267,7 +267,24 @@ test('serp-intent-model-missing', async () => {
   await load(`${site.origin}/page`);
   await openVisibility();
   await chrome.locator('.visibility > details > summary').filter({ hasText: 'Query intent' }).click();
-  await chrome.getByTestId('visibility-query-input').fill('green tea price');
+  // specs/seo-sheet-workflows.feature.md — Reading the check results
+  const query = chrome.getByTestId('visibility-query-input');
+  try {
+    await chrome.setViewportSize({ width: NARROW_WINDOW.width, height: 600 });
+    await expect.poll(() => chrome.evaluate(() => innerWidth)).toBe(NARROW_WINDOW.width);
+    await query.focus();
+    await expect(chrome.getByTestId('visibility-intent').getByRole('heading')).toHaveCount(0);
+    await expect(query).toHaveAccessibleName('Query to classify');
+    await expect.poll(() => query.evaluate((el: HTMLInputElement) => {
+      const style = getComputedStyle(el);
+      const context = document.createElement('canvas').getContext('2d')!;
+      context.font = style.font;
+      return Math.ceil(context.measureText(el.placeholder).width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)) - el.clientWidth;
+    })).toBeLessThanOrEqual(0);
+  } finally {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+  await query.fill('green tea price');
   await chrome.getByTestId('visibility-classify').click();
   await expect(chrome.getByTestId('visibility-intent-result')).toHaveAttribute('data-state', 'model-missing');
   // What "Enable" downloads is stated before any click: size, host and licence.

@@ -858,3 +858,46 @@ test('rail-manages-pins-at-short-height', async () => {
     await expect(railItem('changes')).toHaveCount(1);
   });
 });
+
+// specs/seo-sheet-workflows.feature.md — Reading the check results
+test('overview-checks-round-trip', async () =>
+  inFreshApp(1280, async () => {
+    await audit(`${site.origin}/guides/cold-brew`);
+    await showPanel('overview');
+    const all = page.getByRole('button', { name: '19 check areas by worst result' });
+    const checks = page.getByTestId('seo-categories');
+    const quality = page.getByTestId('seo-score');
+    const back = page.getByRole('button', { name: 'Back to score' });
+    const mark = page.getByTestId('seo-check-strip').locator('[data-id="performance"]');
+    const picked = checks.locator('[data-category="performance"]');
+    for (const width of [1280, NARROW_WINDOW.width, 588]) {
+      await page.setViewportSize({ width, height: 600 });
+      await expect.poll(() => page.evaluate(() => innerWidth)).toBe(width);
+      await expect(checks.locator('.seo-category-name')).toHaveCount(19);
+      const clipped = await checks.evaluate((el) =>
+        [...el.querySelectorAll<HTMLElement>('.seo-category-name, .seo-category-state')]
+          .filter((line) => line.scrollWidth > line.clientWidth + 1)
+          .map((line) => line.textContent),
+      );
+      expect.soft(clipped, String(width)).toEqual([]);
+      expect(await checks.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await expect(all).toHaveCount(1);
+      expect((await all.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+      await all.press('Enter');
+      const first = checks.locator('li').first();
+      await expect(first).toBeFocused();
+      await expect(first).toBeInViewport({ ratio: 1 });
+      await first.press('Tab');
+      await expect(back).toBeFocused();
+      await back.press('Enter');
+      await expect(all).toBeFocused();
+      await expect(quality).toBeInViewport({ ratio: 1 });
+      await mark.press('Enter');
+      await expect(picked).toBeFocused();
+      await expect(picked).toBeInViewport({ ratio: 1 });
+      expect(await picked.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe('none');
+      await picked.press('Escape');
+      await expect(mark).toBeFocused();
+      await expect(quality).toBeInViewport({ ratio: 1 });
+    }
+  }));

@@ -353,7 +353,7 @@ export function QueryIntent() {
     if (shown.current.asked !== null && !shown.current.ready) classify(shown.current.asked);
   };
   return (
-    <Section title="Query intent" testId="visibility-intent">
+    <div data-testid="visibility-intent">
       <form
         className="visibility-query"
         onSubmit={(event) => {
@@ -368,7 +368,7 @@ export function QueryIntent() {
             type="search"
             className="seo-search-input"
             data-testid="visibility-query-input"
-            placeholder="Type any search query"
+            placeholder="Query"
             aria-label="Query to classify"
             value={value}
             maxLength={CLASSIFY_QUERY_MAX}
@@ -403,7 +403,7 @@ export function QueryIntent() {
       ) : (
         <p className="seo-note">Classified on this device; the query never leaves it.</p>
       )}
-    </Section>
+    </div>
   );
 }
 

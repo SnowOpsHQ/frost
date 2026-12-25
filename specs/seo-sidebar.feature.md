@@ -180,6 +180,8 @@ list, text read and walk: a huge DOM gives a `partial` snapshot, not a timeout.
   passed (`SeoAudit.passed`, `seo-rules.feature.md`), then the 19 check areas (`SEO_CATEGORIES`) as one
   strip (`ResultStrip`, `surface-parts.feature.md`) with a legend of the counts it has, then the
   AI-readiness row. A mark moves to its row in the Checks list at the end of the panel.
+  The strip heading moves to the first row. Back to score or Escape from a row restores focus to
+  the originating control.
 - An area whose check did not run, or did not read all it needs, is dashed with the reason, and the legend
   counts it apart from the passes: Accessibility until its test ran whole ("Not run", "Checking…", "Partial"),
   Page speed with a vital or a request size missing ("Partial"), a head tag the page has that was not read

@@ -66,9 +66,18 @@ function SearchPreview({ audit }: { readonly audit: SeoAudit }) {
 }
 
 /** Every check area with its worst result; the summary's strip jumps to its rows. */
-function CheckList({ areas }: { readonly areas: readonly CheckArea[] }) {
+function CheckList({ areas, onBack }: { readonly areas: readonly CheckArea[]; readonly onBack: () => void }) {
   return (
-    <section className="seo-section" aria-label="Checks by category">
+    <section
+      className="seo-section"
+      aria-label="Checks by category"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || event.nativeEvent.isComposing) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onBack();
+      }}
+    >
       <header className="seo-section-head">
         <h3 className="seo-section-title">Checks</h3>
       </header>
@@ -85,6 +94,9 @@ function CheckList({ areas }: { readonly areas: readonly CheckArea[] }) {
           </li>
         ))}
       </ul>
+      <button type="button" className="seo-link-button" onClick={onBack}>
+        Back to score
+      </button>
     </section>
   );
 }
@@ -272,7 +284,7 @@ function AiReadinessTile({ audit, tab, onOpenPanel }: { readonly audit: SeoAudit
 }
 
 /** The summary: the score and band, the check areas as one strip with its legend, and AI readiness. */
-function Hero({ audit, areas, tab, onPick, onOpenPanel }: { readonly audit: SeoAudit; readonly areas: readonly CheckArea[]; readonly tab: TabState; readonly onPick: (category: SeoCategory) => void; readonly onOpenPanel: (panel: SeoPanelId) => void }) {
+function Hero({ audit, areas, tab, onPick, onOpenPanel }: { readonly audit: SeoAudit; readonly areas: readonly CheckArea[]; readonly tab: TabState; readonly onPick: (category?: SeoCategory) => void; readonly onOpenPanel: (panel: SeoPanelId) => void }) {
   const band = SCORE_BANDS.find((b) => b.id === audit.band)!;
   return (
     <section className="overview-hero" aria-label="Health">
@@ -287,7 +299,10 @@ function Hero({ audit, areas, tab, onPick, onOpenPanel }: { readonly audit: SeoA
           <span>Health score, {plural(audit.passed, ['check', 'checks'])} passed</span>
         </div>
       </div>
-      <p className="overview-strip-label">{areas.length} check areas by worst result</p>
+      <button type="button" className="overview-strip-label" title="Go to all checks" onClick={() => onPick()}>
+        {areas.length} check areas by worst result
+        <ChevronIcon />
+      </button>
       <ResultStrip label="Check areas" marks={areas} onPick={onPick} testId="seo-check-strip" />
       <ul className="overview-legend" data-testid="seo-check-legend">
         {checkLegend(areas).map(({ status, text }) => (
@@ -432,10 +447,20 @@ export function Overview({
   const areas = checkAreas(audit, accessibility);
   const imageHeading = audit.page.headings.find((heading) => heading.level === 1 && heading.imageOnly);
   const blocking = findingsToFix(audit.counts);
-  const jumpTo = (category: SeoCategory) => {
-    const row = root.current?.querySelector<HTMLElement>(`[data-category="${category}"]`);
-    row?.scrollIntoView({ block: 'center' });
-    row?.focus({ preventScroll: true });
+  const fromMark = useRef<SeoCategory | undefined>(undefined);
+  const jumpTo = (category?: SeoCategory) => {
+    const row = root.current?.querySelector<HTMLElement>(category ? `.seo-category[data-category="${category}"]` : '.seo-category');
+    if (!row) return;
+    fromMark.current = category;
+    if (category) row.scrollIntoView({ block: 'center' });
+    else row.closest('section')?.scrollIntoView({ block: 'start' });
+    row.focus({ preventScroll: true });
+  };
+  const backToScore = () => {
+    const origin = fromMark.current ? `.result-pick[data-id="${fromMark.current}"]` : '.overview-strip-label';
+    root.current?.querySelector<HTMLButtonElement>(origin)?.focus({ preventScroll: true });
+    const body = root.current?.closest('.seo-body');
+    if (body) body.scrollTop = 0;
   };
   const renderIssues = (rows: readonly Finding[]) => (
     <ol className="seo-issue-list">
@@ -534,7 +559,7 @@ export function Overview({
       <PageCard audit={audit} notesGeneration={notesGeneration} />
       <AiChecksCard audit={audit} tab={tab} />
       <SearchPreview audit={audit} />
-      <CheckList areas={areas} />
+      <CheckList areas={areas} onBack={backToScore} />
     </div>
   );
 }
