@@ -488,6 +488,7 @@ to one named test.
   Home, keep the Agent Header tools and Agent Composer side padding at their
   regular size. Apply the narrower spacing only when the Workspace forces the
   outer panel below 320px. The two 1px edges count toward the outer width.
+  Compare layout widths independently of the panel's entrance translation.
 
 - **agent-jump-to-latest** (Electron) — In Chat View, scrolling up to
   read earlier messages pauses following the turn. A new reply keeps

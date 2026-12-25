@@ -2310,7 +2310,7 @@ test('agent-normal-minimum-spacing', async () => {
   await launchWith([{ text: ['Ready.'] }]);
   const grip = page.getByTestId('agent-resize');
   const spacing = async () => ({
-    tool: (await page.locator('.agent-head-tool').first().boundingBox())!.width,
+    tool: await page.locator('.agent-head-tool').first().evaluate((el) => getComputedStyle(el).width),
     inset: await page.locator('.agent-foot').evaluate((el) => getComputedStyle(el).paddingInlineStart),
   });
   await expect(grip).toHaveAttribute('aria-valuenow', String(AGENT_PANEL_WIDTH));
