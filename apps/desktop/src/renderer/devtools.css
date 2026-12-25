@@ -343,27 +343,17 @@
   min-width: 840px;
 }
 
-.devtools-network-table th:nth-child(1) {
+/* Fixed layout reads the widths of the first row in each group, including the header. */
+.devtools-network-table tr > :is(:first-child, :nth-child(3), :nth-child(6)) {
   width: 92px;
 }
 
-.devtools-network-table th:nth-child(3) {
-  width: 92px;
-}
-
-.devtools-network-table th:is(:nth-child(4), :nth-child(5)) {
+.devtools-network-table tr > :is(:nth-child(4), :nth-child(5)) {
   width: 72px;
-}
-
-.devtools-network-table :is(th, td):is(:nth-child(4), :nth-child(5)) {
   text-align: right;
 }
 
-.devtools-network-table th:nth-child(6) {
-  width: 92px;
-}
-
-.devtools-network-table th:nth-child(7) {
+.devtools-network-table tr > :nth-child(7) {
   width: 22%;
 }
 
@@ -407,14 +397,14 @@
   padding-left: var(--space-6);
 }
 
-/* Isolate layout by group on long logs. Keep headers on the same grid and
+/* Isolate layout by group on long logs. Keep headers aligned and
    every row in Chromium's accessibility tree, even outside the viewport. */
 :is(.devtools-network, .devtools-console) .devtools-table-wrap {
   contain: strict;
 }
 
 .devtools-table[data-long],
-.devtools-table[data-long] :is(thead, tbody) {
+.devtools-console-table[data-long] :is(thead, tbody) {
   display: block;
 }
 
@@ -423,13 +413,11 @@
   grid-template-columns: 104px 56px minmax(0, 1fr) 200px;
 }
 
-.devtools-network-table[data-long] tr {
-  display: grid;
-  grid-template-columns: 92px minmax(0, 1fr) 92px 72px 72px 92px 22%;
-}
-
-.devtools-network-table[data-long] thead th {
-  width: auto;
+/* Each group shares a single set of columns when a filter restores hundreds of requests. */
+.devtools-network-table[data-long] :is(thead, tbody) {
+  display: table;
+  table-layout: fixed;
+  width: 100%;
 }
 
 .devtools-table[data-long] thead {

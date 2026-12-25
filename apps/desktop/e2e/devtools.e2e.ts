@@ -55,7 +55,10 @@ async function startSiteServer() {
     if (path === '/many-requests') return html(`<title>Requests</title><script>
       async function load() {
         for (let i = 0; i < 512; i += 16) {
-          await Promise.all(Array.from({ length: 16 }, (_, j) => fetch('/api?batch=' + (i + j)).then(r => r.json())));
+          await Promise.all(Array.from({ length: 16 }, (_, j) => {
+            const n = i + j;
+            return fetch('/api?batch=' + n + (n === 511 ? '&path=' + 'a'.repeat(250) : '')).then(r => r.json());
+          }));
         }
       }
       load();
@@ -963,6 +966,7 @@ test('network-keyboard-details', async () => {
   await expect(region).toHaveCount(0);
 });
 
+// specs/devtools.feature.md (network-long-log)
 test('network-long-log', async () => {
   await setDrawer(true);
   await showTab('network');
@@ -971,6 +975,29 @@ test('network-long-log', async () => {
   const fetches = rows().and(page.locator('[data-type="fetch"]'));
   await expect(fetches).toHaveCount(512, { timeout: 30_000 });
   const table = page.locator('.devtools-network-table');
+  const search = page.getByTestId('devtools-network-search');
+  const initial = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  try {
+    await page.setViewportSize({ ...initial, width: CHROME_MIN_CONTENT_WIDTH_PX });
+    await search.fill('batch=511');
+    await expect(rows()).toHaveCount(1);
+    const widths = () => table.locator('th').evaluateAll((headers) => headers.map((cell) => cell.getBoundingClientRect().width));
+    const single = await widths();
+    await search.fill('');
+    await expect(fetches).toHaveCount(512);
+    expect(await widths()).toEqual(single);
+    const groups = await table.locator('tbody').evaluateAll((bodies) =>
+      bodies.map((body) => ({
+        layout: getComputedStyle(body).tableLayout,
+        row: getComputedStyle(body.firstElementChild!).display,
+        widths: [...body.firstElementChild!.children].map((cell) => cell.getBoundingClientRect().width),
+      })),
+    );
+    expect(groups.length).toBeGreaterThan(1);
+    for (const group of groups) expect(group).toEqual({ layout: 'fixed', row: 'table-row', widths: single });
+  } finally {
+    await page.setViewportSize(initial);
+  }
   const last = fetches.last();
   const name = last.getByTestId('devtools-network-name');
   await name.focus();
@@ -992,7 +1019,7 @@ test('network-long-log', async () => {
   await name.press('Enter');
   await expect(name).toBeFocused();
   await expect(page.getByTestId('devtools-network-details')).toContainText('/api?batch=');
-  await page.getByTestId('devtools-network-search').fill('no match');
+  await search.fill('no match');
   await expect(rows()).toHaveCount(0);
 });
 

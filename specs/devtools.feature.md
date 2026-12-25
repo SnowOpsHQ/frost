@@ -579,6 +579,11 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   Keep every row in the native table with the headers sticky and no
   lost keyboard focus. All request buttons and cells must remain in
   Chromium's accessibility tree, even far outside the viewport.
+  Use the same fixed column widths in the header, in each group of
+  table rows and in the short list left after filtering to one name.
+  Clearing the filter restores the groups without setting up a separate
+  grid for every request. Long paths cannot shift the next columns.
+  Check with a narrow window as well as the starting width.
 - **network-filter-keeps-identical-results** — When filtering keeps
   every entry, keep the same array to reuse the waterfall and rows.
 - **network-type-controls-stay-put** — Updating a request's status or
