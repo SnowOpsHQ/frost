@@ -937,13 +937,13 @@ export function chatTimeFormatter(now: number): (updatedAt: number) => string {
   };
 }
 
-export interface ChatDayGroup {
+export interface ChatDayGroup<T = ChatListItem> {
   readonly label: (typeof AGENT_CHAT_DAYS)[number];
-  readonly items: readonly ChatListItem[];
+  readonly items: readonly T[];
 }
 
 /** The list under Today, Yesterday and Earlier (local days), each in the list's own order; an empty day is left out. */
-export function chatDayGroups(items: readonly ChatListItem[], now: number): readonly ChatDayGroup[] {
+export function chatDayGroups<T extends { readonly updatedAt: number }>(items: readonly T[], now: number): readonly ChatDayGroup<T>[] {
   const today = dayStart(now, 0);
   const yesterday = dayStart(now, 1);
   const dayOf = (at: number) => (at >= today ? 0 : at >= yesterday ? 1 : 2);

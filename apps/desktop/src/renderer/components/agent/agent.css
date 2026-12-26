@@ -696,7 +696,7 @@
 }
 
 .agent-chat-title {
-  overflow: hidden;
+  overflow: clip;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1241,7 +1241,7 @@
 }
 
 .agent-chat-snippet {
-  overflow: hidden;
+  overflow: clip;
   font: var(--text-small);
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -264,6 +264,27 @@ describe('agent data components', () => {
     expect(byTestId('agent-chats-hint')!.textContent).toBe(CHAT_RETENTION_HINTS['30d']);
   });
 
+  // specs/desktop-performance.feature.md — chat-list-work
+  test('chat-list-work reads each title once and keeps the More buttons available', async () => {
+    const title = vi.fn((i: number) => `Conversation ${i}`);
+    const chats = Array.from({ length: 50 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+      get title() { return title(i); },
+      tabId: null, updatedAt: 1000 - i, running: false, archived: false,
+    }));
+    render(createElement(AgentChatList, { chats, activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d' }));
+    expect.soft(title.mock.calls).toHaveLength(50);
+    const buttons = allByTestId(AGENT_POLISH_TEST_IDS.chatMore);
+    expect(buttons).toHaveLength(50);
+    expect(buttons.every((button) => button.querySelectorAll('svg[aria-hidden="true"] path').length === 1)).toBe(true);
+    expect(inMenu('agent-chat-rename')).toBeNull();
+    expect(buttons[49]!.getAttribute('aria-label')).toContain('Conversation 49');
+    click(buttons[49]!);
+    await flush();
+    expect(inMenu('agent-chat-rename')?.textContent).toBe(AGENT_CHAT_LIST_WORDS.rename);
+    expect(title.mock.calls).toHaveLength(50);
+  });
+
   // specs/desktop-performance.feature.md — chat-list-time-formatters
   test('chat-list-time-formatters reuse a style and follow the local day on a new render', () => {
     vi.useFakeTimers({ toFake: ['Date'] });

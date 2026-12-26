@@ -213,6 +213,16 @@ as a correctness test.
   Do not prepare unused styles, hold chat content in a global cache or
   carry yesterday's date boundaries into a new render. Keep the same
   local times, dates and years, including around midnight and New Year.
+- **Scenario: chat-list-work** (renderer `agent-data-components.test.ts`) —
+  On a first visit to Chats View without a search, read each title once.
+  Group by dates without building another set of display titles. Each
+  unselected row keeps its named More button with the same three dots in
+  one decorative path. Prepare the menu actions only for a menu that opens.
+  Keep the latest titles while searching and preserve editing order and focus.
+- **Scenario: chat-list-ellipsis** (Electron `agent.e2e.ts`) — Long chat
+  titles and search snippets must ellipsize without creating a scroll area
+  per label. Keep the full text in the row's accessible name, including
+  the marked match, and leave the list and its actions keyboard navigable.
 - **Scenario: agent-more-menu-on-demand** — Keep a named, keyboard-operable
   More button for Skills and for each unselected chat. At the 50-chat
   limit, mount no menu roots until requested. Mount only the open menu.

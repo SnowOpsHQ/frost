@@ -201,7 +201,7 @@ export function MoreMenu({ label, title = label, testId, takesFocus, children }:
   readonly title?: string;
   readonly testId: string;
   readonly takesFocus?: RefObject<boolean>;
-  readonly children: ReactNode;
+  readonly children: ReactNode | (() => ReactNode);
 }) {
   const anchor = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -240,7 +240,7 @@ export function MoreMenu({ label, title = label, testId, takesFocus, children }:
       </Button>
       {focus && (
         <AnchoredMenu compact id={id} anchor={anchor} focus={focus} close={() => setFocus(null)} label={label} takesFocus={takesFocus}>
-          {children}
+          {typeof children === 'function' ? children() : children}
         </AnchoredMenu>
       )}
     </>

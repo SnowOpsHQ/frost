@@ -2008,6 +2008,38 @@ test('agent-chat-export-and-restore', async () => {
   }
 });
 
+// specs/desktop-performance.feature.md — chat-list-ellipsis
+test('chat-list-ellipsis keeps the title and search match available without nested scrolling', async () => {
+  const answer = `A tea tasting with ${'long floral notes '.repeat(5)}`.trim();
+  const title = 'Tea menu ' + 'W'.repeat(84);
+  await launchWith([{ text: [answer] }]);
+  await send('Green tea');
+  await expect(assistantTexts().last()).toHaveText(answer);
+  await page.getByTestId('agent-chats-toggle').press('Enter');
+  await page.getByTestId('agent-chat-rename').press('Enter');
+  const editor = page.getByTestId('agent-chat-rename-input');
+  await editor.fill(title);
+  await editor.press('Enter');
+  await expect(page.getByTestId('agent-chat-title')).toHaveText(title);
+  await page.getByTestId('agent-chats-search').fill('tea tasting');
+  const snippet = page.getByTestId('agent-chat-snippet');
+  await expect(snippet.locator('mark')).toHaveText('tea tasting');
+  await expect(snippet).toHaveText(answer);
+  const button = page.locator('.agent-chat-select');
+  await expect(button).toHaveAccessibleName(new RegExp(`${title}.*${answer}`));
+  await button.focus();
+  for (const label of [page.getByTestId('agent-chat-title'), snippet]) {
+    await expect(label).toHaveCSS('text-overflow', 'ellipsis');
+    expect(await label.evaluate((el) => {
+      el.scrollLeft = 25;
+      return [el.scrollWidth > el.clientWidth, el.scrollLeft];
+    })).toEqual([true, 0]);
+  }
+  await expect(button).toBeFocused();
+  await button.press('Enter');
+  await expect(assistantTexts().last()).toHaveText(answer);
+});
+
 // Phase 11 Task 8 (specs/agent-data.feature.md, Chat history): two chats with the scripted model; one
 // renamed inline and archived (it leaves Active, shows under Archived); main's search finds it by the
 // assistant's text, with the match marked in a snippet, and a phrase only a tool read finds nothing.
