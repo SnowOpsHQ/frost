@@ -21,6 +21,7 @@ import {
 import { Attachment, AttachmentInfo, AttachmentRemove, Attachments } from '../ai-elements/attachments';
 import { PromptInput, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from '../ai-elements/prompt-input';
 import { Button } from '../ui/button';
+import { ComposerMenus } from './ComposerMenus';
 import { AgentContextMeter } from './AgentContextMeter';
 import { SendIcon, StopSquareIcon } from './agent-icons';
 import { FIELD, QUIET_TEXT } from './composer-classes';
@@ -156,7 +157,6 @@ export function AgentComposer({
   /** That page's tab (`skillTab` in `agent-view.ts`). */
   readonly skillTab?: SkillTab | null;
 }) {
-  const menus = controls === 'failed' ? null : controls;
   const [drafts, setDrafts] = useState<ReadonlyMap<string | null, Draft>>(new Map());
   const { text, skillId, pickedPage, fields } = drafts.get(chatId) ?? EMPTY_DRAFT;
   // Of the chat this render shows: an answer that comes after a switch still changes the draft it is about.
@@ -169,6 +169,7 @@ export function AgentComposer({
   const [stopping, setStopping] = useState(false);
   const [menu, setMenu] = useState<AttachMenu | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
+  const attachButton = useRef<HTMLButtonElement>(null);
   // Counts menu openings (and chat switches): a list or attach answer for an earlier one (another chat's) is dropped.
   const menuOpenings = useRef(0);
   // Counts chat switches only: a refusal for a pick in this chat is shown even if the menu was closed and opened again meanwhile.
@@ -387,6 +388,7 @@ export function AgentComposer({
         <PromptInputFooter className="tw:flex-nowrap tw:items-center" data-testid={AGENT_CHAT_TEST_IDS.toolbar}>
           <PromptInputTools className="tw:flex-1">
             <PromptInputButton
+              ref={attachButton}
               label={AGENT_ATTACH_WORDS.button}
               data-testid="agent-attach"
               aria-expanded={menu !== null}
@@ -405,16 +407,18 @@ export function AgentComposer({
             >
               <PlusIcon />
             </PromptInputButton>
-            {menus !== null && offered.length > 0 ? (
-              <menus.SkillMenu
-                skills={skills}
-                skillId={skill === null ? '' : skill.id}
-                disabled={busy}
-                pickerRef={pickerRef}
-                onPick={(id) => edit(() => ({ skillId: id, pickedPage: skillPage, fields: {} }))}
-              />
-            ) : null}
-            {menus !== null && setup !== undefined ? <menus.ModelMenus setup={setup} disabled={busy} onFailed={setSaveFailed} /> : null}
+            <ComposerMenus
+              menus={controls}
+              skills={skills}
+              showSkills={offered.length > 0}
+              picked={skill}
+              setup={setup}
+              disabled={busy}
+              pickerRef={pickerRef}
+              fallbackRef={skill === null ? inputRef : attachButton}
+              onPick={(id) => edit(() => ({ skillId: id, pickedPage: skillPage, fields: {} }))}
+              onFailed={setSaveFailed}
+            />
           </PromptInputTools>
           <PromptInputTools className="tw:shrink-0 tw:flex-nowrap">
             {running ? (

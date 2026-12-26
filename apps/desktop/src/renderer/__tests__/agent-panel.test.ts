@@ -124,6 +124,44 @@ test('agent-views-late', () => {
   expect(document.activeElement).toBe(byTestId('agent-toggle'));
 });
 
+// specs/desktop-performance.feature.md — agent-cancel-early-menu
+test('agent-cancel-early-menu drops a request across a turn or an unavailable choice', () => {
+  const state = makeState({ skills: SKILLS });
+  availability.views = null;
+  show(state);
+  click('agent-toggle');
+  for (const [id, changed] of [
+    ['agent-model-menu', { ...state, running: true }],
+    ['agent-effort-menu', { ...state, setup: { ...state.setup, reasoning: { effort: 'auto', levels: ['auto'] } } }],
+    ['agent-skill-picker', { ...state, skills: [] }],
+    ['agent-model-menu', { ...state, setup: { ...state.setup, allowedModels: [] } }],
+  ] as const) {
+    act(() => byTestId(id)!.focus());
+    click(id);
+    expect(byTestId(id)!.getAttribute('aria-busy')).toBe('true');
+    show(changed);
+    show(state);
+    expect(byTestId(id)!.hasAttribute('aria-busy')).toBe(false);
+  }
+  availability.views = 'loaded';
+  show(state);
+  expect(document.querySelector('[role="menu"], [data-testid="agent-skill-search"]')).toBeNull();
+});
+
+test('agent-cancel-early-menu does not take focus from another control on failure', () => {
+  const state = makeState();
+  availability.views = null;
+  show(state);
+  click('agent-toggle');
+  act(() => byTestId('agent-model-menu')!.focus());
+  click('agent-model-menu');
+  const elsewhere = byTestId('seo-open')!;
+  act(() => elsewhere.focus());
+  availability.views = 'failed';
+  show(state);
+  expect(document.activeElement).toBe(elsewhere);
+});
+
 // specs/desktop-performance.feature.md — agent-first-keystrokes
 test('agent-first-keystrokes', () => {
   const state = makeState();

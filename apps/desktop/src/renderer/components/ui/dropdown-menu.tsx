@@ -42,14 +42,15 @@ function DropdownMenuTrigger({ className, children, icon = false, variant = 'gho
 
 function DropdownMenuContent({
   className,
+  anchor,
   side = 'top',
   align = 'start',
   sideOffset = 6,
   ...props
-}: NoStyle<MenuPrimitive.Popup.Props> & Pick<MenuPrimitive.Positioner.Props, 'side' | 'align' | 'sideOffset'>) {
+}: NoStyle<MenuPrimitive.Popup.Props> & Pick<MenuPrimitive.Positioner.Props, 'anchor' | 'side' | 'align' | 'sideOffset'>) {
   return (
     <MenuPrimitive.Portal>
-      <MenuPrimitive.Positioner className="tw:z-50" side={side} align={align} sideOffset={sideOffset}>
+      <MenuPrimitive.Positioner anchor={anchor} className="tw:z-50" side={side} align={align} sideOffset={sideOffset}>
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
           className={cn('tw:flex tw:max-h-80 tw:w-64 tw:max-w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-1.5 tw:text-sm tw:text-foreground', className)}

@@ -36,14 +36,15 @@ function PopoverTrigger({ className, children, variant = 'ghost', size = 'xs', .
 
 function PopoverContent({
   className,
+  anchor,
   side = 'top',
   align = 'start',
   sideOffset = 6,
   ...props
-}: NoStyle<PopoverPrimitive.Popup.Props> & Pick<PopoverPrimitive.Positioner.Props, 'side' | 'align' | 'sideOffset'>) {
+}: NoStyle<PopoverPrimitive.Popup.Props> & Pick<PopoverPrimitive.Positioner.Props, 'anchor' | 'side' | 'align' | 'sideOffset'>) {
   return (
     <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Positioner className="tw:z-50" side={side} align={align} sideOffset={sideOffset}>
+      <PopoverPrimitive.Positioner anchor={anchor} className="tw:z-50" side={side} align={align} sideOffset={sideOffset}>
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn('tw:flex tw:max-h-96 tw:w-72 tw:max-w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-1.5 tw:text-sm tw:text-foreground', className)}

@@ -149,6 +149,34 @@ as a correctness test.
   message field are available, Enter on a valid message sends it once
   even if the menus are still loading. A refused message stays editable.
   Finishing the import must not initiate or repeat a send.
+- **Scenario: agent-toolbar-before-views** — Show the Skill, Model and
+  Effort buttons with Chat View on its first render with agent state.
+  Keep the popup library in the on-demand module. Use the same names,
+  choices, disabled states and tab order while loading. A button already
+  focused or pressed stays usable through loading. Carry an early click,
+  Enter, Space or menu arrow press through once, show that it is pending
+  and give the popup the usual keyboard focus. Down opens on the first
+  option, Up on the last. Escape from the popup returns to its button.
+  Preserve the draft and selection.
+- **Scenario: agent-menu-on-demand** — Each opening of Chat View uses the
+  same lightweight toolbar. Mount only the requested popup. Its button
+  stays in place through loading, opening and closing, identifies the
+  popup while expanded and accepts a new activation after dismissal.
+  Clicking outside or pressing Tab must not trap focus in the menu.
+  Tab order for the Skill picker is button, search, visible options,
+  then the next control in the toolbar. Going back to the button keeps
+  the search available. Clicking the open button dismisses the picker.
+- **Scenario: agent-menu-first-navigation** — On a keyboard open, place
+  focus on the initial choice as soon as the menu items appear. A fast
+  sequence of arrows before the next frame navigates the choices. A
+  delayed positioning update cannot reset the user's highlight.
+- **Scenario: agent-cancel-early-menu** — Escape, a second press, moving focus away,
+  closing the dock, starting a turn or losing the requested choice
+  cancels a pending open. A late module must not move focus or open a
+  different popup. On failure keep the error, draft and Collapse available
+  and leave no enabled control for a popup that cannot load. If a focused
+  button disappears on failure, return focus to the editable message field
+  or an available composer control. Preserve focus elsewhere.
 
 - **Scenario: filter-before-results** (renderer `page-panels-focus.test.ts`)
   — Typing above a long list must not walk the results to find the previous
