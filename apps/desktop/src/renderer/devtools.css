@@ -431,6 +431,12 @@
   contain: content;
 }
 
+/* A long log scrolls in its wrapper. Its cells need only clip overflow. */
+.devtools-table[data-long] td {
+  min-width: 0;
+  overflow: clip;
+}
+
 /* A table box cannot skip its contents. An entirely filtered group has
    no columns to size until a match returns. */
 .devtools-network-table[data-long] tbody:not(:has(> tr:not([hidden]))) {

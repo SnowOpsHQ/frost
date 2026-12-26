@@ -377,6 +377,11 @@ as a correctness test.
   ellipsis without becoming a nested scroll area. Keep the text, tooltip,
   directional isolation, accessible name and focus target intact. The outer
   table still scrolls to focused results.
+- **Scenario: clipped-log-cells** (Electron `devtools.e2e.ts`) — In long
+  Network and Console logs, clip overflowing cells without giving every
+  cell its own scroll area. The log keeps scrolling as a unit under the
+  sticky header. Keep all column positions, wrapped Console messages,
+  button focus rings and accessible names through the last row.
 
 - **Scenario: link-progress-keeps-settled-rows** (renderer
   `table-performance.test.ts`) — Main sends a fresh snapshot as link

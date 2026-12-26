@@ -1012,7 +1012,7 @@ test('console-message-count', async () => {
   await expect(page.getByTestId('devtools-console').locator('.devtools-count')).toHaveText('1 message, 1 distinct');
 });
 
-// specs/desktop-performance.feature.md
+// specs/desktop-performance.feature.md (long-console-scrolls-in-groups, clipped-log-cells)
 test('long-console-scrolls-in-groups', async () => {
   await setDrawer(true);
   await go(`${site.origin}/long-log`);
@@ -1026,6 +1026,7 @@ test('long-console-scrolls-in-groups', async () => {
   await checkScrollBackground(log.locator('.devtools-table-wrap'), page.getByTestId('devtools'));
   await entries.last().scrollIntoViewIfNeeded();
   await expect(entries.last()).toBeInViewport();
+  expect(await entries.last().locator('td').evaluateAll((cells) => cells.map((cell) => getComputedStyle(cell).overflow))).toEqual(Array(4).fill('clip'));
   const header = log.getByRole('columnheader', { name: 'Message' });
   await expect(header).toBeInViewport();
   const title = (await header.boundingBox())!;
@@ -1102,7 +1103,7 @@ test('network-keyboard-details', async () => {
 });
 
 // specs/devtools.feature.md (network-long-log)
-// specs/desktop-performance.feature.md (clipped-table-names)
+// specs/desktop-performance.feature.md (clipped-table-names, clipped-log-cells)
 test('network-long-log', async () => {
   await setDrawer(true);
   await showTab('network');
@@ -1147,6 +1148,7 @@ test('network-long-log', async () => {
   await expect(name).toBeInViewport({ ratio: 1 });
   await expect(table.getByRole('columnheader')).toHaveCount(7);
   await expect(last.getByRole('cell')).toHaveCount(7);
+  expect(await last.locator('td').evaluateAll((cells) => cells.map((cell) => getComputedStyle(cell).overflow))).toEqual(Array(7).fill('clip'));
   await expect(table.locator('th').first()).toBeInViewport({ ratio: 1 });
   const metrics = await last.evaluate((row) => {
     const heads = row.closest('table')!.querySelectorAll('th');
