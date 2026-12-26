@@ -529,10 +529,6 @@
   margin-inline-end: var(--space-2);
 }
 
-.devtools-status > .status-mark[data-status='pass']:empty {
-  margin-inline-end: calc(var(--space-2) - 1px);
-}
-
 /* A request's name with notes after it. (Without any, the row has no such box: 2,000 rows are drawn at once.) */
 .devtools-name {
   display: flex;

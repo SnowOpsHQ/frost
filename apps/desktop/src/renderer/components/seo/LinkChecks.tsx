@@ -12,7 +12,7 @@ import { LinksIcon, StopIcon } from '../../icons';
 import { pageStartMessage } from '../../page-start';
 import { registerPaletteActions } from '../../palette/registry';
 import { formatCount } from '../../seo-view';
-import { TABLE_MARKS, type StatusMarkStatus } from '../StatusMark';
+import type { StatusMarkStatus } from '../StatusMark';
 import { IssueList } from './actions';
 import { useSheetFlash } from './sheet-status';
 
@@ -59,8 +59,7 @@ const MARKS: Readonly<Record<Tone, StatusMarkStatus>> = { ok: 'pass', warn: 'war
 
 function destinationCell(status: LinkStatusKind | 'loading' | 'pending' | 'unchecked', tone: Tone, text: string) {
   return (
-    <td className="links-status" data-testid="seo-link-status" data-status={status} data-tone={tone}>
-      {TABLE_MARKS[MARKS[tone]]}
+    <td className="links-status" data-testid="seo-link-status" data-status={status} data-tone={tone} data-status-mark={MARKS[tone]}>
       {text}
     </td>
   );

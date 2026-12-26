@@ -5,21 +5,22 @@ import { SIDEBAR_PANEL_WIDTH_RANGE } from '@app/specs/seo-sidebar.spec';
 /** A modifier for `press`: `mod` is Cmd on macOS and Ctrl elsewhere. */
 export type KeyModifier = 'mod' | 'control' | 'shift' | 'alt';
 
-/** specs/desktop-performance.feature.md — table-check-direction */
-export async function checkTableMarkSpacing(mark: Locator, hanging: boolean): Promise<void> {
-  const offsets = await mark.evaluate((el) => {
-    const cell = el.parentElement!;
+/** specs/desktop-performance.feature.md — table-status-text, table-check-direction */
+export async function checkTableMarkSpacing(cell: Locator, hanging: boolean): Promise<void> {
+  await expect(cell).toHaveAttribute('data-status-mark', 'pass');
+  await expect(cell.locator('*')).toHaveCount(0);
+  const offsets = await cell.evaluate((cell) => {
     const original = cell.getAttribute('dir');
     try {
       return ['ltr', 'rtl'].map((direction) => {
-        cell.dir = direction;
-        const style = getComputedStyle(el);
+        cell.setAttribute('dir', direction);
+        const style = getComputedStyle(cell, '::before');
         const gap = parseFloat(style.getPropertyValue('--space-2'));
         return { start: parseFloat(style.marginInlineStart), end: parseFloat(style.marginInlineEnd), gap };
       });
     } finally {
       if (original === null) cell.removeAttribute('dir');
-      else cell.dir = original;
+      else cell.setAttribute('dir', original);
     }
   });
   for (const { start, end, gap } of offsets) {

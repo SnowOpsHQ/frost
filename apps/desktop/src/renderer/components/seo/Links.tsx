@@ -9,7 +9,6 @@ import { createLinkSelection, destinationsUnchecked, LINK_MARKUP, linkGroups, li
 import { formatCount, linkQuery, rowIds } from '../../seo-view';
 import { readScope, sectionAnswer } from '../../sheet-view';
 import { Chip, ChipGroup } from '../Chips';
-import { TABLE_MARKS } from '../StatusMark';
 import { auditRef, CutNote, Flash, HighlightToggle, IssueList, UrlActions, useFlash } from './actions';
 import { PageText } from './parts';
 import { KeptDetails, SheetCard, SheetKept, SheetSection, rememberChoice, useKept } from './SheetSection';
@@ -52,8 +51,7 @@ const FLAG_LABELS = new Map(LINK_REL_FLAGS.map((flag) => [
 ]));
 const MARKUP_CELLS = new Map(Object.values(LINK_MARKUP).map((markup) => [
   markup,
-  <td className="links-status" data-testid="seo-link-markup">
-    {TABLE_MARKS[markup.status]}
+  <td className="links-status" data-testid="seo-link-markup" data-status-mark={markup.status}>
     {markup.text}
   </td>,
 ]));

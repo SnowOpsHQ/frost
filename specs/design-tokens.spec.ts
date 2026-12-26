@@ -704,6 +704,7 @@ export const FORCED_COLOURS_KEPT = [
     why: 'the shared status mark (Overview\'s checks by category): its worst finding a notice (a hollow diamond)',
   },
   { stylesheet: 'surfaces.css', element: ['.status-mark', ".status-mark[data-status='unchecked']"], why: 'the shared status mark (Overview\'s checks by category): not checked (a dashed ring)' },
+  { stylesheet: 'surfaces.css', element: ['td[data-status-mark]::before'], why: 'the decorative status mark in Links and Network, leaving the text in system colours' },
   // The result strip's marks (specs/surface-parts.feature.md, Result strip): shape and height say the same.
   { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='pass']"], why: 'a result strip\'s mark, passed (a low bar)' },
   { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='error']"], why: 'a result strip\'s mark, an error (a filled block)' },

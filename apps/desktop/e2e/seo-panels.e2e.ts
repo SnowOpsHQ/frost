@@ -914,7 +914,8 @@ test('links-skip-to-tools, long-panels-keep-their-edges and restore-link-labels'
   expect(names('button').filter(Boolean).length).toBe(SNAPSHOT_LIMITS.maxLinks);
   expect(names('cell').filter(Boolean).length).toBe(SNAPSHOT_LIMITS.maxLinks * 3);
   expect(await labels.evaluateAll((items) => items.every((item) =>
-    item.matches('td') && item.childElementCount === 1 && item.firstElementChild!.matches('.status-mark[aria-hidden="true"]') && item.textContent!.trim() !== '',
+    item.matches('td[data-status-mark]') && item.childElementCount === 0 && item.textContent!.trim() !== '' &&
+    getComputedStyle(item, '::before').content === '"" / ""',
   ))).toBe(true);
   await page.getByTestId('seo-links-rel').press('Tab');
   const jump = page.getByTestId('seo-links-jump');
@@ -1052,8 +1053,8 @@ test('reuse-filtered-link-rows without exposing nonmatches', async () => {
   }
 });
 
-// specs/desktop-performance.feature.md (link-table-first-layout, shared-table-check, shared-check-zoom, single-box-table-check)
-test('link-table-first-layout and shared-table-check with a single-box-table-check', async () => {
+// specs/desktop-performance.feature.md (link-table-first-layout, shared-table-check, shared-check-zoom, single-box-table-check, table-status-text)
+test('link-table-first-layout and shared-table-check with a single-box-table-check and table-status-text', async () => {
   await audit(`${site.origin}/mixed-links`);
   await showPanel('links');
   const row = page.getByTestId('seo-link-row').last();
@@ -1069,28 +1070,26 @@ test('link-table-first-layout and shared-table-check with a single-box-table-che
     });
   });
   expect(await aligned()).toBe(true);
-  const mark = row.getByTestId('seo-link-markup').locator('.status-mark[data-status="pass"]');
-  await checkTableMarkSpacing(mark, true);
-  await expect(row.getByTestId('seo-link-markup')).toHaveAccessibleName('OK');
-  await expect(mark).toHaveAttribute('aria-hidden', 'true');
-  await expect(mark.locator('*')).toHaveCount(0);
+  const markup = row.getByTestId('seo-link-markup');
+  await checkTableMarkSpacing(markup, true);
+  await expect(markup).toHaveAccessibleName('OK');
   try {
     await edge.press('Home');
     await expect(edge).toHaveAttribute('aria-valuenow', (await edge.getAttribute('aria-valuemin'))!);
     expect(await aligned()).toBe(true);
     await expect(row.getByRole('button')).toHaveAccessibleName('Other 99 /no/99');
     await page.emulateMedia({ forcedColors: 'active' });
-    const check = await mark.evaluate(async (el) => {
-      const style = getComputedStyle(el);
+    const check = await markup.evaluate(async (el) => {
+      const style = getComputedStyle(el, '::before');
       const src = /^url\("(.+)"\)$/.exec(style.maskImage)?.[1];
       if (!src) return null;
       const image = new Image();
       image.src = src;
       await image.decode();
-      const space = el.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
-      return [new URL(src).protocol, style.forcedColorAdjust, style.width, style.height, style.backgroundColor, style.maskRepeat, style.maskSize, style.maskPosition, space, getComputedStyle(el, '::before').content];
+      const space = parseFloat(style.height) + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+      return [new URL(src).protocol, style.forcedColorAdjust, style.width, style.height, style.backgroundColor, style.maskRepeat, style.maskSize, style.maskPosition, space, style.content, getComputedStyle(el).forcedColorAdjust];
     });
-    expect(check).toEqual(['app:', 'none', '10px', '10px', expect.stringMatching(/^rgb\(/), 'no-repeat', 'contain', '50% 50%', 8, 'none']);
+    expect(check).toEqual(['app:', 'none', '10px', '10px', expect.stringMatching(/^rgb\(/), 'no-repeat', 'contain', '50% 50%', 8, '"" / ""', 'auto']);
     // The button's hit area extends over the status cells.
     await row.scrollIntoViewIfNeeded();
     const cell = (await row.getByTestId('seo-link-markup').boundingBox())!;

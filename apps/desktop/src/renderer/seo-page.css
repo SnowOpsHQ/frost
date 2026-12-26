@@ -233,14 +233,12 @@ tbody + tbody > .links-site {
   overflow-wrap: anywhere;
 }
 
-.links-status > .status-mark {
-  display: inline-block;
+.links-status[data-status-mark]::before {
   margin-inline-start: calc(-8px - var(--space-2));
-  margin-inline-end: var(--space-2);
 }
 
-.links-status > .status-mark[data-status='pass']:empty {
-  margin-inline: calc(-9px - var(--space-2)) calc(var(--space-2) - 1px);
+.links-status[data-status-mark='pass']::before {
+  margin-inline-start: calc(-9px - var(--space-2));
 }
 
 .links-status[data-tone='muted'] {

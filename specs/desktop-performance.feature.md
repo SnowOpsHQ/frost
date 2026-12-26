@@ -399,6 +399,12 @@ as a correctness test.
   check with the same spacing in either direction. The shared mark takes
   8 px of inline space. Only its table supplies the gap before the label
   and, in Links, the hanging indent.
+- **Scenario: table-status-text** (Electron `seo-panels.e2e.ts` and
+  `devtools.e2e.ts`) — Each Links and Network status cell contains just
+  its text. Paint the mark as a single decorative box with an explicitly
+  empty text alternative. Keep its existing shape, baseline and colour.
+  Only the mark may opt out of forced colours. Expose exactly the visible
+  words as the cell name, including for distant and restored results.
 - **Scenario: clipped-table-names** (Electron `seo-panels.e2e.ts` and
   `devtools.e2e.ts`) — A long anchor, path or request name can end in an
   ellipsis without becoming a nested scroll area. Keep the text, tooltip,

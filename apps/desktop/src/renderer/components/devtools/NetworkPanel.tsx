@@ -22,7 +22,6 @@ import { useDocumentMessage, useOneLoad } from '../../hooks/useDevtools';
 import { CloseIcon } from '../../icons';
 import { formatCount } from '../../seo-view';
 import { Chip, ChipGroup } from '../Chips';
-import { TABLE_MARKS } from '../StatusMark';
 import { devtoolsApi } from './api';
 import type { DevtoolsPanelProps } from './DevtoolsDrawer';
 
@@ -215,8 +214,7 @@ const RequestCells = memo(function RequestCells({ entry, pageHost, selected }: {
   );
   return (
     <>
-      <td className="devtools-status" data-testid="devtools-network-status">
-        {TABLE_MARKS[requestMark(entry)]}
+      <td className="devtools-status" data-testid="devtools-network-status" data-status-mark={requestMark(entry)}>
         {statusLabel(entry)}
       </td>
       <td title={entry.url}>

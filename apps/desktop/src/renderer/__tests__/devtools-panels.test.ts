@@ -142,7 +142,7 @@ test('network-row-reads-status-first', async () => {
   expect(cells(image!).slice(0, 3)).toEqual(['200', '/img/jar.png', 'Image']);
   expect(image!.querySelector('.devtools-path-name')!.textContent).toBe('jar.png');
   expect(cells(api!)[1]).toBe('POST cdn.other.net/apiThird-partyCached');
-  expect(api!.querySelector('.status-mark')!.getAttribute('data-status')).toBe('error');
+  expect(api!.querySelector('.devtools-status')!.getAttribute('data-status-mark')).toBe('error');
   // Counted chips, over the whole log.
   const chips = all('devtools-network-type');
   expect(chips.map((chip) => chip.textContent)).toEqual(['All2', 'Image1', 'Fetch/XHR1']);
@@ -279,7 +279,7 @@ test('network-filter-keeps-bars and updates a replacement with the same key', as
   await network(2);
   expect(first!.dataset.failed).toBe('true');
   expect(bar.classList.contains('devtools-bar-failed')).toBe(true);
-  expect(first!.querySelector('.status-mark')!.getAttribute('data-status')).toBe('error');
+  expect(first!.querySelector('.devtools-status')!.getAttribute('data-status-mark')).toBe('error');
 });
 
 test('console-levels-named-and-counted', async () => {

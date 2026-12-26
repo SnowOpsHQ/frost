@@ -377,25 +377,20 @@ test('network-filter-restores-rows', async () => {
 });
 
 // specs/devtools.feature.md — Following a Network request
-// specs/desktop-performance.feature.md (shared-table-check, single-box-table-check)
-test('shared-table-check in Network uses a single-box-table-check', async () => {
+// specs/desktop-performance.feature.md (shared-table-check, single-box-table-check, table-status-text)
+test('shared-table-check in Network uses a single-box-table-check and table-status-text', async () => {
   await setDrawer(true);
   await showTab('network');
   await go(`${site.origin}/page`);
   await contentsIdAt(`${site.origin}/page`);
   const status = rowFor('/app.js').getByTestId('devtools-network-status');
   await expect(status).toHaveAccessibleName('200');
-  const mark = status.locator('.status-mark[data-status="pass"]');
-  await checkTableMarkSpacing(mark, false);
-  await expect(mark).toHaveAttribute('aria-hidden', 'true');
-  await expect(mark.locator('*')).toHaveCount(0);
-  await expect(mark).toHaveCSS('mask-image', /app:\/\//);
-  expect(await mark.evaluate((el) => {
-    const style = getComputedStyle(el);
-    const box = el.getBoundingClientRect();
-    const space = box.width + parseFloat(style.marginLeft) + parseFloat(style.marginRight) - parseFloat(style.getPropertyValue('--space-2'));
-    return [box.width, box.height, space, getComputedStyle(el, '::before').content];
-  })).toEqual([10, 10, 8, 'none']);
+  await checkTableMarkSpacing(status, false);
+  expect(await status.evaluate((el) => {
+    const style = getComputedStyle(el, '::before');
+    const space = parseFloat(style.width) + parseFloat(style.marginLeft) + parseFloat(style.marginRight) - parseFloat(style.getPropertyValue('--space-2'));
+    return [style.width, style.height, space, style.content, style.maskImage];
+  })).toEqual(['10px', '10px', 8, '"" / ""', expect.stringMatching(/app:\/\//)]);
 });
 
 test('network-request-targets', async () => {
