@@ -339,6 +339,13 @@ as a correctness test.
   Do not reformat their unchanged destination checks on each keystroke.
   Restoring a row shows the latest check, including changes received
   while the row was filtered out. Preserve the row's button.
+- **Scenario: link-filter-keeps-checks** (renderer `table-performance.test.ts`) —
+  After drawing the full Links table, narrowing the search, clearing it or
+  expanding a neighbouring row must not reread a destination's unchanged
+  check result. Share expansion subscriptions within each group of rows.
+  Even within one group only the selected and previously expanded buttons
+  change state. Keep button and cell identity, names and the tab order
+  when returning from a search with no results.
 - **Scenario: link-filter-style-scope** — Narrow 111 matches to 11 in a
   table of 1,000 Links results. Crossing the threshold for deferring
   distant rows during a drag must not invalidate styles on the other

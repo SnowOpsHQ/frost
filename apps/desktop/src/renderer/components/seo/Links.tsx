@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { memo, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import { auditCoverage, filterLinks, linkCounts, relFlags, type LinkFilter, type PageLink, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
@@ -34,8 +34,8 @@ const DESTINATION_RULES: ReadonlySet<string> = new Set(CHECKS_RULE_SPECS.filter(
 const TYPE_LABELS: Readonly<Record<LinkTypeFilter, string>> = { all: 'All', internal: 'Internal', external: 'External', other: 'Other' };
 const REL_LABELS: Readonly<Record<LinkRelFilter, string>> = { all: 'Any rel', nofollow: 'nofollow', sponsored: 'sponsored', ugc: 'ugc', followed: 'Followed (none of them)' };
 
-// Store only the selected identity with the document. The subscriptions
-// live with the table, so opening one row need not walk all the results.
+// Keep only the selected identity with the document. One subscription
+// per group lets a click notify the two affected groups directly.
 function useLinkDetails() {
   const kept = useContext(SheetKept);
   return useMemo(() => {
@@ -43,18 +43,24 @@ function useLinkDetails() {
     let openId = typeof saved === 'string' ? saved : null;
     const listeners = new Map<string, () => void>();
     return {
-      isOpen: (id: string) => id === openId,
-      subscribe(id: string, notify: () => void) {
-        listeners.set(id, notify);
-        return () => { listeners.delete(id); };
+      watch(ids: readonly string[]) {
+        return {
+          selected: () => openId !== null && ids.includes(openId) ? openId : null,
+          subscribe(notify: () => void) {
+            for (const id of ids) listeners.set(id, notify);
+            return () => { for (const id of ids) listeners.delete(id); };
+          },
+        };
       },
       select(next: string | null) {
         if (openId === next) return;
         const previous = openId;
         openId = next;
         rememberChoice(kept, 'links-open', next);
-        if (previous !== null) listeners.get(previous)?.();
-        if (next !== null) listeners.get(next)?.();
+        const before = previous === null ? undefined : listeners.get(previous);
+        const after = next === null ? undefined : listeners.get(next);
+        before?.();
+        if (before !== after) after?.();
       },
     };
   }, [kept]);
@@ -76,7 +82,9 @@ const LinkRow = memo(function LinkRow({
   id,
   first,
   excluded,
+  open,
 }: {
+  readonly open: boolean;
   readonly excluded: boolean;
   /** What it is known by (`rowIds`): the same link's in a later audit. */
   readonly id: string;
@@ -91,9 +99,6 @@ const LinkRow = memo(function LinkRow({
   readonly tabId: number;
   readonly flash: (message: string) => void;
 }) {
-  const subscribe = useCallback((notify: () => void) => details.subscribe(id, notify), [details, id]);
-  const isOpen = () => !excluded && details.isOpen(id);
-  const open = useSyncExternalStore(subscribe, isOpen, isOpen);
   const cut = link.hrefTruncated === true;
   const labels = useMemo(() => {
     const flags = relFlags(link);
@@ -197,29 +202,61 @@ const LinkRow = memo(function LinkRow({
 
 const NO_MATCHES: ReadonlySet<PageLink> = new Set();
 
+interface LinkTableProps {
+  readonly audit: SeoAudit;
+  readonly tabId: number;
+  readonly flash: (message: string) => void;
+  readonly details: LinkDetails;
+  readonly resultOf: ReturnType<typeof linkResultIndex>;
+  readonly run: CheckRunStatus | null;
+}
+
 // These groups have no DOM of their own. A second keystroke can skip
 // an entire run of hidden rows in the middle of a site's results.
-const LinkRows = memo(function LinkRows({ links, matches, first, render }: {
+const LinkRows = memo(function LinkRows({ links, matches, first, ids, details, resultOf, run, audit, tabId, flash }: LinkTableProps & {
   readonly links: readonly PageLink[];
   readonly matches: ReadonlySet<PageLink> | null;
   readonly first: PageLink | undefined;
-  readonly render: (link: PageLink, excluded: boolean, first: boolean) => ReactNode;
+  readonly ids: ReadonlyMap<PageLink, string>;
 }) {
-  return links.map((link) => render(link, matches !== null && !matches.has(link), link === first));
+  const watch = useMemo(() => details.watch(links.map(link => ids.get(link)!)), [details, links, ids]);
+  const selected = useSyncExternalStore(watch.subscribe, watch.selected, watch.selected);
+  // Neither changing the filter nor expanding a row changes the check snapshot.
+  const results = useMemo(() => links.map(link => {
+    const result = resultOf(link);
+    return result && { kind: result.kind, text: linkStatusText(result), finalUrl: result.finalUrl };
+  }), [links, resultOf]);
+  return links.map((link, index) => {
+    const id = ids.get(link)!;
+    const excluded = matches !== null && !matches.has(link);
+    const result = results[index];
+    return (
+      <LinkRow
+        key={id}
+        excluded={excluded}
+        open={!excluded && selected === id}
+        first={first === link}
+        id={id}
+        details={details}
+        link={link}
+        audit={audit}
+        tabId={tabId}
+        flash={flash}
+        kind={result?.kind}
+        statusText={result?.text}
+        finalUrl={result?.finalUrl ?? null}
+        run={result ? null : run}
+      />
+    );
+  });
 });
 
 // Filters that still match the same set of links leave the table alone.
 const LinkTable = memo(function LinkTable({
   audit, tabId, shown, brokenOnly, flash, details, resultOf, run,
-}: {
-  readonly audit: SeoAudit;
-  readonly tabId: number;
+}: LinkTableProps & {
   readonly shown: readonly PageLink[];
   readonly brokenOnly: boolean;
-  readonly flash: (message: string) => void;
-  readonly details: LinkDetails;
-  readonly resultOf: ReturnType<typeof linkResultIndex>;
-  readonly run: CheckRunStatus | null;
 }) {
   const list = audit.page.linkList;
   const retained = useDrawnRows(list, shown, !brokenOnly);
@@ -241,28 +278,6 @@ const LinkTable = memo(function LinkTable({
     const known = rowIds(list.map((link) => [JSON.stringify([link.href, link.text, link.rel, link.target, link.hrefTruncated, link.relTruncated, link.textTruncated])]));
     return new Map(list.map((link, index) => [link, known[index]!]));
   }, [list]);
-  const renderRow = useCallback((link: PageLink, excluded: boolean, first: boolean) => {
-    // Each watch answer is a fresh snapshot. Only pass the values this row displays.
-    const result = resultOf(link);
-    const id = ids.get(link)!;
-    return (
-      <LinkRow
-        key={id}
-        excluded={excluded}
-        first={first}
-        id={id}
-        details={details}
-        link={link}
-        audit={audit}
-        tabId={tabId}
-        flash={flash}
-        kind={result?.kind}
-        statusText={result && linkStatusText(result)}
-        finalUrl={result?.finalUrl ?? null}
-        run={result ? null : run}
-      />
-    );
-  }, [audit, details, flash, ids, resultOf, run, tabId]);
   if (retained.length === 0) return null;
   return (
     <table className="links-table" data-testid="seo-links-table" aria-label="Links" inert={shown.length === 0} data-many-matches={shown.length >= 100 || undefined}>
@@ -287,7 +302,21 @@ const LinkTable = memo(function LinkTable({
             {group.parts.map((links, index) => {
               const first = visible?.links[0];
               const matches = subset === null ? null : links.some((link) => subset.rows.has(link)) ? subset.rows : NO_MATCHES;
-              return <LinkRows key={index} links={links} matches={matches} first={first && links.includes(first) ? first : undefined} render={renderRow} />;
+              return (
+                <LinkRows
+                  key={index}
+                  links={links}
+                  matches={matches}
+                  first={first && links.includes(first) ? first : undefined}
+                  ids={ids}
+                  details={details}
+                  resultOf={resultOf}
+                  run={run}
+                  audit={audit}
+                  tabId={tabId}
+                  flash={flash}
+                />
+              );
             })}
           </tbody>
         );

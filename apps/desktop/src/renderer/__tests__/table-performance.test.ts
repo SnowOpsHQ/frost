@@ -66,6 +66,48 @@ test('refine-link-filter skips excluded destinations and restores their latest c
   }
 });
 
+// specs/desktop-performance.feature.md — link-filter-keeps-checks
+test('link-filter-keeps-checks through a reset and neighbouring expansions', async () => {
+  const base = cleanSnapshot();
+  const links = Array.from({ length: 200 }, (_, i) => ({ ...base.links[0]!, href: `https://example.org/${i}`, text: `Link ${i}` }));
+  const audit = runAudit({ ...base, links });
+  const status = vi.fn(() => 200);
+  const result: LinkCheckResult = {
+    url: linkTargetKey(links[11]!.href)!, kind: 'ok', get status() { return status(); },
+    finalUrl: null, method: 'HEAD', reason: null, redirects: 0, cached: false,
+  };
+  checks.state = { tabId: tab.id, links: { ...IDLE_LINK_RUN, status: 'done', total: 1, settled: 1, results: [result] } };
+  const element = document.createElement('div');
+  const root = createRoot(element);
+  const rows = () => element.querySelectorAll('[data-testid="seo-link-row"]');
+  const buttons = () => Array.from(rows(), row => row.querySelector('button')!);
+  try {
+    await act(() => root.render(createElement(Links, { audit, audited: true, tab })));
+    const original = buttons();
+    const cell = rows()[11]!.querySelector('[data-testid="seo-link-status"]');
+    expect(cell?.textContent).toContain('200');
+    expect(status).toHaveBeenCalled();
+    status.mockClear();
+    await filterTable(element, 'Link 11');
+    expect(rows()).toHaveLength(11);
+    expect(buttons()[0]).toBe(original[11]);
+    await filterTable(element, 'absent');
+    expect(rows()).toHaveLength(0);
+    await filterTable(element, '');
+    expect(buttons().every((button, index) => button === original[index])).toBe(true);
+    expect(rows()[11]!.querySelector('[data-testid="seo-link-status"]')).toBe(cell);
+    for (const i of [10, 12, 111, 11]) {
+      await act(() => original[i]!.click());
+      expect(element.querySelector('.links-open[aria-expanded="true"]')).toBe(original[i]);
+      expect(element.querySelectorAll('.links-detail')).toHaveLength(1);
+    }
+    expect(status).not.toHaveBeenCalled();
+  } finally {
+    checks.state = null;
+    act(() => root.unmount());
+  }
+});
+
 test('independent-table-rows', async () => {
   const audit = runAudit(cleanSnapshot());
   const rootElement = document.createElement('div');
