@@ -537,6 +537,7 @@
   max-width: calc(100% + 2 * var(--space-1));
   margin: calc(-1 * var(--space-1));
   padding: var(--space-1);
+  overflow: clip;
 }
 
 .devtools-network-table .devtools-row-button:focus-visible {
@@ -557,7 +558,7 @@
 .devtools-path-folder,
 .devtools-path-name {
   min-width: 0;
-  overflow: hidden;
+  overflow: clip;
   text-overflow: ellipsis;
   white-space: pre;
 }

@@ -174,6 +174,11 @@ tbody + tbody > .links-site {
   margin-top: 2px;
 }
 
+/* Each ellipsis stays in the button. Only the SEO Sheet needs to scroll. */
+.links-open .seo-ellipsis {
+  overflow: clip;
+}
+
 .links-open::after {
   content: '';
   position: absolute;

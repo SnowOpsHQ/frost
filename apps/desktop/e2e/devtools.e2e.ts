@@ -1102,6 +1102,7 @@ test('network-keyboard-details', async () => {
 });
 
 // specs/devtools.feature.md (network-long-log)
+// specs/desktop-performance.feature.md (clipped-table-names)
 test('network-long-log', async () => {
   await setDrawer(true);
   await showTab('network');
@@ -1117,6 +1118,12 @@ test('network-long-log', async () => {
     await page.setViewportSize({ ...initial, width: CHROME_MIN_CONTENT_WIDTH_PX });
     await search.fill('batch=511');
     await expect(rows()).toHaveCount(1);
+    const request = rows().getByTestId('devtools-network-name');
+    await expect(request).toHaveAccessibleName(/batch=511&path=a{250}/);
+    expect(await request.locator('.devtools-path-name').evaluate((el) => {
+      el.scrollLeft = 50;
+      return [el.scrollWidth > el.clientWidth, getComputedStyle(el).textOverflow, el.scrollLeft];
+    })).toEqual([true, 'ellipsis', 0]);
     const widths = () => table.locator('th').evaluateAll((headers) => headers.map((cell) => cell.getBoundingClientRect().width));
     const single = await widths();
     await search.fill('');

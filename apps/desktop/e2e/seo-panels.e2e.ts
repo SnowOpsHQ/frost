@@ -117,6 +117,8 @@ async function startPanelServer() {
     if (size) response.writeHead(200, { 'Content-Type': 'image/png' }).end(png(size[0], size[1]));
     else if (pathname === '/links') html(LINKS_PAGE(origin, other));
     else if (pathname === '/many-links') html(MANY_LINKS_PAGE);
+    else if (pathname === '/long-link') html(`<!doctype html><title>Long link</title><h1>Long link</h1>
+      <a href="/${'path-'.repeat(36)}end">Begin ${'important '.repeat(16)}end</a>`);
     else if (pathname === '/mixed-links') html(`<!doctype html><title>Mixed sites</title><h1>Mixed sites</h1>
       <a href="/start">Start</a>
       <a href="https://example.org/post">First match</a>
@@ -1103,6 +1105,29 @@ test('link-table-first-layout and shared-table-check with a single-box-table-che
     await page.mouse.up();
     await expect(edge).toHaveAttribute('aria-valuenow', initial!);
   }
+});
+
+// specs/desktop-performance.feature.md (clipped-table-names)
+test('clipped-table-names keep long anchor text and paths readable', async () => {
+  await audit(`${site.origin}/long-link`);
+  await showPanel('links');
+  const row = page.getByTestId('seo-link-row');
+  const name = `Begin ${'important '.repeat(16)}end`;
+  const path = `/${'path-'.repeat(36)}end`;
+  const button = row.getByRole('button');
+  await expect(button).toHaveAccessibleName(`${name} ${path}`);
+  for (const id of ['seo-link-text', 'seo-link-href']) {
+    const label = row.getByTestId(id);
+    await expect(label).toHaveAttribute('dir', 'auto');
+    await expect(label).toHaveAttribute('title', /end/);
+    expect(await label.evaluate((el) => {
+      el.scrollLeft = 50;
+      return [el.scrollWidth > el.clientWidth, getComputedStyle(el).textOverflow, el.scrollLeft];
+    })).toEqual([true, 'ellipsis', 0]);
+  }
+  await button.press('Enter');
+  await expect(button).toBeFocused();
+  await expect(page.getByTestId('seo-link-url')).toHaveText(`${site.origin}${path}`);
 });
 
 // specs/desktop-performance.feature.md (filtered-link-sites, one-visible-link-detail)
