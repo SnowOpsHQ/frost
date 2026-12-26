@@ -62,11 +62,12 @@ as a correctness test.
   for each move. Keep the Page Card bounds reporting active. On release
   save the last changed height once, within the current range. Returning
   to the starting position leaves the preference untouched.
-- **Scenario: long-list-repaint** — When resizing the SEO Devtools Drawer
-  with long lists in view, give each isolated scroll area its sheet's
-  opaque background so the compositor can repaint it independently.
-  Keep the same colours, sticky headings, scroll positions, keyboard
-  access and complete accessibility tree in Links, Console and Network.
+- **Scenario: long-list-repaint** — In the SEO Devtools Drawer, give the
+  Console and Network scroll areas the Drawer's opaque background so
+  the compositor can repaint them independently. Links keeps the SEO
+  Sheet's existing background without painting a second layer when it
+  opens. Preserve colours, sticky headings, scroll positions, keyboard
+  access and the complete accessibility tree.
 - **Scenario: drawer-resize-takeover** — Resizing the window during a drag
   clamps the live height and updates the range, including when pointer
   capture is unavailable. Losing the pointer commits that clamped value.
