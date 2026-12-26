@@ -7,7 +7,7 @@
 //
 // `plan` reads GITHUB_EVENT_NAME and GITHUB_REF, changed files on stdin for PRs and main pushes,
 // and the scope a run on demand asked for from CI_SCOPE (empty: the default). It
-// appends `platforms`, `unit` and `e2e` to the file named by GITHUB_OUTPUT
+// appends `platforms`, `macos`, `unit` and `e2e` to the file named by GITHUB_OUTPUT
 // (the two matrices as `{"include":[…]}`), a table of the planned jobs to the file named by
 // GITHUB_STEP_SUMMARY, and prints the plan.
 //
@@ -65,7 +65,7 @@ export function main(argv, options) {
     const readChanges = event === CI_PULL_REQUEST_EVENT || isMainPush(event, ref);
     const changed = readChanges ? paths((options.stdin ?? (() => readFileSync(0, 'utf8')))()) : [];
     const plan = planCi({ event, ref, changed, scope });
-    const outputs = [`platforms=${plan.platforms}`, `unit=${JSON.stringify({ include: plan.unit })}`, `e2e=${JSON.stringify({ include: plan.e2e })}`];
+    const outputs = [`platforms=${plan.platforms}`, `macos=${plan.macos}`, `unit=${JSON.stringify({ include: plan.unit })}`, `e2e=${JSON.stringify({ include: plan.e2e })}`];
     for (const line of outputs) stdout(line);
     if (env['GITHUB_OUTPUT']) append(env['GITHUB_OUTPUT'], `${outputs.join('\n')}\n`);
     if (env['GITHUB_STEP_SUMMARY']) append(env['GITHUB_STEP_SUMMARY'], summary(event, changed, plan));
@@ -83,7 +83,7 @@ export function main(argv, options) {
     return 1;
   }
   for (const [job, value] of Object.entries(needs)) stdout(`${job}: ${typeof value?.result === 'string' ? value.result : 'missing'}`);
-  const verdict = ciVerdict({ needs, platforms: env['PLATFORMS'] ?? '' });
+  const verdict = ciVerdict({ needs, platforms: env['PLATFORMS'] ?? '', macos: env['MACOS'] ?? '' });
   if (verdict.ok) {
     stdout('CI passed.');
     return 0;
@@ -116,7 +116,9 @@ function summary(event, changed, plan) {
   const rows = [
     '### CI plan',
     '',
-    `macOS, Windows and the package jobs: **${plan.platforms ? 'run' : 'skipped'}** (${why}).`,
+    `Windows and the Linux and Windows package jobs: **${plan.platforms ? 'run' : 'skipped'}** (${why}).`,
+    '',
+    `macOS's jobs: **${plan.macos ? 'run' : 'skipped'}**${plan.platforms && !plan.macos ? ' (a pull request leaves them to `main`; `gh workflow run ci.yml --ref <branch>` runs them for a branch)' : ''}.`,
     '',
     '| Job | Runner | Shard | Fails the run |',
     '| --- | --- | --- | --- |',

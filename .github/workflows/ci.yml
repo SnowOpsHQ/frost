@@ -39,13 +39,15 @@ defaults:
 
 jobs:
   # What this run covers (scripts/ci-plan.mjs, specs/ci-pipeline.spec.ts): the `unit` and `e2e`
-  # matrices, and whether macOS, Windows and the package jobs run.
+  # matrices, whether Windows and the package jobs run (`platforms`), and whether macOS's jobs run
+  # too (`macos`: not in a pull request).
   preflight:
     name: Preflight
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
       platforms: ${{ steps.plan.outputs.platforms }}
+      macos: ${{ steps.plan.outputs.macos }}
       unit: ${{ steps.plan.outputs.unit }}
       e2e: ${{ steps.plan.outputs.e2e }}
     steps:
@@ -328,7 +330,7 @@ jobs:
   package-macos:
     name: Package · macOS arm64
     needs: [preflight, unit]
-    if: ${{ needs.preflight.outputs.platforms == 'true' }}
+    if: ${{ needs.preflight.outputs.macos == 'true' }}
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -428,6 +430,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           PLATFORMS: ${{ needs.preflight.outputs.platforms }}
+          MACOS: ${{ needs.preflight.outputs.macos }}
         run: node scripts/ci-plan.mjs verdict
 
   # Only protected tag releases use Developer ID. The normal package-macos job stays ad-hoc.

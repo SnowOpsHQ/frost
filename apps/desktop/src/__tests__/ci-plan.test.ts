@@ -8,7 +8,8 @@ import {
   CI_DEFAULT_SCOPE,
   CI_DISPATCH_EVENT,
   CI_E2E_GATING,
-  CI_E2E_ON_PULL_REQUESTS,
+  CI_MACOS_JOBS,
+  CI_ON_PULL_REQUESTS,
   CI_AFTER_UNIT_JOBS,
   CI_E2E_SHARDS,
   CI_LINUX_VERDICT_NAME,
@@ -55,8 +56,13 @@ const platformOf = (os: string): CiPlatform => {
   if (!platform) throw new Error(`no platform runs on ${os}`);
   return platform;
 };
-/** A pull request's plan with every platform on: the full one without the e2e shards it leaves to main (`CI_E2E_ON_PULL_REQUESTS`). */
-const fullPullRequest = { ...full, e2e: full.e2e.filter((job) => CI_E2E_ON_PULL_REQUESTS[platformOf(job.os)]) };
+/** A pull request's plan with platforms on: the full one without the jobs of the platforms it leaves to main (`CI_ON_PULL_REQUESTS`). */
+const fullPullRequest = {
+  platforms: true,
+  macos: false,
+  unit: full.unit.filter((job) => CI_ON_PULL_REQUESTS[platformOf(job.os)]),
+  e2e: full.e2e.filter((job) => CI_ON_PULL_REQUESTS[platformOf(job.os)]),
+};
 const shards = (n: number) => Array.from({ length: n }, (_, i) => `${i + 1}/${n}`);
 
 describe('planCi', () => {
@@ -180,8 +186,7 @@ describe('planCi', () => {
     }
     // With platforms on, a pull request's plan is the full one without the e2e shards it leaves to main.
     const plan = planCi({ event: 'pull_request', changed: ['package.json'] });
-    expect(plan.unit).toEqual(full.unit);
-    expect(plan.e2e).toEqual(fullPullRequest.e2e);
+    expect(plan).toEqual(fullPullRequest);
   });
 
   test('plan-unit-covers-every-suite-once', () => {
@@ -218,7 +223,7 @@ describe('planCi', () => {
         expect(job.name.startsWith(CI_PLATFORM_LABELS[platform]), job.name).toBe(true);
       }
       const inPullRequest = pullRequest.e2e.filter((job) => job.os === CI_RUNNERS[platform]);
-      expect(inPullRequest, platform).toEqual(CI_E2E_GATING[platform] && CI_E2E_ON_PULL_REQUESTS[platform] ? jobs : []);
+      expect(inPullRequest, platform).toEqual(CI_E2E_GATING[platform] && CI_ON_PULL_REQUESTS[platform] ? jobs : []);
     }
     for (const job of full.e2e) platformOf(job.os);
     expect(new Set(full.e2e.map((job) => job.id)).size).toBe(full.e2e.length);
@@ -226,11 +231,18 @@ describe('planCi', () => {
     for (const job of full.e2e) expect(job.id, job.id).toMatch(/^[a-z0-9-]+$/);
     // Every platform gates: a failed shard fails the run.
     expect(CI_E2E_GATING).toEqual({ linux: true, macos: true, windows: true });
-    // A pull request leaves macOS's shards to main, tags and runs on demand, and keeps its unit job.
-    expect(CI_E2E_ON_PULL_REQUESTS).toEqual({ linux: true, macos: false, windows: true });
-    expect(pullRequest.e2e).toEqual(full.e2e.filter((job) => job.os !== CI_RUNNERS.macos));
-    expect(pullRequest.unit).toEqual(full.unit);
-    expect(pullRequest.platforms).toBe(true);
+    // A pull request leaves macOS's jobs (unit, e2e, package) to main, tags and runs on demand.
+    expect(CI_ON_PULL_REQUESTS).toEqual({ linux: true, macos: false, windows: true });
+    expect(pullRequest).toEqual(fullPullRequest);
+    expect(pullRequest.unit.some((job) => job.os === CI_RUNNERS.macos)).toBe(false);
+    expect(pullRequest.unit.filter((job) => job.os !== CI_RUNNERS.macos)).toEqual(full.unit.filter((job) => job.os !== CI_RUNNERS.macos));
+    // `macos` is on exactly when a plan has macOS jobs: never in a pull request, never without `platforms`.
+    expect(full.macos).toBe(true);
+    for (const plan of [full, pullRequest, planCi({ event: 'pull_request', changed: ['docs/a.md'] }), planCi({ event: 'workflow_dispatch', changed: [], scope: 'linux' })]) {
+      expect(plan.unit.some((job) => job.os === CI_RUNNERS.macos)).toBe(plan.macos);
+      expect(plan.e2e.some((job) => job.os === CI_RUNNERS.macos)).toBe(plan.macos);
+      expect(plan.macos && !plan.platforms).toBe(false);
+    }
     expect(full.e2e.every((job) => job.gating)).toBe(true);
 
     // A platform switched off (while its suite is repaired): out of a pull request's plan, in every
@@ -244,7 +256,7 @@ describe('planCi', () => {
       expect(inPush.e2e.filter((job) => job.os !== CI_RUNNERS[off]), off).toEqual(others);
       const inPull = planCi({ event: 'pull_request', changed: ['package.json'], e2eGating });
       expect(inPull.e2e, off).toEqual(others.filter((job) => job.os !== CI_RUNNERS.macos));
-      expect(inPull.unit, off).toEqual(full.unit);
+      expect(inPull.unit, off).toEqual(fullPullRequest.unit);
       expect(planCi({ event: 'workflow_dispatch', changed: [], e2eGating }).e2e, off).toEqual(inPush.e2e);
     }
   });
@@ -385,19 +397,36 @@ describe('ciVerdict', () => {
     Object.fromEntries([...CI_ALWAYS_JOBS.map((job) => [job, { result }] as const), ...CI_PLATFORM_JOBS.map((job) => [job, { result: platformResult }] as const)]);
 
   test('verdict-passes-a-full-run', () => {
-    expect(ciVerdict({ needs: all('success'), platforms: 'true' })).toEqual({ ok: true, problems: [] });
+    expect(ciVerdict({ needs: all('success'), platforms: 'true', macos: 'true' })).toEqual({ ok: true, problems: [] });
     // `needs` as the workflow gives it: each job also carries its outputs.
     const needs = { ...all('success'), preflight: { result: 'success', outputs: { platforms: 'true', unit: '{}', e2e: '{}' } } };
-    expect(ciVerdict({ needs, platforms: 'true' }).ok).toBe(true);
+    expect(ciVerdict({ needs, platforms: 'true', macos: 'true' }).ok).toBe(true);
   });
 
   test('verdict-passes-a-linux-only-run', () => {
-    expect(ciVerdict({ needs: all('success', 'skipped'), platforms: 'false' })).toEqual({ ok: true, problems: [] });
+    expect(ciVerdict({ needs: all('success', 'skipped'), platforms: 'false', macos: 'false' })).toEqual({ ok: true, problems: [] });
+  });
+
+  test('verdict-passes-a-pull-request-without-macos', () => {
+    const needs = { ...all('success'), ...Object.fromEntries(CI_MACOS_JOBS.map((job) => [job, { result: 'skipped' }])) };
+    expect(ciVerdict({ needs, platforms: 'true', macos: 'false' })).toEqual({ ok: true, problems: [] });
+    for (const job of CI_MACOS_JOBS) {
+      // Run although the plan skips it; skipped although the plan runs it.
+      expect(ciVerdict({ needs: all('success'), platforms: 'true', macos: 'false' }).problems, job).toEqual([expect.stringContaining(`${job}: success`)]);
+      expect(ciVerdict({ needs, platforms: 'true', macos: 'true' }).problems, job).toEqual([expect.stringContaining(`${job}: skipped`)]);
+    }
+    // The other platform jobs still have to pass.
+    for (const job of CI_PLATFORM_JOBS.filter((id) => !(CI_MACOS_JOBS as readonly string[]).includes(id))) {
+      expect(ciVerdict({ needs: { ...needs, [job]: { result: 'skipped' } }, platforms: 'true', macos: 'false' }).ok, job).toBe(false);
+    }
+    // The answer is 'true' or 'false', and never on with platforms off.
+    for (const macos of ['', 'True', '1']) expect(ciVerdict({ needs: all('success'), platforms: 'true', macos }).problems.join('\n'), macos).toContain('macos');
+    expect(ciVerdict({ needs: all('success', 'skipped'), platforms: 'false', macos: 'true' }).ok).toBe(false);
   });
 
   test('verdict-fails-anything-else', () => {
     const fails = (needs: Record<string, { result?: unknown } | undefined>, platforms: string, job: string) => {
-      const verdict = ciVerdict({ needs, platforms });
+      const verdict = ciVerdict({ needs, platforms, macos: platforms });
       expect(verdict.ok, job).toBe(false);
       expect(verdict.problems.some((problem) => problem.startsWith(`${job}:`)), `${job}: ${verdict.problems.join('; ')}`).toBe(true);
       return verdict.problems;
@@ -424,16 +453,16 @@ describe('ciVerdict', () => {
       fails({ ...all('success', 'skipped'), [job]: { result: 'success' } }, 'false', job);
     }
     // A name that only `Object.prototype` has is still missing.
-    const empty = ciVerdict({ needs: {}, platforms: 'true' });
+    const empty = ciVerdict({ needs: {}, platforms: 'true', macos: 'true' });
     expect(empty.problems).toHaveLength(CI_ALWAYS_JOBS.length + CI_PLATFORM_JOBS.length);
-    expect(ciVerdict({ needs: Object.create({ preflight: { result: 'success' } }) as Record<string, { result: string }>, platforms: 'true' }).problems).toContain('preflight: missing');
+    expect(ciVerdict({ needs: Object.create({ preflight: { result: 'success' } }) as Record<string, { result: string }>, platforms: 'true', macos: 'true' }).problems).toContain('preflight: missing');
     // A job outside both lists must have succeeded too.
     fails({ ...all('success'), extra: { result: 'failure' } }, 'true', 'extra');
     fails({ ...all('success'), extra: { result: 'skipped' } }, 'true', 'extra');
-    expect(ciVerdict({ needs: { ...all('success'), extra: { result: 'success' } }, platforms: 'true' }).ok).toBe(true);
+    expect(ciVerdict({ needs: { ...all('success'), extra: { result: 'success' } }, platforms: 'true', macos: 'true' }).ok).toBe(true);
     // The plan's answer is 'true' or 'false' and nothing else.
     for (const platforms of ['', 'True', 'yes', '1', ' true']) {
-      const verdict = ciVerdict({ needs: all('success'), platforms });
+      const verdict = ciVerdict({ needs: all('success'), platforms, macos: 'true' });
       expect(verdict.ok, platforms).toBe(false);
       expect(verdict.problems.join('\n'), platforms).toContain('platforms');
     }
@@ -460,7 +489,7 @@ describe('scripts/ci-plan.mjs', () => {
   }
 
   test('plan-cli-writes-the-outputs', () => {
-    const expected = (plan: ReturnType<typeof planCi>) => [`platforms=${plan.platforms}`, `unit=${JSON.stringify({ include: plan.unit })}`, `e2e=${JSON.stringify({ include: plan.e2e })}`];
+    const expected = (plan: ReturnType<typeof planCi>) => [`platforms=${plan.platforms}`, `macos=${plan.macos}`, `unit=${JSON.stringify({ include: plan.unit })}`, `e2e=${JSON.stringify({ include: plan.e2e })}`];
 
     const linuxOnly = run(['plan'], { GITHUB_EVENT_NAME: 'pull_request', GITHUB_OUTPUT: 'out', GITHUB_STEP_SUMMARY: 'summary' }, 'README.md\r\n\nLICENSE\r\ndocs/a.md\n');
     // (A line's `\r` left on would make `README.md` and `LICENSE` other files, and so every platform's.)
@@ -506,7 +535,7 @@ describe('scripts/ci-plan.mjs', () => {
     for (const job of full.e2e) expect(pushSummary).toContain(`| E2E · ${job.name} | ${job.os} | ${job.shard} | ${job.gating ? 'yes' : 'no'} |`);
 
     // The matrices are what the workflow's `fromJSON` reads.
-    const unit = JSON.parse((push.out[1] ?? '').slice('unit='.length)) as { include: unknown[] };
+    const unit = JSON.parse((push.out.find((line) => line.startsWith('unit=')) ?? '').slice('unit='.length)) as { include: unknown[] };
     expect(unit.include).toEqual(full.unit);
 
     // A run on demand: the scope comes from `CI_SCOPE_ENV`; empty (no input given) is the default.
@@ -552,12 +581,12 @@ describe('scripts/ci-plan.mjs', () => {
 
   test('verdict-cli-exit-codes', () => {
     const needs = Object.fromEntries([...CI_ALWAYS_JOBS, ...CI_PLATFORM_JOBS].map((job) => [job, { result: 'success' }]));
-    const passed = run(['verdict'], { NEEDS: JSON.stringify(needs), PLATFORMS: 'true' });
+    const passed = run(['verdict'], { NEEDS: JSON.stringify(needs), PLATFORMS: 'true', MACOS: 'true' });
     expect(passed.code).toBe(0);
     expect(passed.out).toEqual([...Object.keys(needs).map((job) => `${job}: success`), 'CI passed.']);
     expect(passed.err).toEqual([]);
 
-    const failed = run(['verdict'], { NEEDS: JSON.stringify({ ...needs, unit: { result: 'failure' }, lint: {} }), PLATFORMS: 'true' });
+    const failed = run(['verdict'], { NEEDS: JSON.stringify({ ...needs, unit: { result: 'failure' }, lint: {} }), PLATFORMS: 'true', MACOS: 'true' });
     expect(failed.code).toBe(1);
     expect(failed.out).toContain('unit: failure');
     expect(failed.out).toContain('lint: missing');
@@ -565,11 +594,11 @@ describe('scripts/ci-plan.mjs', () => {
     expect(failed.err).toEqual(['ci-plan: lint: missing', 'ci-plan: unit: failure']);
 
     // The plan's answer decides what the package jobs must have done.
-    expect(run(['verdict'], { NEEDS: JSON.stringify(needs), PLATFORMS: 'false' }).code).toBe(1);
+    expect(run(['verdict'], { NEEDS: JSON.stringify(needs), PLATFORMS: 'false', MACOS: 'false' }).code).toBe(1);
     expect(run(['verdict'], { NEEDS: JSON.stringify(needs) }).code).toBe(1);
 
     for (const value of [undefined, '', 'not json', '[]', 'null', '"x"', '7']) {
-      const result = run(['verdict'], { NEEDS: value, PLATFORMS: 'true' });
+      const result = run(['verdict'], { NEEDS: value, PLATFORMS: 'true', MACOS: 'true' });
       expect(result.code, String(value)).toBe(1);
       expect(result.err.join('\n'), String(value)).toContain('NEEDS');
       expect(result.out, String(value)).toEqual([]);
@@ -582,7 +611,7 @@ describe('scripts/ci-plan.mjs', () => {
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
     const plan = planCi({ event: 'pull_request', changed: ['docs/a.md'] });
-    expect(result.stdout.split('\n').filter(Boolean)).toEqual([`platforms=false`, `unit=${JSON.stringify({ include: plan.unit })}`, `e2e=${JSON.stringify({ include: plan.e2e })}`]);
+    expect(result.stdout.split('\n').filter(Boolean)).toEqual([`platforms=false`, `macos=false`, `unit=${JSON.stringify({ include: plan.unit })}`, `e2e=${JSON.stringify({ include: plan.e2e })}`]);
 
     const usage = spawnSync(process.execPath, [SCRIPT], { cwd: ROOT, env: { PATH: process.env['PATH'] }, encoding: 'utf8', timeout: 30_000 });
     expect(usage.status).toBe(2);

@@ -51,7 +51,7 @@ workflow, `ci-retry.yml`, runs a finished run's lost jobs again (Lost jobs, belo
   Pass NUL-separated paths to `node scripts/ci-plan.mjs plan` with rename detection disabled
   so both sides of a move count. If the push base is unavailable, pass no paths and run
   every platform. Other events pass no paths. The `scope` input goes in `CI_SCOPE_ENV`.
-  The job's outputs `platforms`, `unit` and `e2e` are that step's.
+  The job's outputs `platforms`, `macos`, `unit` and `e2e` are that step's.
 - **Scenario: website-pull-requests** — The lint job checks out the merge commit
   and its parents. On a pull request that changes `website/`, it installs the
   site's locked dependencies and runs its production checks in that directory.
@@ -59,7 +59,7 @@ workflow, `ci-retry.yml`, runs a finished run's lost jobs again (Lost jobs, belo
 - **Scenario: matrices-come-from-the-plan** — `unit` and `e2e` take their whole matrix from
   `preflight`'s `unit` and `e2e` outputs, never stop the other shards when one fails
   (`fail-fast: false`) and run on `matrix.os`. Each package job runs only when `platforms` is
-  `'true'`. No job has `continue-on-error`: a failed job, even one that did not fail the run, would
+  `'true'`, or `macos` for one that runs on macOS (`CI_MACOS_JOBS`). No job has `continue-on-error`: a failed job, even one that did not fail the run, would
   mark the commit as failed.
 - **Scenario: gates-map-to-steps** — every gate of `ci-gates.feature.md` is a step named
   `Gate: <name>` running the gate's command, in the job the gate names; the workflow has no other
@@ -91,7 +91,8 @@ workflow, `ci-retry.yml`, runs a finished run's lost jobs again (Lost jobs, belo
   summary naming the test on the run. A test that fails all three times fails its shard. The
   screenshot baseline (`visual.e2e.ts`) sets its own retries to 0, and no other suite sets any.
 - **Scenario: ci-passed-runs-the-verdict** — `ci-passed` runs `node scripts/ci-plan.mjs verdict`
-  with `NEEDS` set to the JSON of the jobs it needs and `PLATFORMS` to `preflight`'s `platforms`.
+  with `NEEDS` set to the JSON of the jobs it needs, `PLATFORMS` to `preflight`'s `platforms` and
+  `MACOS` to its `macos`.
   The job is named `CI passed` (`CI_VERDICT_NAME`, the check to require), except in a run on demand
   with the `linux` scope, where it is `CI passed (Linux only)` (`CI_LINUX_VERDICT_NAME`): what only
   the Linux jobs earned can never stand in for the required check on that commit. Nothing else in
@@ -187,10 +188,11 @@ real-model suite reads them: `FROST_INTENT_MODEL_DIR`, else `~/.cache/frost-mode
   platform; ids and names are unique.
 - **Scenario: plan-e2e-shards** — on each platform the e2e jobs are the shards `1/n` … `n/n` for
   `CI_E2E_SHARDS`, each exactly once, on that platform's image, `gating` as `CI_E2E_GATING` says:
-  on for every platform, so a failed shard fails the run. A pull request runs the shards of the
-  platforms in `CI_E2E_ON_PULL_REQUESTS`: Linux and Windows, not macOS, whose free runners are too
-  scarce to make every pull request wait for them. macOS's shards run in every other run that
-  covers every platform (pushes to `main`, tags, runs on demand); its unit job and its package job still run in a pull request. A platform whose gating is off (given to `planCi` as `e2eGating`) has no e2e job in a
+  on for every platform, so a failed shard fails the run. A pull request runs the jobs of the
+  platforms in `CI_ON_PULL_REQUESTS`: Linux and Windows, not macOS, whose free runners are too
+  scarce to make every pull request wait for them. Its plan has `macos` off and no macOS unit job,
+  e2e shard or package job. macOS's jobs run in every other run that covers every platform (pushes
+  to `main`, tags, runs on demand), whose plan has `macos` on. A platform whose gating is off (given to `planCi` as `e2eGating`) has no e2e job in a
   pull request's plan and all of them otherwise, each with `gating` off.
 - **Scenario: plan-fits-the-macos-limit** — a full plan holds at most `CI_MACOS_AT_ONCE` (three)
   macOS unit and e2e jobs, and `package-macos` is the one job in `CI_AFTER_UNIT_JOBS`. GitHub's
@@ -226,10 +228,15 @@ type hosted"): none of its steps ran, yet the run is red. Such a job is lost, no
   passes the run's id, attempt and conclusion to the script.
 
 ## The verdict (`ci-plan.test.ts`, `ciVerdict`)
-- **Scenario: verdict-passes-a-full-run** — with `platforms` `'true'` and every job `success`, the
-  run passed.
-- **Scenario: verdict-passes-a-linux-only-run** — with `platforms` `'false'`, the `CI_ALWAYS_JOBS`
-  `success` and the `CI_PLATFORM_JOBS` `skipped`, the run passed.
+- **Scenario: verdict-passes-a-full-run** — with `platforms` and `macos` `'true'` and every job
+  `success`, the run passed.
+- **Scenario: verdict-passes-a-linux-only-run** — with `platforms` and `macos` `'false'`, the
+  `CI_ALWAYS_JOBS` `success` and the `CI_PLATFORM_JOBS` `skipped`, the run passed.
+- **Scenario: verdict-passes-a-pull-request-without-macos** — with `platforms` `'true'` and `macos`
+  `'false'`, the run passed when the `CI_MACOS_JOBS` are `skipped` and every other job is
+  `success`. A `CI_MACOS_JOBS` job that ran is a problem, as is one `skipped` while `macos` is
+  `'true'`, another package job `skipped`, a `macos` that is neither `'true'` nor `'false'`, and
+  `macos` `'true'` with `platforms` `'false'`.
 - **Scenario: verdict-fails-anything-else** — each of these is a problem that names the job: any
   job `failure` or `cancelled`; a `CI_ALWAYS_JOBS` job `skipped`; a package job `skipped` while
   `platforms` is `'true'`, or `success` while it is `'false'`; a job missing from `needs` (also one
@@ -238,7 +245,7 @@ type hosted"): none of its steps ran, yet the run is red. Such a job is lost, no
 
 ## The command line (`ci-plan.test.ts`, `scripts/ci-plan.mjs`)
 - **Scenario: plan-cli-writes-the-outputs** — `plan` prints and appends to `GITHUB_OUTPUT` exactly
-  three lines: `platforms=<true|false>`, `unit={"include":[…]}` and `e2e={"include":[…]}`, the
+  four lines: `platforms=<true|false>`, `macos=<true|false>`, `unit={"include":[…]}` and `e2e={"include":[…]}`, the
   matrices being `planCi`'s for `GITHUB_EVENT_NAME`, `GITHUB_REF` and the changed files on stdin
   (NUL-separated paths from git, or one per line with LF or CRLF). It appends a Markdown table
   of the planned jobs to `GITHUB_STEP_SUMMARY`. Without those two variables it only prints.
