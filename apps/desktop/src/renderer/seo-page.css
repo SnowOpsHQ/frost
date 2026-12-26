@@ -129,6 +129,7 @@ tbody + tbody > .links-site {
 }
 
 .links-table[inert],
+.links-table tbody[inert],
 .links-table .links-row[inert] {
   content-visibility: hidden;
   height: 0;
@@ -142,7 +143,7 @@ tbody + tbody > .links-site {
   content-visibility: auto;
 }
 
-.links-row:nth-child(n + 2 of .links-row:not([inert])) {
+.links-row:not([data-first], [inert]) {
   border-top: 1px solid var(--divider);
 }
 

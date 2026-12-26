@@ -17,7 +17,7 @@ export function useSaid(key: string | null, text: string): string {
 }
 
 const CONTROLS = 'button, summary, input, select, textarea, [tabindex]';
-const gone = (el: Element) => !el.isConnected || el.matches(':disabled');
+const gone = (el: Element) => !el.isConnected || el.matches(':disabled') || el.closest('[inert]') !== null;
 
 /**
  * When the control in `area` that has the focus goes, or is disabled, with a render of the caller, `next`

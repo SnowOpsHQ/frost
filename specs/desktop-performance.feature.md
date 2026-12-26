@@ -209,6 +209,15 @@ as a correctness test.
   log, skip layout for groups with no visible rows. Keep the groups that
   have even one match in the usual fixed table layout. New request data
   invalidates any retained groups, even if a request reuses an old key.
+- **Scenario: one-visible-link-detail** — Restoring a document's choices
+  with an expanded link makes that the only expanded result. Filtering
+  always closes it, even if another document used the same row. A focused
+  control that becomes inert falls back to the active filter. A filtered
+  site with no results has no accessible group or row. Each remaining
+  site starts without a divider and subsequent results keep theirs.
+  Do not rescan hidden siblings to locate the first result.
+- **Scenario: shared-check-zoom** — The local table mark draws exactly one
+  centered check in the available space at fractional scale factors.
 
 - **Scenario: link-progress-keeps-settled-rows** (renderer
   `table-performance.test.ts`) — Main sends a fresh snapshot as link

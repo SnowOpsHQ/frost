@@ -9,6 +9,7 @@ import { IDLE_LINK_RUN, type LinkCheckResult } from '@app/specs/seo-checks.spec'
 import { cleanSnapshot } from '../../../../../packages/seo-core/src/__tests__/fixtures';
 import type { TabState } from '@app/specs/browser.spec';
 import { Links } from '../components/seo/Links';
+import { SheetKept, type Kept } from '../components/seo/SheetSection';
 import { Images } from '../components/seo/Images';
 
 vi.mock('../ipc', () => ({ actions: {}, ipc: {} }));
@@ -36,6 +37,44 @@ test('independent-table-rows', async () => {
     expect(rootElement.querySelector('.links-open')?.ariaExpanded).toBe('false');
   } finally {
     await act(() => root.unmount());
+  }
+});
+
+// specs/desktop-performance.feature.md — one-visible-link-detail
+test('one-visible-link-detail after restoring another set of sheet choices', async () => {
+  const base = cleanSnapshot();
+  const links = Array.from({ length: 100 }, (_, i) => ({ ...base.links[0]!, href: `https://example.org/${i}`, text: `Link ${i}` }));
+  const audit = runAudit({ ...base, links });
+  const element = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(element);
+  const saved = (): Kept => ({ chosen: new Map(), led: new Map() });
+  const a = saved();
+  const b = saved();
+  const render = (value: Kept) => act(() => root.render(createElement(SheetKept.Provider, { value }, createElement(Links, { audit, audited: true, tab }))));
+  const buttons = () => element.querySelectorAll<HTMLButtonElement>('.links-open');
+  const filter = (value: string) => act(() => {
+    const input = element.querySelector('input')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  try {
+    await render(a);
+    await act(() => buttons()[0]!.click());
+    await render(b);
+    await act(() => buttons()[1]!.click());
+    await render(a);
+    expect(element.querySelectorAll('.links-detail')).toHaveLength(1);
+    expect(buttons()[0]!.ariaExpanded).toBe('true');
+    buttons()[0]!.focus();
+    await filter('Link 99');
+    expect.soft(element.querySelector('.links-detail')).toBeNull();
+    expect.soft(document.activeElement).toBe(element.querySelector('[data-testid="seo-links-type"][aria-pressed="true"]'));
+    await filter('');
+    expect(element.querySelector('.links-detail')).toBeNull();
+    expect(buttons()[0]!.ariaExpanded).toBe('false');
+  } finally {
+    await act(() => root.unmount());
+    element.remove();
   }
 });
 

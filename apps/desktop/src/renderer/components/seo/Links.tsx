@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import { auditCoverage, filterLinks, linkCounts, relFlags, type LinkFilter, type PageLink, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
@@ -34,7 +34,7 @@ const DESTINATION_RULES: ReadonlySet<string> = new Set(CHECKS_RULE_SPECS.filter(
 const TYPE_LABELS: Readonly<Record<LinkTypeFilter, string>> = { all: 'All', internal: 'Internal', external: 'External', other: 'Other' };
 const REL_LABELS: Readonly<Record<LinkRelFilter, string>> = { all: 'Any rel', nofollow: 'nofollow', sponsored: 'sponsored', ugc: 'ugc', followed: 'Followed (none of them)' };
 
-type SetExpanded = (expanded: boolean) => void;
+type SelectLink = (id: string | null) => void;
 
 const Destination = memo(LinkDestinationCell);
 
@@ -49,29 +49,25 @@ const LinkRow = memo(function LinkRow({
   finalUrl,
   run,
   id,
-  onOpened,
+  open,
+  first,
   excluded,
 }: {
   readonly excluded: boolean;
   /** What it is known by (`rowIds`): the same link's in a later audit. */
   readonly id: string;
-  readonly onOpened: (row: SetExpanded) => void;
+  readonly open: boolean;
+  readonly first: boolean;
   readonly kind: LinkStatusKind | undefined;
   readonly statusText: string | undefined;
   readonly finalUrl: string | null;
   readonly run: CheckRunStatus | null;
   readonly link: PageLink;
   readonly audit: SeoAudit;
-  readonly onToggle: (row: SetExpanded | null) => void;
+  readonly onToggle: SelectLink;
   readonly tabId: number;
   readonly flash: (message: string) => void;
 }) {
-  const [open, setOpen] = useKept(`link:${id}`, false);
-  // Open from before the panel was away: the row that closes when another opens.
-  const wasOpen = useRef(open);
-  useLayoutEffect(() => {
-    if (wasOpen.current) onOpened(setOpen);
-  }, [onOpened, setOpen]);
   const cut = link.hrefTruncated === true;
   const labels = useMemo(() => {
     const flags = relFlags(link);
@@ -85,7 +81,7 @@ const LinkRow = memo(function LinkRow({
     return (
       <>
         <td>
-          <button type="button" className="links-open" aria-expanded={open} onClick={() => onToggle(open ? null : setOpen)}>
+          <button type="button" className="links-open" aria-expanded={open} onClick={() => onToggle(open ? null : id)}>
             {link.text === '' ? <span className="seo-missing links-text">{link.textTruncated ? 'No anchor text read' : 'No anchor text'}</span> : <PageText value={link.text} className="links-text" testId="seo-link-text" />}
             {path === null ? <span className="seo-missing">No usable URL</span> : <PageText value={path} className="seo-mono" testId="seo-link-href" />}
             {labels.length > 0 || target !== null ? (
@@ -106,12 +102,13 @@ const LinkRow = memo(function LinkRow({
         </td>
       </>
     );
-  }, [link, open, onToggle, setOpen, labels]);
+  }, [link, open, onToggle, id, labels]);
   return (
     <>
       <tr
         className="links-row"
         inert={excluded}
+        data-first={first || undefined}
         data-testid={excluded ? undefined : 'seo-link-row'}
         data-kind={link.kind}
         data-rel={labels.join(' ')}
@@ -174,15 +171,15 @@ const LinkRow = memo(function LinkRow({
 
 // Filters that still match the same set of links leave the table alone.
 const LinkTable = memo(function LinkTable({
-  audit, tabId, shown, brokenOnly, flash, opened, setOpenRow, resultOf, run,
+  audit, tabId, shown, brokenOnly, flash, openId, setOpenRow, resultOf, run,
 }: {
   readonly audit: SeoAudit;
   readonly tabId: number;
   readonly shown: readonly PageLink[];
   readonly brokenOnly: boolean;
   readonly flash: (message: string) => void;
-  readonly opened: (row: SetExpanded) => void;
-  readonly setOpenRow: (row: SetExpanded | null) => void;
+  readonly openId: string | null;
+  readonly setOpenRow: SelectLink;
   readonly resultOf: ReturnType<typeof linkResultIndex>;
   readonly run: CheckRunStatus | null;
 }) {
@@ -192,10 +189,9 @@ const LinkTable = memo(function LinkTable({
   const subset = useMemo(() => {
     if (shown === retained) return null;
     const visible = linkGroups(shown);
-    const titles = new Map(visible.map((group) => [group.key, group.title]));
-    const order = new Map(visible.map((group, i) => [group.key, i]));
-    const rank = (key: string) => order.get(key) ?? sites.length;
-    return { rows: new Set(shown), titles, groups: [...sites].sort((a, b) => rank(a.key) - rank(b.key)) };
+    const matches = new Map(visible.map((group, order) => [group.key, { ...group, order }]));
+    const rank = (key: string) => matches.get(key)?.order ?? sites.length;
+    return { rows: new Set(shown), matches, groups: [...sites].sort((a, b) => rank(a.key) - rank(b.key)) };
   }, [sites, shown, retained]);
   // A row is its link, known by all its markup says (several share an address): an open one stays that link's while a running check, or a later audit, moves it.
   const ids = useMemo(() => {
@@ -213,13 +209,13 @@ const LinkTable = memo(function LinkTable({
         </tr>
       </thead>
       {(subset?.groups ?? sites).map((group) => {
-        const title = subset ? subset.titles.get(group.key) : group.title;
+        const visible = subset ? subset.matches.get(group.key) : group;
         return (
-          <tbody key={group.key}>
-            {title !== undefined && (
+          <tbody key={group.key} inert={!visible}>
+            {visible && (
               <tr className="links-site">
                 <th scope="rowgroup" colSpan={3} data-testid="seo-link-site">
-                  <PageText value={title} />
+                  <PageText value={visible.title} />
                 </th>
               </tr>
             )}
@@ -227,12 +223,14 @@ const LinkTable = memo(function LinkTable({
               // Each watch answer is a fresh snapshot. Only pass the values this row displays.
               const result = resultOf(link);
               const id = ids.get(link)!;
+              const excluded = subset !== null && !subset.rows.has(link);
               return (
                 <LinkRow
                   key={id}
-                  excluded={subset !== null && !subset.rows.has(link)}
+                  excluded={excluded}
+                  first={link === visible?.links[0]}
                   id={id}
-                  onOpened={opened}
+                  open={!excluded && openId === id}
                   link={link}
                   audit={audit}
                   onToggle={setOpenRow}
@@ -257,16 +255,11 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
   const [type, setType] = useKept<LinkTypeFilter>('links-type', 'all');
   const [rel, setRel] = useKept<LinkRelFilter>('links-rel', 'all');
   const [query, setQuery] = useKept('links-search', '');
-  // Expanding a row should not rebuild the entire table or parse every URL again.
-  const expanded = useRef<SetExpanded | null>(null);
-  const setOpenRow = useCallback((next: SetExpanded | null) => {
-    expanded.current?.(false);
-    expanded.current = next;
-    next?.(true);
-  }, []);
-  const opened = useCallback((row: SetExpanded) => {
-    expanded.current = row;
-  }, []);
+  // Save one choice for the document. Never keep a callback belonging to another row.
+  const [openId, setOpenRow] = useKept<string | null>('links-open', null);
+  const closeRow = () => {
+    if (openId !== null) setOpenRow(null);
+  };
   const [message, flash] = useFlash();
   const page = audit.page;
   const list = page.linkList;
@@ -314,7 +307,7 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
     setRel('all');
     setQuery('');
     setBrokenOnly(false);
-    setOpenRow(null);
+    closeRow();
     search.current?.focus();
   };
   // The focused row went (filtered out, or the page dropped its link): the filter that is on takes the focus.
@@ -341,7 +334,7 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
               data-type={value}
               onClick={() => {
                 setType(value);
-                setOpenRow(null);
+                closeRow();
               }}
             >
               {TYPE_LABELS[value]}
@@ -362,7 +355,7 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
               spellCheck={false}
               onChange={(event) => {
                 setQuery(linkQuery(event.target.value));
-                setOpenRow(null);
+                closeRow();
               }}
             />
           </label>
@@ -373,7 +366,7 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
             value={rel}
             onChange={(event) => {
               setRel(event.target.value as LinkRelFilter);
-              setOpenRow(null);
+              closeRow();
             }}
           >
             {relOptions}
@@ -413,7 +406,7 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
             shown={shown}
             brokenOnly={brokenOnly}
             flash={flash}
-            opened={opened}
+            openId={openId}
             setOpenRow={setOpenRow}
             resultOf={resultOf}
             run={linkRun?.status ?? null}
@@ -465,7 +458,7 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
         brokenOnly={brokenOnly}
         onBrokenOnly={(on) => {
           setBrokenOnly(on);
-          setOpenRow(null);
+          closeRow();
         }}
       />
       <Flash message={message} testId="seo-links-flash" />

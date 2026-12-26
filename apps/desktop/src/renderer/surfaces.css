@@ -68,7 +68,7 @@
   position: absolute;
   inset: -1px;
   background-color: var(--ok);
-  mask-image: url('./pass-check.svg?no-inline');
+  mask: url('./pass-check.svg?no-inline') center / contain no-repeat;
 }
 
 .status-mark[data-status='error'] {

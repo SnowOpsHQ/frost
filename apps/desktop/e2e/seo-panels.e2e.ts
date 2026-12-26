@@ -977,7 +977,7 @@ test('reuse-filtered-link-rows without exposing nonmatches', async () => {
   }
 });
 
-// specs/desktop-performance.feature.md (link-table-first-layout, shared-table-check)
+// specs/desktop-performance.feature.md (link-table-first-layout, shared-table-check, shared-check-zoom)
 test('link-table-first-layout and shared-table-check', async () => {
   await audit(`${site.origin}/mixed-links`);
   await showPanel('links');
@@ -1010,9 +1010,9 @@ test('link-table-first-layout and shared-table-check', async () => {
       const image = new Image();
       image.src = src;
       await image.decode();
-      return [new URL(src).protocol, getComputedStyle(el).forcedColorAdjust, style.width, style.height, style.backgroundColor];
+      return [new URL(src).protocol, getComputedStyle(el).forcedColorAdjust, style.width, style.height, style.backgroundColor, style.maskRepeat, style.maskSize, style.maskPosition];
     });
-    expect(check).toEqual(['app:', 'none', '10px', '10px', expect.stringMatching(/^rgb\(/)]);
+    expect(check).toEqual(['app:', 'none', '10px', '10px', expect.stringMatching(/^rgb\(/), 'no-repeat', 'contain', '50% 50%']);
     // The button's hit area extends over the status cells.
     await row.scrollIntoViewIfNeeded();
     const cell = (await row.getByTestId('seo-link-markup').boundingBox())!;
@@ -1030,7 +1030,7 @@ test('link-table-first-layout and shared-table-check', async () => {
   }
 });
 
-// specs/desktop-performance.feature.md (filtered-link-sites)
+// specs/desktop-performance.feature.md (filtered-link-sites, one-visible-link-detail)
 test('filtered-link-sites', async () => {
   await audit(`${site.origin}/mixed-links`);
   await showPanel('links');
@@ -1046,6 +1046,9 @@ test('filtered-link-sites', async () => {
   await expect(page.getByTestId('seo-link-site')).toHaveText(['example.org · 2 external links', `${new URL(site.origin).host} · 1 internal link`]);
   const names = await accessibleTree(page, '.links-table');
   expect(names('button')).toEqual(['First match /post', 'Last match /final', 'Second match /next']);
+  expect(names('row')).toHaveLength(6); // column headings, two sites, three results
+  await expect(page.locator('.links-table tbody:not([inert])')).toHaveCount(2);
+  expect(await rows.evaluateAll((items) => items.map((row) => getComputedStyle(row).borderTopWidth))).toEqual(['0px', '1px', '0px']);
   expect(await first.evaluate((button) => {
     button.focus();
     return button.isConnected && !!button.closest('[inert]');
