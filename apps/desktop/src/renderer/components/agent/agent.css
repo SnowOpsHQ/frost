@@ -82,6 +82,10 @@
   animation: agent-panel-in var(--dur-base) var(--ease-out) backwards;
 }
 
+.agent[data-entered] .agent-main {
+  animation: none;
+}
+
 @keyframes agent-panel-in {
   from {
     opacity: 0;

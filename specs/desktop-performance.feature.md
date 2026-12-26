@@ -167,6 +167,12 @@ as a correctness test.
   Keep its draft and selection when the menus arrive. Do not steal focus
   from a user who moved on. On failure, leave the draft available to copy,
   with sending disabled. Approval and Stop remain available.
+- **Scenario: agent-focus-visible-on-entry** (Electron `agent-load.e2e.ts`)
+  — The first frame with focus in the Agent Composer must show the field
+  at full opacity and in its final position. Stop the entrance when a
+  control receives focus. Moving to the Address Bar must not replay it.
+  A panel opening in the background can still ease in when motion is
+  enabled. Keep the reduced motion preference and the closing transition.
 - **Scenario: agent-send-before-menus** — After the conversation and
   message field are available, Enter on a valid message sends it once
   even if the menus are still loading. A refused message stays editable.

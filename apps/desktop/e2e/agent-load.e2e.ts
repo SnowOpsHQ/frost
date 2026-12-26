@@ -8,6 +8,42 @@ import { chromeHelpers } from './helpers';
 
 const views = /^app:\/\/app\/assets\/agent-views-[^/]+\.js$/;
 
+// specs/desktop-performance.feature.md — agent-focus-visible-on-entry
+test('agent-focus-visible-on-entry keeps keyboard focus in a stationary, visible field', async () => {
+  const { app, page } = await launchApp();
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const toggle = page.getByTestId('agent-toggle');
+    await toggle.focus();
+    const first = await page.evaluateHandle(() => ({
+      frame: new Promise((resolve) => {
+        document.addEventListener('focusin', function entered(event) {
+          const field = event.target;
+          if (!(field instanceof HTMLTextAreaElement) || field.dataset.testid !== 'agent-input') return;
+          document.removeEventListener('focusin', entered);
+          requestAnimationFrame(() => {
+            const sheet = getComputedStyle(field.closest('.agent-main')!);
+            resolve({
+              focused: field === document.activeElement,
+              visible: field.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+              opacity: sheet.opacity,
+              transform: sheet.transform,
+            });
+          });
+        });
+      }),
+    }));
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('agent-input')).toBeFocused();
+    expect(await first.evaluate((sample) => sample.frame)).toEqual({ focused: true, visible: true, opacity: '1', transform: 'none' });
+    await first.dispose();
+    await page.getByTestId('address').focus();
+    await expect(page.locator('.agent-main')).toHaveCSS('animation-name', 'none');
+  } finally {
+    await closeApp(app);
+  }
+});
+
 // specs/desktop-performance.feature.md — agent-more-menu-fold
 test('agent-more-menu-fold closes the popup and preserves Skills View', async () => {
   const { app, page } = await launchApp();

@@ -174,7 +174,9 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
   return (
     <aside ref={aside} hidden={folded} inert={!open} data-exiting={!open && !folded ? true : undefined} className="agent" data-testid="agent-panel" data-open={open} data-view={view} aria-label={AGENT_PANEL_TITLE}
       // The request's card is in every view: an Escape nothing in the panel used denies it from anywhere in it.
-      onFocus={() => {
+      onFocus={(event) => {
+        // Finish entering on first focus. Keep the marker until unmount so blur cannot replay it.
+        event.currentTarget.toggleAttribute('data-entered', true);
         focused.current = true;
         moved.current = true;
       }}
