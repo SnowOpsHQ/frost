@@ -866,6 +866,34 @@ test('margin-prioritises-findings without moving the Page Card', async () => {
   }
 });
 
+// specs/desktop-performance.feature.md (long-list-entry)
+test('long-list-entry keeps large results still and the SEO Sheet entrance intact', async () => {
+  const body = page.locator('.seo-body');
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await audit(`${site.origin}/many-links`);
+    await showPanel('links');
+    await expect(page.getByTestId('seo-link-row')).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+    await expect(body).toHaveCSS('animation-name', 'none');
+    await expect(page.getByTestId('seo-panel')).toHaveCSS('animation-name', 'seo-panel-in');
+    const search = page.getByTestId('seo-links-search');
+    await search.fill('/m/999');
+    await expect(page.getByTestId('seo-link-row')).toHaveCount(1);
+    await expect(search).toBeFocused();
+    await expect(body).toHaveCSS('animation-name', 'none');
+    await audit(`${site.origin}/many-images`);
+    await showPanel('images');
+    await expect(body).toHaveCSS('animation-name', 'none');
+    await audit(`${site.origin}/links`);
+    await showPanel('links');
+    await expect(body).toHaveCSS('animation-name', 'sheet-in');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(body).toHaveCSS('animation-name', 'none');
+  } finally {
+    await page.emulateMedia({ reducedMotion: null });
+  }
+});
+
 // specs/seo-panels.feature.md (Working through many links), specs/desktop-performance.feature.md
 test('links-skip-to-tools, long-panels-keep-their-edges and restore-link-labels', async () => {
   await audit(`${site.origin}/many-links`);

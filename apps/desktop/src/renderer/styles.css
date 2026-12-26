@@ -8432,13 +8432,13 @@ input {
     --exit-x: calc(-1 * var(--space-3));
   }
 
-  .page-column > :is(.projects-sheet, .history-sheet, .settings-sheet, .help-sheet, .shot-editor-sheet),
-  .seo-body {
+  .page-column > :is(.projects-sheet, .history-sheet, .settings-sheet, .help-sheet, .shot-editor-sheet) {
     animation: sheet-in var(--dur-base) var(--ease-out) backwards;
   }
 
-  .seo-body {
-    animation-duration: var(--dur-fast);
+  /* The SEO Sheet still enters. Translating a long list again repaints every row. */
+  .seo-body:not([data-long-list]) {
+    animation: sheet-in var(--dur-fast) var(--ease-out) backwards;
   }
 }
 

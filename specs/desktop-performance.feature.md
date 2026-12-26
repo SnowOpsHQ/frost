@@ -68,6 +68,12 @@ as a correctness test.
   Sheet's existing background without painting a second layer when it
   opens. Preserve colours, sticky headings, scroll positions, keyboard
   access and the complete accessibility tree.
+- **Scenario: long-list-entry** (Electron `seo-panels.e2e.ts`) — With
+  motion enabled, keep the SEO Sheet entrance and the short transition
+  when switching ordinary SEO Panels. For a snapshot of 100 or more
+  links or images, show the corresponding list in place without also
+  animating the entire scrollable body. Filtering down to a short list
+  must not restart the transition or move focus away from the filter.
 - **Scenario: drawer-resize-takeover** — Resizing the window during a drag
   clamps the live height and updates the range, including when pointer
   capture is unavailable. Losing the pointer commits that clamped value.
