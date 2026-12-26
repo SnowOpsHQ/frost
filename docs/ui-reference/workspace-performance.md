@@ -2,6 +2,10 @@
 
 26 December 2026 UTC · Linux x64 · `663e8d33`
 
+The [next performance and accessibility check](workspace-performance-followup.md)
+compares this build with `2cb32321`, including the cost of reporting filtered results
+to the Linux accessibility service.
+
 Clearing a filter on 1,000 links took 76.9% less time than in the previous review (127.1 →
 29.3 ms). Opening the Agent Panel and its Model menu put focus on a visible option in 91.8 ms,
 down from 127.3 ms. With no filter applied, all 1,000 links remained available to assistive

@@ -17,6 +17,9 @@ The [desktop workflow review](workspace-review.md) covers compact layouts, keybo
 accessibility checks and paired performance measurements across the app.
 The [performance follow-up](workspace-performance.md) checks filter speed, Agent Panel focus
 and SEO Devtools Drawer resizing against both earlier builds.
+The [performance and accessibility recheck](workspace-performance-followup.md) measures
+when results reach the screen and the Linux accessibility service, how much memory the
+lists retain, and where opening times still vary.
 
 Summary:
 - **Shell:** one **Chrome Row** (back, forward, reload, the **Address Bar** with the leading **Render Control**, and the right-side toolbar toggles) over the Workspace floating sheets (left to right: **SEO Rail**, collapsible/resizable **SEO Sheet**, **Page Sheet** with **Page Header** / **Tab Strip** and **Page Frame**, and the on-demand **Agent Panel** on the right) and the bottom **SEO Devtools Drawer**.
