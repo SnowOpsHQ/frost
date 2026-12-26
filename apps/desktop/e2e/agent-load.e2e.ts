@@ -4,7 +4,7 @@ import { AGENT_PALETTE_SETTINGS_ID, AGENT_POLISH_TEST_IDS, AGENT_SKILLS_WORDS } 
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { SIDEBAR_TOGGLE_MENU_ID } from '@app/specs/seo-sidebar.spec';
 import { closeApp, launchApp } from './harness';
-import { chromeHelpers } from './helpers';
+import { chromeHelpers, withHeldModule } from './helpers';
 
 const views = /^app:\/\/app\/assets\/agent-views-[^/]+\.js$/;
 
@@ -114,44 +114,15 @@ test('agent-more-menu-on-demand keeps the Skills button and skips disabled actio
   }
 });
 
-/** Hold only the local views module, after the app's request checks.
- * The app:// request guard and security response headers stay installed. */
 async function withSlowViews(check: (page: Page, release: (fail?: boolean) => Promise<void>) => Promise<void>) {
   const { app, page } = await launchApp();
   try {
-    const gate = await app.evaluateHandle(({ BrowserWindow }, pattern) => {
-      const requests = BrowserWindow.getAllWindows()[0]!.webContents.session.webRequest;
-      let resume: ((fail: boolean) => void) | undefined;
-      const script = new RegExp(pattern);
-      requests.onBeforeSendHeaders((details, respond) => {
-        if (!script.test(details.url)) return respond({ requestHeaders: details.requestHeaders });
-        resume = (cancel) => respond({ cancel, requestHeaders: details.requestHeaders });
-      });
-      return {
-        waiting: () => !!resume,
-        release: (fail: boolean) => {
-          requests.onBeforeSendHeaders(null);
-          resume?.(fail);
-          resume = undefined;
-        },
-      };
-    }, views.source);
-    try {
+    await withHeldModule(app, page, views, async (wait, release) => {
       await page.getByTestId('agent-toggle').press('Enter');
-      await expect.poll(() => gate.evaluate((hold) => hold.waiting())).toBe(true);
+      await wait();
       await expect(page.getByTestId('agent-input')).toBeFocused();
-      await check(page, async (fail = false) => {
-        const loaded = fail ? null : page.waitForResponse(views);
-        await gate.evaluate((hold, cancel) => hold.release(cancel), fail);
-        if (loaded) {
-          await (await loaded).finished();
-          await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-        }
-      });
-    } finally {
-      await gate.evaluate((hold) => hold.release(true));
-      await gate.dispose();
-    }
+      await check(page, release);
+    });
   } finally {
     await closeApp(app);
   }

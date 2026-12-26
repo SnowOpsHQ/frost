@@ -157,6 +157,17 @@ as a correctness test.
   for a small adjustment within the end threshold. A deliberate scroll
   back to an older reply then releases following again.
 
+- **Scenario: project-reports-on-first-use** (Electron `projects-load.e2e.ts`) —
+  Leave the Rankings and Compare views out of the startup scripts. Load
+  their shared module once when the Projects Sheet first opens, alongside
+  the project reads. A first Command Palette request for either tab
+  shows that tab directly. Reopening or switching tabs reuses the module.
+- **Scenario: project-reports-pending** (Electron `projects-load.e2e.ts`) —
+  Keep the project tabs, Overview, Project Settings and close button usable
+  during a slow or failed load. Announce loading in the selected report's
+  tabpanel and a failure as an alert. Completion shows only the current
+  project and tab, never changes focus or reopens a closed sheet.
+
 - **Scenario: agent-views-on-first-use** (Electron `agent-load.e2e.ts`)
   — The closed Agent Panel does not load the Chats View, Agent Settings
   or the Skill, Model and Effort menus at startup. The active conversation,

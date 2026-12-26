@@ -44,11 +44,11 @@ import {
   type KeptChange,
 } from '../../projects-view';
 import { tablistFocusTarget } from '../../tablist-keys';
-import { Compare } from './Compare';
+// The project tabs and stars use these styles before the reports load.
+import '../../rankings.css';
 import { ProjectOverview } from './ProjectOverview';
 import { ProjectSettings } from './ProjectSettings';
 import { lastOpenedProject, notifyProjectsChanged, openProjects, setLastOpenedProject, useProjectsRequest } from './projects-sheet';
-import { Rankings } from './Rankings';
 import { Retention } from './Retention';
 import { projectWritten, sayOfProject, useProjectWritten, useSaidOfProject, useWriting } from './project-writes';
 import { SiteCrawlButton } from '../crawl/SiteCrawlButton';
@@ -327,8 +327,11 @@ function ViewSwitch({ view, panelId, onView }: { readonly view: ProjectViewId; r
   );
 }
 
+type Reports = typeof import('./project-reports') | 'failed' | null;
+
 function ProjectView({
   detail,
+  reports,
   readKey,
   run,
   tab,
@@ -340,6 +343,7 @@ function ProjectView({
   say,
 }: {
   readonly detail: NonNullable<ProjectDetail>;
+  readonly reports: Reports;
   /** Changes with each read of the project that ended, read or not: the views read theirs again. */
   readonly readKey: unknown;
   readonly view: ProjectViewId;
@@ -380,6 +384,8 @@ function ProjectView({
     focusSettings.current = true;
     onView('settings');
   };
+  const report = view === 'rankings' || view === 'compare';
+  const views = reports === 'failed' ? null : reports;
 
   return (
     <div ref={detailRef} className="projects-detail" data-testid="projects-detail" data-project={projectId} data-view={view}>
@@ -396,8 +402,16 @@ function ProjectView({
       {mine && run ? <RunProgress run={run} onCancel={() => void ipc.projects.cancelRun.mutate().catch(() => false)} /> : null}
 
       <div className="projects-view-panel" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${view}`} data-testid="projects-view-panel">
-        {view === 'rankings' ? <Rankings projectId={projectId} refreshKey={readKey} busy={busy} onOpenUrl={onOpenUrl} say={say} onChecked={onChanged} onOpenSettings={project.unfiled ? undefined : openSettings} /> : null}
-        {view === 'compare' ? <Compare projectId={projectId} refreshKey={readKey} /> : null}
+        {report && reports === null ? (
+          <p className="projects-empty" role="status">Opening {PROJECT_VIEW_LABELS[view]}…</p>
+        ) : null}
+        {report && reports === 'failed' ? (
+          <p className="projects-empty" role="alert">{PROJECT_VIEW_LABELS[view]} couldn’t load. Restart frost to try again.</p>
+        ) : null}
+        {view === 'rankings' && views ? (
+          <views.Rankings projectId={projectId} refreshKey={readKey} busy={busy} onOpenUrl={onOpenUrl} say={say} onChecked={onChanged} onOpenSettings={project.unfiled ? undefined : openSettings} />
+        ) : null}
+        {view === 'compare' && views ? <views.Compare projectId={projectId} refreshKey={readKey} /> : null}
         {view === 'settings' ? (
           <ProjectSettings
             project={project}
@@ -435,6 +449,12 @@ export function Projects(props: ProjectsProps) {
 }
 
 function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly layers: RefObject<EscLayer[]> }) {
+  // Fetch the views alongside the project list. Only code arrives asynchronously.
+  // Which project and tab to show always comes from the current sheet.
+  const [reports, setReports] = useState<Reports>(null);
+  useEffect(() => {
+    void import('./project-reports').then(setReports, () => setReports('failed'));
+  }, []);
   const request = useProjectsRequest();
   const run = useRunState();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
@@ -749,6 +769,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
               <ProjectView
                 key={current.project.id}
                 detail={current}
+                reports={reports}
                 readKey={readKey}
                 run={run}
                 tab={tab}

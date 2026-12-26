@@ -5,6 +5,47 @@ import { SIDEBAR_PANEL_WIDTH_RANGE } from '@app/specs/seo-sidebar.spec';
 /** A modifier for `press`: `mod` is Cmd on macOS and Ctrl elsewhere. */
 export type KeyModifier = 'mod' | 'control' | 'shift' | 'alt';
 
+/** Hold only the local views module, after the app's request checks.
+ * The app:// request guard and security response headers stay installed. */
+export async function withHeldModule(
+  app: ElectronApplication,
+  page: Page,
+  pattern: RegExp,
+  check: (wait: () => Promise<void>, release: (fail?: boolean) => Promise<void>) => Promise<void>,
+): Promise<void> {
+  const gate = await app.evaluateHandle(({ BrowserWindow }, pattern) => {
+    const requests = BrowserWindow.getAllWindows()[0]!.webContents.session.webRequest;
+    let resume: ((fail: boolean) => void) | undefined;
+    const script = new RegExp(pattern);
+    requests.onBeforeSendHeaders((details, respond) => {
+      if (!script.test(details.url)) return respond({ requestHeaders: details.requestHeaders });
+      resume = (cancel) => respond({ cancel, requestHeaders: details.requestHeaders });
+    });
+    return {
+      waiting: () => !!resume,
+      release: (fail: boolean) => {
+        requests.onBeforeSendHeaders(null);
+        resume?.(fail);
+        resume = undefined;
+      },
+    };
+  }, pattern.source);
+  try {
+    const wait = () => expect.poll(() => gate.evaluate((hold) => hold.waiting())).toBe(true);
+    await check(wait, async (fail = false) => {
+      const loaded = fail ? null : page.waitForResponse(pattern);
+      await gate.evaluate((hold, cancel) => hold.release(cancel), fail);
+      if (loaded) {
+        await (await loaded).finished();
+        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      }
+    });
+  } finally {
+    await gate.evaluate((hold) => hold.release(true));
+    await gate.dispose();
+  }
+}
+
 /** specs/desktop-performance.feature.md — table-status-text, table-check-direction */
 export async function checkTableMarkSpacing(cell: Locator, hanging: boolean): Promise<void> {
   await expect(cell).toHaveAttribute('data-status-mark', 'pass');
