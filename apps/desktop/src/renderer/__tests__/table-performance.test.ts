@@ -119,13 +119,13 @@ test('link-button-text keeps both directions and full tooltips inside the named 
   const base = cleanSnapshot();
   const text = 'تقرير 25 <strong>';
   const path = '/guide?year=2026#results';
-  const audit = runAudit({ ...base, links: [{ ...base.links[0]!, text, href: `https://example.org${path}` }] });
+  const audit = runAudit({ ...base, links: [{ ...base.links[0]!, text, href: `https://example.org${path}`, target: '_blank' }] });
   const host = document.createElement('div');
   const root = createRoot(host);
   try {
     await act(() => root.render(createElement(Links, { audit, audited: true, tab })));
     const labels = [...host.querySelectorAll<HTMLElement>('.links-open bdi')];
-    expect(labels.map((el) => el.textContent)).toEqual([text, path]);
+    expect(labels.map((el) => el.textContent)).toEqual([text, path, 'target _blank']);
     for (const label of labels) {
       expect(label.dir).toBe('auto');
       expect(label.title).toBe(`\u2068${label.textContent}\u2069`);

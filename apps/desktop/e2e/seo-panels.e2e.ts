@@ -118,7 +118,7 @@ async function startPanelServer() {
     else if (pathname === '/links') html(LINKS_PAGE(origin, other));
     else if (pathname === '/many-links') html(MANY_LINKS_PAGE);
     else if (pathname === '/long-link') html(`<!doctype html><title>Long link</title><h1>Long link</h1>
-      <a href="/${'path-'.repeat(36)}end">Begin ${'important '.repeat(16)}end</a>`);
+      <a href="/${'path-'.repeat(36)}end" target="_blank">Begin ${'important '.repeat(16)}end</a>`);
     else if (pathname === '/mixed-links') html(`<!doctype html><title>Mixed sites</title><h1>Mixed sites</h1>
       <a href="/start">Start</a>
       <a href="https://example.org/post">First match</a>
@@ -1111,7 +1111,7 @@ test('link-table-first-layout and shared-table-check with a single-box-table-che
   }
 });
 
-// specs/desktop-performance.feature.md (clipped-table-names)
+// specs/desktop-performance.feature.md (clipped-table-names, link-button-text)
 test('clipped-table-names keep long anchor text and paths readable', async () => {
   await audit(`${site.origin}/long-link`);
   await showPanel('links');
@@ -1119,7 +1119,10 @@ test('clipped-table-names keep long anchor text and paths readable', async () =>
   const name = `Begin ${'important '.repeat(16)}end`;
   const path = `/${'path-'.repeat(36)}end`;
   const button = row.getByRole('button');
-  await expect(button).toHaveAccessibleName(`${name} ${path}`);
+  await expect(button).toHaveAccessibleName(`${name} ${path} target _blank`);
+  const contents = await accessibleTree(page, '.links-open');
+  expect(contents('StaticText')).toEqual([name, path, 'target _blank']);
+  expect.soft(contents('generic')).toHaveLength(0);
   for (const id of ['seo-link-text', 'seo-link-href']) {
     const label = row.getByTestId(id);
     await expect(label).toHaveAttribute('dir', 'auto');
@@ -1129,9 +1132,21 @@ test('clipped-table-names keep long anchor text and paths readable', async () =>
       return [el.scrollWidth > el.clientWidth, getComputedStyle(el).textOverflow, el.scrollLeft];
     })).toEqual([true, 'ellipsis', 0]);
   }
-  await button.press('Enter');
+  // The full-row hit area must let the native tooltip see the hovered text.
+  const labels = button.locator('bdi');
+  await expect(labels).toHaveCount(3);
+  for (const label of await labels.all()) {
+    const rect = (await label.boundingBox())!;
+    const point = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    await page.mouse.move(point.x, point.y);
+    await expect.poll(() => label.evaluate((el, p) => document.elementFromPoint(p.x, p.y) === el, point)).toBe(true);
+  }
+  await labels.last().click();
   await expect(button).toBeFocused();
   await expect(page.getByTestId('seo-link-url')).toHaveText(`${site.origin}${path}`);
+  await button.press('Enter');
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await expect(button).toBeFocused();
 });
 
 // specs/desktop-performance.feature.md (filtered-link-sites, one-visible-link-detail)

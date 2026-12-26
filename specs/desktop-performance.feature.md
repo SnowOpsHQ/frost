@@ -430,12 +430,13 @@ as a correctness test.
   must not recreate its destination cell. A change of status, text, cut
   address or check state must update the displayed result.
 - **Scenario: link-button-text** (renderer `table-performance.test.ts` and
-  Electron `seo-panels.e2e.ts`) — The anchor and path are text in the
-  result button. Avoid a separate accessible object for each directional
-  wrapper that repeats the same text as a tooltip. Preserve both text
-  nodes, automatic direction, the full isolated tooltips and the button's
-  complete name. After narrowing 1,000 links to one and restoring the
-  list, keep every button and all three cells per link available by name.
+  Electron `seo-panels.e2e.ts`) — The anchor, path and optional target
+  are text in the result button. Avoid a separate accessible object for
+  each directional wrapper that repeats the same text as a tooltip.
+  Preserve all text nodes, automatic direction, full isolated tooltips
+  and the button's complete name. After narrowing 1,000 links to one
+  and restoring the list, keep every button and all three cells per link
+  available by name.
   Site headings and other page text keep their own semantics.
 - **Scenario: link-selection-regroup** (renderer `links-view.test.ts`) —
   When grouping changes, the listener for a row can be replaced before
@@ -468,8 +469,10 @@ as a correctness test.
 - **Scenario: clipped-table-names** (Electron `seo-panels.e2e.ts` and
   `devtools.e2e.ts`) — A long anchor, path or request name can end in an
   ellipsis without becoming a nested scroll area. Keep the text, tooltip,
-  directional isolation, accessible name and focus target intact. The outer
-  table still scrolls to focused results.
+  directional isolation, accessible name and focus target intact. In Links,
+  a pointer over the anchor, path or target must reach the element with
+  the tooltip. Clicking either the text or a status cell still opens the
+  row. The outer table still scrolls to focused results.
 - **Scenario: clipped-log-cells** (Electron `devtools.e2e.ts`) — In long
   Network and Console logs, clip overflowing cells without giving every
   cell its own scroll area. The log keeps scrolling as a unit under the

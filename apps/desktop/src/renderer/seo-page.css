@@ -185,6 +185,13 @@ tbody + tbody > .links-site {
   inset: 0;
 }
 
+/* Let the pointer reach native titles above the row hit area. Only the
+   hovered button needs positioned labels, even in a long list. */
+.links-open:hover > * {
+  position: relative;
+  z-index: 1;
+}
+
 .links-open:focus-visible {
   outline: 0;
 }
