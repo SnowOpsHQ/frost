@@ -190,6 +190,14 @@ as a correctness test.
   the utility class merger. Keep the button's accessible name and focus
   outline, the compact popup width and the distinct Delete action. Custom
   class overrides still take precedence.
+- **Scenario: agent-more-menu-on-demand** — Keep a named, keyboard-operable
+  More button for Skills and for each unselected chat. At the 50-chat
+  limit, mount no menu roots until requested. Mount only the open menu.
+  Its original button identifies it and stays in place through dismissal.
+  Down, Enter and Space open on the first enabled action, Up on the last.
+  Skip unavailable actions. Escape and Shift+Tab return to the button.
+  Tab continues to the next control. An outside press dismisses the popup.
+  Rename and Export keep their own focus destinations.
 - **Scenario: agent-menu-on-demand** — Each opening of Chat View uses the
   same lightweight toolbar. Mount only the requested popup. Its button
   stays in place through loading, opening and closing, identifies the

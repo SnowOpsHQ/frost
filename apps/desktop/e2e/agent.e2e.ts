@@ -1025,6 +1025,11 @@ test('agent-focus-stays-in-the-panel', async () => {
   expect(await page.evaluate(() => document.activeElement?.closest('[data-testid="agent-chat-item"]') !== null)).toBe(true);
   // Its row's menu: Rename left with Escape, and Export picked twice, are back on the menu's button.
   const more = page.getByTestId(AGENT_POLISH_TEST_IDS.chatMore);
+  // specs/desktop-performance.feature.md — agent-more-menu-on-demand
+  await more.press('ArrowUp');
+  await expect(page.getByRole('menu').getByTestId('agent-chat-delete')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
   const pick = async (action: string) => {
     await more.press('Enter');
     await page.locator('[role="menu"]').getByTestId(action).press('Enter');

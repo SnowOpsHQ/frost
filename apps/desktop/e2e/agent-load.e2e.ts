@@ -1,11 +1,48 @@
 // Acceptance: specs/desktop-performance.feature.md — Agent Panel startup and first use.
 import { expect, test, type Page } from '@playwright/test';
-import { AGENT_PALETTE_SETTINGS_ID } from '@app/specs/agent-panel.spec';
+import { AGENT_PALETTE_SETTINGS_ID, AGENT_POLISH_TEST_IDS, AGENT_SKILLS_WORDS } from '@app/specs/agent-panel.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
 
 const views = /^app:\/\/app\/assets\/agent-views-[^/]+\.js$/;
+
+// specs/desktop-performance.feature.md — agent-more-menu-on-demand
+test('agent-more-menu-on-demand keeps the Skills button and skips disabled actions', async () => {
+  const { app, page } = await launchApp();
+  try {
+    await page.getByTestId('agent-toggle').click();
+    await page.getByTestId('agent-settings-toggle').click();
+    await page.getByTestId('agent-open-skills').click();
+    const more = page.getByTestId(AGENT_POLISH_TEST_IDS.skillsMore);
+    const button = await more.elementHandle();
+    const popup = page.getByRole('menu');
+    await expect(more).toHaveAccessibleName(AGENT_SKILLS_WORDS.more);
+    for (const key of ['ArrowUp', 'ArrowDown', 'Space', 'Enter']) {
+      await more.press(key);
+      await expect(page.getByTestId('agent-skills-import')).toBeFocused();
+      await expect(page.getByTestId('agent-skills-export-all')).toBeDisabled();
+      await expect(more).toHaveAttribute('aria-expanded', 'true');
+      await expect(more).toHaveAttribute('aria-controls', (await popup.getAttribute('id'))!);
+      await page.keyboard.press(key === 'Space' ? 'Shift+Tab' : 'Escape');
+      await expect(popup).toHaveCount(0);
+      await expect(more).toBeFocused();
+    }
+    await more.press('Enter');
+    await expect(page.getByTestId('agent-skills-import')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId(AGENT_POLISH_TEST_IDS.skillOpen).first()).toBeFocused();
+    await more.click();
+    await expect(popup).toBeVisible();
+    await page.mouse.click(10, 10);
+    await expect(popup).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(await button.evaluate((el) => el === document.activeElement)).toBe(true);
+  } finally {
+    await closeApp(app);
+  }
+});
 
 /** Hold only the local views module, after the app's request checks.
  * The app:// request guard and security response headers stay installed. */

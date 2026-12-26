@@ -5,42 +5,20 @@
 // makes no Trusted Types policy; Task 0's probe ran it under the chrome's CSP: it opens, moves with the arrow keys
 // and closes with Escape); `"use client"` and the icon placeholder are gone; the theme's `cn-*` classes are spelled
 // out as `tw:` utilities on the Signal theme; only the parts the message box draws are kept (`DropdownMenu`, its
-// trigger, content, group, label, radio group and radio item); the trigger is the vendored `Button`
-// (`ghost`, `xs`); the content opens above its trigger by default, has a border and no shadow, and scrolls when
+// content, group, label, radio group and radio item). The caller owns the button and supplies its anchor.
+// The content opens above its anchor by default, has a border and no shadow, and scrolls when
 // tall (agent.css caps it to the available space); an item shows focus with the accent outline and its highlight with the
 // hover fill, a disabled one dims its text, and its text wraps; a radio item marks the chosen one with a check;
-// a plain item (a chat row's and the skill library's actions) takes a `destructive` ink; an icon trigger (`icon`)
-// draws no chevron; submenus, checkbox items and shortcuts are gone; no `style` prop.
-import type { ReactNode } from 'react';
+// a plain item (a chat row's and the skill library's actions) takes a `destructive` ink.
+// Submenus, checkbox items and shortcuts are gone; no `style` prop.
 import { Menu as MenuPrimitive } from '@base-ui/react/menu';
 import { clsx } from 'clsx';
-import { cn, withOverrides } from '../../lib/cn';
-import { Button, type ButtonProps } from './button';
+import { withOverrides } from '../../lib/cn';
 
 type NoStyle<P> = Omit<P, 'style' | 'className'> & { readonly className?: string };
 
 function DropdownMenu(props: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
-}
-
-/** The menu's button: the vendored `Button` (ghost, extra small), its label and a chevron; with `icon`, the icon alone. */
-function DropdownMenuTrigger({ className, children, icon = false, variant = 'ghost', size = icon ? 'icon' : 'xs', ...props }: Omit<ButtonProps, 'children'> & { readonly children?: ReactNode; readonly icon?: boolean }) {
-  // Both default sizes already own the menu spacing and wrapping.
-  const classes = size === 'icon' || size === 'xs' ? className : cn('tw:gap-1 tw:wrap-anywhere', className);
-  return (
-    <MenuPrimitive.Trigger
-      data-slot="dropdown-menu-trigger"
-      render={<Button variant={variant} size={size} className={classes} />}
-      {...props}
-    >
-      {children}
-      {icon ? null : (
-        <svg className="tw:shrink-0" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-          <path d="M6 9l6 6 6-6" />
-        </svg>
-      )}
-    </MenuPrimitive.Trigger>
-  );
 }
 
 function DropdownMenuContent({
@@ -102,4 +80,4 @@ function DropdownMenuRadioItem({ className, children, closeOnClick = true, ...pr
   );
 }
 
-export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem };
+export { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem };

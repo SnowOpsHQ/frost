@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type FocusEvent as ReactFocusEvent, type RefObject } from 'react';
+import { useCallback, useId, useRef, useState, type FocusEvent as ReactFocusEvent, type ReactNode, type RefObject } from 'react';
 import type { AgentSetupView, AgentSkillView } from '@app/specs/agent-session.spec';
 import { AGENT_CHAT_TEST_IDS, AGENT_TOOLBAR_WORDS } from '@app/specs/agent-panel.spec';
 import { SKILL_LIBRARY_WORDS } from '@app/specs/agent-data.spec';
@@ -15,6 +15,7 @@ import { Button } from '../ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem } from '../ui/dropdown-menu';
 import { Popover, PopoverContent } from '../ui/popover';
 import { AgentLogo } from './AgentLogo';
+import { MoreIcon } from './agent-icons';
 import { FIELD, QUIET_TEXT } from './composer-classes';
 
 interface PopupProps {
@@ -25,7 +26,7 @@ interface PopupProps {
 
 // A keyboard shortcut or assistive tool can move focus without a
 // pointer press. Leave the receiving control ready for its first key.
-function usePopupFocus(anchor: PopupProps['anchor'], close: () => void) {
+function usePopupFocus(anchor: PopupProps['anchor'], close: () => void, takesFocus?: RefObject<boolean>) {
   const moving = useRef(false);
   return {
     onBlurCapture(event: ReactFocusEvent<HTMLDivElement>) {
@@ -35,7 +36,7 @@ function usePopupFocus(anchor: PopupProps['anchor'], close: () => void) {
       moving.current = true;
       close();
     },
-    finalFocus: () => moving.current ? false : anchor.current,
+    finalFocus: () => moving.current || takesFocus?.current ? false : anchor.current,
   };
 }
 
@@ -130,15 +131,17 @@ export function SkillMenu({ id, anchor, close, skills, skillId, onPick }: PopupP
   );
 }
 
-/** The Model and Effort menus use the choices offered in Agent Settings. */
-export function ModelMenu({ id, anchor, close, choice, focus, setup, effort, onFailed }: PopupProps & {
-  readonly choice: 'model' | 'effort';
-  readonly focus: 'first' | 'last' | 'popup';
-  readonly setup: AgentSetupView;
-  readonly effort: ReturnType<typeof reasoningSelect>;
-  readonly onFailed: (failed: boolean) => void;
+type MenuFocus = 'first' | 'last' | 'popup';
+
+/** Keep the button and its place in the tab order while the menu mounts on demand. */
+function AnchoredMenu({ id, anchor, close, focus, label, compact, takesFocus, children }: PopupProps & {
+  readonly focus: MenuFocus;
+  readonly label: string;
+  readonly compact?: boolean;
+  readonly takesFocus?: RefObject<boolean>;
+  readonly children: ReactNode;
 }) {
-  const focusProps = usePopupFocus(anchor, close);
+  const focusProps = usePopupFocus(anchor, close, takesFocus);
   // The popup can take a frame to position. Accept keyboard navigation
   // immediately, without putting focus back on the first item later.
   const focusMenu = useCallback((popup: HTMLDivElement | null) => {
@@ -149,8 +152,9 @@ export function ModelMenu({ id, anchor, close, choice, focus, setup, effort, onF
         popup.focus({ preventScroll: true });
         return;
       }
-      const options = popup.querySelectorAll<HTMLElement>('[role="menuitemradio"]');
-      options[focus === 'first' ? 0 : options.length - 1]?.focus();
+      const options = popup.querySelectorAll<HTMLElement>(':is([role="menuitemradio"], [role="menuitem"]):not([aria-disabled="true"], :disabled)');
+      const option = options[focus === 'first' ? 0 : options.length - 1];
+      (option ?? popup).focus();
     });
     return revealChoice(popup);
   }, [anchor, focus]);
@@ -170,7 +174,10 @@ export function ModelMenu({ id, anchor, close, choice, focus, setup, effort, onF
         id={id}
         anchor={anchor}
         {...focusProps}
-        aria-label={choice === 'model' ? AGENT_TOOLBAR_WORDS.modelMenu : AGENT_TOOLBAR_WORDS.effortMenu}
+        compact={compact}
+        side={compact ? 'bottom' : 'top'}
+        align={compact ? 'end' : 'start'}
+        aria-label={label}
         onKeyDownCapture={(event) => {
           if (event.key !== 'Tab') return;
           // Resume native tab order from the button, not the portal at
@@ -181,46 +188,111 @@ export function ModelMenu({ id, anchor, close, choice, focus, setup, effort, onF
           close();
         }}
       >
-        {choice === 'model' ? (
-          <DropdownMenuRadioGroup
-            value={setup.modelId}
-            onValueChange={(value: unknown) => {
-              if (typeof value === 'string' && value !== setup.modelId) void agentActions.setModel(setup.route, value as AgentSetupView['modelId']).then((stored) => onFailed(!stored));
-            }}
-          >
-            {modelOptionGroups(setup).map((group) => (
-              <DropdownMenuGroup key={group.label ?? ''}>
-                {group.label !== null ? <DropdownMenuLabel>{group.label}</DropdownMenuLabel> : null}
-                {group.options.map((option) => (
-                  <DropdownMenuRadioItem key={option.value} value={option.value} data-testid={AGENT_CHAT_TEST_IDS.modelOption} data-value={option.value}>
-                    <span className="tw:flex tw:min-w-0 tw:items-center tw:gap-2">
-                      <AgentLogo name={modelLogo(option.value)} />
-                      <span className="tw:min-w-0">{option.label}</span>
-                    </span>
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuGroup>
-            ))}
-          </DropdownMenuRadioGroup>
-        ) : (
-          <>
-            <DropdownMenuRadioGroup
-              value={effort.value}
-              onValueChange={(value: unknown) => {
-                const level = typeof value === 'string' ? reasoningChoice(value) : null;
-                if (level !== null && level !== effort.value) void agentActions.setReasoningEffort(level).then((stored) => onFailed(!stored));
-              }}
-            >
-              {effort.options.map((option) => (
-                <DropdownMenuRadioItem key={option.value} value={option.value} data-testid={AGENT_CHAT_TEST_IDS.effortOption} data-value={option.value}>
-                  {option.label}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-            <p className={QUIET_TEXT}>{effort.hint}</p>
-          </>
-        )}
+        {children}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** Skills and each unselected chat need only a button while the menu is closed. */
+export function MoreMenu({ label, title = label, testId, takesFocus, children }: {
+  readonly label: string;
+  readonly title?: string;
+  readonly testId: string;
+  readonly takesFocus?: RefObject<boolean>;
+  readonly children: ReactNode;
+}) {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const [focus, setFocus] = useState<MenuFocus | null>(null);
+  const open = (next: MenuFocus) => {
+    if (takesFocus) takesFocus.current = false;
+    anchor.current?.focus({ preventScroll: true });
+    setFocus(next);
+  };
+  return (
+    <>
+      <Button
+        ref={anchor}
+        variant="ghost"
+        size="icon"
+        data-slot="dropdown-menu-trigger"
+        data-testid={testId}
+        data-popup-open={focus !== null ? '' : undefined}
+        aria-label={label}
+        title={title}
+        aria-haspopup="menu"
+        aria-expanded={focus !== null}
+        aria-controls={focus !== null ? id : undefined}
+        onClick={(event) => focus ? setFocus(null) : open(event.detail === 0 ? 'first' : 'popup')}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+            event.preventDefault();
+            open(event.key === 'ArrowUp' ? 'last' : 'first');
+          }
+        }}
+      >
+        <MoreIcon className="agent-more-icon" />
+      </Button>
+      {focus && (
+        <AnchoredMenu compact id={id} anchor={anchor} focus={focus} close={() => setFocus(null)} label={label} takesFocus={takesFocus}>
+          {children}
+        </AnchoredMenu>
+      )}
+    </>
+  );
+}
+
+/** The Model and Effort menus use the choices offered in Agent Settings. */
+export function ModelMenu({ id, anchor, close, choice, focus, setup, effort, onFailed }: PopupProps & {
+  readonly choice: 'model' | 'effort';
+  readonly focus: MenuFocus;
+  readonly setup: AgentSetupView;
+  readonly effort: ReturnType<typeof reasoningSelect>;
+  readonly onFailed: (failed: boolean) => void;
+}) {
+  return (
+    <AnchoredMenu id={id} anchor={anchor} close={close} focus={focus} label={choice === 'model' ? AGENT_TOOLBAR_WORDS.modelMenu : AGENT_TOOLBAR_WORDS.effortMenu}>
+      {choice === 'model' ? (
+        <DropdownMenuRadioGroup
+          value={setup.modelId}
+          onValueChange={(value: unknown) => {
+            if (typeof value === 'string' && value !== setup.modelId) void agentActions.setModel(setup.route, value as AgentSetupView['modelId']).then((stored) => onFailed(!stored));
+          }}
+        >
+          {modelOptionGroups(setup).map((group) => (
+            <DropdownMenuGroup key={group.label ?? ''}>
+              {group.label !== null ? <DropdownMenuLabel>{group.label}</DropdownMenuLabel> : null}
+              {group.options.map((option) => (
+                <DropdownMenuRadioItem key={option.value} value={option.value} data-testid={AGENT_CHAT_TEST_IDS.modelOption} data-value={option.value}>
+                  <span className="tw:flex tw:min-w-0 tw:items-center tw:gap-2">
+                    <AgentLogo name={modelLogo(option.value)} />
+                    <span className="tw:min-w-0">{option.label}</span>
+                  </span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuGroup>
+          ))}
+        </DropdownMenuRadioGroup>
+      ) : (
+        <>
+          <DropdownMenuRadioGroup
+            value={effort.value}
+            onValueChange={(value: unknown) => {
+              const level = typeof value === 'string' ? reasoningChoice(value) : null;
+              if (level !== null && level !== effort.value) void agentActions.setReasoningEffort(level).then((stored) => onFailed(!stored));
+            }}
+          >
+            {effort.options.map((option) => (
+              <DropdownMenuRadioItem key={option.value} value={option.value} data-testid={AGENT_CHAT_TEST_IDS.effortOption} data-value={option.value}>
+                {option.label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          <p className={QUIET_TEXT}>{effort.hint}</p>
+        </>
+      )}
+    </AnchoredMenu>
   );
 }

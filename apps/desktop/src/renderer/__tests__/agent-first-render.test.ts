@@ -3,6 +3,7 @@
 import { act, createElement, Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
+import { MAX_STORED_CHATS } from '@app/specs/agent-data.spec';
 import { AGENT_CHAT_TEST_IDS, AGENT_POLISH_TEST_IDS } from '@app/specs/agent-panel.spec';
 import { setup, SKILLS } from './agent-fixtures';
 import * as menus from '../components/agent/AgentMenus';
@@ -11,6 +12,7 @@ import { AgentChat } from '../components/agent/AgentChat';
 import { AgentChatList } from '../components/agent/AgentChatList';
 import { AgentSkills } from '../components/agent/AgentSkills';
 import { Button } from '../components/ui/button';
+import * as dropdown from '../components/ui/dropdown-menu';
 import { cn } from '../lib/cn';
 
 vi.mock('../agent-actions', () => ({ agentActions: {} }));
@@ -88,6 +90,38 @@ test.each([AGENT_POLISH_TEST_IDS.skillsMore, AGENT_POLISH_TEST_IDS.chatMore])('a
     act(() => root.unmount());
     host.remove();
     vi.useRealTimers();
+  }
+});
+
+// specs/desktop-performance.feature.md — agent-more-menu-on-demand
+test('agent-more-menu-on-demand mounts only the requested menu in a full Chats View', async () => {
+  const draw = vi.spyOn(dropdown, 'DropdownMenu');
+  const chats = Array.from({ length: MAX_STORED_CHATS }, (_, i) => ({
+    id: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`, title: `Sample ${i}`, tabId: 1,
+    updatedAt: MAX_STORED_CHATS - i, running: false, archived: false,
+  }));
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    act(() => root.render(createElement(AgentChatList, {
+      chats, activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d',
+    })));
+    const buttons = host.querySelectorAll<HTMLButtonElement>('[aria-haspopup="menu"]');
+    expect(buttons).toHaveLength(MAX_STORED_CHATS);
+    expect(new Set([...buttons].map((button) => button.getAttribute('aria-label'))).size).toBe(MAX_STORED_CHATS);
+    expect(draw).not.toHaveBeenCalled();
+    const button = buttons[17]!;
+    await act(async () => button.click());
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect(document.querySelectorAll('[role="menu"]')).toHaveLength(1);
+    expect(button.getAttribute('aria-controls')).toBe(document.querySelector('[role="menu"]')!.id);
+    expect(host.querySelectorAll('[aria-haspopup="menu"][aria-expanded="true"]')).toHaveLength(1);
+    expect(button.isConnected).toBe(true);
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    draw.mockRestore();
   }
 });
 

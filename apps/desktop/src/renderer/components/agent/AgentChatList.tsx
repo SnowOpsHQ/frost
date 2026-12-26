@@ -18,8 +18,8 @@ import { agentActions } from '../../agent-actions';
 import { focusIsNowhere } from '../../hooks/useHeldFocus';
 import { chatDayGroups, chatListItems, chatsInView, chatTime, exportMessage, retentionHint, snippetParts, type ChatListItem } from '../../agent-view';
 import { Chip, ChipGroup } from '../Chips';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
-import { MoreIcon } from './agent-icons';
+import { DropdownMenuItem } from '../ui/dropdown-menu';
+import { MoreMenu } from './AgentMenus';
 
 // The chat list (`agent-panel.feature.md`, Chats): every chat, most recently updated first; select
 // one to show it, or delete it (a running chat is stopped first, by main). Task 9
@@ -176,25 +176,20 @@ function ChatMenu({ item, exporting, actions }: { readonly item: ChatListItem; r
     act();
   };
   return (
-    <DropdownMenu onOpenChange={(open) => open && (keepsFocus.current = false)}>
-      <DropdownMenuTrigger icon data-testid={AGENT_POLISH_TEST_IDS.chatMore} aria-label={label} title={AGENT_CHAT_LIST_WORDS.more}>
-        <MoreIcon className="agent-more-icon" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent compact side="bottom" align="end" aria-label={label} finalFocus={() => !keepsFocus.current}>
-        <DropdownMenuItem data-testid="agent-chat-rename" onClick={moving(actions.rename)}>
-          {AGENT_CHAT_LIST_WORDS.rename}
-        </DropdownMenuItem>
-        <DropdownMenuItem data-testid="agent-chat-archive" onClick={actions.archive}>
-          {item.archived ? AGENT_CHAT_LIST_WORDS.unarchive : AGENT_CHAT_LIST_WORDS.archive}
-        </DropdownMenuItem>
-        <DropdownMenuItem data-testid="agent-chat-export-toggle" onClick={exporting ? actions.exportChat : moving(actions.exportChat)}>
-          {AGENT_CHAT_LIST_WORDS.export}
-        </DropdownMenuItem>
-        <DropdownMenuItem destructive data-testid="agent-chat-delete" onClick={actions.remove}>
-          {AGENT_CHAT_LIST_WORDS.delete}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <MoreMenu testId={AGENT_POLISH_TEST_IDS.chatMore} label={label} title={AGENT_CHAT_LIST_WORDS.more} takesFocus={keepsFocus}>
+      <DropdownMenuItem data-testid="agent-chat-rename" onClick={moving(actions.rename)}>
+        {AGENT_CHAT_LIST_WORDS.rename}
+      </DropdownMenuItem>
+      <DropdownMenuItem data-testid="agent-chat-archive" onClick={actions.archive}>
+        {item.archived ? AGENT_CHAT_LIST_WORDS.unarchive : AGENT_CHAT_LIST_WORDS.archive}
+      </DropdownMenuItem>
+      <DropdownMenuItem data-testid="agent-chat-export-toggle" onClick={exporting ? actions.exportChat : moving(actions.exportChat)}>
+        {AGENT_CHAT_LIST_WORDS.export}
+      </DropdownMenuItem>
+      <DropdownMenuItem destructive data-testid="agent-chat-delete" onClick={actions.remove}>
+        {AGENT_CHAT_LIST_WORDS.delete}
+      </DropdownMenuItem>
+    </MoreMenu>
   );
 }
 

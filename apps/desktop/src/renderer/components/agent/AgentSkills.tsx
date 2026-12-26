@@ -17,7 +17,7 @@ import { AGENT_POLISH_TEST_IDS, AGENT_SKILLS_WORDS } from '@app/specs/agent-pane
 import type { AgentSkillView } from '@app/specs/agent-session.spec';
 import { AGENT_TOOLS } from '@app/specs/agent-tools.spec';
 import { SKILL_INPUT_SLOTS, SKILL_LIMITS, SKILL_WARNINGS } from '@app/specs/skills.spec';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
+import { DropdownMenuItem } from '../ui/dropdown-menu';
 import { agentActions } from '../../agent-actions';
 import {
   draftFromDetail,
@@ -36,7 +36,7 @@ import {
   type SkillEditorDraft,
   type SkillListItem,
 } from '../../agent-view';
-import { MoreIcon } from './agent-icons';
+import { MoreMenu } from './AgentMenus';
 
 // The skills editor (`agent-data.feature.md`, Skills editor): every skill main lists, built-ins
 // marked read-only with "Duplicate to edit", the user's own labelled "Your skill" with Edit,
@@ -589,19 +589,14 @@ export function AgentSkills({ skills }: { readonly skills: readonly AgentSkillVi
         >
           New skill
         </button>
-        <DropdownMenu>
-          <DropdownMenuTrigger icon data-testid={AGENT_POLISH_TEST_IDS.skillsMore} aria-label={AGENT_SKILLS_WORDS.more} title={AGENT_SKILLS_WORDS.more}>
-            <MoreIcon className="agent-more-icon" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent compact side="bottom" align="end" aria-label={AGENT_SKILLS_WORDS.more}>
-            <DropdownMenuItem data-testid="agent-skills-import" disabled={busy} onClick={startImport}>
-              {SKILL_FILE_WORDS.import}
-            </DropdownMenuItem>
-            <DropdownMenuItem data-testid="agent-skills-export-all" disabled={busy || !hasOwn} onClick={() => exportSkills('all-mine')}>
-              {SKILL_FILE_WORDS.exportAll}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <MoreMenu testId={AGENT_POLISH_TEST_IDS.skillsMore} label={AGENT_SKILLS_WORDS.more}>
+          <DropdownMenuItem data-testid="agent-skills-import" disabled={busy} onClick={startImport}>
+            {SKILL_FILE_WORDS.import}
+          </DropdownMenuItem>
+          <DropdownMenuItem data-testid="agent-skills-export-all" disabled={busy || !hasOwn} onClick={() => exportSkills('all-mine')}>
+            {SKILL_FILE_WORDS.exportAll}
+          </DropdownMenuItem>
+        </MoreMenu>
       </div>
       <p className="agent-section-text agent-muted">A skill is a saved set of instructions and the tools it may use. Built-in skills are read-only: duplicate one to make it your own.</p>
       {message !== null ? (
