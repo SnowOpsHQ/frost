@@ -1050,8 +1050,8 @@ test('reuse-filtered-link-rows without exposing nonmatches', async () => {
   }
 });
 
-// specs/desktop-performance.feature.md (link-table-first-layout, shared-table-check, shared-check-zoom)
-test('link-table-first-layout and shared-table-check', async () => {
+// specs/desktop-performance.feature.md (link-table-first-layout, shared-table-check, shared-check-zoom, single-box-table-check)
+test('link-table-first-layout and shared-table-check with a single-box-table-check', async () => {
   await audit(`${site.origin}/mixed-links`);
   await showPanel('links');
   const row = page.getByTestId('seo-link-row').last();
@@ -1068,6 +1068,7 @@ test('link-table-first-layout and shared-table-check', async () => {
   });
   expect(await aligned()).toBe(true);
   const mark = row.getByTestId('seo-link-markup').locator('.status-mark[data-status="pass"]');
+  await expect(row.getByTestId('seo-link-markup')).toHaveAccessibleName('OK');
   await expect(mark).toHaveAttribute('aria-hidden', 'true');
   await expect(mark.locator('*')).toHaveCount(0);
   try {
@@ -1077,15 +1078,16 @@ test('link-table-first-layout and shared-table-check', async () => {
     await expect(row.getByRole('button')).toHaveAccessibleName('Other 99 /no/99');
     await page.emulateMedia({ forcedColors: 'active' });
     const check = await mark.evaluate(async (el) => {
-      const style = getComputedStyle(el, '::before');
+      const style = getComputedStyle(el);
       const src = /^url\("(.+)"\)$/.exec(style.maskImage)?.[1];
       if (!src) return null;
       const image = new Image();
       image.src = src;
       await image.decode();
-      return [new URL(src).protocol, getComputedStyle(el).forcedColorAdjust, style.width, style.height, style.backgroundColor, style.maskRepeat, style.maskSize, style.maskPosition];
+      const space = el.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+      return [new URL(src).protocol, style.forcedColorAdjust, style.width, style.height, style.backgroundColor, style.maskRepeat, style.maskSize, style.maskPosition, space, getComputedStyle(el, '::before').content];
     });
-    expect(check).toEqual(['app:', 'none', '10px', '10px', expect.stringMatching(/^rgb\(/), 'no-repeat', 'contain', '50% 50%']);
+    expect(check).toEqual(['app:', 'none', '10px', '10px', expect.stringMatching(/^rgb\(/), 'no-repeat', 'contain', '50% 50%', 8, 'none']);
     // The button's hit area extends over the status cells.
     await row.scrollIntoViewIfNeeded();
     const cell = (await row.getByTestId('seo-link-markup').boundingBox())!;

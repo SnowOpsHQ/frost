@@ -353,6 +353,12 @@ as a correctness test.
   Dragging still defers only long lists and keeps focused rows available.
 - **Scenario: shared-check-zoom** — The local table mark draws exactly one
   centered check in the available space at fractional scale factors.
+- **Scenario: single-box-table-check** (Electron `seo-panels.e2e.ts` and
+  `devtools.e2e.ts`) — In Links and Network draw the check on the decorative
+  mark itself. Give its 10 px glyph the same 8 px space in the line as the
+  other marks. Do not add a second box, move the adjacent text or crop the
+  stroke. Preserve the check and its colour under forced colours, the cell's
+  accessible name and the button's hit area.
 
 - **Scenario: link-progress-keeps-settled-rows** (renderer
   `table-performance.test.ts`) — Main sends a fresh snapshot as link

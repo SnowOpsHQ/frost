@@ -62,11 +62,13 @@
   background: transparent;
 }
 
-/* Links and Network reuse one local copy of PASS_CHECK across the table. */
-.status-mark[data-status='pass']:empty::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
+/* In tables the mark itself carries the shared check. Its stroke extends
+   1px on each side of the usual 8px space, including on the baseline. */
+.status-mark[data-status='pass']:empty {
+  width: 10px;
+  height: 10px;
+  margin: -1px calc(var(--space-2) - 1px) -1px -1px;
+  border-radius: 0;
   background-color: var(--ok);
   mask: url('./pass-check.svg?no-inline') center / contain no-repeat;
 }
