@@ -104,14 +104,27 @@ tbody + tbody > .links-site {
   contain-intrinsic-block-size: auto 60px;
 }
 
-/* Defer distant rows only while dragging. At rest Chromium must expose even
-   actions far outside the viewport in its accessibility tree. */
-.seo:has(> .seo-separator:active) .seo-body[data-long-list] :is(.links-row, .images-row):not(:focus-within) {
+/* Keep the layout of an already drawn result across filters. All matches,
+   including ones far outside the viewport, stay unlocked at rest. */
+.seo-body[data-long-list] .links-row:not(:focus-within) {
+  contain: content;
+}
+
+.links-table[inert],
+.links-table .links-row[inert] {
+  content-visibility: hidden;
+  height: 0;
+  margin: 0;
+  padding-block: 0;
+  border: 0;
+}
+
+/* Defer distant rows only while dragging a long set of matches. */
+.seo:has(> .seo-separator:active) .seo-body[data-long-list] :is(.links-table[data-long] .links-row:not([inert]), .images-row):not(:focus-within) {
   content-visibility: auto;
 }
 
-.links-row + .links-row,
-.links-detail + .links-row {
+.links-row:nth-child(n + 2 of .links-row:not([inert])) {
   border-top: 1px solid var(--divider);
 }
 
@@ -280,7 +293,8 @@ tbody + tbody > .links-site {
   border-top: 1px solid var(--divider);
 }
 
-.links-note + .links-foot {
+.links-note + .links-foot,
+.links-note + .links-table[inert] + .links-foot {
   margin-top: var(--space-4);
 }
 

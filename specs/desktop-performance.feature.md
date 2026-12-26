@@ -167,6 +167,27 @@ as a correctness test.
   list. Chromium must still expose all 3,000 named data cells, including
   the markup and destination of each link. Long labels still wrap.
 
+- **Scenario: reuse-filtered-link-rows** (Electron `seo-panels.e2e.ts`) —
+  After opening all 1,000 links, narrow the list to one, then to no
+  matches. Clearing the filter reuses the same buttons and status cells.
+  Keep this work local to the current list. Exclude nonmatches from
+  keyboard navigation, the accessibility tree and the height of the results,
+  including while resizing. Keep only matching site headings and counts.
+  The search field keeps focus and the links become available by name
+  again as soon as the results return. A changed audit must not show old
+  text, status, actions or expansion for a different link.
+- **Scenario: filtered-link-sites** — In a long list with interleaved sites,
+  order groups by their first remaining match. Keep only matching counts
+  and results in the table, tab order and CSV. Make retained nonmatches
+  inert, even for programmatic focus. Opening a result, filtering it out
+  and clearing the filter leaves its detail closed. With a filter already
+  saved when the panel reopens, create just the matching rows.
+- **Scenario: link-status-keeps-markup** — As the first check state arrives
+  and pending links settle, update their destination cells without
+  recomputing anchor text, paths or markup. A fresh audit replaces all
+  changed text and status. Merely expanding a link still leaves every
+  other description alone.
+
 - **Scenario: link-progress-keeps-settled-rows** (renderer
   `table-performance.test.ts`) — Main sends a fresh snapshot as link
   checks settle. A later answer for a different destination must not

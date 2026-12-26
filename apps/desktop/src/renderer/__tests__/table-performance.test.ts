@@ -40,6 +40,47 @@ test('independent-table-rows', async () => {
 });
 
 // specs/desktop-performance.feature.md
+test('link-status-keeps-markup', async () => {
+  const base = cleanSnapshot();
+  const url = 'https://example.com/first';
+  const auditWith = (text: string) => runAudit({ ...base, links: [{ ...base.links[0]!, href: url, text }] });
+  const audit = auditWith('Guide');
+  const read = vi.fn(() => 'Guide');
+  Object.defineProperty(audit.page.linkList[0]!, 'text', { get: read });
+  const element = document.createElement('div');
+  const root = createRoot(element);
+  const render = (next = audit) => act(() => root.render(createElement(Links, { audit: next, audited: true, tab })));
+  const status = () => element.querySelector('[data-testid="seo-link-status"]')!.textContent;
+  try {
+    checks.state = null;
+    await render();
+    expect(status()).toBe('Loading…');
+    expect(read).toHaveBeenCalled();
+    read.mockClear();
+    checks.state = { tabId: 1, links: IDLE_LINK_RUN };
+    await render();
+    expect(status()).toBe('Not checked');
+    checks.state = { tabId: 1, links: { ...IDLE_LINK_RUN, status: 'running', total: 1 } };
+    await render();
+    expect(status()).toBe('Checking…');
+    const ok: LinkCheckResult = { url, kind: 'ok', status: 200, finalUrl: null, method: 'HEAD', reason: null, redirects: 0, cached: false };
+    checks.state = { tabId: 1, links: { ...IDLE_LINK_RUN, status: 'done', total: 1, settled: 1, results: [ok] } };
+    await render();
+    expect(status()).toBe('200');
+    expect(read).not.toHaveBeenCalled();
+    await act(() => element.querySelector<HTMLButtonElement>('.links-open')!.click());
+    checks.state = null;
+    await render(auditWith('Changed'));
+    expect(element.querySelector('.links-text')!.textContent).toBe('Changed');
+    expect(element.querySelector('.links-detail')).toBeNull();
+    expect(status()).toBe('Loading…');
+  } finally {
+    checks.state = null;
+    await act(() => root.unmount());
+  }
+});
+
+// specs/desktop-performance.feature.md
 test('link-progress-keeps-settled-rows', async () => {
   const base = cleanSnapshot();
   const first = 'https://example.com/first';

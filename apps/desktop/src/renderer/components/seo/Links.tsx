@@ -35,6 +35,8 @@ const REL_LABELS: Readonly<Record<LinkRelFilter, string>> = { all: 'Any rel', no
 
 type SetExpanded = (expanded: boolean) => void;
 
+const Destination = memo(LinkDestinationCell);
+
 const LinkRow = memo(function LinkRow({
   link,
   audit,
@@ -47,7 +49,9 @@ const LinkRow = memo(function LinkRow({
   run,
   id,
   onOpened,
+  excluded,
 }: {
+  readonly excluded: boolean;
   /** What it is known by (`rowIds`): the same link's in a later audit. */
   readonly id: string;
   readonly onOpened: (row: SetExpanded) => void;
@@ -67,15 +71,18 @@ const LinkRow = memo(function LinkRow({
   useLayoutEffect(() => {
     if (wasOpen.current) onOpened(setOpen);
   }, [onOpened, setOpen]);
-  const flags = relFlags(link);
-  const labels = LINK_REL_FLAGS.filter((flag) => flags[flag]);
-  const markup = linkMarkup(link);
-  const path = linkPath(link.href);
-  const target = link.target ? `target ${link.target}` : null;
   const cut = link.hrefTruncated === true;
-  return (
-    <>
-      <tr className="links-row" data-testid="seo-link-row" data-kind={link.kind} data-rel={labels.join(' ')} data-open={open} data-status={kind ?? ''}>
+  const labels = useMemo(() => {
+    const flags = relFlags(link);
+    return LINK_REL_FLAGS.filter((flag) => flags[flag]);
+  }, [link]);
+  // A watch update changes the destination, not the audited markup.
+  const description = useMemo(() => {
+    const markup = linkMarkup(link);
+    const path = linkPath(link.href);
+    const target = link.target ? `target ${link.target}` : null;
+    return (
+      <>
         <td>
           <button type="button" className="links-open" aria-expanded={open} onClick={() => onToggle(open ? null : setOpen)}>
             {link.text === '' ? <span className="seo-missing links-text">{link.textTruncated ? 'No anchor text read' : 'No anchor text'}</span> : <PageText value={link.text} className="links-text" testId="seo-link-text" />}
@@ -96,7 +103,22 @@ const LinkRow = memo(function LinkRow({
           <StatusMark status={markup.status} />
           {markup.text}
         </td>
-        <LinkDestinationCell kind={kind} text={statusText} run={run} cut={cut} />
+      </>
+    );
+  }, [link, open, onToggle, setOpen, labels]);
+  return (
+    <>
+      <tr
+        className="links-row"
+        inert={excluded}
+        data-testid={excluded ? undefined : 'seo-link-row'}
+        data-kind={link.kind}
+        data-rel={labels.join(' ')}
+        data-open={open}
+        data-status={kind ?? ''}
+      >
+        {description}
+        <Destination kind={kind} text={statusText} run={run} cut={cut} />
       </tr>
       {open ? (
         <tr className="links-detail" data-testid="seo-link-detail">
@@ -149,6 +171,92 @@ const LinkRow = memo(function LinkRow({
   );
 });
 
+// Filters that still match the same set of links leave the table alone.
+const LinkTable = memo(function LinkTable({
+  audit, tabId, shown, brokenOnly, flash, opened, setOpenRow, resultOf, run,
+}: {
+  readonly audit: SeoAudit;
+  readonly tabId: number;
+  readonly shown: readonly PageLink[];
+  readonly brokenOnly: boolean;
+  readonly flash: (message: string) => void;
+  readonly opened: (row: SetExpanded) => void;
+  readonly setOpenRow: (row: SetExpanded | null) => void;
+  readonly resultOf: ReturnType<typeof linkResultIndex>;
+  readonly run: CheckRunStatus | null;
+}) {
+  const list = audit.page.linkList;
+  // Keep only a long table that has already been drawn in full. An audit
+  // arriving with a saved filter should pay for just the matching rows.
+  const mounted = useRef<readonly PageLink[] | null>(null);
+  const retained = !brokenOnly && mounted.current === list ? list : shown;
+  useLayoutEffect(() => {
+    mounted.current = retained === list && list.length >= 100 ? list : null;
+  }, [list, retained]);
+  const sites = useMemo(() => linkGroups(retained), [retained]);
+  const subset = useMemo(() => {
+    if (shown === retained) return null;
+    const visible = linkGroups(shown);
+    const titles = new Map(visible.map((group) => [group.key, group.title]));
+    const order = new Map(visible.map((group, i) => [group.key, i]));
+    const rank = (key: string) => order.get(key) ?? sites.length;
+    return { rows: new Set(shown), titles, groups: [...sites].sort((a, b) => rank(a.key) - rank(b.key)) };
+  }, [sites, shown, retained]);
+  // A row is its link, known by all its markup says (several share an address): an open one stays that link's while a running check, or a later audit, moves it.
+  const ids = useMemo(() => {
+    const known = rowIds(list.map((link) => [JSON.stringify([link.href, link.text, link.rel, link.target, link.hrefTruncated, link.relTruncated, link.textTruncated])]));
+    return new Map(list.map((link, index) => [link, known[index]!]));
+  }, [list]);
+  if (retained.length === 0) return null;
+  return (
+    <table className="links-table" data-testid="seo-links-table" aria-label="Links" inert={shown.length === 0} data-long={shown.length >= 100 || undefined}>
+      <thead>
+        <tr>
+          <th scope="col">Link</th>
+          <th scope="col">Markup</th>
+          <th scope="col">Destination</th>
+        </tr>
+      </thead>
+      {(subset?.groups ?? sites).map((group) => {
+        const title = subset ? subset.titles.get(group.key) : group.title;
+        return (
+          <tbody key={group.key}>
+            {title !== undefined && (
+              <tr className="links-site">
+                <th scope="rowgroup" colSpan={3} data-testid="seo-link-site">
+                  <PageText value={title} />
+                </th>
+              </tr>
+            )}
+            {group.links.map((link) => {
+              // Each watch answer is a fresh snapshot. Only pass the values this row displays.
+              const result = resultOf(link);
+              const id = ids.get(link)!;
+              return (
+                <LinkRow
+                  key={id}
+                  excluded={subset !== null && !subset.rows.has(link)}
+                  id={id}
+                  onOpened={opened}
+                  link={link}
+                  audit={audit}
+                  onToggle={setOpenRow}
+                  tabId={tabId}
+                  flash={flash}
+                  kind={result?.kind}
+                  statusText={result && linkStatusText(result)}
+                  finalUrl={result?.finalUrl ?? null}
+                  run={result ? null : run}
+                />
+              );
+            })}
+          </tbody>
+        );
+      })}
+    </table>
+  );
+});
+
 /** `audited`: `audit` is of the document `tab` shows (`readsShownDocument`). */
 export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; readonly audited: boolean; readonly tab: TabState }) {
   const [type, setType] = useKept<LinkTypeFilter>('links-type', 'all');
@@ -197,12 +305,6 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
   // Which links are broken is not known until main has answered.
   const waiting = brokenOnly && linkRun === null;
   const shown = useMemo(() => (brokenOnly ? rows.filter((link) => resultOf(link)?.kind === 'broken') : rows), [brokenOnly, rows, resultOf]);
-  const groups = useMemo(() => linkGroups(shown), [shown]);
-  // A row is its link, known by all its markup says (several share an address): an open one stays that link's while a running check, or a later audit, moves it.
-  const ids = useMemo(() => {
-    const known = rowIds(list.map((link) => [JSON.stringify([link.href, link.text, link.rel, link.target, link.hrefTruncated, link.relTruncated, link.textTruncated])]));
-    return new Map(list.map((link, index) => [link, known[index]!]));
-  }, [list]);
   const all = shown.length === list.length;
   const total = Math.max(page.links.total, list.length);
   const matches = waiting ? LOADING_LINK_CHECK : all ? `${formatCount(shown.length)} ${shown.length === 1 ? 'link' : 'links'}${reading.read === 'full' ? '' : ' read'}` : `${formatCount(shown.length)} of ${formatCount(list.length)} links match`;
@@ -304,50 +406,23 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
             )}
           </div>
         ) : null}
-        {waiting ? null : shown.length === 0 ? (
+        {!waiting && shown.length === 0 ? (
           <p className="links-note">
             {list.length > 0 ? (brokenOnly && linkRun ? `${noBrokenShown(linkRun)}.` : 'No links match these filters.') : total > 0 ? `Links not read. The page has ${formatCount(total)}.` : reading.read === 'full' ? 'This page has no links.' : 'No links in the part read.'}
           </p>
-        ) : (
-          <table className="links-table" data-testid="seo-links-table" aria-label="Links">
-            <thead>
-              <tr>
-                <th scope="col">Link</th>
-                <th scope="col">Markup</th>
-                <th scope="col">Destination</th>
-              </tr>
-            </thead>
-            {groups.map((group) => (
-              <tbody key={group.key}>
-                <tr className="links-site">
-                  <th scope="rowgroup" colSpan={3} data-testid="seo-link-site">
-                    <PageText value={group.title} />
-                  </th>
-                </tr>
-                {group.links.map((link) => {
-                  // Each watch answer is a fresh snapshot. Only pass the values this row displays.
-                  const result = resultOf(link);
-                  const id = ids.get(link)!;
-                  return (
-                    <LinkRow
-                      key={id}
-                      id={id}
-                      onOpened={opened}
-                      link={link}
-                      audit={audit}
-                      onToggle={setOpenRow}
-                      tabId={tab.id}
-                      flash={flash}
-                      kind={result?.kind}
-                      statusText={result && linkStatusText(result)}
-                      finalUrl={result?.finalUrl ?? null}
-                      run={result ? null : linkRun?.status ?? null}
-                    />
-                  );
-                })}
-              </tbody>
-            ))}
-          </table>
+        ) : null}
+        {!waiting && list.length > 0 && (
+          <LinkTable
+            audit={audit}
+            tabId={tab.id}
+            shown={shown}
+            brokenOnly={brokenOnly}
+            flash={flash}
+            opened={opened}
+            setOpenRow={setOpenRow}
+            resultOf={resultOf}
+            run={linkRun?.status ?? null}
+          />
         )}
         <div className="links-foot">
           <KeptDetails id="links-highlight" className="sheet-details">

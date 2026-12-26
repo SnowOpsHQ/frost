@@ -117,6 +117,12 @@ async function startPanelServer() {
     if (size) response.writeHead(200, { 'Content-Type': 'image/png' }).end(png(size[0], size[1]));
     else if (pathname === '/links') html(LINKS_PAGE(origin, other));
     else if (pathname === '/many-links') html(MANY_LINKS_PAGE);
+    else if (pathname === '/mixed-links') html(`<!doctype html><title>Mixed sites</title><h1>Mixed sites</h1>
+      <a href="/start">Start</a>
+      <a href="https://example.org/post">First match</a>
+      <a href="/next">Second match</a>
+      <a href="https://example.org/final">Last match</a>
+      ${Array.from({ length: 100 }, (_, i) => `<a href="https://example.net/no/${i}">Other ${i}</a>`).join(' ')}`);
     else if (pathname === '/many-images') html(`<!doctype html><title>Gallery</title><h1>Gallery</h1>${Array.from({ length: 100 }, (_, i) =>
       `<img src="/img/fallback.png?id=${i}" width="40" height="20" alt="View ${i}">`).join('')}`);
     else if (pathname === '/images') html(IMAGES_PAGE);
@@ -912,6 +918,99 @@ test('links-skip-to-tools, long-panels-keep-their-edges and restore-link-labels'
     await separator.press('ArrowLeft');
   }
   expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+// specs/desktop-performance.feature.md (reuse-filtered-link-rows)
+test('reuse-filtered-link-rows without exposing nonmatches', async () => {
+  await audit(`${site.origin}/many-links`);
+  await showPanel('links');
+  const search = page.getByTestId('seo-links-search');
+  const rows = page.getByTestId('seo-link-row');
+  const table = page.getByRole('table', { name: 'Links', exact: true });
+  const reset = page.getByRole('button', { name: 'Clear filters' });
+  await expect(rows).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+  const original = await table.evaluateHandle((el) => [...el.querySelectorAll('tbody button, tbody td')]);
+  try {
+    await search.fill('/m/999');
+    await expect(rows).toHaveCount(1);
+    await expect(page.getByTestId('seo-link-site')).toHaveText(`${new URL(site.origin).host} · 1 internal link`);
+    await expect(search).toBeFocused();
+    const check = async () => {
+      const names = await accessibleTree(page, '.links-table');
+      expect(names('button')).toEqual(['m999 /m/999']);
+      expect(names('cell')).toEqual(['m999 /m/999', 'OK', 'Not checked']);
+      expect(await table.evaluate((el) => el.scrollHeight)).toBeLessThan(250);
+    };
+    await check();
+    const separator = page.getByTestId('seo-resize');
+    await separator.hover();
+    await page.mouse.down();
+    try {
+      await check();
+    } finally {
+      await page.mouse.up();
+    }
+    await reset.press('Tab');
+    const only = rows.getByRole('button');
+    await expect(only).toBeFocused();
+    await only.press('Tab');
+    await expect(page.locator('.links-foot summary')).toBeFocused();
+    await search.fill('no such link');
+    await expect(rows).toHaveCount(0);
+    await expect(table).toBeHidden();
+    const empty = await accessibleTree(page, '.seo-links');
+    expect(empty('cell')).toHaveLength(0);
+    await reset.press('Tab');
+    await expect(page.locator('.links-foot summary')).toBeFocused();
+    await reset.click();
+    await expect(search).toBeFocused();
+    await expect(rows).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+    const named = await accessibleTree(page, '.links-table');
+    expect(named('button')).toEqual(Array.from({ length: SNAPSHOT_LIMITS.maxLinks }, (_, i) => `m${i} /m/${i}`));
+    expect(named('cell')).toEqual(named('button').flatMap((name) => [name, 'OK', 'Not checked']));
+    expect(await table.evaluate((el, previous) => {
+      const current = el.querySelectorAll('tbody button, tbody td');
+      return previous.length === current.length && previous.every((item, i) => item === current[i]);
+    }, original)).toBe(true);
+  } finally {
+    await original.dispose();
+  }
+});
+
+// specs/desktop-performance.feature.md (filtered-link-sites)
+test('filtered-link-sites', async () => {
+  await audit(`${site.origin}/mixed-links`);
+  await showPanel('links');
+  const rows = page.getByTestId('seo-link-row');
+  await expect(rows).toHaveCount(104);
+  const first = await rows.first().getByRole('button').elementHandle();
+  await rows.first().getByRole('button').click();
+  await expect(page.getByTestId('seo-link-detail')).toBeVisible();
+  const search = page.getByTestId('seo-links-search');
+  await search.fill('match');
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByTestId('seo-link-detail')).toHaveCount(0);
+  await expect(page.getByTestId('seo-link-site')).toHaveText(['example.org · 2 external links', `${new URL(site.origin).host} · 1 internal link`]);
+  const names = await accessibleTree(page, '.links-table');
+  expect(names('button')).toEqual(['First match /post', 'Last match /final', 'Second match /next']);
+  expect(await first.evaluate((button) => {
+    button.focus();
+    return button.isConnected && !!button.closest('[inert]');
+  })).toBe(true);
+  await first.dispose();
+  await expect(search).toBeFocused();
+  await page.getByTestId('seo-links-copy-csv').click();
+  await expect(page.getByTestId('seo-links-flash')).toHaveText('Copied 3 links as CSV');
+  const csv = await app.evaluate(({ clipboard }) => clipboard.readText());
+  expect(csv.trim().split('\r\n').slice(1).map((line) => line.split(',')[0])).toEqual(['https://example.org/post', `${site.origin}/next`, 'https://example.org/final']);
+  await showPanel('overview');
+  await showPanel('links');
+  await expect(search).toHaveValue('match');
+  await expect(page.locator('.links-row')).toHaveCount(3);
+  await search.fill('');
+  await expect(rows).toHaveCount(104);
+  await expect(page.getByTestId('seo-link-detail')).toHaveCount(0);
+  await expect(rows.first().getByRole('button')).toHaveAccessibleName('Start /start');
 });
 
 async function resizeAtMiddle(rows: Locator): Promise<void> {
