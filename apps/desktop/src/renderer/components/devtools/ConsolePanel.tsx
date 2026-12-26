@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { ConsoleEntry, ConsoleLevel } from '@app/specs/devtools.spec';
-import { CONSOLE_LEVELS_WORST_FIRST, logGroups, shortName, worstFirst } from '../../devtools-view';
+import { rowGroups } from '../../hooks/useDrawnRows';
+import { CONSOLE_LEVELS_WORST_FIRST, shortName, worstFirst } from '../../devtools-view';
 import { useDevtoolsData } from '../../hooks/useDevtools';
 import { formatCount } from '../../seo-view';
 import { Chip, ChipGroup } from '../Chips';
@@ -22,7 +23,7 @@ export function ConsolePanel({ tab, version }: DevtoolsPanelProps) {
   const sorted = useMemo(() => worstFirst(entries), [entries]);
   const ofLevel = (l: ConsoleLevel | 'all') => (l === 'all' ? sorted : sorted.filter((e) => e.level === l));
   const shown = ofLevel(level);
-  const groups = logGroups(shown);
+  const groups = rowGroups(shown);
   return (
     <div className="devtools-console" data-testid="devtools-console">
       <div className="devtools-toolbar">

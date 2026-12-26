@@ -285,6 +285,11 @@ as a correctness test.
   read unrelated destination results. Store a single link identity for
   this document and keep the other buttons in place.
   Do not rescan hidden siblings to locate the first result.
+- **Scenario: refine-link-filter** — While narrowing or widening a search
+  within the same site, leave groups of results that stay excluded alone.
+  Do not reformat their unchanged destination checks on each keystroke.
+  Restoring a row shows the latest check, including changes received
+  while the row was filtered out. Preserve the row's button.
 - **Scenario: shared-check-zoom** — The local table mark draws exactly one
   centered check in the available space at fractional scale factors.
 

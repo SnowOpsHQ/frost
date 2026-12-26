@@ -14,8 +14,8 @@ import {
   type NetworkLogAnswer,
   type NetworkTypeFilter,
 } from '@app/specs/devtools.spec';
-import { filterNetwork, formatBytes, formatDuration, hostOf, isFailed, logGroups, mergeRows, networkTypes, NO_NETWORK_FILTER, requestMark, requestName, ROBOTS_VERDICT_LABELS, statusLabel, waterfall, WATERFALL_WIDTH, type NetworkFilter } from '../../devtools-view';
-import { useDrawnRows } from '../../hooks/useDrawnRows';
+import { filterNetwork, formatBytes, formatDuration, hostOf, isFailed, mergeRows, networkTypes, NO_NETWORK_FILTER, requestMark, requestName, ROBOTS_VERDICT_LABELS, statusLabel, waterfall, WATERFALL_WIDTH, type NetworkFilter } from '../../devtools-view';
+import { rowGroups, useDrawnRows } from '../../hooks/useDrawnRows';
 import { useDocumentMessage, useOneLoad } from '../../hooks/useDevtools';
 import { CloseIcon } from '../../icons';
 import { formatCount } from '../../seo-view';
@@ -277,7 +277,7 @@ const NetworkTable = memo(function NetworkTable({ entries, shown, pageHost, sele
   readonly onSelect: (key: number) => void;
 }) {
   const retained = useDrawnRows(entries, shown);
-  const groups = useMemo(() => logGroups(retained), [retained]);
+  const groups = useMemo(() => rowGroups(retained), [retained]);
   const full = useMemo(() => waterfall(retained), [retained]);
   const bars = useMemo(() => shown === retained ? full : waterfall(shown), [shown, retained, full]);
   if (!retained.length) return null;

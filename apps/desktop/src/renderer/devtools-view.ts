@@ -121,14 +121,6 @@ export function mergeRows(rows: readonly NetworkEntry[], answer: Extract<Network
   return [...byKey.values()].sort((a, b) => a.key - b.key);
 }
 
-/** A full row group is a layout boundary in long Network and Console logs.
- * Keep every row available to keyboard navigation and the accessibility tree. */
-export function logGroups<T>(rows: readonly T[]): T[][] {
-  const groups: T[][] = [];
-  for (let i = 0; i < rows.length; i += 32) groups.push(rows.slice(i, i + 32));
-  return groups;
-}
-
 // ---- Network -----------------------------------------------------------------------------------
 
 export interface NetworkFilter {

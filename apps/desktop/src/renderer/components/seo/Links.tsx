@@ -1,4 +1,4 @@
-import { memo, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
+import { memo, useCallback, useContext, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { auditCoverage, filterLinks, linkCounts, relFlags, type LinkFilter, type PageLink, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
@@ -18,7 +18,7 @@ import type { CheckRunStatus, LinkStatusKind } from '@app/specs/seo-checks.spec'
 import { CHECKS_RULE_SPECS } from '@app/specs/seo-checks.spec';
 import { checksFor, earlierFindings, linkResultIndex, linkStatusText, LOADING_LINK_CHECK, noBrokenShown } from '../../checks-view';
 import { useChecks } from '../../hooks/useChecks';
-import { useDrawnRows } from '../../hooks/useDrawnRows';
+import { rowGroups, useDrawnRows } from '../../hooks/useDrawnRows';
 import { useFocusFallback, useSaid } from '../../hooks/usePanelParts';
 import { LinkChecks, LinkDestinationCell } from './LinkChecks';
 import '../../seo-page.css';
@@ -194,6 +194,19 @@ const LinkRow = memo(function LinkRow({
   );
 });
 
+const NO_MATCHES: ReadonlySet<PageLink> = new Set();
+
+// These groups have no DOM of their own. A second keystroke can skip
+// an entire run of hidden rows in the middle of a site's results.
+const LinkRows = memo(function LinkRows({ links, matches, first, render }: {
+  readonly links: readonly PageLink[];
+  readonly matches: ReadonlySet<PageLink> | null;
+  readonly first: PageLink | undefined;
+  readonly render: (link: PageLink, excluded: boolean, first: boolean) => ReactNode;
+}) {
+  return links.map((link) => render(link, matches !== null && !matches.has(link), link === first));
+});
+
 // Filters that still match the same set of links leave the table alone.
 const LinkTable = memo(function LinkTable({
   audit, tabId, shown, brokenOnly, flash, details, resultOf, run,
@@ -209,7 +222,12 @@ const LinkTable = memo(function LinkTable({
 }) {
   const list = audit.page.linkList;
   const retained = useDrawnRows(list, shown, !brokenOnly);
-  const sites = useMemo(() => linkGroups(retained), [retained]);
+  const sites = useMemo(() => linkGroups(retained).map((group) => ({
+    ...group,
+    // Only partition a complete list. A live broken-only view can insert
+    // a result anywhere, so its buttons must stay under one parent.
+    parts: retained === list && !brokenOnly && group.links.length >= 100 ? rowGroups(group.links) : [group.links],
+  })), [retained, list, brokenOnly]);
   const subset = useMemo(() => {
     if (shown === retained) return null;
     const visible = linkGroups(shown);
@@ -222,6 +240,28 @@ const LinkTable = memo(function LinkTable({
     const known = rowIds(list.map((link) => [JSON.stringify([link.href, link.text, link.rel, link.target, link.hrefTruncated, link.relTruncated, link.textTruncated])]));
     return new Map(list.map((link, index) => [link, known[index]!]));
   }, [list]);
+  const renderRow = useCallback((link: PageLink, excluded: boolean, first: boolean) => {
+    // Each watch answer is a fresh snapshot. Only pass the values this row displays.
+    const result = resultOf(link);
+    const id = ids.get(link)!;
+    return (
+      <LinkRow
+        key={id}
+        excluded={excluded}
+        first={first}
+        id={id}
+        details={details}
+        link={link}
+        audit={audit}
+        tabId={tabId}
+        flash={flash}
+        kind={result?.kind}
+        statusText={result && linkStatusText(result)}
+        finalUrl={result?.finalUrl ?? null}
+        run={result ? null : run}
+      />
+    );
+  }, [audit, details, flash, ids, resultOf, run, tabId]);
   if (retained.length === 0) return null;
   return (
     <table className="links-table" data-testid="seo-links-table" aria-label="Links" inert={shown.length === 0} data-long={shown.length >= 100 || undefined}>
@@ -243,28 +283,10 @@ const LinkTable = memo(function LinkTable({
                 </th>
               </tr>
             )}
-            {group.links.map((link) => {
-              // Each watch answer is a fresh snapshot. Only pass the values this row displays.
-              const result = resultOf(link);
-              const id = ids.get(link)!;
-              const excluded = subset !== null && !subset.rows.has(link);
-              return (
-                <LinkRow
-                  key={id}
-                  excluded={excluded}
-                  first={link === visible?.links[0]}
-                  id={id}
-                  details={details}
-                  link={link}
-                  audit={audit}
-                  tabId={tabId}
-                  flash={flash}
-                  kind={result?.kind}
-                  statusText={result && linkStatusText(result)}
-                  finalUrl={result?.finalUrl ?? null}
-                  run={result ? null : run}
-                />
-              );
+            {group.parts.map((links, index) => {
+              const first = visible?.links[0];
+              const matches = subset === null ? null : links.some((link) => subset.rows.has(link)) ? subset.rows : NO_MATCHES;
+              return <LinkRows key={index} links={links} matches={matches} first={first && links.includes(first) ? first : undefined} render={renderRow} />;
             })}
           </tbody>
         );

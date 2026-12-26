@@ -18,6 +18,54 @@ vi.mock('../hooks/useChecks', () => ({ useChecks: () => checks.state, checksActi
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const tab = { id: 1, highlight: 'off' } as TabState;
 
+function filterTable(element: HTMLElement, value: string) {
+  return act(() => {
+    const input = element.querySelector('input')!;
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+// specs/desktop-performance.feature.md — refine-link-filter
+test('refine-link-filter skips excluded destinations and restores their latest check', async () => {
+  const base = cleanSnapshot();
+  const links = Array.from({ length: 300 }, (_, i) => ({ ...base.links[0]!, href: `https://example.org/${i}`, text: `Link ${i}` }));
+  const audit = runAudit({ ...base, links });
+  const status = vi.fn(() => 200);
+  const result: LinkCheckResult = {
+    url: linkTargetKey(links[260]!.href)!, kind: 'ok', get status() { return status(); },
+    finalUrl: null, method: 'HEAD', reason: null, redirects: 0, cached: false,
+  };
+  const element = document.createElement('div');
+  const root = createRoot(element);
+  const render = (current: LinkCheckResult) => {
+    checks.state = { tabId: tab.id, links: { ...IDLE_LINK_RUN, status: 'done', total: 1, settled: 1, results: [current] } };
+    return act(() => root.render(createElement(Links, { audit, audited: true, tab })));
+  };
+  try {
+    await render(result);
+    const rows = () => element.querySelectorAll('[data-testid="seo-link-row"]');
+    const button = rows()[260]!.querySelector('button');
+    expect(rows()[260]!.textContent).toContain('200');
+    await filterTable(element, 'Link 1');
+    expect(rows()).toHaveLength(111);
+    status.mockClear();
+    await filterTable(element, 'Link 19');
+    expect(rows()).toHaveLength(11);
+    await filterTable(element, 'Link 1');
+    expect(rows()).toHaveLength(111);
+    expect(status).not.toHaveBeenCalled();
+    await render({ ...result, kind: 'broken', status: 404 });
+    await filterTable(element, '');
+    expect(rows()).toHaveLength(300);
+    expect(rows()[260]!.querySelector('button')).toBe(button);
+    expect(rows()[260]!.textContent).toContain('404');
+  } finally {
+    checks.state = null;
+    act(() => root.unmount());
+  }
+});
+
 test('independent-table-rows', async () => {
   const audit = runAudit(cleanSnapshot());
   const rootElement = document.createElement('div');
@@ -85,11 +133,7 @@ test('one-visible-link-detail after restoring another set of sheet choices', asy
   const b = saved();
   const render = (value: Kept) => act(() => root.render(createElement(SheetKept.Provider, { value }, createElement(Links, { audit, audited: true, tab }))));
   const buttons = () => element.querySelectorAll<HTMLButtonElement>('.links-open');
-  const filter = (value: string) => act(() => {
-    const input = element.querySelector('input')!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
+  const filter = (value: string) => filterTable(element, value);
   try {
     await render(a);
     await act(() => buttons()[0]!.click());
