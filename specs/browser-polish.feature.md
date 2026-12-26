@@ -149,7 +149,8 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   audited shows nothing there. In a list too narrow for the change count, the audit and the time beside a
   readable title (440px of the list's own width: beside the details it is narrow in a wide sheet too), the
   first two go on a line under the address. (`history-hides-nothing-when-narrow`, e2e
-  `history-row-keeps-its-title`)
+  `history-row-keeps-its-title`, measured at each History Sheet width after the SEO Sheet has
+  finished collapsing and given up its space)
 - The details (`history-details`) show the full address, the last visit (day and time), the projects that
   hold the page (`projects.forPage`, asked for the chosen visit; "Not in a project"; a failed read says so,
   and so does a list that is cut: `PROJECTS_UNREAD_TEXT.cut`, for the project filter too, `history-says-when-projects-are-cut`),

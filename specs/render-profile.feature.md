@@ -489,7 +489,10 @@ Registered with `registerPaletteActions` (`command-palette.spec.ts`) in the Page
 
 ## End to end (`apps/desktop/e2e/render-profile.e2e.ts`)
 - `mobile-preset-viewport-and-ua`: phone + mobile user agent → the page sees `innerWidth` 412 and the
-  mobile user agent, and the server gets it.
+  mobile user agent, and the server gets it. Restoring the browser user agent keeps the phone
+  viewport and restores that agent for both the document request and the page. For reload and
+  profile checks count document requests only. A delayed SEO fetch of the same path may arrive
+  after the next document and still carry the previous profile.
 - `javascript-off-marker-absent`: JavaScript off → after reload a script-written marker is absent
   (and present again after Reset and reload).
 - `slow-network-is-slower`: slow 3G → a load is measurably slower than unthrottled.
