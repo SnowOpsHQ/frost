@@ -5,8 +5,10 @@ import {
   NETWORK_EXPORT_FORMATS,
   NETWORK_EXPORT_LABELS,
   NETWORK_LIMITS,
+  NETWORK_RESOURCE_TYPES,
   NETWORK_SEARCH_MAX_CHARS,
   NETWORK_TYPE_LABELS,
+  ROBOTS_VERDICTS,
   type NetworkEntry,
   type NetworkExportResult,
   type NetworkHeader,
@@ -184,11 +186,11 @@ const typeLabel = (type: NetworkTypeFilter, all: string) => (type === 'all' ? al
 
 // A log repeats these small, fixed vocabularies in every group. Only the
 // label definitions live outside the log, never an address or request.
-const TYPE_CELLS = Object.fromEntries(Object.entries(NETWORK_TYPE_LABELS).map(([type, label]) =>
-  [type, <td data-testid="devtools-network-type-cell">{label}</td>],
+const TYPE_CELLS = new Map(NETWORK_RESOURCE_TYPES.map((type) =>
+  [type, <td data-testid="devtools-network-type-cell">{NETWORK_TYPE_LABELS[type]}</td>],
 ));
-const ROBOTS_CELLS = Object.fromEntries(Object.entries(ROBOTS_VERDICT_LABELS).map(([verdict, label]) =>
-  [verdict, <td className={`devtools-robots-${verdict}`}>{label}</td>],
+const ROBOTS_CELLS = new Map(ROBOTS_VERDICTS.map((verdict) =>
+  [verdict, <td className={`devtools-robots-${verdict}`}>{ROBOTS_VERDICT_LABELS[verdict]}</td>],
 ));
 
 // Filtering and new requests can change the waterfall without changing the request.
@@ -228,10 +230,10 @@ const RequestCells = memo(function RequestCells({ entry, pageHost, selected }: {
           button
         )}
       </td>
-      {TYPE_CELLS[entry.type]}
+      {TYPE_CELLS.get(entry.type)}
       <td>{formatBytes(entry.size)}</td>
       <td>{formatDuration(entry.durationMs)}</td>
-      {ROBOTS_CELLS[entry.robots]}
+      {ROBOTS_CELLS.get(entry.robots)}
     </>
   );
 });
@@ -285,6 +287,27 @@ const NetworkRow = memo(function NetworkRow({
   );
 });
 
+// While a filter is active only groups with a match need the new scale.
+// Unmatched requests keep their original coordinates for the next reset.
+const NetworkRows = memo(function NetworkRows({ entries, pageHost, selected, onSelect, full, bars }: {
+  readonly entries: readonly NetworkEntry[];
+  readonly pageHost: string;
+  readonly selected: number | null;
+  readonly onSelect: (key: number) => void;
+  readonly full: ReturnType<typeof waterfall>;
+  readonly bars: ReturnType<typeof waterfall> | null;
+}) {
+  return (
+    <tbody>
+      {entries.map((entry) => {
+        const match = bars?.get(entry.key);
+        const bar = match ?? full.get(entry.key)!;
+        return <NetworkRow key={entry.key} entry={entry} hidden={!match} pageHost={pageHost} selected={entry.key === selected} barX={bar.x} barWidth={bar.width} onSelect={onSelect} />;
+      })}
+    </tbody>
+  );
+});
+
 const NetworkTable = memo(function NetworkTable({ entries, shown, pageHost, selected, onSelect }: {
   readonly entries: readonly NetworkEntry[];
   readonly shown: readonly NetworkEntry[];
@@ -312,13 +335,15 @@ const NetworkTable = memo(function NetworkTable({ entries, shown, pageHost, sele
           </tr>
         </thead>
         {groups.map((group, index) => (
-          <tbody key={index}>
-            {group.map((entry) => {
-              const match = bars.get(entry.key);
-              const bar = match ?? full.get(entry.key)!;
-              return <NetworkRow key={entry.key} entry={entry} hidden={!match} pageHost={pageHost} selected={entry.key === selected} barX={bar.x} barWidth={bar.width} onSelect={onSelect} />;
-            })}
-          </tbody>
+          <NetworkRows
+            key={index}
+            entries={group}
+            pageHost={pageHost}
+            selected={selected !== null && group.some((entry) => entry.key === selected) ? selected : null}
+            onSelect={onSelect}
+            full={full}
+            bars={bars === full || group.some((entry) => bars.has(entry.key)) ? bars : null}
+          />
         ))}
       </table>
     </div>

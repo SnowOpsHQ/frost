@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { SeoAuditResponse } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
-import { MASKED_VALUE, type ClearSiteDataResult, type ConsoleLogAnswer, type NetworkEntry, type NetworkExportResult, type NetworkLogAnswer, type RedirectTraceAnswer, type StorageAnswer } from '@app/specs/devtools.spec';
+import { MASKED_VALUE, NETWORK_RESOURCE_TYPES, NETWORK_TYPE_LABELS, ROBOTS_VERDICTS, type ClearSiteDataResult, type ConsoleLogAnswer, type NetworkEntry, type NetworkExportResult, type NetworkLogAnswer, type RedirectTraceAnswer, type StorageAnswer } from '@app/specs/devtools.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -41,10 +41,20 @@ vi.mock('../components/devtools/api', () => ({
 }));
 /** How often each status was drawn: once per drawn Network row. */
 const drawn: string[] = [];
+const reads: number[] = [];
 vi.mock('../devtools-view', async (load) => {
   const view = await load<typeof import('../devtools-view')>();
   return {
     ...view,
+    waterfall(entries: Parameters<typeof view.waterfall>[0]) {
+      const bars = view.waterfall(entries);
+      const get = bars.get.bind(bars);
+      bars.get = (key) => {
+        reads.push(key);
+        return get(key);
+      };
+      return bars;
+    },
     requestMark(entry: Parameters<typeof view.requestMark>[0]) {
       const mark = view.requestMark(entry);
       drawn.push(mark);
@@ -53,6 +63,7 @@ vi.mock('../devtools-view', async (load) => {
   };
 });
 
+const { ROBOTS_VERDICT_LABELS } = await import('../devtools-view');
 const { NetworkPanel } = await import('../components/devtools/NetworkPanel');
 const { ConsolePanel } = await import('../components/devtools/ConsolePanel');
 const { StoragePanel } = await import('../components/devtools/StoragePanel');
@@ -83,6 +94,7 @@ beforeEach(() => {
   main.clear = 'cleared';
   main.exported = 'saved';
   drawn.length = 0;
+  reads.length = 0;
   asked.length = 0;
   Element.prototype.scrollIntoView = () => {};
   host = document.body.appendChild(document.createElement('div'));
@@ -204,6 +216,42 @@ test('network-excluded-groups discard removed requests on the next snapshot', as
   await filterRequests('');
   expect(all('devtools-network-row').map((el) => el.dataset.status)).toEqual(['404', '200']);
   expect(host.textContent).not.toContain('128.js');
+});
+
+// specs/desktop-performance.feature.md — network-local-groups
+test('network-local-groups leaves unrelated bars alone on selection and a narrower search', async () => {
+  main.network = log(Array.from({ length: 128 }, (_, index) => request(index + 1)));
+  await network();
+  const buttons = all('devtools-network-name');
+  expect(reads).toContain(128);
+  reads.length = 0;
+  await click(buttons[0]!);
+  expect(buttons[0]!.ariaExpanded).toBe('true');
+  expect.soft(reads).not.toContain(128);
+  await click(buttons[64]!);
+  expect(buttons[0]!.ariaExpanded).toBe('false');
+  expect(buttons[64]!.ariaExpanded).toBe('true');
+  expect.soft(reads).not.toContain(128);
+  await filterRequests('/6');
+  reads.length = 0;
+  await filterRequests('/65');
+  expect(one('devtools-network-row').textContent).toContain('65.js');
+  expect.soft(reads).not.toContain(128);
+  await filterRequests('');
+  expect(reads).toContain(128);
+  expect(all('devtools-network-name')[127]).toBe(buttons[127]);
+});
+
+test('network-local-groups covers every type and robots verdict', async () => {
+  const entries = [
+    ...NETWORK_RESOURCE_TYPES.map((type, i) => request(i + 1, { type })),
+    ...ROBOTS_VERDICTS.map((robots, i) => request(i + 1 + NETWORK_RESOURCE_TYPES.length, { robots })),
+  ];
+  main.network = log(entries);
+  await network();
+  const rows = all('devtools-network-row');
+  expect(rows.map((row) => cells(row)[2])).toEqual(entries.map((entry) => NETWORK_TYPE_LABELS[entry.type]));
+  expect(rows.map((row) => cells(row)[5])).toEqual(entries.map((entry) => ROBOTS_VERDICT_LABELS[entry.robots]));
 });
 
 // specs/desktop-performance.feature.md — network-filter-keeps-bars

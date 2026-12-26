@@ -332,6 +332,12 @@ as a correctness test.
   Recalculate the visible range for remaining requests, including the
   single match. A replacement request with the same key must update its
   text, failure state and bar even if its coordinates are unchanged.
+- **Scenario: network-local-groups** (renderer `devtools-panels.test.ts`) —
+  Selecting a request in a long log only visits the waterfall bars in
+  groups where the selection changes. When refining a filter, skip bars
+  in groups that are still excluded. Restore the same buttons, labels and
+  coordinates when clearing the filter. Every request type and robots.txt
+  verdict in the contract must have a cell with its full label.
 - **Scenario: one-visible-link-detail** — Restoring a document's choices
   with an expanded link makes that the only expanded result. Filtering
   always closes it, even if another document used the same row. A focused
