@@ -25,7 +25,7 @@ import { startFakeBackend, type FakeBackend } from './fake-backend';
 import { startFakeGoogle, type FakeGoogle } from './fake-google';
 import { startFakeTelemetry, type FakeTelemetry } from './fake-telemetry';
 import { closeApp, launchApp, startLoopbackServer } from './harness';
-import { chromeHelpers, cutText } from './helpers';
+import { chromeHelpers, cutText, themeColourTransitions } from './helpers';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -147,6 +147,24 @@ test('relief-settings-menu', async () => {
 
 /** One of Appearance's three themes. */
 const theme = (name: 'System' | 'Light' | 'Dark') => page.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio', { name });
+
+// specs/margin.feature.md, App Settings
+test('theme-colours-change-together in the SEO Rail, Start View and App Settings', async () => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByTestId('start-view')).toBeVisible();
+  try {
+    expect(await themeColourTransitions(page, 'dark', () => page.emulateMedia({ colorScheme: 'dark' }))).toEqual([]);
+    await gear().click();
+    await theme('Light').focus();
+    expect(await themeColourTransitions(page, 'light', () => theme('Light').press('Space'))).toEqual([]);
+    await expect(theme('Light')).toBeFocused();
+    await theme('System').click();
+    await page.getByTestId('settings-close').click();
+  } finally {
+    await page.emulateMedia({ colorScheme: null, reducedMotion: null });
+  }
+});
 
 // specs/margin.feature.md, App Settings
 test('theme-follows-system-until-overridden', async () => {

@@ -11,6 +11,11 @@ The example article belongs to a website. No fixture text, pictures or scores sh
   unconfigured installation. Changing it immediately applies the matching Signal tokens and
   native control colour scheme across the chrome, including sheets, without navigating or changing
   a site's preferred colour scheme. System follows subsequent OS changes. A fixed choice ignores them.
+- **Scenario: theme-colours-change-together** — The first frame of a changed theme uses its
+  foregrounds and backgrounds together. No text, control or focus ring fades through the old
+  colour on the new background. This covers system changes, App Settings and the Floating View.
+  Keep normal hover feedback, movement and focus. Loading the initial theme or reapplying
+  the same colours does no animation work.
 - **Scenario: theme-survives-reload** — Read the choice from the chrome's own local storage before
   mounting React. Ignore invalid input, tolerate denied storage and allow a session-only choice.
   Reopening App Settings or the app restores the chosen preference when storage is available.

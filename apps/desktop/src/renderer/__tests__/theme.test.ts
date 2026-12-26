@@ -8,9 +8,38 @@ vi.mock('../ipc', () => ({ actions: { setWindowTheme } }));
 afterEach(() => {
   setWindowTheme.mockClear();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.resetModules();
   localStorage.clear();
   delete document.documentElement.dataset.theme;
+});
+
+test('theme-colours-change-together leaves motion alone and skips initial and repeated choices', async () => {
+  class Transition {
+    constructor(readonly transitionProperty: string) {}
+    finish = vi.fn();
+  }
+  vi.stubGlobal('CSSTransition', Transition);
+  const colour = new Transition('background-color');
+  const motion = new Transition('transform');
+  const getAnimations = vi.fn().mockReturnValueOnce([colour, motion]).mockReturnValue([motion]);
+  const original = Object.getOwnPropertyDescriptor(document, 'getAnimations');
+  Object.defineProperty(document, 'getAnimations', { configurable: true, value: getAnimations });
+  try {
+    localStorage.setItem('frost.theme', 'light');
+    const theme = await import('../theme');
+    theme.setTheme('light');
+    expect(getAnimations).not.toHaveBeenCalled();
+    theme.setTheme('dark');
+    expect(colour.finish).toHaveBeenCalledTimes(1);
+    expect(motion.finish).not.toHaveBeenCalled();
+    getAnimations.mockClear();
+    theme.setTheme('dark');
+    expect(getAnimations).not.toHaveBeenCalled();
+  } finally {
+    if (original) Object.defineProperty(document, 'getAnimations', original);
+    else Reflect.deleteProperty(document, 'getAnimations');
+  }
 });
 
 test('theme-matches-window-controls on initial load and preference changes', async () => {

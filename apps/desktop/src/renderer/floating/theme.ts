@@ -1,3 +1,5 @@
+import { applyColours } from '../apply-colours';
+
 // The theme the user chose in the chrome (`../theme.ts` stores it; both pages are `app://app`), or the system's.
 // Only read here: this view may not call the chrome's procedures.
 const system = window.matchMedia?.('(prefers-color-scheme: dark)');
@@ -13,7 +15,7 @@ function choice(): string | null {
 
 function apply(): void {
   const chosen = forced?.matches ? null : choice();
-  document.documentElement.dataset.theme = chosen === 'light' || chosen === 'dark' ? chosen : system?.matches ? 'dark' : 'light';
+  applyColours(chosen === 'light' || chosen === 'dark' ? chosen : system?.matches ? 'dark' : 'light');
 }
 
 apply();

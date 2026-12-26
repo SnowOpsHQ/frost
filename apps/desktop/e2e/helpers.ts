@@ -5,6 +5,32 @@ import { SIDEBAR_PANEL_WIDTH_RANGE } from '@app/specs/seo-sidebar.spec';
 /** A modifier for `press`: `mod` is Cmd on macOS and Ctrl elsewhere. */
 export type KeyModifier = 'mod' | 'control' | 'shift' | 'alt';
 
+/** Observe the theme change itself. Looking after a click can miss a low-contrast frame. */
+export async function themeColourTransitions(page: Page, next: 'light' | 'dark', change: () => Promise<unknown>) {
+  const observation = await page.evaluateHandle((next) => ({
+    sample: new Promise<string[]>((resolve) => {
+      const root = document.documentElement;
+      const observer = new MutationObserver(() => {
+        if (root.dataset.theme !== next) return;
+        observer.disconnect();
+        resolve(document.getAnimations().flatMap((a) =>
+          a instanceof CSSTransition && a.playState === 'running' && /color|shadow/.test(a.transitionProperty)
+            ? [a.transitionProperty + ' on ' + (a.effect instanceof KeyframeEffect ? a.effect.target?.getAttribute('class') : '')]
+            : [],
+        ));
+      });
+      observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    }),
+  }), next);
+  try {
+    await change();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', next);
+    return await observation.evaluate(({ sample }) => sample);
+  } finally {
+    await observation.dispose();
+  }
+}
+
 /** Hold only the local views module, after the app's request checks.
  * The app:// request guard and security response headers stay installed. */
 export async function withHeldModule(
