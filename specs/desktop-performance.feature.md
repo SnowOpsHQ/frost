@@ -141,6 +141,12 @@ as a correctness test.
   the end if they were there. Earlier text and links remain in the
   document. Keyboard focus can still reveal the first and the last link
   of a long reply without moving or covering the Agent Composer.
+- **Scenario: agent-panel-height** (Electron `agent.e2e.ts`) — Give the
+  Agent Panel sheet the full height of its dock explicitly. This lets the
+  layout engine size the conversation and the composer without first
+  measuring a content-dependent height as each reply grows. Keep the
+  panel edges aligned with the Workspace at wide and narrow sizes. After
+  a resize the last reply and focused Agent Composer must remain visible.
 - **Scenario: agent-late-scroll-after-resize** — The scroll event from
   following a reply may arrive after the composer grows but before
   Chat View observes its new height. An unchanged scroll position

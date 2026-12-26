@@ -2403,6 +2403,32 @@ test('agent-conversation-layout', async () => {
   await expect(chat).toHaveCSS('contain', 'strict');
 });
 
+// specs/desktop-performance.feature.md — agent-panel-height
+test('agent-panel-height follows the Workspace as the conversation grows', async () => {
+  await launchWith([{ text: Array.from({ length: 24 }, (_, i) => `Finding ${i}\n\n`) }]);
+  const sheet = page.locator('.agent-main');
+  const chat = page.getByTestId('agent-chat');
+  const input = page.getByTestId('agent-input');
+  await send('Review the headings.');
+  await expect(chat).toContainText('Finding 23');
+  await expect(input).toBeEnabled();
+  await input.focus();
+  for (const size of [{ width: 1_280, height: 800 }, { width: 664, height: 560 }, { width: 998, height: 690 }]) {
+    await page.setViewportSize(size);
+    await expect(input).toBeFocused();
+    await expect(input).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => chat.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight))).toBe(0);
+    const aligned = await sheet.evaluate((el) => {
+      const panel = el.getBoundingClientRect();
+      const row = el.closest('.workspace')!.getBoundingClientRect();
+      return panel.top === row.top && panel.bottom === row.bottom;
+    });
+    expect(aligned).toBe(true);
+  }
+  // A stretched auto height has the same pixels but requires an extra layout pass per reply.
+  expect(await sheet.evaluate((el) => el.computedStyleMap().get('height')?.toString())).toBe('100%');
+});
+
 // specs/agent-panel.feature.md (agent-jump-to-latest)
 test('agent-jump-to-latest', async () => {
   const paragraphs = Array.from({ length: 20 }, (_, i) => `### Note ${i + 1}\n\nGive the headings on this page useful names.\n\n`);
