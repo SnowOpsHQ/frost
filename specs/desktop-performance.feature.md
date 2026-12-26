@@ -127,6 +127,12 @@ as a correctness test.
   rebuild its links. Editing the reply still draws the new text and
   validates every new link. No chat text is cached outside the component.
 
+- **Scenario: agent-stream-keeps-chat-history** (renderer `agent-chat.test.ts`) —
+  A later streaming reply need not redraw previous prompts, completed
+  text replies or their Copy buttons when main sends an unchanged history
+  as new objects. Keep the focused control and the live Copy confirmation.
+  A changed prompt, skill, response, tool trace, card, chat identity or
+  Retry action must still reach the correct row. Keep all messages readable.
 - **Scenario: agent-conversation-layout** (Electron `agent.e2e.ts`) —
   Lay out the conversation independently of its surrounding dock. The
   scroll area takes its size from the space between the Agent Header and

@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { SeoAudit } from '@app/seo-core';
 import type { AgentActiveChatView, AgentMessageView, AgentSetupView } from '@app/specs/agent-session.spec';
 import { AGENT_ATTACH_WORDS, AGENT_CHAT_TEST_IDS, AGENT_EMPTY_AUDIT_WORDS, AGENT_EMPTY_WORDS, AGENT_MESSAGE_ACTIONS, AGENT_POLISH_TEST_IDS, AGENT_REPLY_WORDS, AGENT_ROUTE_LOGOS, AGENT_SETUP_WORDS, AGENT_STARTER_PROMPTS, agentFindingPrompt } from '@app/specs/agent-panel.spec';
@@ -119,21 +119,24 @@ function SkillIcon() {
   );
 }
 
-function UserMessage({ message }: { readonly message: Extract<AgentMessageView, { kind: 'user' }> }) {
+const UserMessage = memo(function UserMessage({ text, skillId, skill }: {
+  readonly text: string;
+  readonly skillId: string | undefined;
+  readonly skill: string | null;
+}) {
   // A skill run shows the skill's name and the user's note, never the skill's template.
-  const skill = userMessageSkillLabel(message);
   return (
-    <Message from="user" data-testid="agent-message" data-kind="user" data-skill={message.skill?.id}>
+    <Message from="user" data-testid="agent-message" data-kind="user" data-skill={skillId}>
       {skill !== null ? (
         <span className="tw:inline-flex tw:max-w-full tw:items-center tw:gap-1 tw:text-xs tw:font-medium tw:text-muted-foreground tw:wrap-anywhere" data-testid="agent-message-skill">
           <SkillIcon />
           {skill}
         </span>
       ) : null}
-      {message.text !== '' ? <MessageContent from="user">{message.text}</MessageContent> : null}
+      {text !== '' ? <MessageContent from="user">{text}</MessageContent> : null}
     </Message>
   );
-}
+});
 
 function CopyAction({ chatId, messageId }: { readonly chatId: string; readonly messageId: string }) {
   const [copied, setCopied] = useState(false);
@@ -266,7 +269,7 @@ function ReplyEnd({ chatId, turn, reordered, onRetry }: { readonly chatId: strin
 }
 
 /** One reply: every message the agent wrote between two of the user's. */
-function ReplyTurnView({
+const ReplyTurnView = memo(function ReplyTurnView({
   chatId,
   turn,
   complete,
@@ -295,7 +298,17 @@ function ReplyTurnView({
       {complete ? <ReplyEnd chatId={chatId} turn={turn} reordered={lead !== null} onRetry={onRetry} /> : null}
     </div>
   );
-}
+}, (previous, next) => {
+  // IPC gives every turn a fresh object. Compare a completed text reply
+  // by value. Always revisit live tools, traces and interactive cards.
+  if (!previous.complete || !next.complete || previous.turn.messages.length !== 1 || next.turn.messages.length !== 1) return false;
+  const a = previous.turn.messages[0]!;
+  const b = next.turn.messages[0]!;
+  return a.tools.length === 0 && b.tools.length === 0 && !a.streaming && !b.streaming &&
+    a.id === b.id && a.text === b.text && a.finished === b.finished &&
+    previous.chatId === next.chatId && previous.surfaceEnabled === next.surfaceEnabled &&
+    previous.onRetry === next.onRetry && previous.onDrawn === next.onDrawn && previous.onSurfacePress === next.onSurfacePress;
+});
 
 function SetupHint({ setup, onOpenSettings }: { readonly setup: AgentSetupView; readonly onOpenSettings: () => void }) {
   return (
@@ -516,7 +529,7 @@ export function AgentChat({
         ) : (
           rows.map((row) =>
             row.kind === 'user' ? (
-              <UserMessage key={row.message.id} message={row.message} />
+              <UserMessage key={row.message.id} text={row.message.text} skillId={row.message.skill?.id} skill={userMessageSkillLabel(row.message)} />
             ) : (
               <ReplyTurnView
                 key={row.messages[0]!.id}

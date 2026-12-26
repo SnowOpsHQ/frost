@@ -44,7 +44,9 @@ const calls = vi.hoisted(() => ({
 }));
 vi.mock('../agent-actions', () => ({ agentActions: calls }));
 vi.mock('../ipc', () => ({ actions: { openBackgroundTab: vi.fn(async () => 1) } }));
+vi.mock('../components/ai-elements/message', { spy: true });
 
+const { Message, MessageActions } = await import('../components/ai-elements/message');
 const { AgentChat } = await import('../components/agent/AgentChat');
 const { AgentComposer } = await import('../components/agent/AgentComposer');
 const menus = await import('../components/agent/AgentMenus');
@@ -99,6 +101,39 @@ afterEach(() => {
 });
 
 describe('agent chat on AI Elements', () => {
+  // specs/desktop-performance.feature.md — agent-stream-keeps-chat-history
+  test('agent-stream-keeps-chat-history and updates changed text and actions in place', async () => {
+    const stream = (part: string) => ({
+      ...chat([user('u1', 'Question'), reply('a1', 'First answer'), user('u2', 'Next'), reply('a2', part, [], true)]),
+      running: true,
+    });
+    await draw(stream('This'), true);
+    const copy = one(AGENT_CHAT_TEST_IDS.copy)!;
+    copy.focus();
+    click(copy);
+    await flush();
+    vi.mocked(Message).mockClear();
+    vi.mocked(MessageActions).mockClear();
+    await draw(stream('This reply'), true);
+    expect(all('agent-message').map((el) => el.textContent)).toEqual(['Question', 'First answer', 'Next', 'This reply']);
+    expect.soft(Message).toHaveBeenCalledTimes(1);
+    expect.soft(MessageActions).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(copy);
+    expect(one(AGENT_CHAT_TEST_IDS.copyStatus)!.textContent).toBe(AGENT_MESSAGE_ACTIONS.copied);
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).toBeNull();
+    await draw(chat([
+      user('u1', 'Changed', { id: 'review', name: 'Review' }), reply('a1', 'Updated'),
+      user('u2', 'New prompt'), reply('a2', 'Finished'),
+    ]));
+    expect(all('agent-message').map((el) => el.textContent)).toEqual(['Skill: ReviewChanged', 'Updated', 'New prompt', 'Finished']);
+    expect(all(AGENT_CHAT_TEST_IDS.copy)).toHaveLength(2);
+    await draw(chat([user('u1', 'Question'), reply('a1', 'Updated', [card({ toolName: 'page_text', status: 'done' })])]));
+    expect(one(AGENT_POLISH_TEST_IDS.steps)).not.toBeNull();
+    click(one(AGENT_CHAT_TEST_IDS.retry)!);
+    await flush();
+    expect(calls.send).toHaveBeenCalledWith(CHAT_ID, 'Question');
+  });
+
   // specs/desktop-performance.feature.md — agent-late-scroll-after-resize
   test('agent-late-scroll-after-resize', async () => {
     const turn = chat([user('u1', 'Read it'), reply('a1', 'Done.', [])]);
