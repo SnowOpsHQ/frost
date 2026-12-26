@@ -702,6 +702,28 @@ test('agent-back-during-a-turn-focuses-stop', async () => {
   expect(document.activeElement).toBe(byTestId('agent-input'));
 });
 
+// specs/agent-panel.feature.md — agent-focus-transfer-while-disabled
+test('agent-focus-transfer-while-disabled', async () => {
+  show(makeState());
+  click('agent-toggle');
+  const button = byTestId('agent-collapse') as HTMLButtonElement;
+  const toggle = byTestId('agent-toggle')!;
+  act(() => button.focus());
+  button.disabled = true;
+  // Some focus transitions run before the disabled element blurs.
+  expect(document.activeElement).toBe(button);
+  await settle();
+  const box = document.activeElement!;
+  expect(box.hasAttribute('data-focus-held')).toBe(true);
+  expect(box.contains(button)).toBe(true);
+  expect(box.getAttribute('tabindex')).toBe('-1');
+  act(() => toggle.focus());
+  button.disabled = false;
+  await settle();
+  expect(box.hasAttribute('data-focus-held')).toBe(false);
+  expect(document.activeElement).toBe(toggle);
+});
+
 test('agent-focus-held-when-its-control-goes', async () => {
   const held = () => document.activeElement as HTMLElement;
   /** Focus is on what held the control: inside the panel, on no control, and not left behind in the Tab order. */

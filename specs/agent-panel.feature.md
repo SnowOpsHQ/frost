@@ -225,6 +225,9 @@ to one named test.
   opened, during a turn; the held Enter doesn't stop it; the message box when the turn ends.
 - **Scenario: agent-focus-held-when-its-control-goes** (`agent-panel.test.ts`) — a message sent, Stop pressed, an export
   under way, the focused chat's row deleted and the list with it; focus the user moved or let go of is left alone.
+- **Scenario: agent-focus-transfer-while-disabled** (`agent-panel.test.ts`) — if a disabled control still has
+  focus when its container takes over, finish that transfer. Keep the container out of the Tab order.
+  An intentional move to the Chrome Row releases it, even if the control becomes available again.
 - **Scenario: agent-held-escape-denies-one-request** (`agent-panel.test.ts`) — a request that opens the panel is denied and
   focus stays in it; Escape held on Back denies that request and not the next; pressed again, it denies that one.
 - **Scenario: agent-held-key-presses-nothing-new** (`agent-panel.test.ts`) — Enter from the header to Back and to a message

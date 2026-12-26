@@ -43,6 +43,9 @@ export function useHeldFocus(area: RefObject<HTMLElement | null>, present: boole
       if (path.length === 0) return;
       const from = event.target as Element;
       const to = event.relatedTarget;
+      // A disabled control may still be focused when check() moves
+      // focus to its box. Keep the box focusable through that transfer.
+      if (to === held?.box) return;
       // A menu opened from it: focus comes back to it.
       if (to instanceof Element) {
         if (to.closest('[data-slot="dropdown-menu-content"], [data-slot="popover-content"]')) return;
