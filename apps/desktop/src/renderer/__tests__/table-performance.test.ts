@@ -40,6 +40,39 @@ test('independent-table-rows', async () => {
   }
 });
 
+// specs/desktop-performance.feature.md — link-detail-local-update
+test('link-detail-local-update leaves unrelated checked destinations alone', async () => {
+  const base = cleanSnapshot();
+  const links = Array.from({ length: 120 }, (_, i) => ({ ...base.links[0]!, href: `https://example.org/${i}`, text: `Link ${i}` }));
+  const audit = runAudit({ ...base, links });
+  const status = vi.fn(() => 200);
+  const result: LinkCheckResult = {
+    url: linkTargetKey(links[60]!.href)!, kind: 'ok', get status() { return status(); },
+    finalUrl: null, method: 'HEAD', reason: null, redirects: 0, cached: false,
+  };
+  checks.state = { tabId: tab.id, links: { ...IDLE_LINK_RUN, status: 'done', total: 1, settled: 1, results: [result] } };
+  const element = document.createElement('div');
+  const root = createRoot(element);
+  try {
+    await act(() => root.render(createElement(Links, { audit, audited: true, tab })));
+    const buttons = element.querySelectorAll<HTMLButtonElement>('.links-open');
+    expect(status).toHaveBeenCalled();
+    status.mockClear();
+    for (const [index, opened] of [[0, true], [119, true], [119, false]] as const) {
+      await act(() => buttons[index]!.click());
+      expect(buttons[index]!.ariaExpanded).toBe(String(opened));
+      expect(element.querySelectorAll('.links-detail')).toHaveLength(opened ? 1 : 0);
+    }
+    expect(buttons[0]!.ariaExpanded).toBe('false');
+    expect(buttons[119]!.ariaExpanded).toBe('false');
+    expect(element.querySelectorAll('.links-open')[60]).toBe(buttons[60]);
+    expect(status).not.toHaveBeenCalled();
+  } finally {
+    checks.state = null;
+    act(() => root.unmount());
+  }
+});
+
 // specs/desktop-performance.feature.md — one-visible-link-detail
 test('one-visible-link-detail after restoring another set of sheet choices', async () => {
   const base = cleanSnapshot();

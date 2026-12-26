@@ -254,6 +254,10 @@ as a correctness test.
   control that becomes inert falls back to the active filter. A filtered
   site with no results has no accessible group or row. Each remaining
   site starts without a divider and subsequent results keep theirs.
+- **Scenario: link-detail-local-update** — Opening, switching or closing
+  link details updates only the affected rows. Do not walk the table or
+  read unrelated destination results. Store a single link identity for
+  this document and keep the other buttons in place.
   Do not rescan hidden siblings to locate the first result.
 - **Scenario: shared-check-zoom** — The local table mark draws exactly one
   centered check in the available space at fractional scale factors.

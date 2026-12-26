@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef } from 'react';
+import { memo, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import { auditCoverage, filterLinks, linkCounts, relFlags, type LinkFilter, type PageLink, type SeoAudit } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
 import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
@@ -12,7 +12,7 @@ import { Chip, ChipGroup } from '../Chips';
 import { StatusMark } from '../StatusMark';
 import { auditRef, CutNote, Flash, HighlightToggle, IssueList, UrlActions, useFlash } from './actions';
 import { PageText } from './parts';
-import { KeptDetails, SheetCard, SheetSection, useKept } from './SheetSection';
+import { KeptDetails, SheetCard, SheetKept, SheetSection, rememberChoice, useKept } from './SheetSection';
 // Phase 2.5 Task 7 (`seo-checks.feature.md`): the link check, its row status and "Broken only".
 import type { CheckRunStatus, LinkStatusKind } from '@app/specs/seo-checks.spec';
 import { CHECKS_RULE_SPECS } from '@app/specs/seo-checks.spec';
@@ -34,14 +34,39 @@ const DESTINATION_RULES: ReadonlySet<string> = new Set(CHECKS_RULE_SPECS.filter(
 const TYPE_LABELS: Readonly<Record<LinkTypeFilter, string>> = { all: 'All', internal: 'Internal', external: 'External', other: 'Other' };
 const REL_LABELS: Readonly<Record<LinkRelFilter, string>> = { all: 'Any rel', nofollow: 'nofollow', sponsored: 'sponsored', ugc: 'ugc', followed: 'Followed (none of them)' };
 
-type SelectLink = (id: string | null) => void;
+// Store only the selected identity with the document. The subscriptions
+// live with the table, so opening one row need not walk all the results.
+function useLinkDetails() {
+  const kept = useContext(SheetKept);
+  return useMemo(() => {
+    const saved = kept?.chosen.get('links-open');
+    let openId = typeof saved === 'string' ? saved : null;
+    const listeners = new Map<string, () => void>();
+    return {
+      isOpen: (id: string) => id === openId,
+      subscribe(id: string, notify: () => void) {
+        listeners.set(id, notify);
+        return () => { listeners.delete(id); };
+      },
+      select(next: string | null) {
+        if (openId === next) return;
+        const previous = openId;
+        openId = next;
+        rememberChoice(kept, 'links-open', next);
+        if (previous !== null) listeners.get(previous)?.();
+        if (next !== null) listeners.get(next)?.();
+      },
+    };
+  }, [kept]);
+}
+type LinkDetails = ReturnType<typeof useLinkDetails>;
 
 const Destination = memo(LinkDestinationCell);
 
 const LinkRow = memo(function LinkRow({
   link,
   audit,
-  onToggle,
+  details,
   tabId,
   flash,
   kind,
@@ -49,14 +74,12 @@ const LinkRow = memo(function LinkRow({
   finalUrl,
   run,
   id,
-  open,
   first,
   excluded,
 }: {
   readonly excluded: boolean;
   /** What it is known by (`rowIds`): the same link's in a later audit. */
   readonly id: string;
-  readonly open: boolean;
   readonly first: boolean;
   readonly kind: LinkStatusKind | undefined;
   readonly statusText: string | undefined;
@@ -64,10 +87,12 @@ const LinkRow = memo(function LinkRow({
   readonly run: CheckRunStatus | null;
   readonly link: PageLink;
   readonly audit: SeoAudit;
-  readonly onToggle: SelectLink;
+  readonly details: LinkDetails;
   readonly tabId: number;
   readonly flash: (message: string) => void;
 }) {
+  const subscribe = useCallback((notify: () => void) => details.subscribe(id, notify), [details, id]);
+  const open = useSyncExternalStore(subscribe, () => !excluded && details.isOpen(id));
   const cut = link.hrefTruncated === true;
   const labels = useMemo(() => {
     const flags = relFlags(link);
@@ -81,7 +106,7 @@ const LinkRow = memo(function LinkRow({
     return (
       <>
         <td>
-          <button type="button" className="links-open" aria-expanded={open} onClick={() => onToggle(open ? null : id)}>
+          <button type="button" className="links-open" aria-expanded={open} onClick={() => details.select(open ? null : id)}>
             {link.text === '' ? <span className="seo-missing links-text">{link.textTruncated ? 'No anchor text read' : 'No anchor text'}</span> : <PageText value={link.text} className="links-text" testId="seo-link-text" />}
             {path === null ? <span className="seo-missing">No usable URL</span> : <PageText value={path} className="seo-mono" testId="seo-link-href" />}
             {labels.length > 0 || target !== null ? (
@@ -102,7 +127,7 @@ const LinkRow = memo(function LinkRow({
         </td>
       </>
     );
-  }, [link, open, onToggle, id, labels]);
+  }, [link, open, details, id, labels]);
   return (
     <>
       <tr
@@ -171,15 +196,14 @@ const LinkRow = memo(function LinkRow({
 
 // Filters that still match the same set of links leave the table alone.
 const LinkTable = memo(function LinkTable({
-  audit, tabId, shown, brokenOnly, flash, openId, setOpenRow, resultOf, run,
+  audit, tabId, shown, brokenOnly, flash, details, resultOf, run,
 }: {
   readonly audit: SeoAudit;
   readonly tabId: number;
   readonly shown: readonly PageLink[];
   readonly brokenOnly: boolean;
   readonly flash: (message: string) => void;
-  readonly openId: string | null;
-  readonly setOpenRow: SelectLink;
+  readonly details: LinkDetails;
   readonly resultOf: ReturnType<typeof linkResultIndex>;
   readonly run: CheckRunStatus | null;
 }) {
@@ -230,10 +254,9 @@ const LinkTable = memo(function LinkTable({
                   excluded={excluded}
                   first={link === visible?.links[0]}
                   id={id}
-                  open={!excluded && openId === id}
+                  details={details}
                   link={link}
                   audit={audit}
-                  onToggle={setOpenRow}
                   tabId={tabId}
                   flash={flash}
                   kind={result?.kind}
@@ -255,11 +278,8 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
   const [type, setType] = useKept<LinkTypeFilter>('links-type', 'all');
   const [rel, setRel] = useKept<LinkRelFilter>('links-rel', 'all');
   const [query, setQuery] = useKept('links-search', '');
-  // Save one choice for the document. Never keep a callback belonging to another row.
-  const [openId, setOpenRow] = useKept<string | null>('links-open', null);
-  const closeRow = () => {
-    if (openId !== null) setOpenRow(null);
-  };
+  const details = useLinkDetails();
+  const closeRow = () => details.select(null);
   const [message, flash] = useFlash();
   const page = audit.page;
   const list = page.linkList;
@@ -406,8 +426,7 @@ export function Links({ audit, audited, tab }: { readonly audit: SeoAudit; reado
             shown={shown}
             brokenOnly={brokenOnly}
             flash={flash}
-            openId={openId}
-            setOpenRow={setOpenRow}
+            details={details}
             resultOf={resultOf}
             run={linkRun?.status ?? null}
           />
