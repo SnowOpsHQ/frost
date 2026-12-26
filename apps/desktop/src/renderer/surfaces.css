@@ -67,7 +67,7 @@
 .status-mark[data-status='pass']:empty {
   width: 10px;
   height: 10px;
-  margin: -1px calc(var(--space-2) - 1px) -1px -1px;
+  margin: -1px;
   border-radius: 0;
   background-color: var(--ok);
   mask: url('./pass-check.svg?no-inline') center / contain no-repeat;

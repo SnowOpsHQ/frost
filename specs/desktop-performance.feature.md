@@ -378,6 +378,11 @@ as a correctness test.
   other marks. Do not add a second box, move the adjacent text or crop the
   stroke. Preserve the check and its colour under forced colours, the cell's
   accessible name and the button's hit area.
+- **Scenario: table-check-direction** (Electron `seo-panels.e2e.ts` and
+  `devtools.e2e.ts`) — In Links and Network the status text follows the
+  check with the same spacing in either direction. The shared mark takes
+  8 px of inline space. Only its table supplies the gap before the label
+  and, in Links, the hanging indent.
 - **Scenario: clipped-table-names** (Electron `seo-panels.e2e.ts` and
   `devtools.e2e.ts`) — A long anchor, path or request name can end in an
   ellipsis without becoming a nested scroll area. Keep the text, tooltip,

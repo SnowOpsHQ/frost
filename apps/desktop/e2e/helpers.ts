@@ -5,6 +5,29 @@ import { SIDEBAR_PANEL_WIDTH_RANGE } from '@app/specs/seo-sidebar.spec';
 /** A modifier for `press`: `mod` is Cmd on macOS and Ctrl elsewhere. */
 export type KeyModifier = 'mod' | 'control' | 'shift' | 'alt';
 
+/** specs/desktop-performance.feature.md — table-check-direction */
+export async function checkTableMarkSpacing(mark: Locator, hanging: boolean): Promise<void> {
+  const offsets = await mark.evaluate((el) => {
+    const cell = el.parentElement!;
+    const original = cell.getAttribute('dir');
+    try {
+      return ['ltr', 'rtl'].map((direction) => {
+        cell.dir = direction;
+        const style = getComputedStyle(el);
+        const gap = parseFloat(style.getPropertyValue('--space-2'));
+        return { start: parseFloat(style.marginInlineStart), end: parseFloat(style.marginInlineEnd), gap };
+      });
+    } finally {
+      if (original === null) cell.removeAttribute('dir');
+      else cell.dir = original;
+    }
+  });
+  for (const { start, end, gap } of offsets) {
+    expect(start).toBe(hanging ? -9 - gap : -1);
+    expect(end).toBe(gap - 1);
+  }
+}
+
 /** specs/desktop-performance.feature.md — long-list-repaint */
 export async function checkScrollBackground(scroll: Locator, sheet: Locator): Promise<void> {
   const background = await sheet.evaluate((el) => getComputedStyle(el).backgroundColor);

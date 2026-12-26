@@ -12,7 +12,7 @@ import { HEADINGS_CSV_COLUMNS, SEO_EXPORT_KINDS } from '@app/specs/seo-exports.s
 import { HIGHLIGHT_STYLES, LINKS_CSV_COLUMNS } from '@app/specs/seo-sidebar.spec';
 import { closeApp, launchApp } from './harness';
 import { accessibleTree } from './accessible-tree';
-import { chromeHelpers } from './helpers';
+import { checkTableMarkSpacing, chromeHelpers } from './helpers';
 
 /** A valid grayscale PNG of `width` × `height` (so the page's images have real intrinsic sizes). */
 function png(width: number, height: number): Buffer {
@@ -1070,6 +1070,7 @@ test('link-table-first-layout and shared-table-check with a single-box-table-che
   });
   expect(await aligned()).toBe(true);
   const mark = row.getByTestId('seo-link-markup').locator('.status-mark[data-status="pass"]');
+  await checkTableMarkSpacing(mark, true);
   await expect(row.getByTestId('seo-link-markup')).toHaveAccessibleName('OK');
   await expect(mark).toHaveAttribute('aria-hidden', 'true');
   await expect(mark.locator('*')).toHaveCount(0);

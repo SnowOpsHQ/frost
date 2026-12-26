@@ -240,7 +240,7 @@ tbody + tbody > .links-site {
 }
 
 .links-status > .status-mark[data-status='pass']:empty {
-  margin-inline-start: calc(-9px - var(--space-2));
+  margin-inline: calc(-9px - var(--space-2)) calc(var(--space-2) - 1px);
 }
 
 .links-status[data-tone='muted'] {

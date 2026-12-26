@@ -17,7 +17,7 @@ import { CHROME_MIN_CONTENT_WIDTH_PX } from '@app/specs/tabs.spec';
 import { HISTORY_MENU_ID } from '@app/specs/browser-polish.spec';
 import { closeApp, launchApp } from './harness';
 import { accessibleTree } from './accessible-tree';
-import { checkScrollBackground, chromeHelpers } from './helpers';
+import { checkScrollBackground, checkTableMarkSpacing, chromeHelpers } from './helpers';
 
 /** The site's public-looking name and a third party's (`--host-resolver-rules`), both served by the loopback server. */
 const SITE_HOST = 'devtools.frost-e2e.net';
@@ -386,6 +386,7 @@ test('shared-table-check in Network uses a single-box-table-check', async () => 
   const status = rowFor('/app.js').getByTestId('devtools-network-status');
   await expect(status).toHaveAccessibleName('200');
   const mark = status.locator('.status-mark[data-status="pass"]');
+  await checkTableMarkSpacing(mark, false);
   await expect(mark).toHaveAttribute('aria-hidden', 'true');
   await expect(mark.locator('*')).toHaveCount(0);
   await expect(mark).toHaveCSS('mask-image', /app:\/\//);
