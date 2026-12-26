@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
-import { PROJECT_NAME_MAX_CHARS } from '@app/specs/capture-db.spec';
+import { PROJECT_NAME_MAX_CHARS, UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
 import {
   DEFAULT_PROJECT_SORT,
   DELETED_NOT_PURGED,
@@ -458,11 +458,13 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   const request = useProjectsRequest();
   const run = useRunState();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
-  const [selected, setSelected] = useState<string | null>(request?.projectId ?? lastOpenedProject() ?? null);
+  // Unfiled is permanent and always first. Its read need not wait for the list.
+  const initialChoice = request?.projectId ?? lastOpenedProject();
+  const [selected, setSelected] = useState<string | null>(initialChoice ?? UNFILED_PROJECT_ID);
   const listToggle = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLElement>(null);
   const listId = useId();
-  const [listOpen, setListOpen] = useState(request?.addUrl != null || (selected === null && !request?.view));
+  const [listOpen, setListOpen] = useState(request?.addUrl != null || (initialChoice === undefined && !request?.view));
   // Only in the compact sheet does choosing a project hide the control that had focus.
   const showProject = (id: string) => {
     setSelected(id);
@@ -552,7 +554,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     }
     setAddUrl(request.addUrl);
   }, [request]);
-  // Nothing chosen yet: the first project (Unfiled).
+  // After deleting the current project, select the first surviving entry.
   useEffect(() => {
     if (selected === null && projects && projects.length > 0) setSelected(projects[0]!.id);
   }, [projects, selected]);

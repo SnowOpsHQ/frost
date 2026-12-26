@@ -10,6 +10,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { DATA_CHECK_TEXT } from '@app/specs/data-sources.spec';
+import { UNFILED_PROJECT_ID, UNFILED_PROJECT_NAME } from '@app/specs/capture-db.spec';
 import { FAVORITE_TEXT, PROJECTS_UNREAD_TEXT, PROJECT_SETTINGS_TEXT, type ProjectSummary } from '@app/specs/projects.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,7 +47,7 @@ vi.mock('../ipc', () => {
 
 const { UNSAVED_POLICY_PREVIEW } = await import('../projects-view');
 const { Projects } = await import('../components/changes/Projects');
-const { openProjects } = await import('../components/changes/projects-sheet');
+const { openProjects, setLastOpenedProject } = await import('../components/changes/projects-sheet');
 
 let host: HTMLDivElement;
 let root: Root;
@@ -121,6 +122,44 @@ afterEach(async () => {
   for (const answer of unanswered.splice(0)) answer(null as never);
   await flush();
   host.remove();
+});
+
+// specs/desktop-performance.feature.md — projects-read-unfiled-with-list
+describe('projects-read-unfiled-with-list', () => {
+  test('the first detail read starts before the list answers and respects a newer request', async () => {
+    const unfiled = summary({ id: UNFILED_PROJECT_ID, name: UNFILED_PROJECT_NAME, unfiled: true });
+    const list = deferred<{ projects: ProjectSummary[] }>();
+    const first = deferred<{ project: ProjectSummary; pages: []; queries: []; competitors: [] }>();
+    fakes.list.mockReturnValueOnce(list.promise);
+    fakes.get.mockReturnValueOnce(first.promise);
+    setLastOpenedProject(undefined);
+    openProjects();
+    await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
+    expect(fakes.list).toHaveBeenCalledTimes(1);
+    expect(fakes.get).toHaveBeenCalledExactlyOnceWith({ projectId: UNFILED_PROJECT_ID });
+    expect($('projects-list-toggle')!.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => openProjects({ projectId: P2, view: 'settings' }));
+    await flush();
+    await act(async () => $('projects-view-settings')!.focus());
+    await act(async () => {
+      list.resolve({ projects: [unfiled, ...stored.projects] });
+      first.resolve({ project: unfiled, pages: [], queries: [], competitors: [] });
+    });
+    await flush();
+    expect(fakes.get).toHaveBeenCalledTimes(2);
+    expect($('projects-detail')!.dataset.project).toBe(P2);
+    expect($('projects-detail')!.dataset.view).toBe('settings');
+    expect(focused()).toBe('projects-view-settings');
+  });
+
+  test('a remembered project opens without a speculative Unfiled read', async () => {
+    setLastOpenedProject(P1);
+    openProjects();
+    await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
+    await flush();
+    expect(fakes.get).toHaveBeenCalledExactlyOnceWith({ projectId: P1 });
+    expect($('projects-list-toggle')!.getAttribute('aria-expanded')).toBe('false');
+  });
 });
 
 describe('projects-focus-stays-in-the-sheet', () => {

@@ -167,6 +167,12 @@ as a correctness test.
   during a slow or failed load. Announce loading in the selected report's
   tabpanel and a failure as an alert. Completion shows only the current
   project and tab, never changes focus or reopens a closed sheet.
+- **Scenario: projects-read-unfiled-with-list** (renderer
+  `projects-sheet-focus.test.ts`) — When there is no requested or previous
+  project, read the permanent Unfiled project alongside the list. Keep the
+  first-visit project list open in the compact layout. An explicit request
+  or a previous selection still reads only that project. A late list or
+  detail answer must not change a newer selection, its tab or focus.
 
 - **Scenario: agent-views-on-first-use** (Electron `agent-load.e2e.ts`)
   — The closed Agent Panel does not load the Chats View, Agent Settings
