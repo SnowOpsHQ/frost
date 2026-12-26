@@ -257,6 +257,152 @@ test('agent-menu-first-navigation accepts immediate arrows after a pointer selec
   });
 });
 
+// Hold positioning callbacks without delaying real keyboard or pointer input.
+async function beforePositioning(page: Page, press: () => Promise<void>) {
+  const frame = await page.evaluateHandle(() => {
+    const request = window.requestAnimationFrame;
+    const cancel = window.cancelAnimationFrame;
+    const held = new Map<number, FrameRequestCallback>();
+    let id = 0;
+    window.requestAnimationFrame = (callback) => {
+      held.set(--id, callback);
+      return id;
+    };
+    window.cancelAnimationFrame = (key) => { if (!held.delete(key)) cancel.call(window, key); };
+    return () => {
+      window.requestAnimationFrame = request;
+      window.cancelAnimationFrame = cancel;
+      held.forEach((callback) => requestAnimationFrame(callback));
+      return new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    };
+  });
+  try {
+    await press();
+  } finally {
+    await frame.evaluate((resume) => resume());
+    await frame.dispose();
+  }
+}
+
+// specs/desktop-performance.feature.md — agent-menu-first-navigation
+test('agent-menu-first-navigation keeps the highlighted model across a late positioning frame', async () => {
+  await withSlowViews(async (page, release) => {
+    await release();
+    const button = page.getByTestId('agent-model-menu');
+    const options = page.getByTestId('agent-model-option');
+    for (const key of ['Enter', 'ArrowDown', 'ArrowUp']) {
+      await button.focus();
+      const chosen = options.nth(key === 'ArrowUp' ? -2 : 2);
+      await beforePositioning(page, async () => {
+        await page.keyboard.press(key);
+        if (key !== 'ArrowUp') await page.keyboard.press('ArrowDown');
+        await page.keyboard.press(key === 'ArrowUp' ? 'ArrowUp' : 'ArrowDown');
+        expect(await chosen.evaluate((el) => el === document.activeElement)).toBe(true);
+      });
+      await expect(chosen).toBeFocused({ timeout: 1000 });
+      await expect(chosen).toHaveAttribute('data-highlighted', '');
+      await page.keyboard.press('Escape');
+      await expect(button).toBeFocused();
+    }
+  });
+});
+
+// specs/desktop-performance.feature.md — agent-menu-first-navigation
+test('agent-menu-first-navigation accepts Tab immediately after a pointer press', async () => {
+  await withSlowViews(async (page, release) => {
+    await release();
+    const effort = page.getByTestId('agent-effort-menu');
+    for (const button of [page.getByTestId('agent-model-menu'), effort]) {
+      const box = await button.boundingBox();
+      await beforePositioning(page, async () => {
+        await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+        expect(await button.getAttribute('aria-expanded')).toBe('true');
+        await page.keyboard.press(button === effort ? 'Shift+Tab' : 'Tab');
+        expect(await page.getByRole('menu').count()).toBe(0);
+      });
+      await expect(effort).toBeFocused();
+    }
+  });
+});
+
+// specs/desktop-performance.feature.md — agent-menu-skill-boundary
+test('agent-menu-skill-boundary handles an early key and a click on the popup padding', async () => {
+  await withSlowViews(async (page, release) => {
+    await release();
+    const button = page.getByTestId('agent-skill-picker');
+    const search = page.getByTestId('agent-skill-search');
+    await button.focus();
+    await beforePositioning(page, async () => {
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Shift+Tab');
+    });
+    await expect(button).toBeFocused({ timeout: 1000 });
+    await page.keyboard.press('Tab');
+    await expect(search).toBeFocused();
+    await page.getByTestId('agent-skill-menu').click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press('Shift+Tab');
+    await expect(button).toBeFocused({ timeout: 1000 });
+    await page.keyboard.press('Tab');
+    await expect(search).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(button).toBeFocused();
+  });
+});
+
+// specs/desktop-performance.feature.md — agent-menu-leaves-with-composer
+for (const fold of [false, true]) {
+  test(`agent-menu-leaves-with-composer when the Command Palette ${fold ? 'folds the Agent Panel' : 'opens Agent Settings'}`, async () => {
+    const { app, page } = await launchApp();
+    try {
+      const { menu } = chromeHelpers(() => app, () => page);
+      if (fold) await page.setViewportSize({ width: 780, height: 600 });
+      const toggle = page.getByTestId('agent-toggle');
+      await toggle.press('Enter');
+      const trigger = page.getByTestId(fold ? 'agent-skill-picker' : 'agent-model-menu');
+      await trigger.press('Enter');
+      await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      await menu(COMMAND_PALETTE_MENU_ID);
+      const input = page.getByTestId('command-palette-input');
+      await input.fill(fold ? 'Overview' : 'AI agent settings');
+      await input.press('Enter');
+      await expect(trigger).toBeHidden();
+      await expect(page.getByTestId('agent-skill-menu')).toHaveCount(0, { timeout: 1000 });
+      await expect(page.getByRole('menu', { includeHidden: true })).toHaveCount(0, { timeout: 1000 });
+      await expect(page.locator('[data-base-ui-inert]')).toHaveCount(0);
+      await (fold ? toggle : page.getByTestId('agent-settings-toggle')).click();
+      await expect(trigger).toBeVisible();
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    } finally {
+      await closeApp(app);
+    }
+  });
+}
+
+// specs/desktop-performance.feature.md — agent-menu-short-window
+test('agent-menu-short-window keeps both ends of the lists within the viewport', async () => {
+  await withSlowViews(async (page, release) => {
+    await release();
+    await page.setViewportSize({ width: 980, height: 360 });
+    for (const name of ['model', 'skill']) {
+      const isModel = name === 'model';
+      const popup = isModel ? page.getByRole('menu') : page.getByTestId('agent-skill-menu');
+      const options = page.getByTestId(`agent-${name}-option`);
+      await page.getByTestId(isModel ? 'agent-model-menu' : 'agent-skill-picker').press(isModel ? 'ArrowUp' : 'Enter');
+      await expect(popup).toBeVisible();
+      await expect(popup).toBeInViewport({ ratio: 0.99, timeout: 1000 });
+      if (isModel) await expect(options.last()).toBeFocused();
+      else await options.last().focus();
+      await expect(options.last()).toBeInViewport({ ratio: 0.99 });
+      if (isModel) await page.keyboard.press('Home');
+      else await options.first().focus();
+      await expect(options.first()).toBeFocused();
+      await expect(options.first()).toBeInViewport({ ratio: 0.99 });
+      await page.keyboard.press('Escape');
+      await expect(popup).toHaveCount(0);
+    }
+  });
+});
+
 // specs/desktop-performance.feature.md — agent-cancel-early-menu
 test('agent-cancel-early-menu on a second click', async () => {
   await withSlowViews(async (page, release) => {

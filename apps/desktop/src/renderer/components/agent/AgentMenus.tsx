@@ -23,6 +23,20 @@ interface PopupProps {
   readonly close: () => void;
 }
 
+// Positioning can reduce the available height after the first keyboard
+// choice has focus. Reveal the current choice without moving focus.
+function revealChoice(popup: HTMLDivElement | null) {
+  if (!popup || typeof ResizeObserver === 'undefined') return;
+  const observer = new ResizeObserver(() => {
+    const item = document.activeElement;
+    if (item instanceof HTMLElement && item !== popup && popup.contains(item)) {
+      item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  });
+  observer.observe(popup);
+  return () => observer.disconnect();
+}
+
 /** Only the open picker holds search state. */
 export function SkillMenu({ id, anchor, close, skills, skillId, onPick }: PopupProps & {
   readonly skills: readonly AgentSkillView[];
@@ -35,20 +49,23 @@ export function SkillMenu({ id, anchor, close, skills, skillId, onPick }: PopupP
     <Popover open onOpenChange={(next, details) => {
       if (next) return;
       // The button handles its own click, including a second press.
-      const target = details.event.target;
+      const target = details.event instanceof FocusEvent ? details.event.relatedTarget : details.event.target;
       if (target instanceof Node && anchor.current?.contains(target)) return;
       close();
     }}>
       <PopoverContent
+        ref={revealChoice}
         id={id}
         anchor={anchor}
+        initialFocus={false}
         finalFocus={anchor}
         data-testid={AGENT_CHAT_TEST_IDS.skillMenu}
         aria-label={AGENT_TOOLBAR_WORDS.skillMenu}
         onKeyDownCapture={(event) => {
           if (event.key !== 'Tab') return;
           const items = event.currentTarget.querySelectorAll<HTMLElement>('input, button');
-          if (event.target !== items[event.shiftKey ? 0 : items.length - 1]) return;
+          const fromPadding = event.shiftKey && event.target === event.currentTarget;
+          if (!fromPadding && event.target !== items[event.shiftKey ? 0 : items.length - 1]) return;
           event.stopPropagation();
           if (event.shiftKey) event.preventDefault();
           anchor.current?.focus({ preventScroll: true });
@@ -56,6 +73,7 @@ export function SkillMenu({ id, anchor, close, skills, skillId, onPick }: PopupP
         }}
       >
         <input
+          autoFocus
           type="search"
           className={FIELD}
           data-testid="agent-skill-search"
@@ -107,12 +125,17 @@ export function ModelMenu({ id, anchor, close, choice, focus, setup, effort, onF
   // The popup can take a frame to position. Accept keyboard navigation
   // immediately, without putting focus back on the first item later.
   const focusMenu = useCallback((popup: HTMLDivElement | null) => {
-    if (!popup || focus === 'popup') return;
+    if (!popup) return;
     queueMicrotask(() => {
       if (!popup.isConnected || (document.activeElement !== anchor.current && document.activeElement !== popup)) return;
+      if (focus === 'popup') {
+        popup.focus({ preventScroll: true });
+        return;
+      }
       const options = popup.querySelectorAll<HTMLElement>('[role="menuitemradio"]');
       options[focus === 'first' ? 0 : options.length - 1]?.focus();
     });
+    return revealChoice(popup);
   }, [anchor, focus]);
   return (
     <DropdownMenu open onOpenChange={(next, details) => {

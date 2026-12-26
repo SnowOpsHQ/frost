@@ -180,7 +180,21 @@ as a correctness test.
 - **Scenario: agent-menu-first-navigation** — On a keyboard open, place
   focus on the initial choice as soon as the menu items appear. A fast
   sequence of arrows before the next frame navigates the choices. A
-  delayed positioning update cannot reset the user's highlight.
+  delayed positioning update cannot reset the user's focus or highlight,
+  even when it arrives after several keys. A pointer-opened Model or
+  Effort menu accepts Tab and Shift+Tab immediately. The popup closes
+  and focus moves to the next control or back to the button, respectively.
+- **Scenario: agent-menu-skill-boundary** — Focus the Skill search on
+  open. Shift+Tab from the search or from the popup itself (after a
+  click on blank space) returns to the picker. Tab re-enters search.
+- **Scenario: agent-menu-leaves-with-composer** — Opening the Command
+  Palette and switching to Agent Settings or folding the Agent Panel
+  must dismiss the popup and its backdrop. Showing Chat View again
+  cannot re-open it. A late focus change must not steal focus from
+  the new view.
+- **Scenario: agent-menu-short-window** — The toolbar popups fit the
+  space next to their buttons in a short window. The first and last
+  choices remain reachable and scroll into view on keyboard focus.
 - **Scenario: agent-cancel-early-menu** — Escape, a second press, moving focus away,
   closing the dock, starting a turn or losing the requested choice
   cancels a pending open. A late module must not move focus or open a

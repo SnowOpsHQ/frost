@@ -7,7 +7,7 @@
 // out as `tw:` utilities on the Signal theme; only the parts the message box draws are kept (`DropdownMenu`, its
 // trigger, content, group, label, radio group and radio item); the trigger is the vendored `Button`
 // (`ghost`, `xs`); the content opens above its trigger by default, has a border and no shadow, and scrolls when
-// tall (no arbitrary `--available-height`); an item shows focus with the accent outline and its highlight with the
+// tall (agent.css caps it to the available space); an item shows focus with the accent outline and its highlight with the
 // hover fill, a disabled one dims its text, and its text wraps; a radio item marks the chosen one with a check;
 // a plain item (a chat row's and the skill library's actions) takes a `destructive` ink; an icon trigger (`icon`)
 // draws no chevron; submenus, checkbox items and shortcuts are gone; no `style` prop.
@@ -53,7 +53,7 @@ function DropdownMenuContent({
       <MenuPrimitive.Positioner anchor={anchor} className="tw:z-50" side={side} align={align} sideOffset={sideOffset}>
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
-          className={cn('tw:flex tw:max-h-80 tw:w-64 tw:max-w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-1.5 tw:text-sm tw:text-foreground', className)}
+          className={cn('tw:flex tw:w-64 tw:max-w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-1.5 tw:text-sm tw:text-foreground', className)}
           {...props}
         />
       </MenuPrimitive.Positioner>

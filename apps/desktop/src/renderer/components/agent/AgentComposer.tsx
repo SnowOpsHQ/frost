@@ -119,6 +119,7 @@ function PlusIcon() {
 
 export function AgentComposer({
   menus: controls,
+  visible = true,
   chatId,
   running,
   waiting = false,
@@ -134,6 +135,8 @@ export function AgentComposer({
 }: {
   /** Use the active chat while the menus load. Preserve a draft if loading fails. */
   readonly menus: typeof import('./AgentMenus') | 'failed' | null;
+  /** The draft survives a hidden footer or dock. Its portaled menus must close. */
+  readonly visible?: boolean;
   /** The selected chat (`null`: the next message starts a new one). */
   readonly chatId: string | null;
   readonly running: boolean;
@@ -413,7 +416,7 @@ export function AgentComposer({
               showSkills={offered.length > 0}
               picked={skill}
               setup={setup}
-              disabled={busy}
+              disabled={busy || !visible}
               pickerRef={pickerRef}
               fallbackRef={skill === null ? inputRef : attachButton}
               onPick={(id) => edit(() => ({ skillId: id, pickedPage: skillPage, fields: {} }))}

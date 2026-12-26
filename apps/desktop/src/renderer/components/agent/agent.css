@@ -271,6 +271,16 @@
   font: var(--text-body);
 }
 
+/* Base UI measures the space on the chosen side of the trigger after
+   positioning. Keep the usual size caps when there is room. */
+[data-slot="dropdown-menu-content"] {
+  max-height: min(calc(var(--space-1) * 80), var(--available-height, 100vh));
+}
+
+[data-slot="popover-content"] {
+  max-height: min(calc(var(--space-1) * 96), var(--available-height, 100vh));
+}
+
 /* A vendored part Base UI hides keeps hidden (a folded trace row's input and output): with no preflight, the
    browser's own [hidden] rule loses to any display utility on the part (ToolContent's flex). */
 .agent [data-slot][hidden]:not([hidden="until-found"]) {

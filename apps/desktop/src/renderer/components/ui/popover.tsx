@@ -5,7 +5,7 @@
 // policy); `"use client"` is gone; the theme's `cn-*` classes are spelled out as `tw:` utilities on the Signal
 // theme; only `Popover`, its trigger and its content are kept (the header, title and description are gone); the
 // trigger is the vendored `Button` (`ghost`, `xs`); the content opens above its trigger by default, has a border
-// and no shadow, and scrolls when tall; no `style` prop. The Skill menu is one: its search field sits inside, which
+// and no shadow, and scrolls within the space capped by agent.css; no `style` prop. The Skill menu has a search field, which
 // a menu's type-ahead would take over.
 import type { ReactNode } from 'react';
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
@@ -47,7 +47,7 @@ function PopoverContent({
       <PopoverPrimitive.Positioner anchor={anchor} className="tw:z-50" side={side} align={align} sideOffset={sideOffset}>
         <PopoverPrimitive.Popup
           data-slot="popover-content"
-          className={cn('tw:flex tw:max-h-96 tw:w-72 tw:max-w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-1.5 tw:text-sm tw:text-foreground', className)}
+          className={cn('tw:flex tw:w-72 tw:max-w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-1.5 tw:text-sm tw:text-foreground', className)}
           {...props}
         />
       </PopoverPrimitive.Positioner>

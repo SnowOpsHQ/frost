@@ -160,6 +160,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
   const active = state?.active ?? null;
   const covered = tab?.fullscreen != null;
   const waiting = state !== null && state.approval !== null;
+  const showComposer = agentViewHasComposer(view) || waiting;
   // A move inside the panel: the button pressed may go away with its view, so focus lands on the new one's
   // back arrow, or on the message box in the chat.
   const go = (next: AgentView) => {
@@ -274,11 +275,12 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
             {/* One request at a time, oldest first; keyed by id, so each new one arms afresh. It stands
                 on the panel's lower edge, so a thread that grows while it waits never moves its answers. */}
             {state.approval !== null ? <AgentApprovalCard key={state.approval.request.id} denyRef={deny} approval={state.approval} covered={covered} floatingAt={floatingAt} context={{ activeChatId: active?.id ?? null, chats: state.chats, tab: tab === undefined ? null : { id: tab.id, url: tab.url } }} /> : null}
-            <footer className="agent-foot" hidden={!agentViewHasComposer(view) && !waiting}>
+            <footer className="agent-foot" hidden={!showComposer}>
               <AgentNotice notice={state.notice} onOpenSettings={agentViewHasComposer(view) ? () => go('settings') : null} onDismissed={() => (input.current ?? picker.current)?.focus()} />
               <ChatgptComposerBar setup={state.setup} />
               <AgentComposer
                 menus={views === 'failed' ? 'failed' : views?.menus ?? null}
+                visible={open && !folded && showComposer}
                 chatId={active?.id ?? null}
                 running={state.running}
                 waiting={waiting}
