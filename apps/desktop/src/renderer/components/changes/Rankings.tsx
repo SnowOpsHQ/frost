@@ -18,9 +18,8 @@ import {
 import { useEscLayer } from '../../hooks/useEscLayer';
 import { useTableFit } from '../../hooks/useTableFit';
 import { CloseIcon } from '../../icons';
-import { createSerpProviderCache, dataSourcesPaletteSources, onApiCheckRequest, requestApiCheck, takeApiCheckRequest } from '../../data-sources-palette';
+import { onApiCheckRequest, takeApiCheckRequest } from '../../data-sources-palette';
 import { rankingsActions } from '../../ipc';
-import { registerPaletteActions } from '../../palette/registry';
 import { dataSourcesActions } from '../../settings-data-sources-actions';
 import {
   CHART_GEOMETRY,
@@ -48,7 +47,7 @@ import { isolatedTooltip } from '../../seo-view';
 import { WaitButton } from '../WaitButton';
 import '../../rankings.css';
 import { useWriting } from './project-writes';
-import { lastOpenedProject, openProjects } from './projects-sheet';
+import { serpProviderCache } from './project-checks';
 
 // A project's Rankings view (Phase 10 Task 6; acceptance `rankings.feature.md`, The views): the rank
 // table of its tracked searches over a range and a tag, the history note, the empty states, Export… (main
@@ -62,23 +61,6 @@ import { lastOpenedProject, openProjects } from './projects-sheet';
 // sends N requests to <provider>." and `DATA_SPEND_NOTE`); each point says where it came from ("Tab
 // capture" or "<Vendor> API"). The palette's "Check searches via <provider>" (`data-sources-palette.ts`)
 // opens this view on the same confirm.
-
-// The palette's "Check searches via <provider>", once per module instance: offered while main's view
-// names a vendor (read in the background, throttled) and a project was opened.
-const serpProviderCache = createSerpProviderCache(() => dataSourcesActions.serpProvider());
-serpProviderCache.refresh();
-const unregisterPaletteActions = registerPaletteActions(
-  ...dataSourcesPaletteSources({
-    provider: () => serpProviderCache.current(),
-    refresh: () => serpProviderCache.refresh(),
-    lastProject: lastOpenedProject,
-    openCheck: (projectId) => {
-      openProjects({ projectId, view: 'rankings' });
-      requestApiCheck(projectId);
-    },
-  }),
-);
-import.meta.hot?.dispose(unregisterPaletteActions);
 
 /** What a check did, in words (`null`: the call failed). */
 function checkedText(answer: DataCheckProjectAnswer | null): string {

@@ -162,11 +162,17 @@ as a correctness test.
   their shared module once when the Projects Sheet first opens, alongside
   the project reads. A first Command Palette request for either tab
   shows that tab directly. Reopening or switching tabs reuses the module.
+- **Scenario: project-check-before-reports** — Keep the Command Palette's
+  search provider lookup and command registration independent of report
+  loading. With a project and an available provider, the first listing
+  offers the action even before Rankings loads. Activation still queues
+  the confirmation for that project and sends no searches.
 - **Scenario: project-reports-pending** (Electron `projects-load.e2e.ts`) —
   Keep the project tabs, Overview, Project Settings and close button usable
   during a slow or failed load. Announce loading in the selected report's
   tabpanel and a failure as an alert. Completion shows only the current
-  project and tab, never changes focus or reopens a closed sheet.
+  project and tab. Closing the sheet releases its pending updates. A late
+  result never changes focus or reopens a closed sheet.
 - **Scenario: projects-read-unfiled-with-list** (renderer
   `projects-sheet-focus.test.ts`) — When there is no requested or previous
   project, read the permanent Unfiled project alongside the list. Keep the

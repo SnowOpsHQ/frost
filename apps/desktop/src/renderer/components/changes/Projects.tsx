@@ -46,6 +46,7 @@ import {
 import { tablistFocusTarget } from '../../tablist-keys';
 // The project tabs and stars use these styles before the reports load.
 import '../../rankings.css';
+import { projectCheckActions } from './project-checks';
 import { ProjectOverview } from './ProjectOverview';
 import { ProjectSettings } from './ProjectSettings';
 import { lastOpenedProject, notifyProjectsChanged, openProjects, setLastOpenedProject, useProjectsRequest } from './projects-sheet';
@@ -69,6 +70,7 @@ import '../../projects.css';
 
 // The palette's Projects and retention actions (`projects-palette.ts`), once per module instance.
 const unregisterPaletteActions = registerPaletteActions(
+  ...projectCheckActions,
   ...projectsPaletteSources({
     open: (request) => openProjects(request),
     lastProject: lastOpenedProject,
@@ -453,7 +455,12 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   // Which project and tab to show always comes from the current sheet.
   const [reports, setReports] = useState<Reports>(null);
   useEffect(() => {
-    void import('./project-reports').then(setReports, () => setReports('failed'));
+    let live = true;
+    const show = (result: Reports) => {
+      if (live) setReports(result);
+    };
+    void import('./project-reports').then(show, () => show('failed'));
+    return () => { live = false; };
   }, []);
   const request = useProjectsRequest();
   const run = useRunState();
