@@ -264,6 +264,39 @@ describe('agent data components', () => {
     expect(byTestId('agent-chats-hint')!.textContent).toBe(CHAT_RETENTION_HINTS['30d']);
   });
 
+  // specs/desktop-performance.feature.md — chat-list-time-formatters
+  test('chat-list-time-formatters reuse a style and follow the local day on a new render', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 31, 23, 59));
+    const chats = Array.from({ length: 50 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+      title: `Conversation ${i}`, tabId: null, updatedAt: Date.now() - i * 60_000, running: false, archived: false,
+    }));
+    const draw = () => render(createElement(AgentChatList, { chats, activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d' }));
+    const labels = () => allByTestId(AGENT_POLISH_TEST_IDS.chatTime).map((el) => el.textContent);
+    const clocks = chats.map(({ updatedAt }) => new Date(updatedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }));
+    const dates = chats.map(({ updatedAt }) => new Date(updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }));
+    const perRow = vi.spyOn(Date.prototype, 'toLocaleTimeString');
+    const formats = vi.spyOn(Intl, 'DateTimeFormat');
+    try {
+      draw();
+      expect(labels()).toEqual(clocks);
+      expect(perRow).not.toHaveBeenCalled();
+      expect(formats).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(new Date(2027, 0, 1, 0, 1));
+      draw();
+      expect(labels()).toEqual(clocks);
+      vi.setSystemTime(new Date(2027, 0, 2, 0, 1));
+      draw();
+      expect(labels()).toEqual(dates);
+      expect(formats).toHaveBeenCalledTimes(3);
+    } finally {
+      formats.mockRestore();
+      perRow.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   test('chat-list-days-and-menus', async () => {
     const now = new Date();
     const at = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 0, 5).getTime();

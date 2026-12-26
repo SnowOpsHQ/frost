@@ -913,13 +913,28 @@ function dayStart(now: number, days: number): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() - days).getTime();
 }
 
-/** A chat's time in the list: the hour today and yesterday, the day before that (with its year when it isn't this one). */
-export function chatTime(updatedAt: number, now: number): string {
-  if (!Number.isFinite(updatedAt) || updatedAt <= 0) return '';
-  const date = new Date(updatedAt);
-  if (updatedAt >= dayStart(now, 1)) return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  const year = date.getFullYear() === new Date(now).getFullYear() ? {} : { year: 'numeric' as const };
-  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...year });
+/** Share the list's local time and date formats for one render. Recheck
+ * the local day, year and time zone the next time the list is drawn. */
+export function chatTimeFormatter(now: number): (updatedAt: number) => string {
+  const yesterday = dayStart(now, 1);
+  const year = new Date(now).getFullYear();
+  let time: Intl.DateTimeFormat | undefined;
+  let shortDate: Intl.DateTimeFormat | undefined;
+  let fullDate: Intl.DateTimeFormat | undefined;
+  return (updatedAt) => {
+    const date = new Date(updatedAt);
+    if (updatedAt <= 0 || !Number.isFinite(date.getTime())) return '';
+    if (updatedAt >= yesterday) {
+      time ??= new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+      return time.format(date);
+    }
+    if (date.getFullYear() === year) {
+      shortDate ??= new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
+      return shortDate.format(date);
+    }
+    fullDate ??= new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+    return fullDate.format(date);
+  };
 }
 
 export interface ChatDayGroup {

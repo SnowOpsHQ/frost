@@ -207,6 +207,12 @@ as a correctness test.
   the utility class merger. Keep the button's accessible name and focus
   outline, the compact popup width and the distinct Delete action. Custom
   class overrides still take precedence.
+- **Scenario: chat-list-time-formatters** (renderer `agent-data-components.test.ts`) —
+  In Chats View, share a local formatter for each time or date style that
+  the current list uses. Fifty chats from today need one time formatter.
+  Do not prepare unused styles, hold chat content in a global cache or
+  carry yesterday's date boundaries into a new render. Keep the same
+  local times, dates and years, including around midnight and New Year.
 - **Scenario: agent-more-menu-on-demand** — Keep a named, keyboard-operable
   More button for Skills and for each unselected chat. At the 50-chat
   limit, mount no menu roots until requested. Mount only the open menu.

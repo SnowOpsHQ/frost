@@ -16,7 +16,7 @@ import {
 import type { AgentChatSummary } from '@app/specs/agent-session.spec';
 import { agentActions } from '../../agent-actions';
 import { focusIsNowhere } from '../../hooks/useHeldFocus';
-import { chatDayGroups, chatListItems, chatsInView, chatTime, exportMessage, retentionHint, snippetParts, type ChatListItem } from '../../agent-view';
+import { chatDayGroups, chatListItems, chatsInView, chatTimeFormatter, exportMessage, retentionHint, snippetParts, type ChatListItem } from '../../agent-view';
 import { Chip, ChipGroup } from '../Chips';
 import { DropdownMenuItem } from '../ui/dropdown-menu';
 import { MoreMenu } from './AgentMenus';
@@ -266,6 +266,7 @@ export function AgentChatList({
   // What a row says is always the newest: main's chats, and the search's last answer for its snippet.
   const newest = new Map(chatListItems(chats.map((chat) => ({ ...chat, match: found?.find((hit) => hit.id === chat.id)?.match })), activeId).map((item) => [item.id, item]));
   const now = Date.now();
+  const chatTime = chatTimeFormatter(now);
   // While a rename field or export formats are open the list stands still, whatever main or the clock says: a row put
   // elsewhere would lose what is typed in it. Only a deleted chat's row goes.
   const still = [renaming, exporting].some((id) => id !== null && newest.has(id));
@@ -309,7 +310,7 @@ export function AgentChatList({
               <span className="agent-chip">{AGENT_CHAT_LIST_WORDS.openNow}</span>
             ) : (
               <span className="agent-chat-time" data-testid={AGENT_POLISH_TEST_IDS.chatTime}>
-                {chatTime(item.updatedAt, now)}
+                {chatTime(item.updatedAt)}
               </span>
             )}
           </button>
