@@ -92,7 +92,8 @@ const LinkRow = memo(function LinkRow({
   readonly flash: (message: string) => void;
 }) {
   const subscribe = useCallback((notify: () => void) => details.subscribe(id, notify), [details, id]);
-  const open = useSyncExternalStore(subscribe, () => !excluded && details.isOpen(id));
+  const isOpen = () => !excluded && details.isOpen(id);
+  const open = useSyncExternalStore(subscribe, isOpen, isOpen);
   const cut = link.hrefTruncated === true;
   const labels = useMemo(() => {
     const flags = relFlags(link);

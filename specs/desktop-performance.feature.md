@@ -291,6 +291,9 @@ as a correctness test.
   read unrelated destination results. Store a single link identity for
   this document and keep the other buttons in place.
   Do not rescan hidden siblings to locate the first result.
+- **Scenario: link-details-static-state** — Rendering the Links SEO Panel
+  without subscribing to changes reads the same expansion state as the
+  live table. A new document starts with its row buttons collapsed.
 - **Scenario: refine-link-filter** — While narrowing or widening a search
   within the same site, leave groups of results that stay excluded alone.
   Do not reformat their unchanged destination checks on each keystroke.

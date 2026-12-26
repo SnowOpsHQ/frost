@@ -99,6 +99,15 @@ const VIEW: Readonly<Record<Panel, (audit: SeoAudit) => ReactElement>> = {
   javascript: (audit) => createElement(JavaScript, { audit, tab: TAB }),
 };
 
+// specs/desktop-performance.feature.md — link-details-static-state
+test('link-details-static-state', () => {
+  const markup = renderToStaticMarkup(VIEW.links(FULL));
+  const panel = new DOMParser().parseFromString(markup, 'text/html');
+  const rows = panel.querySelectorAll('[data-testid="seo-link-row"]');
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) expect(row.querySelector('button')?.getAttribute('aria-expanded')).toBe('false');
+});
+
 /** Rules a panel has another place for than its findings, here as before the redesign. */
 const ELSEWHERE: Readonly<Partial<Record<SeoRuleId, string>>> = {
   'schema-recommended-missing': 'the node’s own optional properties',
