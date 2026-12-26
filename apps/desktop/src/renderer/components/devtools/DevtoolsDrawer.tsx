@@ -145,10 +145,25 @@ export function DevtoolsDrawer({
 /** Only this edge and its strut change during a drag. The tab can contain hundreds of rows. */
 function DrawerResize({ height, setHeight, open, agentOpen }: { readonly height: number; readonly setHeight: (next: number) => void; readonly open: boolean; readonly agentOpen: boolean }) {
   const edge = useRef<HTMLDivElement>(null);
+  const strut = useRef<SVGSVGElement>(null);
   const [column, setColumn] = useState(0);
-  const [live, setLive] = useState<number | null>(null);
   const drag = useRef<{ pointer: number; y: number; start: number; next: number | null; release: () => void } | null>(null);
-  const shownHeight = clampHeight(live ?? height, column);
+  const shownHeight = clampHeight(height, column);
+  const bounds = useRef({ height, column });
+  // The drag owns these two attributes until release. Change them in the
+  // same event without a layout read or a React commit on every move.
+  const draw = useCallback((next: number) => {
+    const value = String(next);
+    strut.current?.setAttribute('height', value);
+    edge.current?.setAttribute('aria-valuenow', value);
+    if (!bounds.current.column) edge.current?.setAttribute('aria-valuemax', value);
+  }, []);
+  useLayoutEffect(() => {
+    // A fallback pointer listener can outlive the size at pointer-down.
+    bounds.current = { height, column };
+    const live = drag.current?.next;
+    if (live != null) draw(clampHeight(live, column));
+  }, [height, column, draw]);
   useLayoutEffect(() => {
     const stack = edge.current?.closest('.devtools')?.parentElement;
     if (!stack) return;
@@ -186,9 +201,15 @@ function DrawerResize({ height, setHeight, open, agentOpen }: { readonly height:
     if (!current) return;
     drag.current = null;
     current.release();
-    setLive(null);
-    if (current.next !== null && current.next !== current.start) setHeight(clampHeight(current.next, column));
-  }, [column, setHeight]);
+    const { height, column } = bounds.current;
+    if (current.next === null || current.next === current.start) {
+      draw(clampHeight(height, column));
+      return;
+    }
+    const next = clampHeight(current.next, column);
+    draw(next);
+    setHeight(next);
+  }, [draw, setHeight]);
   useLayoutEffect(() => {
     if (!open) finish();
   }, [open, finish]);
@@ -207,14 +228,20 @@ function DrawerResize({ height, setHeight, open, agentOpen }: { readonly height:
     const current = drag.current;
     if (current?.pointer !== event.pointerId) return;
     if ((event.buttons & 1) === 0) return finish();
-    current.next = clampHeight(current.start + current.y - event.clientY, column);
-    setLive(current.next);
+    const next = clampHeight(current.start + current.y - event.clientY, column);
+    if (next === current.next) return;
+    current.next = next;
+    draw(next);
   };
   const onResizeKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const next = heightAfterKey(shownHeight, event.key, column);
+    const current = drag.current;
+    const next = heightAfterKey(clampHeight(current?.next ?? height, column), event.key, column);
     if (next === null) return;
     event.preventDefault();
-    if (next !== shownHeight) setHeight(next);
+    if (current) {
+      current.next = next;
+      finish();
+    } else if (next !== shownHeight) setHeight(next);
   };
   return (
     <>
@@ -238,7 +265,7 @@ function DrawerResize({ height, setHeight, open, agentOpen }: { readonly height:
         onKeyDown={onResizeKey}
       />
       {/* The drawer's height (an attribute, never `style=`); the CSS's max-height keeps the page in view. */}
-      <svg className="devtools-strut" width="1" height={shownHeight} aria-hidden="true" focusable="false" />
+      <svg ref={strut} className="devtools-strut" width="1" height={shownHeight} aria-hidden="true" focusable="false" />
     </>
   );
 }

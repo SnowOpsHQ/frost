@@ -56,6 +56,17 @@ as a correctness test.
   separator range, dock width and Address Bar alignment immediately. While the
   SEO Rail stays in the same mode, changes to the drawn width alone do not
   render the Chrome Row, SEO Sheet contents or Agent Panel contents again.
+- **Scenario: drawer-live-height** — Each pointer move on the SEO Devtools
+  Drawer updates its strut and the separator's accessible value together.
+  Do not render React components, measure the drawer or write a preference
+  for each move. Keep the Page Card bounds reporting active. On release
+  save the last changed height once, within the current range. Returning
+  to the starting position leaves the preference untouched.
+- **Scenario: drawer-resize-takeover** — Resizing the window during a drag
+  clamps the live height and updates the range, including when pointer
+  capture is unavailable. Losing the pointer commits that clamped value.
+  A resize key uses the height on screen and ends the drag so a subsequent
+  pointer release cannot undo it. Keep focus on the separator.
 - **Scenario: report-new-page-bounds-only** — When several observers detect
   the same geometry, send the Page Card bounds once. A change to position,
   size, coverage or Address Bar alignment still reaches main immediately.

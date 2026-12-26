@@ -857,6 +857,43 @@ test('drawer-resize-keeps-up', async () => {
   }
 });
 
+// specs/desktop-performance.feature.md (drawer-live-height, drawer-resize-takeover)
+test('drawer-resize-takeover keeps screen and accessibility values together', async () => {
+  await setDrawer(true);
+  const edge = page.getByTestId('devtools-resize');
+  const strut = page.locator('.devtools-strut');
+  const saved = () => page.evaluate((key) => localStorage.getItem(key), DEVTOOLS_STORAGE_KEYS.height);
+  await edge.press('Home');
+  await expect.poll(saved).toBe(String(DEVTOOLS_HEIGHT.min));
+  const box = (await edge.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const next = DEVTOOLS_HEIGHT.min + 60 - DEVTOOLS_HEIGHT.keyboardStep;
+  const check = async (height: number) => {
+    await expect(edge).toBeFocused();
+    await expect(edge).toHaveAttribute('aria-valuenow', String(height));
+    await expect(strut).toHaveAttribute('height', String(height));
+    await expect.poll(async () => (await edge.boundingBox())!.y).toBeCloseTo(box.y + DEVTOOLS_HEIGHT.min - height, 0);
+  };
+  try {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 60, { steps: 4 });
+    await check(DEVTOOLS_HEIGHT.min + 60);
+    expect(await saved()).toBe(String(DEVTOOLS_HEIGHT.min));
+    await page.keyboard.press('ArrowDown');
+    await check(next);
+    await page.mouse.move(x, y - 90);
+  } finally {
+    await page.mouse.up();
+  }
+  await check(next);
+  await expect.poll(saved).toBe(String(next));
+  await edge.press('End');
+  await expect.poll(async () => edge.getAttribute('aria-valuenow')).toBe(await edge.getAttribute('aria-valuemax'));
+  await setDrawer(false);
+});
+
 // specs/devtools.feature.md (drawer-interrupted-drag)
 test('drawer-interrupted-drag', async () => {
   await setDrawer(true);
