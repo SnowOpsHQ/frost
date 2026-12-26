@@ -1,11 +1,46 @@
 // Acceptance: specs/seo-panels.feature.md (Page panel helpers)
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import type { PageLink } from '@app/seo-core';
-import { destinationsUnchecked, linkGroups, linkMarkup, linkPath, relCount } from '../links-view';
+import { createLinkSelection, destinationsUnchecked, linkGroups, linkMarkup, linkPath, relCount } from '../links-view';
 
 const link = (href: string, changes: Partial<PageLink> = {}): PageLink => ({ href, scheme: /^[a-z]+:/.exec(href)?.[0] ?? '', rel: '', text: 'Text', kind: 'internal', target: null, ...changes });
 
 describe('links view', () => {
+  // specs/desktop-performance.feature.md — link-selection-regroup
+  test('link-selection-regroup keeps the new subscription after the old one leaves', () => {
+    const keep = vi.fn();
+    const selection = createLinkSelection('a', keep);
+    const first = vi.fn();
+    const second = vi.fn();
+    const other = vi.fn();
+    const leave = selection.watch(['a', 'b']).subscribe(first);
+    const group = selection.watch(['a', 'c']);
+    const leaveGroup = group.subscribe(second);
+    const leaveOther = selection.watch(['b']).subscribe(other);
+    leave();
+    expect(group.selected()).toBe('a');
+    selection.select('c');
+    expect(second).toHaveBeenCalledTimes(1);
+    selection.select('b');
+    expect(group.selected()).toBeNull();
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(2);
+    expect(other).toHaveBeenCalledTimes(1);
+    leaveGroup();
+    leaveOther();
+    selection.select('a');
+    expect(second).toHaveBeenCalledTimes(2);
+    expect(other).toHaveBeenCalledTimes(1);
+    expect(keep.mock.calls).toEqual([['c'], ['b'], ['a']]);
+  });
+
+  // specs/desktop-performance.feature.md — reuse-link-cells
+  test('reuse-link-cells shares fixed markup outcomes across different pages', () => {
+    for (const changes of [{}, { text: '' }, { relTruncated: true }, { scheme: 'javascript:' }] as const) {
+      expect(linkMarkup(link('https://a.example/one', changes))).toBe(linkMarkup(link('https://b.example/two', changes)));
+    }
+  });
+
   test('links-group-by-site', () => {
     const home = link('https://kitchen.example/');
     const away = link('https://other.example:8443/a', { kind: 'external' });

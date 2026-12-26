@@ -9,12 +9,14 @@ import { IDLE_LINK_RUN, type LinkCheckResult } from '@app/specs/seo-checks.spec'
 import { cleanSnapshot } from '../../../../../packages/seo-core/src/__tests__/fixtures';
 import type { TabState } from '@app/specs/browser.spec';
 import { Links } from '../components/seo/Links';
+import { linkDestinationCell } from '../components/seo/LinkChecks';
 import { SheetKept, type Kept } from '../components/seo/SheetSection';
 import { Images } from '../components/seo/Images';
 
 vi.mock('../ipc', () => ({ actions: {}, ipc: {} }));
 const checks = vi.hoisted(() => ({ state: null as unknown }));
 vi.mock('../hooks/useChecks', () => ({ useChecks: () => checks.state, checksActions: {} }));
+vi.mock('../components/seo/LinkChecks', { spy: true });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const tab = { id: 1, highlight: 'off' } as TabState;
 
@@ -66,8 +68,8 @@ test('refine-link-filter skips excluded destinations and restores their latest c
   }
 });
 
-// specs/desktop-performance.feature.md — link-filter-keeps-checks
-test('link-filter-keeps-checks through a reset and neighbouring expansions', async () => {
+// specs/desktop-performance.feature.md — link-filter-keeps-checks, reuse-link-cells
+test('link-filter-keeps-checks and reuse-link-cells through a reset and neighbouring expansions', async () => {
   const base = cleanSnapshot();
   const links = Array.from({ length: 200 }, (_, i) => ({ ...base.links[0]!, href: `https://example.org/${i}`, text: `Link ${i}` }));
   const audit = runAudit({ ...base, links });
@@ -87,6 +89,9 @@ test('link-filter-keeps-checks through a reset and neighbouring expansions', asy
     const cell = rows()[11]!.querySelector('[data-testid="seo-link-status"]');
     expect(cell?.textContent).toContain('200');
     expect(status).toHaveBeenCalled();
+    const draw = vi.mocked(linkDestinationCell);
+    expect(draw.mock.calls.some(([kind]) => kind === 'ok')).toBe(true);
+    draw.mockClear();
     status.mockClear();
     await filterTable(element, 'Link 11');
     expect(rows()).toHaveLength(11);
@@ -102,6 +107,7 @@ test('link-filter-keeps-checks through a reset and neighbouring expansions', asy
       expect(element.querySelectorAll('.links-detail')).toHaveLength(1);
     }
     expect(status).not.toHaveBeenCalled();
+    expect(draw.mock.calls.filter(([kind]) => kind === 'ok')).toHaveLength(0);
   } finally {
     checks.state = null;
     act(() => root.unmount());

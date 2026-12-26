@@ -5,7 +5,7 @@ import { SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { LINK_REL_FILTERS, LINK_REL_FLAGS, LINK_TYPE_FILTERS, type LinkRelFilter, type LinkTypeFilter } from '@app/specs/seo-sidebar.spec';
 import { CopyIcon, SearchIcon } from '../../icons';
 import { actions } from '../../ipc';
-import { destinationsUnchecked, linkGroups, linkMarkup, relCount, linkPath, linkTargets } from '../../links-view';
+import { createLinkSelection, destinationsUnchecked, LINK_MARKUP, linkGroups, linkMarkup, linkPath, linkTargets, relCount } from '../../links-view';
 import { formatCount, linkQuery, rowIds } from '../../seo-view';
 import { readScope, sectionAnswer } from '../../sheet-view';
 import { Chip, ChipGroup } from '../Chips';
@@ -40,39 +40,29 @@ function useLinkDetails() {
   const kept = useContext(SheetKept);
   return useMemo(() => {
     const saved = kept?.chosen.get('links-open');
-    let openId = typeof saved === 'string' ? saved : null;
-    const listeners = new Map<string, () => void>();
-    return {
-      watch(ids: readonly string[]) {
-        return {
-          selected: () => openId !== null && ids.includes(openId) ? openId : null,
-          subscribe(notify: () => void) {
-            for (const id of ids) listeners.set(id, notify);
-            return () => { for (const id of ids) listeners.delete(id); };
-          },
-        };
-      },
-      select(next: string | null) {
-        if (openId === next) return;
-        const previous = openId;
-        openId = next;
-        rememberChoice(kept, 'links-open', next);
-        const before = previous === null ? undefined : listeners.get(previous);
-        const after = next === null ? undefined : listeners.get(next);
-        before?.();
-        if (before !== after) after?.();
-      },
-    };
+    return createLinkSelection(typeof saved === 'string' ? saved : null, (id) => rememberChoice(kept, 'links-open', id));
   }, [kept]);
 }
 type LinkDetails = ReturnType<typeof useLinkDetails>;
+
+// Keep only the product's own fixed labels outside the audit.
+const FLAG_LABELS = new Map(LINK_REL_FLAGS.map((flag) => [
+  flag,
+  <span key={flag} className="seo-flag" data-flag={flag}>{flag}</span>,
+]));
+const MARKUP_CELLS = new Map(Object.values(LINK_MARKUP).map((markup) => [
+  markup,
+  <td className="links-status" data-testid="seo-link-markup">
+    {TABLE_MARKS[markup.status]}
+    {markup.text}
+  </td>,
+]));
 
 // Changes to visibility, expansion and destination checks all leave the
 // audited label and the markup cell intact.
 function describeLink(link: PageLink) {
   const flags = relFlags(link);
   const labels = LINK_REL_FLAGS.filter((flag) => flags[flag]);
-  const markup = linkMarkup(link);
   const path = linkPath(link.href);
   const target = link.target ? `target ${link.target}` : null;
   return {
@@ -83,22 +73,13 @@ function describeLink(link: PageLink) {
         {path === null ? <span className="seo-missing">No usable URL</span> : <PageText value={path} className="seo-mono" testId="seo-link-href" />}
         {labels.length > 0 || target !== null ? (
           <span className="links-flags">
-            {labels.map((flag) => (
-              <span key={flag} className="seo-flag" data-flag={flag}>
-                {flag}
-              </span>
-            ))}
+            {labels.map((flag) => FLAG_LABELS.get(flag))}
             {target === null ? null : <PageText value={target} className="seo-flag" />}
           </span>
         ) : null}
       </>
     ),
-    markup: (
-      <td className="links-status" data-testid="seo-link-markup">
-        {TABLE_MARKS[markup.status]}
-        {markup.text}
-      </td>
-    ),
+    markup: MARKUP_CELLS.get(linkMarkup(link)),
   };
 }
 
@@ -134,6 +115,7 @@ const LinkRow = memo(function LinkRow({
 }) {
   const cut = link.hrefTruncated === true;
   const description = useMemo(() => describeLink(link), [link]);
+  const destination = useMemo(() => linkDestinationCell(kind, statusText, run, cut), [kind, statusText, run, cut]);
   const anchor = useMemo(() => (
     <td>
       <button type="button" className="links-open" aria-expanded={open} onClick={() => details.select(open ? null : id)}>
@@ -155,7 +137,7 @@ const LinkRow = memo(function LinkRow({
       >
         {anchor}
         {description.markup}
-        {linkDestinationCell(kind, statusText, run, cut)}
+        {destination}
       </tr>
       {open ? (
         <tr className="links-detail" data-testid="seo-link-detail">

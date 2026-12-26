@@ -365,6 +365,16 @@ as a correctness test.
   markup. Share only the fixed labels and marks across documents. Buttons
   and cells stay distinct and a fresh audit updates the description even
   if the link occupies the same position.
+- **Scenario: reuse-link-cells** (renderer `links-view.test.ts` and
+  `table-performance.test.ts`) — Links with the same markup outcome share
+  its fixed description. Reuse the corresponding cell and rel labels, never
+  addresses or user text. Opening, closing or filtering a checked result
+  must not recreate its destination cell. A change of status, text, cut
+  address or check state must update the displayed result.
+- **Scenario: link-selection-regroup** (renderer `links-view.test.ts`) —
+  When grouping changes, the listener for a row can be replaced before
+  the previous group finishes unsubscribing. Keep the replacement live,
+  notify each affected group once, and stop notifying it on unmount.
 - **Scenario: link-filter-style-scope** — Narrow 111 matches to 11 in a
   table of 1,000 Links results. Crossing the threshold for deferring
   distant rows during a drag must not invalidate styles on the other
