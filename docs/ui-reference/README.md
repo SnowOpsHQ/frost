@@ -15,6 +15,8 @@ on this computer and applies to Frost's interface. Websites keep their own appea
 See the [desktop design QA report](../../design-qa.md) for both themes and the return path from Images.
 The [desktop workflow review](workspace-review.md) covers compact layouts, keyboard navigation,
 accessibility checks and paired performance measurements across the app.
+The [performance follow-up](workspace-performance.md) checks filter speed, Agent Panel focus
+and SEO Devtools Drawer resizing against both earlier builds.
 
 Summary:
 - **Shell:** one **Chrome Row** (back, forward, reload, the **Address Bar** with the leading **Render Control**, and the right-side toolbar toggles) over the Workspace floating sheets (left to right: **SEO Rail**, collapsible/resizable **SEO Sheet**, **Page Sheet** with **Page Header** / **Tab Strip** and **Page Frame**, and the on-demand **Agent Panel** on the right) and the bottom **SEO Devtools Drawer**.

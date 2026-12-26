@@ -7,6 +7,10 @@ The review followed 59 workflows across the [surface inventory](SURFACES.md). It
 Sheets and Bands, the Chrome Row, fallbacks, overlays, menus and account windows.
 Thirty-three workflows received changes. The other 26 were exercised and retained.
 
+The [performance follow-up](workspace-performance.md) measures the fixes against both
+builds in this review. It covers keyboard access, Linux accessibility timing, memory
+while filtering and the time from pointer movement to a visible change in drawer height.
+
 ## Where the interface got in the way
 
 | Task | What interrupted it | Behavior to keep |
