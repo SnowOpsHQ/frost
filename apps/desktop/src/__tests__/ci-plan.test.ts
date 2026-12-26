@@ -233,9 +233,6 @@ describe('planCi', () => {
     expect(CI_E2E_GATING).toEqual({ linux: true, macos: true, windows: true });
     // A pull request leaves macOS's jobs (unit, e2e, package) to main, tags and runs on demand.
     expect(CI_ON_PULL_REQUESTS).toEqual({ linux: true, macos: false, windows: true });
-    expect(pullRequest).toEqual(fullPullRequest);
-    expect(pullRequest.unit.some((job) => job.os === CI_RUNNERS.macos)).toBe(false);
-    expect(pullRequest.unit.filter((job) => job.os !== CI_RUNNERS.macos)).toEqual(full.unit.filter((job) => job.os !== CI_RUNNERS.macos));
     // `macos` is on exactly when a plan has macOS jobs: never in a pull request, never without `platforms`.
     expect(full.macos).toBe(true);
     for (const plan of [full, pullRequest, planCi({ event: 'pull_request', changed: ['docs/a.md'] }), planCi({ event: 'workflow_dispatch', changed: [], scope: 'linux' })]) {

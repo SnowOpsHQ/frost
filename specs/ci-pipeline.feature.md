@@ -179,7 +179,8 @@ real-model suite reads them: `FROST_INTENT_MODEL_DIR`, else `~/.cache/frost-mode
   that needs only Linux (fetching screenshot baselines, `visual-baseline.feature.md`) should not
   take them.
 - **Scenario: plan-follows-a-pull-requests-files** — pull requests also treat `semgrep/`,
-  `security/` and `LICENSE` as Linux-only. Any other file turns on all platforms, including
+  `security/` and `LICENSE` as Linux-only. Any other file turns on the full pull-request plan
+  (Linux and Windows, `plan-e2e-shards`), including
   lookalikes such as `docs.txt`, `LICENSE.txt` and `website-old/app.js`. An empty pull request
   runs Linux only.
 - **Scenario: plan-unit-covers-every-suite-once** — on each platform the unit jobs are either one
@@ -239,7 +240,7 @@ type hosted"): none of its steps ran, yet the run is red. Such a job is lost, no
   `macos` `'true'` with `platforms` `'false'`.
 - **Scenario: verdict-fails-anything-else** — each of these is a problem that names the job: any
   job `failure` or `cancelled`; a `CI_ALWAYS_JOBS` job `skipped`; a package job `skipped` while
-  `platforms` is `'true'`, or `success` while it is `'false'`; a job missing from `needs` (also one
+  the output it follows (`platforms`, or `macos` for `CI_MACOS_JOBS`) is `'true'`, or `success` while it is `'false'`; a job missing from `needs` (also one
   named like an `Object.prototype` key); a job outside both lists that did not succeed; a `platforms`
   that is neither `'true'` nor `'false'` (a failed `preflight` leaves it empty).
 
