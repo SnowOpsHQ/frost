@@ -49,11 +49,23 @@ export const CI_E2E_SHARDS = { linux: 4, macos: 2, windows: 4 } as const satisfi
 
 /**
  * Whether a failed e2e shard fails its job, and so the run. Every platform does (Windows since
- * 2026-11-13, once its harness issues were fixed). A platform set to `false` here, for the time its
+ * 2026-11-13, once its harness issues were fixed), in the runs that have its shards
+ * (`CI_ON_PULL_REQUESTS`). A platform set to `false` here, for the time its
  * suite is being repaired, reports a failed shard as a warning instead and has no e2e job in a
  * pull request's plan.
  */
 export const CI_E2E_GATING: Readonly<Record<CiPlatform, boolean>> = { linux: true, macos: true, windows: true };
+
+/**
+ * Whether a pull request runs a platform's jobs (unit, e2e, package). macOS's do not: GitHub's free
+ * macOS runners are scarce, and over two days of runs (2026-12-22 to 2026-12-25) a macOS job waited
+ * 5 to 10 minutes for one, or was cancelled without one, on about every second run. A pull request
+ * with a single macOS unit job took 20 minutes (run 51731189125), 8 of them for everything on Linux
+ * and Windows. macOS's jobs run in every other run that covers every platform: pushes to `main`,
+ * tags and runs on demand (`gh workflow run ci.yml --ref <branch>` for a branch whose change is
+ * macOS-specific), where a lost job is run again by `CI_RETRY_WORKFLOW`. Linux is in every plan.
+ */
+export const CI_ON_PULL_REQUESTS: Readonly<Record<CiPlatform, boolean>> = { linux: true, macos: false, windows: true };
 
 export const CI_PULL_REQUEST_EVENT = 'pull_request';
 
@@ -125,8 +137,10 @@ export interface CiE2eJob {
 }
 
 export interface CiPlan {
-  /** Whether macOS, Windows and the package jobs run. */
+  /** Whether the run goes beyond Linux's checks: Windows's jobs and the Linux and Windows package jobs run. */
   readonly platforms: boolean;
+  /** Whether macOS's jobs run too: `platforms` is on and the run is not a pull request (`CI_ON_PULL_REQUESTS`). */
+  readonly macos: boolean;
   readonly unit: readonly CiUnitJob[];
   readonly e2e: readonly CiE2eJob[];
 }
@@ -151,8 +165,9 @@ export function planCi(input: {
   const platforms = !linuxOnly;
   const unit: CiUnitJob[] = [];
   const e2e: CiE2eJob[] = [];
+  const runs = (platform: CiPlatform): boolean => platform === 'linux' || (platforms && (!pullRequest || CI_ON_PULL_REQUESTS[platform]));
   for (const platform of CI_PLATFORMS) {
-    if (platform !== 'linux' && !platforms) continue;
+    if (!runs(platform)) continue;
     const os = CI_RUNNERS[platform];
     const label = CI_PLATFORM_LABELS[platform];
     const desktopShards = CI_UNIT_DESKTOP_SHARDS[platform];
@@ -165,13 +180,13 @@ export function planCi(input: {
       }
     }
     const gating = (input.e2eGating ?? CI_E2E_GATING)[platform];
-    if (!gating && pullRequest) continue;
+    if (pullRequest && !gating) continue;
     const e2eShards = CI_E2E_SHARDS[platform];
     for (let i = 1; i <= e2eShards; i += 1) {
       e2e.push({ id: `${platform}-${i}`, name: `${label} ${i}/${e2eShards}`, os, shard: `${i}/${e2eShards}`, gating });
     }
   }
-  return { platforms, unit, e2e };
+  return { platforms, macos: runs('macos'), unit, e2e };
 }
 
 /**
@@ -192,8 +207,14 @@ export const CI_REQUIRE_INTENT_MODEL_ENV = 'FROST_REQUIRE_INTENT_MODEL';
 /** The jobs `ci-passed` waits for that run in every plan. */
 export const CI_ALWAYS_JOBS = ['preflight', 'lint', 'security', 'unit', 'e2e'] as const;
 
-/** The jobs `ci-passed` waits for that run only when the plan's `platforms` is on. */
+/**
+ * The jobs `ci-passed` waits for that run only when the plan's `platforms` is on, and for
+ * `CI_MACOS_JOBS` only when its `macos` is on too.
+ */
 export const CI_PLATFORM_JOBS = ['package-linux', 'package-macos', 'package-windows'] as const;
+
+/** The platform jobs that run on macOS, and so follow the plan's `macos`. */
+export const CI_MACOS_JOBS = ['package-macos'] as const satisfies readonly (typeof CI_PLATFORM_JOBS)[number][];
 
 /**
  * The platform jobs that also wait for `unit`, so that they take the macOS runner its unit job
@@ -278,12 +299,18 @@ export const CI_LINUX_VERDICT_NAME = 'CI passed (Linux only)';
 
 /**
  * Whether the run passed: every `CI_ALWAYS_JOBS` job succeeded, and every `CI_PLATFORM_JOBS` job
- * succeeded when the plan's `platforms` is on and was skipped when it is off. A job missing from
- * `needs` is a problem (so removing one from the workflow's `needs:` fails the run), as is any
- * other job in `needs` that did not succeed. `platforms` is `preflight`'s output: `'true'` or
- * `'false'`; anything else (a failed preflight leaves it empty) is a problem.
+ * succeeded when the plan has it and was skipped when it does not. The plan has a platform job
+ * when its `platforms` is on, and a `CI_MACOS_JOBS` one when its `macos` is on too. A job missing
+ * from `needs` is a problem (so removing one from the workflow's `needs:` fails the run), as is any
+ * other job in `needs` that did not succeed. `platforms` and `macos` are `preflight`'s outputs:
+ * `'true'` or `'false'`; anything else (a failed preflight leaves them empty) is a problem, and so
+ * is `macos` on with `platforms` off, which no plan has.
  */
-export function ciVerdict(input: { readonly needs: Readonly<Record<string, { readonly result?: unknown } | undefined>>; readonly platforms: string }): {
+export function ciVerdict(input: {
+  readonly needs: Readonly<Record<string, { readonly result?: unknown } | undefined>>;
+  readonly platforms: string;
+  readonly macos: string;
+}): {
   readonly ok: boolean;
   readonly problems: readonly string[];
 } {
@@ -296,8 +323,12 @@ export function ciVerdict(input: { readonly needs: Readonly<Record<string, { rea
   for (const job of CI_ALWAYS_JOBS) {
     if (result(job) !== 'success') problems.push(`${job}: ${result(job)}`);
   }
-  const expected = input.platforms === 'false' ? 'skipped' : 'success';
+  if (input.macos !== 'true' && input.macos !== 'false') problems.push(`the plan has no macos answer (${JSON.stringify(input.macos)})`);
+  if (input.macos === 'true' && input.platforms === 'false') problems.push('the plan has macos on with platforms off');
+  const macosJobs: readonly string[] = CI_MACOS_JOBS;
   for (const job of CI_PLATFORM_JOBS) {
+    const off = input.platforms === 'false' || (macosJobs.includes(job) && input.macos === 'false');
+    const expected = off ? 'skipped' : 'success';
     if (result(job) !== expected) problems.push(`${job}: ${result(job)} (the plan expects ${expected})`);
   }
   const known: readonly string[] = [...CI_ALWAYS_JOBS, ...CI_PLATFORM_JOBS];
