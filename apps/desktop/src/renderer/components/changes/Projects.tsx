@@ -558,9 +558,13 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   useEffect(() => {
     if (selected === null && projects && projects.length > 0) setSelected(projects[0]!.id);
   }, [projects, selected]);
+  // A speculative Unfiled read must not become a palette target if storage is unavailable.
+  const unconfirmed = selected === UNFILED_PROJECT_ID && initialChoice === undefined && projects === null && detail?.project.id !== selected;
+  useEffect(() => {
+    if (selected !== null && !unconfirmed) setLastOpenedProject(selected);
+  }, [selected, unconfirmed]);
   useEffect(() => {
     if (selected === null) return;
-    setLastOpenedProject(selected);
     const mine = ++detailReads.current;
     void ipc.projects.get
       .query({ projectId: selected })

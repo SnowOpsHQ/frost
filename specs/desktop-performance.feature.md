@@ -173,6 +173,10 @@ as a correctness test.
   first-visit project list open in the compact layout. An explicit request
   or a previous selection still reads only that project. A late list or
   detail answer must not change a newer selection, its tab or focus.
+- **Scenario: projects-first-read-fails** — If neither the list nor the
+  default project can be read, keep the first-visit list expanded on
+  reopening. Remember Unfiled only when a read confirms the selection
+  or the user requests it. A retry can still open the project normally.
 
 - **Scenario: agent-views-on-first-use** (Electron `agent-load.e2e.ts`)
   — The closed Agent Panel does not load the Chats View, Agent Settings

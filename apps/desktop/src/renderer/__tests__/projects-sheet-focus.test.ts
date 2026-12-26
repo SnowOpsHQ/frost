@@ -47,7 +47,7 @@ vi.mock('../ipc', () => {
 
 const { UNSAVED_POLICY_PREVIEW } = await import('../projects-view');
 const { Projects } = await import('../components/changes/Projects');
-const { openProjects, setLastOpenedProject } = await import('../components/changes/projects-sheet');
+const { lastOpenedProject, openProjects, setLastOpenedProject } = await import('../components/changes/projects-sheet');
 
 let host: HTMLDivElement;
 let root: Root;
@@ -122,6 +122,26 @@ afterEach(async () => {
   for (const answer of unanswered.splice(0)) answer(null as never);
   await flush();
   host.remove();
+});
+
+// specs/desktop-performance.feature.md — projects-first-read-fails
+test('projects-first-read-fails', async () => {
+  setLastOpenedProject(undefined);
+  stored.projects.unshift(summary({ id: UNFILED_PROJECT_ID, name: UNFILED_PROJECT_NAME, unfiled: true }));
+  fakes.list.mockRejectedValueOnce(new Error('Unreadable list'));
+  fakes.get.mockRejectedValueOnce(new Error('Unreadable project'));
+  openProjects();
+  await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
+  await flush();
+  expect($('projects-list-unread')!.textContent).toBe(PROJECTS_UNREAD_TEXT.list);
+  expect(lastOpenedProject()).toBeUndefined();
+  await act(async () => root.render(null));
+  openProjects();
+  await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
+  await flush();
+  expect($('projects-list-toggle')!.getAttribute('aria-expanded')).toBe('true');
+  expect($('projects-detail')!.dataset.project).toBe(UNFILED_PROJECT_ID);
+  expect(lastOpenedProject()).toBe(UNFILED_PROJECT_ID);
 });
 
 // specs/desktop-performance.feature.md — projects-read-unfiled-with-list
