@@ -299,7 +299,7 @@ function ReplyTurnView({
 
 function SetupHint({ setup, onOpenSettings }: { readonly setup: AgentSetupView; readonly onOpenSettings: () => void }) {
   return (
-    <Card className="tw:gap-3" data-testid="agent-setup-hint">
+    <Card data-testid="agent-setup-hint">
       <CardHeader>
         <CardTitle>{AGENT_SETUP_WORDS.title}</CardTitle>
         <CardDescription>{AGENT_SETUP_WORDS.text}</CardDescription>

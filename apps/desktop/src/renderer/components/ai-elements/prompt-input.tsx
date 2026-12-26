@@ -11,7 +11,7 @@
 // caller's icon (no status switch: Stop is a separate button the caller draws while a turn runs); the
 // toolbar's tools wrap on a narrow panel instead of clipping; no `style` prop.
 import type { ComponentProps, FormEvent, ReactNode } from 'react';
-import { cn } from '../../lib/cn';
+import { withOverrides } from '../../lib/cn';
 import { Button, type ButtonProps } from '../ui/button';
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from '../ui/input-group';
 
@@ -28,7 +28,7 @@ export type PromptInputProps = Omit<NoStyle<ComponentProps<'form'>>, 'onSubmit'>
 export const PromptInput = ({ className, onSubmit, busy = false, children, ...props }: PromptInputProps) => (
   <form
     data-slot="prompt-input"
-    className={cn('tw:w-full tw:min-w-0', className)}
+    className={withOverrides('tw:w-full tw:min-w-0', className)}
     onSubmit={(event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       onSubmit();
@@ -40,19 +40,26 @@ export const PromptInput = ({ className, onSubmit, busy = false, children, ...pr
 );
 
 /** Above the field: the attachment chips. */
-export const PromptInputHeader = ({ className, ...props }: NoStyle<ComponentProps<typeof InputGroupAddon>>) => (
-  <InputGroupAddon align="block-start" className={cn('tw:flex-wrap tw:gap-1', className)} {...props} />
+export const PromptInputHeader = (props: NoStyle<ComponentProps<typeof InputGroupAddon>>) => (
+  <InputGroupAddon align="block-start" {...props} />
 );
 
 export const PromptInputTextarea = (props: NoStyle<ComponentProps<typeof InputGroupTextarea>>) => <InputGroupTextarea {...props} />;
 
 /** Under the field: the tools at the start, the submit at the end. */
-export const PromptInputFooter = ({ className, ...props }: NoStyle<ComponentProps<typeof InputGroupAddon>>) => (
-  <InputGroupAddon align="block-end" className={cn('tw:flex-wrap tw:justify-between tw:gap-1', className)} {...props} />
+export const PromptInputFooter = (props: NoStyle<ComponentProps<typeof InputGroupAddon>>) => (
+  <InputGroupAddon align="block-end" {...props} />
 );
 
-export const PromptInputTools = ({ className, ...props }: NoStyle<ComponentProps<'div'>>) => (
-  <div data-slot="prompt-input-tools" className={cn('tw:flex tw:min-w-0 tw:flex-wrap tw:items-center tw:gap-1', className)} {...props} />
+export const PromptInputTools = ({ end, className, ...props }: NoStyle<ComponentProps<'div'>> & { end?: boolean }) => (
+  <div
+    data-slot="prompt-input-tools"
+    className={withOverrides(
+      end ? 'tw:flex tw:min-w-0 tw:items-center tw:gap-1 tw:shrink-0 tw:flex-nowrap' : 'tw:flex tw:min-w-0 tw:items-center tw:gap-1 tw:flex-1 tw:flex-wrap',
+      className,
+    )}
+    {...props}
+  />
 );
 
 export type PromptInputButtonProps = Omit<ButtonProps, 'aria-label' | 'title'> & { readonly label: string };

@@ -1,0 +1,55 @@
+// @vitest-environment jsdom
+// specs/desktop-performance.feature.md — agent-first-render-classes
+import { act, createElement, Fragment } from 'react';
+import { createRoot } from 'react-dom/client';
+import { expect, test, vi } from 'vitest';
+import { AGENT_CHAT_TEST_IDS } from '@app/specs/agent-panel.spec';
+import { setup, SKILLS } from './agent-fixtures';
+import { AgentComposer } from '../components/agent/AgentComposer';
+import { AgentChat } from '../components/agent/AgentChat';
+import { Button } from '../components/ui/button';
+import { cn } from '../lib/cn';
+
+vi.mock('../agent-actions', () => ({ agentActions: {} }));
+vi.mock('../ipc', () => ({ actions: {} }));
+const merge = vi.hoisted(() => vi.fn<(classes: string) => string>());
+vi.mock('tailwind-merge', async (importOriginal) => {
+  const library = await importOriginal<typeof import('tailwind-merge')>();
+  return {
+    extendTailwindMerge: (...args: Parameters<typeof library.extendTailwindMerge>) =>
+      merge.mockImplementation(library.extendTailwindMerge(...args)),
+  };
+});
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+test.each([false, true])('agent-first-render-classes with setup ready %s', (ready) => {
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const state = setup({ ready });
+  merge.mockClear();
+  try {
+    act(() => root.render(createElement(Fragment, null,
+      createElement(AgentChat, { active: null, running: false, setup: state, onOpenSettings: () => undefined }),
+      createElement(AgentComposer, {
+        setup: state, skills: SKILLS, inputRef: { current: null }, chatId: null,
+        running: false, stopChatId: null, menus: null,
+      }),
+    )));
+    expect(host.querySelector(`[data-testid="${ready ? AGENT_CHAT_TEST_IDS.starter : 'agent-setup-hint'}"]`)).not.toBeNull();
+    expect(host.querySelectorAll('[aria-haspopup]')).toHaveLength(3);
+    expect(merge).not.toHaveBeenCalled();
+    for (const el of host.querySelectorAll<HTMLElement>('[class*="tw:"]')) {
+      const classes = el.getAttribute('class')!;
+      expect(cn(classes)).toBe(classes);
+    }
+    act(() => root.render(createElement(Button, { size: 'sm', className: 'tw:px-1 tw:gap-2' })));
+    const classes = [...host.querySelector('button')!.classList];
+    expect(classes).toContain('tw:px-1');
+    expect(classes).toContain('tw:gap-2');
+    expect(classes).not.toContain('tw:px-3');
+    expect(classes).not.toContain('tw:gap-1.5');
+  } finally {
+    act(() => root.unmount());
+  }
+});

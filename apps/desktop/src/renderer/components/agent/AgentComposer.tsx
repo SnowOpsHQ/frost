@@ -388,8 +388,8 @@ export function AgentComposer({
           />
         ) : null}
         {/* One row at every panel width with the catalogue's models; a longer name wraps among the menus. */}
-        <PromptInputFooter className="tw:flex-nowrap tw:items-center" data-testid={AGENT_CHAT_TEST_IDS.toolbar}>
-          <PromptInputTools className="tw:flex-1">
+        <PromptInputFooter data-testid={AGENT_CHAT_TEST_IDS.toolbar}>
+          <PromptInputTools>
             <PromptInputButton
               ref={attachButton}
               label={AGENT_ATTACH_WORDS.button}
@@ -423,7 +423,7 @@ export function AgentComposer({
               onFailed={setSaveFailed}
             />
           </PromptInputTools>
-          <PromptInputTools className="tw:shrink-0 tw:flex-nowrap">
+          <PromptInputTools end>
             {running ? (
               stopButton
             ) : skill !== null ? (

@@ -175,6 +175,12 @@ as a correctness test.
   and give the popup the usual keyboard focus. Down opens on the first
   option, Up on the last. Escape from the popup returns to its button.
   Preserve the draft and selection.
+- **Scenario: agent-first-render-classes** — Opening a fresh Chat View,
+  with either setup guidance or starter prompts, uses conflict-free
+  default classes for the Agent Composer and its controls. Do not
+  initialize the utility conflict resolver to draw those defaults.
+  Real overrides must still merge correctly. Preserve focus outlines,
+  disabled colours, control dimensions and wrapping at narrow widths.
 - **Scenario: agent-menu-on-demand** — Each opening of Chat View uses the
   same lightweight toolbar. Mount only the requested popup. Its button
   stays in place through loading, opening and closing, identifies the

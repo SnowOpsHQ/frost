@@ -3,7 +3,6 @@ import type { AgentSetupView, AgentSkillView } from '@app/specs/agent-session.sp
 import { AGENT_CHAT_TEST_IDS, AGENT_TOOLBAR_WORDS } from '@app/specs/agent-panel.spec';
 import { modelLabel, modelLogo, modelShortLabel, reasoningSelect, skillDisplayName } from '../../agent-view';
 import { focusIsNowhere } from '../../hooks/useHeldFocus';
-import { cn } from '../../lib/cn';
 import { Button, type ButtonProps } from '../ui/button';
 import { AgentLogo } from './AgentLogo';
 
@@ -60,8 +59,7 @@ export function ComposerMenus({ menus, skills, showSkills, picked, setup, disabl
       <Button
         {...props}
         variant="ghost"
-        size="xs"
-        className={cn('tw:max-w-full tw:gap-1 tw:wrap-anywhere', props.className)}
+        size={name === 'skill' ? 'xs' : 'compact'}
         data-slot={name === 'skill' ? 'popover-trigger' : 'dropdown-menu-trigger'}
         aria-haspopup={name === 'skill' ? 'dialog' : 'menu'}
         aria-expanded={expanded}
@@ -126,7 +124,6 @@ export function ComposerMenus({ menus, skills, showSkills, picked, setup, disabl
     'data-testid': AGENT_CHAT_TEST_IDS.modelMenu,
     'aria-label': label,
     title: label,
-    className: 'tw:px-1',
     disabled,
     children: (
       <>
@@ -140,7 +137,6 @@ export function ComposerMenus({ menus, skills, showSkills, picked, setup, disabl
     'data-testid': AGENT_CHAT_TEST_IDS.effortMenu,
     'aria-label': AGENT_TOOLBAR_WORDS.effortMenu + ': ' + effortLabel,
     title: levels.unavailable ?? AGENT_TOOLBAR_WORDS.effortMenu + ': ' + effortLabel,
-    className: 'tw:px-1',
     disabled: disabled || levels.disabled,
     children: <span className="tw:min-w-0">{levels.value === 'auto' ? AGENT_TOOLBAR_WORDS.effortAuto : effortLabel}</span>,
   });

@@ -9,24 +9,31 @@
 // are the same control).
 import { useCallback, type ComponentProps } from 'react';
 import { Button, type ButtonProps } from '../ui/button';
-import { cn } from '../../lib/cn';
+import { withOverrides } from '../../lib/cn';
 
 export type SuggestionsProps = Omit<ComponentProps<'div'>, 'style' | 'dangerouslySetInnerHTML'>;
 
-export const Suggestions = ({ className, ...props }: SuggestionsProps) => <div className={cn('tw:flex tw:flex-wrap tw:items-start tw:gap-2', className)} {...props} />;
+export const Suggestions = ({ className, ...props }: SuggestionsProps) => <div className={withOverrides('tw:flex tw:flex-wrap tw:items-start tw:gap-2', className)} {...props} />;
 
 export type SuggestionProps = Omit<ButtonProps, 'onClick' | 'children'> & {
   suggestion: string;
   onClick?: (suggestion: string) => void;
 };
 
-export const Suggestion = ({ suggestion, onClick, className, variant = 'outline', size = 'xs', ...props }: SuggestionProps) => {
+export const Suggestion = ({ suggestion, onClick, className, variant = 'outline', size = 'suggestion', ...props }: SuggestionProps) => {
   const handleClick = useCallback(() => {
     onClick?.(suggestion);
   }, [onClick, suggestion]);
 
   return (
-    <Button className={cn('tw:cursor-pointer tw:rounded-full tw:px-3 tw:text-start tw:wrap-anywhere', className)} onClick={handleClick} size={size} type="button" variant={variant} {...props}>
+    <Button
+      className={size === 'suggestion' ? className : withOverrides('tw:cursor-pointer tw:rounded-full tw:px-3 tw:text-start tw:wrap-anywhere', className)}
+      onClick={handleClick}
+      size={size}
+      type="button"
+      variant={variant}
+      {...props}
+    >
       {suggestion}
     </Button>
   );

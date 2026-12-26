@@ -6,28 +6,28 @@
 // its own, not its parts', and smaller); no shadow; the title wraps (no `leading-none`); `CardAction` and
 // `CardFooter`, and the header's container query, grid and arbitrary variants, are gone; no `style` prop.
 import type { ComponentProps } from 'react';
-import { cn } from '../../lib/cn';
+import { withOverrides } from '../../lib/cn';
 
 type DivProps = Omit<ComponentProps<'div'>, 'style' | 'dangerouslySetInnerHTML'>;
 
 function Card({ className, ...props }: DivProps) {
-  return <div data-slot="card" className={cn('tw:flex tw:flex-col tw:gap-1 tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-3 tw:text-foreground', className)} {...props} />;
+  return <div data-slot="card" className={withOverrides('tw:flex tw:flex-col tw:gap-3 tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-3 tw:text-foreground', className)} {...props} />;
 }
 
 function CardHeader({ className, ...props }: DivProps) {
-  return <div data-slot="card-header" className={cn('tw:flex tw:flex-col tw:gap-0.5', className)} {...props} />;
+  return <div data-slot="card-header" className={withOverrides('tw:flex tw:flex-col tw:gap-0.5', className)} {...props} />;
 }
 
 function CardTitle({ className, ...props }: DivProps) {
-  return <div data-slot="card-title" className={cn('tw:text-sm tw:font-semibold', className)} {...props} />;
+  return <div data-slot="card-title" className={withOverrides('tw:text-sm tw:font-semibold', className)} {...props} />;
 }
 
 function CardDescription({ className, ...props }: DivProps) {
-  return <div data-slot="card-description" className={cn('tw:text-xs tw:text-muted-foreground', className)} {...props} />;
+  return <div data-slot="card-description" className={withOverrides('tw:text-xs tw:text-muted-foreground', className)} {...props} />;
 }
 
 function CardContent({ className, ...props }: DivProps) {
-  return <div data-slot="card-content" className={cn('tw:text-sm', className)} {...props} />;
+  return <div data-slot="card-content" className={withOverrides('tw:text-sm', className)} {...props} />;
 }
 
 export { Card, CardHeader, CardTitle, CardDescription, CardContent };
