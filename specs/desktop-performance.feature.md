@@ -353,6 +353,9 @@ as a correctness test.
   to each cell. Keep the 8 px mark, the 10 px check and its original stroke,
   including under forced colors. Keep the mark decorative. The status text
   next to it supplies the accessible cell name.
+- **Scenario: link-pass-claims** — Include passing table cells in the
+  page-coverage checks. A complete anchor counts as a positive markup
+  claim. The same anchor read only in part makes no such claim.
 - **Scenario: network-filter-restores-rows** (Electron `devtools.e2e.ts`)
   — After viewing a long Network log, keep the request buttons and cells
   of this snapshot when filtering and clearing, including after no matches.
