@@ -197,6 +197,18 @@ as a correctness test.
   to each cell. Keep the 8 px mark, the 10 px check and its original stroke,
   including under forced colors. Keep the mark decorative. The status text
   next to it supplies the accessible cell name.
+- **Scenario: network-filter-restores-rows** (Electron `devtools.e2e.ts`)
+  — After viewing a long Network log, keep the request buttons and cells
+  of this snapshot when filtering and clearing, including after no matches.
+  Only matching requests occupy space or appear in the accessibility tree.
+  Arrow keys, Home, End and Tab skip excluded rows and groups. Preserve
+  selection and the return path from details. Scale the waterfall to the
+  matching requests and restore its original positions on reset. A changed
+  log replaces the old snapshot and must not retain removed requests.
+- **Scenario: network-excluded-groups** — While filtering an already drawn
+  log, skip layout for groups with no visible rows. Keep the groups that
+  have even one match in the usual fixed table layout. New request data
+  invalidates any retained groups, even if a request reuses an old key.
 
 - **Scenario: link-progress-keeps-settled-rows** (renderer
   `table-performance.test.ts`) — Main sends a fresh snapshot as link

@@ -178,6 +178,29 @@ test('network-rows-redraw-alone', async () => {
   expect(drawn).toEqual(['pass']);
 });
 
+// specs/desktop-performance.feature.md — network-excluded-groups
+test('network-excluded-groups discard removed requests on the next snapshot', async () => {
+  const many = Array.from({ length: 128 }, (_, i) => request(i + 1));
+  main.network = log(many);
+  await network();
+  const search = one('devtools-network-search');
+  const filter = (value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value);
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await filter('/1.js');
+  expect(one('devtools-network-row').textContent).toContain('1.js');
+  expect(host.querySelectorAll('tbody tr[hidden]')).toHaveLength(127);
+  main.network = log([request(1, { url: 'https://site.example/new/1.js', status: 404 }), request(2)], { rev: 2 });
+  await network(2);
+  expect(one('devtools-network-row').textContent).toContain('/new/1.js');
+  expect(one('devtools-network-row').dataset.status).toBe('404');
+  expect(host.querySelectorAll('tbody tr[hidden]')).toHaveLength(0);
+  await filter('');
+  expect(all('devtools-network-row').map((el) => el.dataset.status)).toEqual(['404', '200']);
+  expect(host.textContent).not.toContain('128.js');
+});
+
 test('console-levels-named-and-counted', async () => {
   main.console = { status: 'ready', total: 5, dropped: 0, entries: [message(1, 'info', 'first', 3), message(2, 'warning', 'careful'), message(3, 'error', 'broken')] };
   await show(createElement(ConsolePanel, { tab, version: 1 }));

@@ -18,6 +18,7 @@ import type { CheckRunStatus, LinkStatusKind } from '@app/specs/seo-checks.spec'
 import { CHECKS_RULE_SPECS } from '@app/specs/seo-checks.spec';
 import { checksFor, earlierFindings, linkResultIndex, linkStatusText, LOADING_LINK_CHECK, noBrokenShown } from '../../checks-view';
 import { useChecks } from '../../hooks/useChecks';
+import { useDrawnRows } from '../../hooks/useDrawnRows';
 import { useFocusFallback, useSaid } from '../../hooks/usePanelParts';
 import { LinkChecks, LinkDestinationCell } from './LinkChecks';
 import '../../seo-page.css';
@@ -186,13 +187,7 @@ const LinkTable = memo(function LinkTable({
   readonly run: CheckRunStatus | null;
 }) {
   const list = audit.page.linkList;
-  // Keep only a long table that has already been drawn in full. An audit
-  // arriving with a saved filter should pay for just the matching rows.
-  const mounted = useRef<readonly PageLink[] | null>(null);
-  const retained = !brokenOnly && mounted.current === list ? list : shown;
-  useLayoutEffect(() => {
-    mounted.current = retained === list && list.length >= 100 ? list : null;
-  }, [list, retained]);
+  const retained = useDrawnRows(list, shown, !brokenOnly);
   const sites = useMemo(() => linkGroups(retained), [retained]);
   const subset = useMemo(() => {
     if (shown === retained) return null;

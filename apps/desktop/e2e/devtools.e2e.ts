@@ -299,6 +299,83 @@ test('network-lists-requests-and-filters', async () => {
   await expect(rows()).toHaveCount(all);
 });
 
+// specs/desktop-performance.feature.md — network-filter-restores-rows, network-excluded-groups
+test('network-filter-restores-rows', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/many-requests`);
+  await contentsIdAt(`${site.origin}/many-requests`);
+  await expect(rows().and(page.locator('[data-type="fetch"][data-status="200"]'))).toHaveCount(512, { timeout: 30_000 });
+  const search = page.getByTestId('devtools-network-search');
+  const table = page.locator('.devtools-network-table');
+  const names = rows().getByTestId('devtools-network-name');
+  const initial = await table.evaluateHandle((el) => [...el.querySelectorAll('tbody button, tbody td')]);
+  const bars = () => rows().locator('rect').evaluateAll((rects) => rects.map((rect) => [rect.getAttribute('x'), rect.getAttribute('width')]));
+  const original = await bars();
+  const all = await accessibleTree(page, '.devtools-network-table');
+  try {
+    // A single row, then eleven in nonadjacent groups.
+    await search.fill('batch=101');
+    await expect(rows()).toHaveCount(1);
+    const one = await accessibleTree(page, '.devtools-network-table');
+    expect(one('button')).toEqual(all('button').filter((name) => name.includes('batch=101')));
+    expect(one('cell')).toHaveLength(7);
+    expect(await table.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(100);
+    const groups = await table.locator('tbody').evaluateAll((bodies) => bodies.map((body) => {
+      const css = getComputedStyle(body);
+      return body.querySelector('tr:not([hidden])') ? css.tableLayout : css.contentVisibility;
+    }));
+    expect(groups.filter((value) => value === 'fixed')).toHaveLength(1);
+    expect(groups.filter((value) => value === 'hidden')).toHaveLength(groups.length - 1);
+    expect((await bars())[0]![0]).toBe('0');
+    await search.press('ArrowDown');
+    await expect(names.first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('devtools-network-details')).toContainText('batch=101');
+    await search.fill('batch=10');
+    await expect(rows()).toHaveCount(11);
+    const few = await accessibleTree(page, '.devtools-network-table');
+    expect(few('button')).toEqual(all('button').filter((name) => name.includes('batch=10')));
+    expect(few('cell')).toHaveLength(77);
+    await search.press('ArrowDown');
+    await expect(names.first()).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(names.nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(names.first()).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(names.nth(1)).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(names.last()).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(names.first()).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(search).toBeFocused();
+    await search.fill('not a request');
+    await expect(rows()).toHaveCount(0);
+    await expect(page.getByTestId('devtools-network-details')).toHaveCount(0);
+    expect((await accessibleTree(page, '.devtools-network'))('cell')).toHaveLength(0);
+    await search.press('ArrowDown');
+    await expect(search).toBeFocused();
+    await page.locator('.devtools-empty').getByRole('button', { name: 'Clear filters' }).click();
+    await expect(search).toBeFocused();
+    await expect(rows()).toHaveCount(original.length);
+    expect(await bars()).toEqual(original);
+    const restored = await accessibleTree(page, '.devtools-network-table');
+    expect(restored('button')).toEqual(all('button'));
+    expect(restored('cell')).toEqual(all('cell'));
+    await expect(page.getByTestId('devtools-network-details')).toContainText('batch=101');
+    await page.getByRole('button', { name: 'Close request details' }).click();
+    await expect(rowFor('batch=101').getByTestId('devtools-network-name')).toBeFocused();
+    expect(await table.evaluate((el, previous) => {
+      const now = el.querySelectorAll('tbody button, tbody td');
+      return previous.length === now.length && previous.every((item, i) => item === now[i]);
+    }, initial)).toBe(true);
+  } finally {
+    await initial.dispose();
+  }
+});
+
 // specs/devtools.feature.md — Following a Network request
 // specs/desktop-performance.feature.md (shared-table-check)
 test('shared-table-check in Network', async () => {
