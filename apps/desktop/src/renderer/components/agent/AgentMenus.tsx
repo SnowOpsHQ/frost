@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, type FocusEvent as ReactFocusEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useContext, useId, useRef, useState, type FocusEvent as ReactFocusEvent, type ReactNode, type RefObject } from 'react';
 import type { AgentSetupView, AgentSkillView } from '@app/specs/agent-session.spec';
 import { AGENT_CHAT_TEST_IDS, AGENT_TOOLBAR_WORDS } from '@app/specs/agent-panel.spec';
 import { SKILL_LIBRARY_WORDS } from '@app/specs/agent-data.spec';
@@ -16,6 +16,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel
 import { Popover, PopoverContent } from '../ui/popover';
 import { AgentLogo } from './AgentLogo';
 import { MoreIcon } from './agent-icons';
+import { AgentPanelVisible } from './useAgentPanel';
 import { FIELD, QUIET_TEXT } from './composer-classes';
 
 interface PopupProps {
@@ -205,6 +206,8 @@ export function MoreMenu({ label, title = label, testId, takesFocus, children }:
   const anchor = useRef<HTMLButtonElement>(null);
   const id = useId();
   const [focus, setFocus] = useState<MenuFocus | null>(null);
+  const visible = useContext(AgentPanelVisible);
+  if (!visible && focus !== null) setFocus(null);
   const open = (next: MenuFocus) => {
     if (takesFocus) takesFocus.current = false;
     anchor.current?.focus({ preventScroll: true });

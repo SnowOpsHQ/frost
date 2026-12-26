@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, type MutableRefObject, type RefObject } from 'react';
+import { createContext, useCallback, useEffect, useMemo, useRef, type MutableRefObject, type RefObject } from 'react';
 import { useAgentSelection } from '../../hooks/useAgentState';
 
 // App shares visibility and focus between the toggle and the Agent Panel.
 // Each reads what it needs from the same watch (agent-panel.feature.md, Toggle).
+
+/** A popup outside the panel's DOM must close even when its view stays mounted. */
+export const AgentPanelVisible = createContext(true);
 
 /** Where focus goes after an explicit open or collapse: the composer, the row's toggle, the head's settings button, or its back arrow (a view reached from inside the panel). */
 export type AgentFocusTarget = 'input' | 'toggle' | 'settings' | 'back';

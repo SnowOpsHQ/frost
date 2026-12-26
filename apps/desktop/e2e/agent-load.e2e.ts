@@ -2,10 +2,44 @@
 import { expect, test, type Page } from '@playwright/test';
 import { AGENT_PALETTE_SETTINGS_ID, AGENT_POLISH_TEST_IDS, AGENT_SKILLS_WORDS } from '@app/specs/agent-panel.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
+import { SIDEBAR_TOGGLE_MENU_ID } from '@app/specs/seo-sidebar.spec';
 import { closeApp, launchApp } from './harness';
 import { chromeHelpers } from './helpers';
 
 const views = /^app:\/\/app\/assets\/agent-views-[^/]+\.js$/;
+
+// specs/desktop-performance.feature.md — agent-more-menu-fold
+test('agent-more-menu-fold closes the popup and preserves Skills View', async () => {
+  const { app, page } = await launchApp();
+  try {
+    const { menu } = chromeHelpers(() => app, () => page);
+    await page.setViewportSize({ width: 780, height: 600 });
+    const toggle = page.getByTestId('agent-toggle');
+    await toggle.press('Enter');
+    await page.getByTestId('agent-settings-toggle').click();
+    await page.getByTestId('agent-open-skills').click();
+    const search = page.getByTestId('agent-skills-search');
+    await search.fill('links');
+    const more = page.getByTestId(AGENT_POLISH_TEST_IDS.skillsMore);
+    await more.press('Enter');
+    await expect(page.getByTestId('agent-skills-import')).toBeFocused();
+    await menu(SIDEBAR_TOGGLE_MENU_ID);
+    await expect(page.getByTestId('agent-panel')).toBeHidden();
+    await expect(page.getByRole('menu', { includeHidden: true })).toHaveCount(0, { timeout: 1500 });
+    await expect(page.locator('[data-base-ui-inert]')).toHaveCount(0);
+    await expect(toggle).toBeFocused();
+    await menu(SIDEBAR_TOGGLE_MENU_ID);
+    await expect(search).toBeVisible();
+    await expect(search).toHaveValue('links');
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await more.press('ArrowDown');
+    await expect(page.getByTestId('agent-skills-import')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(more).toBeFocused();
+  } finally {
+    await closeApp(app);
+  }
+});
 
 // specs/desktop-performance.feature.md — agent-more-menu-on-demand
 test('agent-more-menu-on-demand keeps the Skills button and skips disabled actions', async () => {

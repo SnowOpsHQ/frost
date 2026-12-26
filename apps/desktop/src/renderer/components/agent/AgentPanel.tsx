@@ -21,7 +21,7 @@ import { ChatgptComposerBar } from './AgentChatgpt';
 import { AgentComposer } from './AgentComposer';
 import { AgentNotice } from './AgentNotice';
 import { BackIcon, ChatsIcon, SlidersIcon } from './agent-icons';
-import type { AgentPanelControl } from './useAgentPanel';
+import { AgentPanelVisible, type AgentPanelControl } from './useAgentPanel';
 import { useAgentViews } from './useAgentViews';
 import './agent.css';
 import './agent-panel.tw.css';
@@ -248,7 +248,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
             </p>
           </div>
         ) : (
-          <>
+          <AgentPanelVisible value={open && !folded}>
             <div className="agent-body">
               {views === 'failed' ? (
                 <p className="agent-hint-text" role="alert">The agent controls couldn’t load. Restart frost to try again.</p>
@@ -295,7 +295,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
                 skillTab={skillTab(active, tabs, tab?.id ?? null)}
               />
             </footer>
-          </>
+          </AgentPanelVisible>
         )}
       </div>
     </aside>

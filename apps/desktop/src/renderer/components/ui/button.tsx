@@ -7,7 +7,7 @@
 // muted fill), `inverse` for Stop and `option` for start-aligned Skill names. Sizes include compact menu triggers,
 // suggestions and `round` (Send and Stop). A 2px accent outline keeps focus visible under forced colours.
 // A disabled button dims its text (GrayText text and edge under forced colours) instead of fading to
-// half; the label wraps (no `whitespace-nowrap`, no fixed height, no `shrink-0`); no shadow, svg rules or
+// half. Text labels wrap and only the icon size prevents shrinking. No shadow, svg rules or
 // `aria-invalid` states; no `style` prop. A ref passes through (React 19), so Base UI can render a trigger as it.
 import type { ComponentProps } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';

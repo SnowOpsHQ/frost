@@ -198,6 +198,12 @@ as a correctness test.
   Skip unavailable actions. Escape and Shift+Tab return to the button.
   Tab continues to the next control. An outside press dismisses the popup.
   Rename and Export keep their own focus destinations.
+- **Scenario: agent-more-menu-fold** — In a narrow window, opening the SEO
+  Sheet from the application menu can fold the Agent Panel without first
+  moving focus. Close the More menu in Skills View or Chats View along
+  with its backdrop. If the menu had focus, move focus to the Agent Panel
+  toggle. Closing the SEO Sheet automatically restores the previous view
+  and its search text, with the menu closed and ready to open again.
 - **Scenario: agent-menu-on-demand** — Each opening of Chat View uses the
   same lightweight toolbar. Mount only the requested popup. Its button
   stays in place through loading, opening and closing, identifies the
