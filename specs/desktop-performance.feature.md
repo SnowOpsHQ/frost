@@ -185,6 +185,11 @@ as a correctness test.
   for the first time must not pay for merging the default classes saved
   on first render. Keep the popup and its options styled as before,
   including selection, hover, text wrapping and keyboard focus.
+- **Scenario: agent-more-menu-classes** — A first visit to Skills or a
+  populated Chats View can show and open the More menu without initializing
+  the utility class merger. Keep the button's accessible name and focus
+  outline, the compact popup width and the distinct Delete action. Custom
+  class overrides still take precedence.
 - **Scenario: agent-menu-on-demand** — Each opening of Chat View uses the
   same lightweight toolbar. Mount only the requested popup. Its button
   stays in place through loading, opening and closing, identifies the

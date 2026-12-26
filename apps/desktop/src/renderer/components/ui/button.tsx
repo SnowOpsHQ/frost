@@ -34,7 +34,7 @@ const buttonVariants = cva(
         xs: [pill, 'tw:px-2'],
         compact: [pill, 'tw:px-1'],
         suggestion: [pill, 'tw:px-3 tw:cursor-pointer tw:text-start'],
-        icon: 'tw:gap-2 tw:rounded-md tw:text-sm tw:size-7 tw:p-0',
+        icon: 'tw:gap-1 tw:rounded-md tw:text-sm tw:size-7 tw:p-0 tw:wrap-anywhere tw:shrink-0',
         'icon-sm': 'tw:gap-2 tw:text-sm tw:size-6 tw:rounded-sm tw:p-0',
         round: 'tw:gap-2 tw:text-sm tw:size-8 tw:rounded-full tw:p-0',
       },

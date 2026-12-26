@@ -590,10 +590,10 @@ export function AgentSkills({ skills }: { readonly skills: readonly AgentSkillVi
           New skill
         </button>
         <DropdownMenu>
-          <DropdownMenuTrigger icon className="tw:shrink-0" data-testid={AGENT_POLISH_TEST_IDS.skillsMore} aria-label={AGENT_SKILLS_WORDS.more} title={AGENT_SKILLS_WORDS.more}>
+          <DropdownMenuTrigger icon data-testid={AGENT_POLISH_TEST_IDS.skillsMore} aria-label={AGENT_SKILLS_WORDS.more} title={AGENT_SKILLS_WORDS.more}>
             <MoreIcon className="agent-more-icon" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent className="tw:w-44" side="bottom" align="end" aria-label={AGENT_SKILLS_WORDS.more}>
+          <DropdownMenuContent compact side="bottom" align="end" aria-label={AGENT_SKILLS_WORDS.more}>
             <DropdownMenuItem data-testid="agent-skills-import" disabled={busy} onClick={startImport}>
               {SKILL_FILE_WORDS.import}
             </DropdownMenuItem>

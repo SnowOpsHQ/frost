@@ -177,10 +177,10 @@ function ChatMenu({ item, exporting, actions }: { readonly item: ChatListItem; r
   };
   return (
     <DropdownMenu onOpenChange={(open) => open && (keepsFocus.current = false)}>
-      <DropdownMenuTrigger icon className="tw:shrink-0" data-testid={AGENT_POLISH_TEST_IDS.chatMore} aria-label={label} title={AGENT_CHAT_LIST_WORDS.more}>
+      <DropdownMenuTrigger icon data-testid={AGENT_POLISH_TEST_IDS.chatMore} aria-label={label} title={AGENT_CHAT_LIST_WORDS.more}>
         <MoreIcon className="agent-more-icon" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent className="tw:w-44" side="bottom" align="end" aria-label={label} finalFocus={() => !keepsFocus.current}>
+      <DropdownMenuContent compact side="bottom" align="end" aria-label={label} finalFocus={() => !keepsFocus.current}>
         <DropdownMenuItem data-testid="agent-chat-rename" onClick={moving(actions.rename)}>
           {AGENT_CHAT_LIST_WORDS.rename}
         </DropdownMenuItem>

@@ -13,6 +13,7 @@
 // draws no chevron; submenus, checkbox items and shortcuts are gone; no `style` prop.
 import type { ReactNode } from 'react';
 import { Menu as MenuPrimitive } from '@base-ui/react/menu';
+import { clsx } from 'clsx';
 import { cn, withOverrides } from '../../lib/cn';
 import { Button, type ButtonProps } from './button';
 
@@ -24,10 +25,12 @@ function DropdownMenu(props: MenuPrimitive.Root.Props) {
 
 /** The menu's button: the vendored `Button` (ghost, extra small), its label and a chevron; with `icon`, the icon alone. */
 function DropdownMenuTrigger({ className, children, icon = false, variant = 'ghost', size = icon ? 'icon' : 'xs', ...props }: Omit<ButtonProps, 'children'> & { readonly children?: ReactNode; readonly icon?: boolean }) {
+  // Both default sizes already own the menu spacing and wrapping.
+  const classes = size === 'icon' || size === 'xs' ? className : cn('tw:gap-1 tw:wrap-anywhere', className);
   return (
     <MenuPrimitive.Trigger
       data-slot="dropdown-menu-trigger"
-      render={<Button variant={variant} size={size} className={cn('tw:max-w-full tw:gap-1 tw:wrap-anywhere', className)} />}
+      render={<Button variant={variant} size={size} className={classes} />}
       {...props}
     >
       {children}
@@ -42,18 +45,20 @@ function DropdownMenuTrigger({ className, children, icon = false, variant = 'gho
 
 function DropdownMenuContent({
   className,
+  compact = false,
   anchor,
   side = 'top',
   align = 'start',
   sideOffset = 6,
   ...props
-}: NoStyle<MenuPrimitive.Popup.Props> & Pick<MenuPrimitive.Positioner.Props, 'anchor' | 'side' | 'align' | 'sideOffset'>) {
+}: NoStyle<MenuPrimitive.Popup.Props> & Pick<MenuPrimitive.Positioner.Props, 'anchor' | 'side' | 'align' | 'sideOffset'> & { readonly compact?: boolean }) {
+  const classes = clsx('tw:flex tw:max-w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-1.5 tw:text-sm tw:text-foreground', compact ? 'tw:w-44' : 'tw:w-64');
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner anchor={anchor} className="tw:z-50" side={side} align={align} sideOffset={sideOffset}>
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
-          className={withOverrides('tw:flex tw:w-64 tw:max-w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-1.5 tw:text-sm tw:text-foreground', className)}
+          className={withOverrides(classes, className)}
           {...props}
         />
       </MenuPrimitive.Positioner>
@@ -78,7 +83,7 @@ const ITEM =
 
 /** An action: the menu closes and focus returns to its button, unless the press moves it. */
 function DropdownMenuItem({ className, destructive = false, ...props }: NoStyle<MenuPrimitive.Item.Props> & { readonly destructive?: boolean }) {
-  return <MenuPrimitive.Item data-slot="dropdown-menu-item" className={cn(ITEM, destructive && 'tw:text-danger-ink', className)} {...props} />;
+  return <MenuPrimitive.Item data-slot="dropdown-menu-item" className={withOverrides(clsx(ITEM, destructive && 'tw:text-danger-ink'), className)} {...props} />;
 }
 
 /** A choice: the check marks the chosen one; the item closes the menu when chosen. */

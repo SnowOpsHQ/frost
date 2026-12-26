@@ -3,11 +3,13 @@
 import { act, createElement, Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
-import { AGENT_CHAT_TEST_IDS } from '@app/specs/agent-panel.spec';
+import { AGENT_CHAT_TEST_IDS, AGENT_POLISH_TEST_IDS } from '@app/specs/agent-panel.spec';
 import { setup, SKILLS } from './agent-fixtures';
 import * as menus from '../components/agent/AgentMenus';
 import { AgentComposer } from '../components/agent/AgentComposer';
 import { AgentChat } from '../components/agent/AgentChat';
+import { AgentChatList } from '../components/agent/AgentChatList';
+import { AgentSkills } from '../components/agent/AgentSkills';
 import { Button } from '../components/ui/button';
 import { cn } from '../lib/cn';
 
@@ -52,6 +54,40 @@ test.each([false, true])('agent-first-render-classes with setup ready %s', (read
     expect(classes).not.toContain('tw:gap-1.5');
   } finally {
     act(() => root.unmount());
+  }
+});
+
+// specs/desktop-performance.feature.md — agent-more-menu-classes
+test.each([AGENT_POLISH_TEST_IDS.skillsMore, AGENT_POLISH_TEST_IDS.chatMore])('agent-more-menu-classes for %s', async (trigger) => {
+  vi.useFakeTimers();
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const skills = trigger === AGENT_POLISH_TEST_IDS.skillsMore;
+  try {
+    merge.mockClear();
+    act(() => root.render(skills ? createElement(AgentSkills, { skills: SKILLS }) : createElement(AgentChatList, {
+      chats: [{ id: '00000000-0000-4000-8000-000000000001', title: 'Audit', tabId: 1, updatedAt: 1, running: false, archived: false }],
+      activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d',
+    })));
+    const button = host.querySelector<HTMLButtonElement>(`[data-testid="${trigger}"]`)!;
+    expect(button.getAttribute('aria-label')).toBeTruthy();
+    expect(button.classList.contains('tw:focus-visible:outline-2')).toBe(true);
+    expect(button.classList.contains('tw:shrink-0')).toBe(true);
+    act(() => button.click());
+    await act(async () => vi.advanceTimersByTime(50));
+    const popup = document.querySelector('[data-slot="dropdown-menu-content"]')!;
+    expect(popup.classList.contains('tw:w-44')).toBe(true);
+    if (!skills) expect(popup.querySelector('[data-testid="agent-chat-delete"]')!.classList.contains('tw:text-danger-ink')).toBe(true);
+    expect(merge).not.toHaveBeenCalled();
+    for (const el of [button, popup, ...popup.querySelectorAll('[class*="tw:"]')]) {
+      const classes = el.getAttribute('class')!;
+      expect(cn(classes)).toBe(classes);
+    }
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    vi.useRealTimers();
   }
 });
 
