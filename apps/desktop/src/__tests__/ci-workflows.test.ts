@@ -9,6 +9,7 @@ import {
   CI_MAC_SIGN_JOB,
   CI_MAC_SIGN_ENVIRONMENT,
   CI_MAC_SIGN_SECRETS,
+  CI_MACOS_JOBS,
   CI_PLATFORM_JOBS,
   CI_RELEASE_ARTIFACTS,
   CI_RELEASE_JOB,
@@ -115,7 +116,7 @@ describe('CI pipeline', () => {
       'git diff --no-renames --name-only -z "$PUSH_BEFORE" HEAD',
       'fi | node scripts/ci-plan.mjs plan',
     ].join('\n'));
-    expect(preflight.text).toMatch(/^ {4}outputs:\n {6}platforms: \$\{\{ steps\.plan\.outputs\.platforms \}\}\n {6}unit: \$\{\{ steps\.plan\.outputs\.unit \}\}\n {6}e2e: \$\{\{ steps\.plan\.outputs\.e2e \}\}$/m);
+    expect(preflight.text).toMatch(/^ {4}outputs:\n {6}platforms: \$\{\{ steps\.plan\.outputs\.platforms \}\}\n {6}macos: \$\{\{ steps\.plan\.outputs\.macos \}\}\n {6}unit: \$\{\{ steps\.plan\.outputs\.unit \}\}\n {6}e2e: \$\{\{ steps\.plan\.outputs\.e2e \}\}$/m);
     // Node 24 for the script's type stripping; nothing is installed.
     expect(preflight.steps.some((step) => /^actions\/setup-node@/.test(step.uses ?? '') && /node-version: 24$/m.test(step.with ?? ''))).toBe(true);
     expect(preflight.steps.map((step) => step.uses)).not.toContain(SETUP_USES);
@@ -144,7 +145,12 @@ describe('CI pipeline', () => {
       expect(keys['continue-on-error'], id).toBeUndefined();
       for (const step of steps) if (!(id === 'e2e' && step.name === 'Gate: e2e')) expect(step['continue-on-error'], `${id} › ${step.name}`).toBeUndefined();
     }
-    for (const id of CI_PLATFORM_JOBS) expect(job(id).keys['if'], id).toBe("${{ needs.preflight.outputs.platforms == 'true' }}");
+    // A macOS job follows the plan's `macos` (off in a pull request), the others its `platforms`.
+    for (const id of CI_PLATFORM_JOBS) {
+      const output = (CI_MACOS_JOBS as readonly string[]).includes(id) ? 'macos' : 'platforms';
+      expect(job(id).keys['if'], id).toBe(`\${{ needs.preflight.outputs.${output} == 'true' }}`);
+      expect(job(id).keys['runs-on']?.startsWith('macos-') ?? false, id).toBe(output === 'macos');
+    }
     for (const id of ['lint', 'security']) expect(job(id).keys['if'], id).toBeUndefined();
   });
 
@@ -303,7 +309,7 @@ describe('CI pipeline', () => {
     expect(steps.some((step) => /^actions\/setup-node@/.test(step.uses ?? '') && /node-version: 24$/m.test(step.with ?? ''))).toBe(true);
     const verdict = stepNamed(steps, 'Verdict');
     expect(verdict.run).toBe('node scripts/ci-plan.mjs verdict');
-    expect(verdict.env).toBe(['NEEDS: ${{ toJSON(needs) }}', 'PLATFORMS: ${{ needs.preflight.outputs.platforms }}'].join('\n'));
+    expect(verdict.env).toBe(['NEEDS: ${{ toJSON(needs) }}', 'PLATFORMS: ${{ needs.preflight.outputs.platforms }}', 'MACOS: ${{ needs.preflight.outputs.macos }}'].join('\n'));
     // Nothing may let the verdict's own failure pass.
     expect(keys['continue-on-error']).toBeUndefined();
     for (const step of steps) expect(step['continue-on-error']).toBeUndefined();

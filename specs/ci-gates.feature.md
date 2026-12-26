@@ -48,9 +48,9 @@ Each gate is a step named `Gate: <name>` in the job given (`gates-map-to-steps`,
   report **zero** findings.
 - **Gate: e2e** (job `e2e`) — `pnpm --filter @app/desktop test:e2e` against the unpackaged build
   (which the job makes first with `electron-forge package`, so the Forge build is a gate too), in
-  shards, on Linux under `xvfb-run` and on macOS (`ipc-e2e.feature.md` and the scenarios below),
-  Chromium sandbox on. Windows shards run for pushes and manual runs and do not fail the run
-  (`e2e-job`, `ci-pipeline.feature.md`). In CI a failed test is run again, up to twice, before it
+  shards, on Linux under `xvfb-run`, on macOS and on Windows (`ipc-e2e.feature.md` and the scenarios
+  below), Chromium sandbox on. Which platforms' shards a run has, and that each fails the run, is in
+  `ci-pipeline.feature.md` (`e2e-job`, `plan-e2e-shards`). In CI a failed test is run again, up to twice, before it
   fails its shard (`e2e-retries-only-in-ci`).
 
 ## Semgrep `ipc-sender-guard` rules (Review Focus `semgrep-flags-unguarded-handler`)
