@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
 import { AGENT_CHAT_TEST_IDS } from '@app/specs/agent-panel.spec';
 import { setup, SKILLS } from './agent-fixtures';
+import * as menus from '../components/agent/AgentMenus';
 import { AgentComposer } from '../components/agent/AgentComposer';
 import { AgentChat } from '../components/agent/AgentChat';
 import { Button } from '../components/ui/button';
@@ -51,5 +52,39 @@ test.each([false, true])('agent-first-render-classes with setup ready %s', (read
     expect(classes).not.toContain('tw:gap-1.5');
   } finally {
     act(() => root.unmount());
+  }
+});
+
+// specs/desktop-performance.feature.md — agent-first-popup-classes
+test.each([
+  [AGENT_CHAT_TEST_IDS.modelMenu, AGENT_CHAT_TEST_IDS.modelOption],
+  [AGENT_CHAT_TEST_IDS.effortMenu, AGENT_CHAT_TEST_IDS.effortOption],
+  ['agent-skill-picker', AGENT_CHAT_TEST_IDS.skillOption],
+] as const)('agent-first-popup-classes for %s', async (trigger, option) => {
+  vi.useFakeTimers();
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    act(() => root.render(createElement(AgentComposer, {
+      setup: setup({ ready: true }), skills: SKILLS, inputRef: { current: null }, chatId: null,
+      running: false, stopChatId: null, menus,
+    })));
+    const button = host.querySelector<HTMLButtonElement>(`[data-testid="${trigger}"]`)!;
+    merge.mockClear();
+    act(() => button.click());
+    await act(async () => vi.advanceTimersByTime(50));
+    const choice = document.querySelector(`[data-testid="${option}"]`);
+    expect(choice).not.toBeNull();
+    expect(merge).not.toHaveBeenCalled();
+    const popup = choice!.closest('[data-slot="dropdown-menu-content"], [data-slot="popover-content"]')!;
+    for (const el of [popup, ...popup.querySelectorAll('[class*="tw:"]')]) {
+      const classes = el.getAttribute('class')!;
+      expect(cn(classes)).toBe(classes);
+    }
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    vi.useRealTimers();
   }
 });

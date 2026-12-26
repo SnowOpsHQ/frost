@@ -9,7 +9,7 @@
 // a menu's type-ahead would take over.
 import type { ReactNode } from 'react';
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover';
-import { cn } from '../../lib/cn';
+import { cn, withOverrides } from '../../lib/cn';
 import { Button, type ButtonProps } from './button';
 
 type NoStyle<P> = Omit<P, 'style' | 'className'> & { readonly className?: string };
@@ -47,7 +47,7 @@ function PopoverContent({
       <PopoverPrimitive.Positioner anchor={anchor} className="tw:z-50" side={side} align={align} sideOffset={sideOffset}>
         <PopoverPrimitive.Popup
           data-slot="popover-content"
-          className={cn('tw:flex tw:w-72 tw:max-w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-1.5 tw:text-sm tw:text-foreground', className)}
+          className={withOverrides('tw:flex tw:w-72 tw:max-w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-1.5 tw:text-sm tw:text-foreground', className)}
           {...props}
         />
       </PopoverPrimitive.Positioner>

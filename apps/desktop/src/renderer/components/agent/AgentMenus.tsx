@@ -110,9 +110,8 @@ export function SkillMenu({ id, anchor, close, skills, skillId, onPick }: PopupP
             {group.options.map((option) => (
               <Button
                 key={option.value}
-                variant="ghost"
+                variant="option"
                 size="sm"
-                className="tw:w-full tw:justify-start tw:text-start tw:text-foreground tw:wrap-anywhere"
                 data-testid={AGENT_CHAT_TEST_IDS.skillOption}
                 data-skill={option.value}
                 aria-pressed={option.value === skillId}

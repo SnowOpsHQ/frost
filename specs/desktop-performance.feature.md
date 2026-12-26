@@ -181,6 +181,10 @@ as a correctness test.
   initialize the utility conflict resolver to draw those defaults.
   Real overrides must still merge correctly. Preserve focus outlines,
   disabled colours, control dimensions and wrapping at narrow widths.
+- **Scenario: agent-first-popup-classes** — Opening Model, Effort or Skill
+  for the first time must not pay for merging the default classes saved
+  on first render. Keep the popup and its options styled as before,
+  including selection, hover, text wrapping and keyboard focus.
 - **Scenario: agent-menu-on-demand** — Each opening of Chat View uses the
   same lightweight toolbar. Mount only the requested popup. Its button
   stays in place through loading, opening and closing, identifies the

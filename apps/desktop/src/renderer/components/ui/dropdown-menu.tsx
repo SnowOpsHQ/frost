@@ -13,7 +13,7 @@
 // draws no chevron; submenus, checkbox items and shortcuts are gone; no `style` prop.
 import type { ReactNode } from 'react';
 import { Menu as MenuPrimitive } from '@base-ui/react/menu';
-import { cn } from '../../lib/cn';
+import { cn, withOverrides } from '../../lib/cn';
 import { Button, type ButtonProps } from './button';
 
 type NoStyle<P> = Omit<P, 'style' | 'className'> & { readonly className?: string };
@@ -53,7 +53,7 @@ function DropdownMenuContent({
       <MenuPrimitive.Positioner anchor={anchor} className="tw:z-50" side={side} align={align} sideOffset={sideOffset}>
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
-          className={cn('tw:flex tw:w-64 tw:max-w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-1.5 tw:text-sm tw:text-foreground', className)}
+          className={withOverrides('tw:flex tw:w-64 tw:max-w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-1.5 tw:text-sm tw:text-foreground', className)}
           {...props}
         />
       </MenuPrimitive.Positioner>
@@ -66,7 +66,7 @@ function DropdownMenuGroup(props: NoStyle<MenuPrimitive.Group.Props>) {
 }
 
 function DropdownMenuLabel({ className, ...props }: NoStyle<MenuPrimitive.GroupLabel.Props>) {
-  return <MenuPrimitive.GroupLabel data-slot="dropdown-menu-label" className={cn('tw:px-2 tw:pt-1.5 tw:pb-0.5 tw:text-xs tw:font-semibold tw:text-faint', className)} {...props} />;
+  return <MenuPrimitive.GroupLabel data-slot="dropdown-menu-label" className={withOverrides('tw:px-2 tw:pt-1.5 tw:pb-0.5 tw:text-xs tw:font-semibold tw:text-faint', className)} {...props} />;
 }
 
 function DropdownMenuRadioGroup(props: NoStyle<MenuPrimitive.RadioGroup.Props>) {
@@ -84,7 +84,7 @@ function DropdownMenuItem({ className, destructive = false, ...props }: NoStyle<
 /** A choice: the check marks the chosen one; the item closes the menu when chosen. */
 function DropdownMenuRadioItem({ className, children, closeOnClick = true, ...props }: NoStyle<MenuPrimitive.RadioItem.Props>) {
   return (
-    <MenuPrimitive.RadioItem data-slot="dropdown-menu-radio-item" closeOnClick={closeOnClick} className={cn(ITEM, className)} {...props}>
+    <MenuPrimitive.RadioItem data-slot="dropdown-menu-radio-item" closeOnClick={closeOnClick} className={withOverrides(ITEM, className)} {...props}>
       <span className="tw:mt-0.5 tw:flex tw:size-3.5 tw:shrink-0 tw:items-center tw:justify-center tw:text-primary">
         <MenuPrimitive.RadioItemIndicator>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
