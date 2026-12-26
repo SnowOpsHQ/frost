@@ -264,7 +264,7 @@ const LinkTable = memo(function LinkTable({
   }, [audit, details, flash, ids, resultOf, run, tabId]);
   if (retained.length === 0) return null;
   return (
-    <table className="links-table" data-testid="seo-links-table" aria-label="Links" inert={shown.length === 0} data-long={shown.length >= 100 || undefined}>
+    <table className="links-table" data-testid="seo-links-table" aria-label="Links" inert={shown.length === 0} data-many-matches={shown.length >= 100 || undefined}>
       <thead>
         <tr>
           <th scope="col">Link</th>

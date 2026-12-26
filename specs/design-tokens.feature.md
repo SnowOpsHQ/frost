@@ -1535,7 +1535,8 @@ update notice's track each have their own stylesheet (`page-fallback.css`, `rend
   legacy name; holds no hex colour or colour function in any property; a colour-bearing value
   (`background-image` and custom properties included) holds only those, `transparent`,
   `currentColor`, `inherit`, `none`, lengths and `color-mix()` (so hex, `rgb()`, a gradient, `unset`,
-  `initial`, any named colour fail; `text-decoration` may also name its line and style keywords, and
+  `initial`, any named colour fail; the list's local `--list-row-visibility` can hold only
+  `visible` or `auto` for `content-visibility`; `text-decoration` may also name its line and style keywords, and
   a rule inside `@media (forced-colors: active)` the CSS system colours, `FORCED_COLOURS_SYSTEM_COLOURS`); a
   rule whose `box-shadow` reads `--focus-ring` sets an `outline` forced colours draw (non-zero width,
   not `none`: `outline: 2px solid transparent`); a rule setting `forced-color-adjust` has every selector

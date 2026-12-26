@@ -922,6 +922,48 @@ test('links-skip-to-tools, long-panels-keep-their-edges and restore-link-labels'
   expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
+// specs/desktop-performance.feature.md — link-filter-style-scope
+test('link-filter-style-scope leaves already excluded rows alone when typing', async () => {
+  await audit(`${site.origin}/many-links`);
+  await showPanel('links');
+  const search = page.getByTestId('seo-links-search');
+  const rows = page.getByTestId('seo-link-row');
+  await expect(rows).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+  await expect(rows.first().getByTestId('seo-link-status')).toHaveText('Not checked');
+  await search.fill('/m/1');
+  await expect(rows).toHaveCount(111);
+  await expect(rows.first()).toBeVisible();
+
+  // Chromium may record several reasons for the same element. Count it once.
+  const affected = new Set<number>();
+  const cdp = await page.context().newCDPSession(page);
+  const finished = new Promise<void>((resolve) => cdp.once('Tracing.tracingComplete', () => resolve()));
+  cdp.on('Tracing.dataCollected', ({ value }) => {
+    for (const event of value) {
+      if (event.name !== 'StyleRecalcInvalidationTracking') continue;
+      // Playwright types the fields of every event as strings. Chromium
+      // includes a nested object for style invalidations.
+      const { data } = event.args as unknown as { data?: { nodeName?: string; nodeId?: number } };
+      if (data?.nodeName?.includes('links-row') && typeof data.nodeId === 'number') affected.add(data.nodeId);
+    }
+  });
+  try {
+    await cdp.send('Tracing.start', {
+      categories: 'devtools.timeline,disabled-by-default-devtools.timeline.invalidationTracking',
+      transferMode: 'ReportEvents',
+    });
+    await page.keyboard.press('9');
+    await expect(rows).toHaveCount(11);
+    await expect(search).toBeFocused();
+    await cdp.send('Tracing.end');
+    await finished;
+    expect(affected.size).toBeGreaterThan(0);
+    expect(affected.size).toBeLessThanOrEqual(111);
+  } finally {
+    await cdp.detach();
+  }
+});
+
 // specs/desktop-performance.feature.md (reuse-filtered-link-rows)
 test('reuse-filtered-link-rows without exposing nonmatches', async () => {
   await audit(`${site.origin}/many-links`);
@@ -948,6 +990,7 @@ test('reuse-filtered-link-rows without exposing nonmatches', async () => {
     await separator.hover();
     await page.mouse.down();
     try {
+      await expect(rows.first()).toHaveCSS('content-visibility', 'visible');
       await check();
     } finally {
       await page.mouse.up();

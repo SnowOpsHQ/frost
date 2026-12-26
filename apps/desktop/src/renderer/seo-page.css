@@ -138,9 +138,20 @@ tbody + tbody > .links-site {
   border: 0;
 }
 
-/* Defer distant rows only while dragging a long set of matches. */
-.seo:has(> .seo-separator:active) .seo-body[data-long-list] :is(.links-table[data-long] .links-row:not([inert]), .images-row):not(:focus-within) {
-  content-visibility: auto;
+/* Test the drag and the result count at the list. A descendant selector
+   targeting rows would invalidate even the excluded ones on each edit. */
+.links-table,
+.images-list {
+  --list-row-visibility: visible;
+}
+
+.seo:has(> .seo-separator:active) .seo-body[data-long-list] :is(.links-table[data-many-matches], .images-list) {
+  --list-row-visibility: auto;
+}
+
+.links-row:not([inert], :focus-within),
+.images-row:not(:focus-within) {
+  content-visibility: var(--list-row-visibility);
 }
 
 .links-row:not([data-first], [inert]) {

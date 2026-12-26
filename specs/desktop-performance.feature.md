@@ -290,6 +290,11 @@ as a correctness test.
   Do not reformat their unchanged destination checks on each keystroke.
   Restoring a row shows the latest check, including changes received
   while the row was filtered out. Preserve the row's button.
+- **Scenario: link-filter-style-scope** — Narrow 111 matches to 11 in a
+  table of 1,000 Links results. Crossing the threshold for deferring
+  distant rows during a drag must not invalidate styles on the other
+  889 rows. Count affected rows in Chromium regardless of elapsed time.
+  Dragging still defers only long lists and keeps focused rows available.
 - **Scenario: shared-check-zoom** — The local table mark draws exactly one
   centered check in the available space at fractional scale factors.
 
