@@ -20,7 +20,7 @@ import { useDocumentMessage, useOneLoad } from '../../hooks/useDevtools';
 import { CloseIcon } from '../../icons';
 import { formatCount } from '../../seo-view';
 import { Chip, ChipGroup } from '../Chips';
-import { StatusMark } from '../StatusMark';
+import { TABLE_MARKS } from '../StatusMark';
 import { devtoolsApi } from './api';
 import type { DevtoolsPanelProps } from './DevtoolsDrawer';
 
@@ -182,6 +182,15 @@ function useChipsOrSelect(box: RefObject<HTMLDivElement | null>, labels: string)
 
 const typeLabel = (type: NetworkTypeFilter, all: string) => (type === 'all' ? all : NETWORK_TYPE_LABELS[type]);
 
+// A log repeats these small, fixed vocabularies in every group. Only the
+// label definitions live outside the log, never an address or request.
+const TYPE_CELLS = Object.fromEntries(Object.entries(NETWORK_TYPE_LABELS).map(([type, label]) =>
+  [type, <td data-testid="devtools-network-type-cell">{label}</td>],
+));
+const ROBOTS_CELLS = Object.fromEntries(Object.entries(ROBOTS_VERDICT_LABELS).map(([verdict, label]) =>
+  [verdict, <td className={`devtools-robots-${verdict}`}>{label}</td>],
+));
+
 // Filtering and new requests can change the waterfall without changing the request.
 const RequestCells = memo(function RequestCells({ entry, pageHost, selected }: {
   readonly entry: NetworkEntry;
@@ -205,7 +214,7 @@ const RequestCells = memo(function RequestCells({ entry, pageHost, selected }: {
   return (
     <>
       <td className="devtools-status" data-testid="devtools-network-status">
-        <StatusMark status={requestMark(entry)} sharedCheck />
+        {TABLE_MARKS[requestMark(entry)]}
         {statusLabel(entry)}
       </td>
       <td title={entry.url}>
@@ -219,10 +228,10 @@ const RequestCells = memo(function RequestCells({ entry, pageHost, selected }: {
           button
         )}
       </td>
-      <td data-testid="devtools-network-type-cell">{NETWORK_TYPE_LABELS[entry.type]}</td>
+      {TYPE_CELLS[entry.type]}
       <td>{formatBytes(entry.size)}</td>
       <td>{formatDuration(entry.durationMs)}</td>
-      <td className={`devtools-robots-${entry.robots}`}>{ROBOTS_VERDICT_LABELS[entry.robots]}</td>
+      {ROBOTS_CELLS[entry.robots]}
     </>
   );
 });
@@ -245,7 +254,18 @@ const NetworkRow = memo(function NetworkRow({
   readonly barWidth: number;
   readonly onSelect: (key: number) => void;
 }) {
-  const failed = isFailed(entry);
+  // A hidden request usually keeps its original coordinates. A new log
+  // entry can change the colour even at the same position and length.
+  const { failed, bar } = useMemo(() => ({
+    failed: isFailed(entry),
+    bar: (
+      <td>
+        <svg className="devtools-waterfall" viewBox={`0 0 ${WATERFALL_WIDTH} 10`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
+          <rect className={`devtools-bar devtools-bar-${entry.state}`} x={barX} y={2} width={barWidth} height={6} />
+        </svg>
+      </td>
+    ),
+  }), [entry, barX, barWidth]);
   return (
     <tr
       className={selected ? 'devtools-row devtools-row-selected' : failed ? 'devtools-row devtools-row-failed' : 'devtools-row'}
@@ -260,11 +280,7 @@ const NetworkRow = memo(function NetworkRow({
       onClick={() => onSelect(entry.key)}
     >
       <RequestCells entry={entry} pageHost={pageHost} selected={selected} />
-      <td>
-        <svg className="devtools-waterfall" viewBox={`0 0 ${WATERFALL_WIDTH} 10`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
-          <rect className={`devtools-bar devtools-bar-${entry.state}`} x={barX} y={2} width={barWidth} height={6} />
-        </svg>
-      </td>
+      {bar}
     </tr>
   );
 });

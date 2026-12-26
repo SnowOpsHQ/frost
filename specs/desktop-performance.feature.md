@@ -320,6 +320,12 @@ as a correctness test.
   log, skip layout for groups with no visible rows. Keep the groups that
   have even one match in the usual fixed table layout. New request data
   invalidates any retained groups, even if a request reuses an old key.
+- **Scenario: network-filter-keeps-bars** (renderer `devtools-panels.test.ts`) —
+  When a filter hides and then restores a request with unchanged waterfall
+  coordinates, reuse its bar and status without rereading the request state.
+  Recalculate the visible range for remaining requests, including the
+  single match. A replacement request with the same key must update its
+  text, failure state and bar even if its coordinates are unchanged.
 - **Scenario: one-visible-link-detail** — Restoring a document's choices
   with an expanded link makes that the only expanded result. Filtering
   always closes it, even if another document used the same row. A focused

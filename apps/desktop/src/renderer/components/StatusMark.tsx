@@ -25,6 +25,6 @@ export const TABLE_MARKS = {
  * A status by shape and hue (specs/surface-parts.feature.md). Decoration: the words beside it say the
  * same. For a page's audit summary the status is `toFix > 0 ? worst : 'pass'`, as the SEO Rail's marks.
  */
-export function StatusMark({ status, sharedCheck = false }: { readonly status: StatusMarkStatus; readonly sharedCheck?: boolean }) {
-  return status === 'pass' && !sharedCheck ? mark('pass', true) : TABLE_MARKS[status];
+export function StatusMark({ status }: { readonly status: StatusMarkStatus }) {
+  return status === 'pass' ? mark('pass', true) : TABLE_MARKS[status];
 }

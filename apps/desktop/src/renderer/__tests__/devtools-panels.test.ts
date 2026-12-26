@@ -41,12 +41,17 @@ vi.mock('../components/devtools/api', () => ({
 }));
 /** How often each status was drawn: once per drawn Network row. */
 const drawn: string[] = [];
-vi.mock('../components/StatusMark', () => ({
-  StatusMark: ({ status }: { status: string }) => {
-    drawn.push(status);
-    return createElement('span', { className: 'status-mark', 'data-status': status, 'aria-hidden': true });
-  },
-}));
+vi.mock('../devtools-view', async (load) => {
+  const view = await load<typeof import('../devtools-view')>();
+  return {
+    ...view,
+    requestMark(entry: Parameters<typeof view.requestMark>[0]) {
+      const mark = view.requestMark(entry);
+      drawn.push(mark);
+      return mark;
+    },
+  };
+});
 
 const { NetworkPanel } = await import('../components/devtools/NetworkPanel');
 const { ConsolePanel } = await import('../components/devtools/ConsolePanel');
@@ -99,6 +104,11 @@ const click = (el: Element) => act(async () => (el as HTMLElement).click());
 const heads = (scope: ParentNode = host) => [...scope.querySelectorAll('th')].map((th) => th.textContent);
 const cells = (row: Element) => [...row.children].map((cell) => cell.textContent);
 const network = (version = 1) => show(createElement(NetworkPanel, { tab, version }));
+const filterRequests = (value: string) => act(() => {
+  const search = one('devtools-network-search');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value);
+  search.dispatchEvent(new Event('input', { bubbles: true }));
+});
 
 test('devtools-tabs-share-one-toolbar', async () => {
   const panels: ReactElement[] = [
@@ -183,12 +193,7 @@ test('network-excluded-groups discard removed requests on the next snapshot', as
   const many = Array.from({ length: 128 }, (_, i) => request(i + 1));
   main.network = log(many);
   await network();
-  const search = one('devtools-network-search');
-  const filter = (value: string) => act(() => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value);
-    search.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await filter('/1.js');
+  await filterRequests('/1.js');
   expect(one('devtools-network-row').textContent).toContain('1.js');
   expect(host.querySelectorAll('tbody tr[hidden]')).toHaveLength(127);
   main.network = log([request(1, { url: 'https://site.example/new/1.js', status: 404 }), request(2)], { rev: 2 });
@@ -196,9 +201,37 @@ test('network-excluded-groups discard removed requests on the next snapshot', as
   expect(one('devtools-network-row').textContent).toContain('/new/1.js');
   expect(one('devtools-network-row').dataset.status).toBe('404');
   expect(host.querySelectorAll('tbody tr[hidden]')).toHaveLength(0);
-  await filter('');
+  await filterRequests('');
   expect(all('devtools-network-row').map((el) => el.dataset.status)).toEqual(['404', '200']);
   expect(host.textContent).not.toContain('128.js');
+});
+
+// specs/desktop-performance.feature.md — network-filter-keeps-bars
+test('network-filter-keeps-bars and updates a replacement with the same key', async () => {
+  const many = Array.from({ length: 100 }, (_, i) => request(i + 1, { startedAt: i * 10 }));
+  const state = vi.fn(() => 'done');
+  Object.defineProperty(many[0]!, 'state', { get: state });
+  main.network = log(many);
+  await network();
+  const [first, second] = all('devtools-network-row');
+  const bar = first!.querySelector('rect')!;
+  const width = second!.querySelector('rect')!.getAttribute('width');
+  expect(state).toHaveBeenCalled();
+  state.mockClear();
+  await filterRequests('/2.js');
+  expect(first!.hidden).toBe(true);
+  expect(one('devtools-network-row')).toBe(second);
+  expect(second!.querySelector('rect')!.getAttribute('width')).not.toBe(width);
+  await filterRequests('');
+  expect(first!.hidden).toBe(false);
+  expect(first!.querySelector('rect')).toBe(bar);
+  expect(second!.querySelector('rect')!.getAttribute('width')).toBe(width);
+  expect(state).not.toHaveBeenCalled();
+  main.network = log([request(1, { rev: 101, startedAt: 0, state: 'failed', status: null })], { full: false, rev: 101 });
+  await network(2);
+  expect(first!.dataset.failed).toBe('true');
+  expect(bar.classList.contains('devtools-bar-failed')).toBe(true);
+  expect(first!.querySelector('.status-mark')!.getAttribute('data-status')).toBe('error');
 });
 
 test('console-levels-named-and-counted', async () => {
