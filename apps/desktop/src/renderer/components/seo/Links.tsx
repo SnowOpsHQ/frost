@@ -100,7 +100,7 @@ const LinkRow = memo(function LinkRow({
           </button>
         </td>
         <td className="links-status" data-testid="seo-link-markup">
-          <StatusMark status={markup.status} />
+          <StatusMark status={markup.status} sharedCheck />
           {markup.text}
         </td>
       </>

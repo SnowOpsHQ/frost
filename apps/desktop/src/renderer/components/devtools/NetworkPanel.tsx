@@ -225,7 +225,7 @@ const NetworkRow = memo(function NetworkRow({
       onClick={() => onSelect(entry.key)}
     >
       <td className="devtools-status" data-testid="devtools-network-status">
-        <StatusMark status={requestMark(entry)} />
+        <StatusMark status={requestMark(entry)} sharedCheck />
         {statusLabel(entry)}
       </td>
       <td title={entry.url}>

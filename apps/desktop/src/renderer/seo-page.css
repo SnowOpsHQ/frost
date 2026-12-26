@@ -45,7 +45,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Grid rows allow independent layout during a drag. The table runs to the card's edges. */
+/* Reserve the scrollbar on a long audit so finding the overflow does not
+   lay out the entire list a second time at a different width. */
+.seo-panel[data-panel='links'] .seo-body[data-long-list] {
+  scrollbar-gutter: stable;
+}
+
+/* The table runs to the card's edges. */
 .links-table {
   display: block;
   margin: var(--space-4) calc(-1 * (var(--space-2) + var(--space-3))) 0;
@@ -57,8 +63,7 @@
 }
 
 .links-table tr {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 72px 104px;
+  display: flex;
   column-gap: var(--space-3);
   align-items: center;
   padding-inline: calc(var(--space-2) + var(--space-3));
@@ -68,6 +73,19 @@
   min-width: 0;
   padding: 0;
   text-align: start;
+}
+
+/* The link takes the remaining space. Narrow sheets stack the columns below. */
+.links-table tr > :first-child {
+  flex: 1 1 0;
+}
+
+.links-table tr > :nth-child(2) {
+  flex: 0 0 72px;
+}
+
+.links-table tr > :nth-child(3) {
+  flex: 0 0 104px;
 }
 
 .links-table thead tr {
@@ -130,9 +148,7 @@ tbody + tbody > .links-site {
 
 /* The row's button covers its row: the whole line opens it. */
 .links-open {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: block;
   width: 100%;
   min-width: 0;
   padding: 0;
@@ -140,6 +156,10 @@ tbody + tbody > .links-site {
   background: transparent;
   color: var(--text);
   text-align: start;
+}
+
+.links-open > * + * {
+  margin-top: 2px;
 }
 
 .links-open::after {
@@ -177,6 +197,7 @@ tbody + tbody > .links-site {
 
 /* --text-faint on a hovered or open row is under 4.5:1 in dark. */
 .links-open .seo-missing {
+  display: block;
   color: var(--text-muted);
 }
 
@@ -184,16 +205,21 @@ tbody + tbody > .links-site {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
-.links-status {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-width: 0;
+/* Hang the mark in the gutter so wrapped text stays aligned. */
+.links-table .links-status {
+  display: block;
+  padding-inline-start: calc(8px + var(--space-2));
   color: var(--text);
   overflow-wrap: anywhere;
+}
+
+.links-status > .status-mark {
+  display: inline-block;
+  margin-inline-start: calc(-8px - var(--space-2));
+  margin-inline-end: var(--space-2);
 }
 
 .links-status[data-tone='muted'] {
@@ -201,6 +227,7 @@ tbody + tbody > .links-site {
 }
 
 .links-table .links-detail {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
   padding-block: 0 var(--space-3);
 }
@@ -251,6 +278,7 @@ tbody + tbody > .links-site {
 /* Three columns leave a link a few letters in a narrow panel: what is known about it goes under it. */
 @container seo-panel (width < 330px) {
   .links-table tr {
+    display: grid;
     grid-template-columns: 72px minmax(0, 1fr);
     row-gap: var(--space-1);
   }

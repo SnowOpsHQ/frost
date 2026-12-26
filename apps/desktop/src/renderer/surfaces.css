@@ -62,6 +62,15 @@
   background: transparent;
 }
 
+/* Links and Network reuse one local copy of PASS_CHECK across the table. */
+.status-mark[data-status='pass']:empty::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  background-color: var(--ok);
+  mask-image: url('./pass-check.svg?no-inline');
+}
+
 .status-mark[data-status='error'] {
   border-radius: calc(var(--r-xs) / 2);
   background: var(--danger);

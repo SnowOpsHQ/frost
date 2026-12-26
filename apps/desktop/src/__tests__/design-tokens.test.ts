@@ -1268,6 +1268,17 @@ test('status-marks-keep-their-colours-under-forced-colours', () => {
   }
 });
 
+// specs/desktop-performance.feature.md (shared-table-check)
+test('shared-table-check', () => {
+  const glyph = read('pass-check.svg');
+  expect(glyph).toContain(`viewBox="${PASS_CHECK.viewBox}"`);
+  expect(glyph).toContain(`d="${PASS_CHECK.d}"`);
+  expect(glyph).toContain(`stroke-width="${PASS_CHECK.strokeWidth}"`);
+  expect(glyph).toContain('fill="none"');
+  expect(glyph).toContain('stroke-linecap="round"');
+  expect(glyph).toContain('stroke-linejoin="round"');
+});
+
 test('pass-marks-draw-a-check', () => {
   // The glyph's markup is checked where it renders (overview-page-type.test.ts, seo-sidebar.e2e.ts). It is
   // sized and stroked by styles.css: --ok by `stroke` (forced colours leave it, and it is no text colour),

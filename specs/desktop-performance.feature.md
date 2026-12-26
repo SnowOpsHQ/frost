@@ -187,6 +187,16 @@ as a correctness test.
   recomputing anchor text, paths or markup. A fresh audit replaces all
   changed text and status. Merely expanding a link still leaves every
   other description alone.
+- **Scenario: link-table-first-layout** — Give a long result list a stable
+  scrollbar gutter before layout. Keep all Link, Markup and Destination
+  cells aligned with the appropriate column header, including at the
+  narrowest SEO Sheet width. Text and status can wrap. The button still
+  opens its entire row and has the same name after resizing.
+- **Scenario: shared-table-check** — In Links and Network, draw each passing
+  status with the same bundled check instead of adding a separate SVG tree
+  to each cell. Keep the 8 px mark, the 10 px check and its original stroke,
+  including under forced colors. Keep the mark decorative. The status text
+  next to it supplies the accessible cell name.
 
 - **Scenario: link-progress-keeps-settled-rows** (renderer
   `table-performance.test.ts`) — Main sends a fresh snapshot as link

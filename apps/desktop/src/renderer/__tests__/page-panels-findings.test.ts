@@ -253,7 +253,7 @@ const claims = (panel: Panel, page: PageSnapshot, read: Map<string, ReadonlySet<
   box.innerHTML = markup;
   const texts = (el: Element): string[] => [...el.childNodes].flatMap((node) => (node.nodeType === Node.TEXT_NODE ? [node.textContent!.trim()] : node instanceof Element ? texts(node) : [])).filter(Boolean);
   const said = new Set(texts(box).filter((text) => CLAIM.test(text)));
-  for (const mark of box.querySelectorAll('.seo-pass-check')) said.add(`✓ ${texts(mark.closest('li, tr, button, h3') ?? mark.closest('.status-mark')?.parentElement ?? mark.parentElement!).slice(0, 4).join(' ')}`);
+  for (const mark of box.querySelectorAll('.seo-pass-check, .status-mark[data-status="pass"]:empty')) said.add(`✓ ${texts(mark.closest('li, tr, button, h3') ?? mark.closest('.status-mark')?.parentElement ?? mark.parentElement!).slice(0, 4).join(' ')}`);
   read.set(markup, said);
   return said;
 };

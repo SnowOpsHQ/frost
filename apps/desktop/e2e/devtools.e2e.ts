@@ -300,6 +300,20 @@ test('network-lists-requests-and-filters', async () => {
 });
 
 // specs/devtools.feature.md — Following a Network request
+// specs/desktop-performance.feature.md (shared-table-check)
+test('shared-table-check in Network', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/page`);
+  await contentsIdAt(`${site.origin}/page`);
+  const status = rowFor('/app.js').getByTestId('devtools-network-status');
+  await expect(status).toHaveAccessibleName('200');
+  const mark = status.locator('.status-mark[data-status="pass"]');
+  await expect(mark).toHaveAttribute('aria-hidden', 'true');
+  await expect(mark.locator('*')).toHaveCount(0);
+  expect(await mark.evaluate((el) => getComputedStyle(el, '::before').maskImage)).toContain('app://');
+});
+
 test('network-request-targets', async () => {
   await setDrawer(true);
   await showTab('network');

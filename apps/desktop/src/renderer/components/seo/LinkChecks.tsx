@@ -62,7 +62,7 @@ export function LinkDestinationCell({ kind, text, run, cut }: { readonly kind: L
   const tone = kind && !cut ? linkTone(kind) : 'muted';
   return (
     <td className="links-status" data-testid="seo-link-status" data-status={kind ?? (run === null ? 'loading' : run === 'running' ? 'pending' : 'unchecked')} data-tone={tone}>
-      <StatusMark status={MARKS[tone]} />
+      <StatusMark status={MARKS[tone]} sharedCheck />
       {text ? `${text}${cut ? ', for a cut address' : ''}` : run === null ? LOADING : run === 'running' ? 'Checking…' : 'Not checked'}
     </td>
   );

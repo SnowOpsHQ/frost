@@ -977,6 +977,59 @@ test('reuse-filtered-link-rows without exposing nonmatches', async () => {
   }
 });
 
+// specs/desktop-performance.feature.md (link-table-first-layout, shared-table-check)
+test('link-table-first-layout and shared-table-check', async () => {
+  await audit(`${site.origin}/mixed-links`);
+  await showPanel('links');
+  const row = page.getByTestId('seo-link-row').last();
+  const edge = page.getByTestId('seo-resize');
+  const initial = await edge.getAttribute('aria-valuenow');
+  await expect(page.locator('.seo-body')).toHaveCSS('scrollbar-gutter', 'stable');
+  const aligned = () => row.evaluate((tr) => {
+    const headers = tr.closest('table')!.querySelectorAll('thead th');
+    return [...tr.children].every((child, i) => {
+      const box = child.getBoundingClientRect();
+      const head = headers[i]!.getBoundingClientRect();
+      return Math.abs(box.x - head.x) < 1 && Math.abs(box.width - head.width) < 1 && child.scrollWidth <= child.clientWidth + 1;
+    });
+  });
+  expect(await aligned()).toBe(true);
+  const mark = row.getByTestId('seo-link-markup').locator('.status-mark[data-status="pass"]');
+  await expect(mark).toHaveAttribute('aria-hidden', 'true');
+  await expect(mark.locator('*')).toHaveCount(0);
+  try {
+    await edge.press('Home');
+    await expect(edge).toHaveAttribute('aria-valuenow', (await edge.getAttribute('aria-valuemin'))!);
+    expect(await aligned()).toBe(true);
+    await expect(row.getByRole('button')).toHaveAccessibleName('Other 99 /no/99');
+    await page.emulateMedia({ forcedColors: 'active' });
+    const check = await mark.evaluate(async (el) => {
+      const style = getComputedStyle(el, '::before');
+      const src = /^url\("(.+)"\)$/.exec(style.maskImage)?.[1];
+      if (!src) return null;
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      return [new URL(src).protocol, getComputedStyle(el).forcedColorAdjust, style.width, style.height, style.backgroundColor];
+    });
+    expect(check).toEqual(['app:', 'none', '10px', '10px', expect.stringMatching(/^rgb\(/)]);
+    // The button's hit area extends over the status cells.
+    await row.scrollIntoViewIfNeeded();
+    const cell = (await row.getByTestId('seo-link-markup').boundingBox())!;
+    await page.mouse.click(cell.x + cell.width / 2, cell.y + cell.height / 2);
+    await expect(page.getByTestId('seo-link-url')).toHaveText('https://example.net/no/99');
+  } finally {
+    await page.emulateMedia({ forcedColors: null });
+    const delta = Number(initial) - Number(await edge.getAttribute('aria-valuenow'));
+    const box = (await edge.boundingBox())!;
+    await edge.hover();
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + delta, box.y + box.height / 2);
+    await page.mouse.up();
+    await expect(edge).toHaveAttribute('aria-valuenow', initial!);
+  }
+});
+
 // specs/desktop-performance.feature.md (filtered-link-sites)
 test('filtered-link-sites', async () => {
   await audit(`${site.origin}/mixed-links`);
