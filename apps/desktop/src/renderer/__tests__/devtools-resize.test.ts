@@ -80,6 +80,39 @@ test('drawer-live-height updates both attributes without React commits or prefer
   }
 });
 
+// specs/desktop-performance.feature.md — drawer-resize-in-sequence
+test('drawer-resize-in-sequence starts the next drag and key at the announced height', () => {
+  const { pointer, edge, visible, unmount } = mount();
+  const start = DEVTOOLS_HEIGHT.default;
+  try {
+    // Stay in one batch. The window listener may end a drag without
+    // giving React a chance to commit before the next pointer arrives.
+    act(() => {
+      pointer('pointerdown', 200);
+      pointer('pointermove', 182);
+      document.body.dispatchEvent(Object.assign(new MouseEvent('pointerup', { bubbles: true }), { pointerId: 12 }));
+      visible(start + 18);
+      pointer('pointerdown', 200, 13);
+      pointer('pointermove', 180, 13);
+      pointer('pointerup', 180, 13);
+      visible(start + 38);
+      pointer('pointerdown', 200, 14);
+      pointer('pointerup', 200, 14);
+      visible(start + 38);
+      edge.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+      visible(start + 38 + DEVTOOLS_HEIGHT.keyboardStep);
+      pointer('pointerdown', 200, 15);
+      pointer('pointermove', 190, 15);
+      pointer('pointerup', 190, 15);
+    });
+    const end = start + 48 + DEVTOOLS_HEIGHT.keyboardStep;
+    visible(end);
+    expect(localStorage.getItem(DEVTOOLS_STORAGE_KEYS.height)).toBe(String(end));
+  } finally {
+    unmount();
+  }
+});
+
 test('drawer-resize-takeover honors the current range on a fallback release', () => {
   const { pointer, resize, edge, visible, write, unmount } = mount();
   try {

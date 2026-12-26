@@ -195,6 +195,13 @@ function DrawerResize({ height, setHeight, open, agentOpen }: { readonly height:
       sheets.disconnect();
     };
   }, [agentOpen]);
+  const saveHeight = useCallback((next: number) => {
+    // A window-level release can be followed by another press or key
+    // before React commits. Start it at the height we just announced.
+    bounds.current.height = next;
+    draw(next);
+    setHeight(next);
+  }, [draw, setHeight]);
   // End once, including on close. Releasing capture can itself send a lost event.
   const finish = useCallback(() => {
     const current = drag.current;
@@ -206,10 +213,8 @@ function DrawerResize({ height, setHeight, open, agentOpen }: { readonly height:
       draw(clampHeight(height, column));
       return;
     }
-    const next = clampHeight(current.next, column);
-    draw(next);
-    setHeight(next);
-  }, [draw, setHeight]);
+    saveHeight(clampHeight(current.next, column));
+  }, [draw, saveHeight]);
   useLayoutEffect(() => {
     if (!open) finish();
   }, [open, finish]);
@@ -217,7 +222,7 @@ function DrawerResize({ height, setHeight, open, agentOpen }: { readonly height:
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (!open || event.button !== 0 || drag.current) return;
     const release = captureResize(event.currentTarget, event.pointerId, finish);
-    drag.current = { pointer: event.pointerId, y: event.clientY, start: shownHeight, next: null, release };
+    drag.current = { pointer: event.pointerId, y: event.clientY, start: clampHeight(bounds.current.height, column), next: null, release };
     event.currentTarget.focus();
     event.preventDefault();
   };
@@ -235,13 +240,14 @@ function DrawerResize({ height, setHeight, open, agentOpen }: { readonly height:
   };
   const onResizeKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const current = drag.current;
-    const next = heightAfterKey(clampHeight(current?.next ?? height, column), event.key, column);
+    const live = clampHeight(current?.next ?? bounds.current.height, column);
+    const next = heightAfterKey(live, event.key, column);
     if (next === null) return;
     event.preventDefault();
     if (current) {
       current.next = next;
       finish();
-    } else if (next !== shownHeight) setHeight(next);
+    } else if (next !== live) saveHeight(next);
   };
   return (
     <>

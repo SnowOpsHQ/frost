@@ -73,6 +73,11 @@ as a correctness test.
   capture is unavailable. Losing the pointer commits that clamped value.
   A resize key uses the height on screen and ends the drag so a subsequent
   pointer release cannot undo it. Keep focus on the separator.
+- **Scenario: drawer-resize-in-sequence** — If a second drag or resize
+  key arrives before React commits the previous height, continue from
+  the value just shown and announced. This includes a release outside
+  the separator when pointer capture fails. An unmoved press must keep
+  that height. Store the final height without saving each movement.
 - **Scenario: report-new-page-bounds-only** — When several observers detect
   the same geometry, send the Page Card bounds once. A change to position,
   size, coverage or Address Bar alignment still reaches main immediately.
