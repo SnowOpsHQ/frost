@@ -346,6 +346,13 @@ as a correctness test.
   Even within one group only the selected and previously expanded buttons
   change state. Keep button and cell identity, names and the tab order
   when returning from a search with no results.
+- **Scenario: reuse-link-descriptions** (renderer `table-performance.test.ts`) —
+  In a long list, opening and closing a result, a filter edit and the first answer about
+  checks reuse the audited description, including the markup verdict and
+  relation flags. Do not inspect the URL scheme again to draw the same
+  markup. Share only the fixed labels and marks across documents. Buttons
+  and cells stay distinct and a fresh audit updates the description even
+  if the link occupies the same position.
 - **Scenario: link-filter-style-scope** — Narrow 111 matches to 11 in a
   table of 1,000 Links results. Crossing the threshold for deferring
   distant rows during a drag must not invalidate styles on the other

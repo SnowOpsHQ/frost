@@ -12,7 +12,7 @@ import { LinksIcon, StopIcon } from '../../icons';
 import { pageStartMessage } from '../../page-start';
 import { registerPaletteActions } from '../../palette/registry';
 import { formatCount } from '../../seo-view';
-import { StatusMark, type StatusMarkStatus } from '../StatusMark';
+import { TABLE_MARKS, type StatusMarkStatus } from '../StatusMark';
 import { IssueList } from './actions';
 import { useSheetFlash } from './sheet-status';
 
@@ -57,15 +57,23 @@ export function CheckButton({ running, audited, start, stop, icon, label, testId
 
 const MARKS: Readonly<Record<Tone, StatusMarkStatus>> = { ok: 'pass', warn: 'warning', error: 'error', muted: 'unchecked' };
 
-/** What is known about a link's destination: "Not checked" until a check answered for it. `run`: the check's status, `null` until main has answered. `cut`: only the start of its address was kept, and the check asked for that. */
-export function LinkDestinationCell({ kind, text, run, cut }: { readonly kind: LinkStatusKind | undefined; readonly text: string | undefined; readonly run: CheckRunStatus | null; readonly cut: boolean }) {
-  const tone = kind && !cut ? linkTone(kind) : 'muted';
+function destinationCell(status: LinkStatusKind | 'loading' | 'pending' | 'unchecked', tone: Tone, text: string) {
   return (
-    <td className="links-status" data-testid="seo-link-status" data-status={kind ?? (run === null ? 'loading' : run === 'running' ? 'pending' : 'unchecked')} data-tone={tone}>
-      <StatusMark status={MARKS[tone]} sharedCheck />
-      {text ? `${text}${cut ? ', for a cut address' : ''}` : run === null ? LOADING : run === 'running' ? 'Checking…' : 'Not checked'}
+    <td className="links-status" data-testid="seo-link-status" data-status={status} data-tone={tone}>
+      {TABLE_MARKS[MARKS[tone]]}
+      {text}
     </td>
   );
+}
+
+const LOADING_CELL = destinationCell('loading', 'muted', LOADING);
+const PENDING_CELL = destinationCell('pending', 'muted', 'Checking…');
+const UNCHECKED_CELL = destinationCell('unchecked', 'muted', 'Not checked');
+
+/** `run` is null until main answers. For a cut address, the check only saw the start. */
+export function linkDestinationCell(kind: LinkStatusKind | undefined, text: string | undefined, run: CheckRunStatus | null, cut: boolean) {
+  if (!kind || !text) return run === null ? LOADING_CELL : run === 'running' ? PENDING_CELL : UNCHECKED_CELL;
+  return destinationCell(kind, cut ? 'muted' : linkTone(kind), cut ? `${text}, for a cut address` : text);
 }
 
 export function LinkChecks({ tab, audited, run, unchecked, findings, earlier, brokenOnly, onBrokenOnly }: { readonly findings: readonly Finding[]; readonly earlier: ReadonlySet<string>; readonly tab: TabState; readonly audited: boolean; /** `null` until main has answered. */ readonly run: LinkRunState | null; /** The heading before a check ran. */ readonly unchecked: string; readonly brokenOnly: boolean; readonly onBrokenOnly: (on: boolean) => void }) {

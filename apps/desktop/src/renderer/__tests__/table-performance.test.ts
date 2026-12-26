@@ -130,6 +130,47 @@ test('independent-table-rows', async () => {
   }
 });
 
+// specs/desktop-performance.feature.md — reuse-link-descriptions
+test('reuse-link-descriptions through expansion, filtering and the first answer', async () => {
+  const base = cleanSnapshot();
+  const links = Array.from({ length: 100 }, (_, i) => ({ ...base.links[0]!, text: `Result ${i}` }));
+  const audit = runAudit({ ...base, links });
+  const link = audit.page.linkList[0]!;
+  const scheme = vi.fn(() => 'https:');
+  Object.defineProperty(link, 'scheme', { get: scheme });
+  const element = document.createElement('div');
+  const root = createRoot(element);
+  const render = (current = audit) => act(() => root.render(createElement(Links, { audit: current, audited: true, tab })));
+  const cells = () => [...element.querySelectorAll<HTMLElement>('[data-testid="seo-link-markup"]')];
+  try {
+    await render();
+    const [first, second] = cells();
+    expect(first).not.toBe(second);
+    expect(first!.textContent).toBe('OK');
+    expect(scheme).toHaveBeenCalled();
+    scheme.mockClear();
+    const button = element.querySelector<HTMLButtonElement>('.links-open')!;
+    await act(() => button.click());
+    expect(button.ariaExpanded).toBe('true');
+    await act(() => button.click());
+    expect(button.ariaExpanded).toBe('false');
+    checks.state = { tabId: 1, links: IDLE_LINK_RUN };
+    await render();
+    await filterTable(element, 'Result 1');
+    expect(button.closest('tr')!.hasAttribute('inert')).toBe(true);
+    await filterTable(element, '');
+    expect(scheme).not.toHaveBeenCalled();
+    expect(cells()[0]).toBe(first);
+    expect(cells()[1]).toBe(second);
+    expect(element.querySelector('.links-open')).toBe(button);
+    await render(runAudit({ ...base, links: [{ ...base.links[0]!, text: '' }] }));
+    expect(cells()[0]!.textContent).toBe('No text');
+  } finally {
+    checks.state = null;
+    act(() => root.unmount());
+  }
+});
+
 // specs/desktop-performance.feature.md — link-detail-local-update
 test('link-detail-local-update leaves unrelated checked destinations alone', async () => {
   const base = cleanSnapshot();

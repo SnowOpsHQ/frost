@@ -9,7 +9,7 @@ import { destinationsUnchecked, linkGroups, linkMarkup, relCount, linkPath, link
 import { formatCount, linkQuery, rowIds } from '../../seo-view';
 import { readScope, sectionAnswer } from '../../sheet-view';
 import { Chip, ChipGroup } from '../Chips';
-import { StatusMark } from '../StatusMark';
+import { TABLE_MARKS } from '../StatusMark';
 import { auditRef, CutNote, Flash, HighlightToggle, IssueList, UrlActions, useFlash } from './actions';
 import { PageText } from './parts';
 import { KeptDetails, SheetCard, SheetKept, SheetSection, rememberChoice, useKept } from './SheetSection';
@@ -20,7 +20,7 @@ import { checksFor, earlierFindings, linkResultIndex, linkStatusText, LOADING_LI
 import { useChecks } from '../../hooks/useChecks';
 import { rowGroups, useDrawnRows } from '../../hooks/useDrawnRows';
 import { useFocusFallback, useSaid } from '../../hooks/usePanelParts';
-import { LinkChecks, LinkDestinationCell } from './LinkChecks';
+import { LinkChecks, linkDestinationCell } from './LinkChecks';
 import '../../seo-page.css';
 
 // Links (acceptance `seo-panels.feature.md`, Panels): one table of the page's links (the snapshot's
@@ -67,7 +67,40 @@ function useLinkDetails() {
 }
 type LinkDetails = ReturnType<typeof useLinkDetails>;
 
-const Destination = memo(LinkDestinationCell);
+// Changes to visibility, expansion and destination checks all leave the
+// audited label and the markup cell intact.
+function describeLink(link: PageLink) {
+  const flags = relFlags(link);
+  const labels = LINK_REL_FLAGS.filter((flag) => flags[flag]);
+  const markup = linkMarkup(link);
+  const path = linkPath(link.href);
+  const target = link.target ? `target ${link.target}` : null;
+  return {
+    rel: labels.join(' '),
+    name: (
+      <>
+        {link.text === '' ? <span className="seo-missing links-text">{link.textTruncated ? 'No anchor text read' : 'No anchor text'}</span> : <PageText value={link.text} className="links-text" testId="seo-link-text" />}
+        {path === null ? <span className="seo-missing">No usable URL</span> : <PageText value={path} className="seo-mono" testId="seo-link-href" />}
+        {labels.length > 0 || target !== null ? (
+          <span className="links-flags">
+            {labels.map((flag) => (
+              <span key={flag} className="seo-flag" data-flag={flag}>
+                {flag}
+              </span>
+            ))}
+            {target === null ? null : <PageText value={target} className="seo-flag" />}
+          </span>
+        ) : null}
+      </>
+    ),
+    markup: (
+      <td className="links-status" data-testid="seo-link-markup">
+        {TABLE_MARKS[markup.status]}
+        {markup.text}
+      </td>
+    ),
+  };
+}
 
 const LinkRow = memo(function LinkRow({
   link,
@@ -100,40 +133,14 @@ const LinkRow = memo(function LinkRow({
   readonly flash: (message: string) => void;
 }) {
   const cut = link.hrefTruncated === true;
-  const labels = useMemo(() => {
-    const flags = relFlags(link);
-    return LINK_REL_FLAGS.filter((flag) => flags[flag]);
-  }, [link]);
-  // A watch update changes the destination, not the audited markup.
-  const description = useMemo(() => {
-    const markup = linkMarkup(link);
-    const path = linkPath(link.href);
-    const target = link.target ? `target ${link.target}` : null;
-    return (
-      <>
-        <td>
-          <button type="button" className="links-open" aria-expanded={open} onClick={() => details.select(open ? null : id)}>
-            {link.text === '' ? <span className="seo-missing links-text">{link.textTruncated ? 'No anchor text read' : 'No anchor text'}</span> : <PageText value={link.text} className="links-text" testId="seo-link-text" />}
-            {path === null ? <span className="seo-missing">No usable URL</span> : <PageText value={path} className="seo-mono" testId="seo-link-href" />}
-            {labels.length > 0 || target !== null ? (
-              <span className="links-flags">
-                {labels.map((flag) => (
-                  <span key={flag} className="seo-flag" data-flag={flag}>
-                    {flag}
-                  </span>
-                ))}
-                {target === null ? null : <PageText value={target} className="seo-flag" />}
-              </span>
-            ) : null}
-          </button>
-        </td>
-        <td className="links-status" data-testid="seo-link-markup">
-          <StatusMark status={markup.status} sharedCheck />
-          {markup.text}
-        </td>
-      </>
-    );
-  }, [link, open, details, id, labels]);
+  const description = useMemo(() => describeLink(link), [link]);
+  const anchor = useMemo(() => (
+    <td>
+      <button type="button" className="links-open" aria-expanded={open} onClick={() => details.select(open ? null : id)}>
+        {description.name}
+      </button>
+    </td>
+  ), [description, open, details, id]);
   return (
     <>
       <tr
@@ -142,12 +149,13 @@ const LinkRow = memo(function LinkRow({
         data-first={first || undefined}
         data-testid={excluded ? undefined : 'seo-link-row'}
         data-kind={link.kind}
-        data-rel={labels.join(' ')}
+        data-rel={description.rel}
         data-open={open}
         data-status={kind ?? ''}
       >
-        {description}
-        <Destination kind={kind} text={statusText} run={run} cut={cut} />
+        {anchor}
+        {description.markup}
+        {linkDestinationCell(kind, statusText, run, cut)}
       </tr>
       {open ? (
         <tr className="links-detail" data-testid="seo-link-detail">
