@@ -5,6 +5,13 @@ import { SIDEBAR_PANEL_WIDTH_RANGE } from '@app/specs/seo-sidebar.spec';
 /** A modifier for `press`: `mod` is Cmd on macOS and Ctrl elsewhere. */
 export type KeyModifier = 'mod' | 'control' | 'shift' | 'alt';
 
+/** specs/desktop-performance.feature.md — long-list-repaint */
+export async function checkScrollBackground(scroll: Locator, sheet: Locator): Promise<void> {
+  const background = await sheet.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(background).toMatch(/^rgb\(/);
+  expect(await scroll.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(background);
+}
+
 /** specs/design-tokens.feature.md · keyboard-reading-blocks. A read-only scroller in the tab order. */
 export async function checkReadingKeys(previous: Locator, block: Locator, name: string): Promise<void> {
   await previous.press('Tab');

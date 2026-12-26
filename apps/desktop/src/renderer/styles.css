@@ -1110,6 +1110,8 @@ input {
    rounding of fractional line heights on other panels. */
 .seo-body[data-long-list] {
   contain: strict;
+  /* An opaque scroll area can repaint independently as the Drawer moves. */
+  background-color: var(--bg-sheet);
 }
 
 .seo-body {

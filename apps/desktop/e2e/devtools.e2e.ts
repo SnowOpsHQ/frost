@@ -17,7 +17,7 @@ import { CHROME_MIN_CONTENT_WIDTH_PX } from '@app/specs/tabs.spec';
 import { HISTORY_MENU_ID } from '@app/specs/browser-polish.spec';
 import { closeApp, launchApp } from './harness';
 import { accessibleTree } from './accessible-tree';
-import { chromeHelpers } from './helpers';
+import { checkScrollBackground, chromeHelpers } from './helpers';
 
 /** The site's public-looking name and a third party's (`--host-resolver-rules`), both served by the loopback server. */
 const SITE_HOST = 'devtools.frost-e2e.net';
@@ -1017,6 +1017,7 @@ test('long-console-scrolls-in-groups', async () => {
   await expect(entries.first()).toContainText('Warning');
   await expect(entries.last()).toContainText('Entry 400');
   expect(await log.locator('tbody').count()).toBeGreaterThan(1);
+  await checkScrollBackground(log.locator('.devtools-table-wrap'), page.getByTestId('devtools'));
   await entries.last().scrollIntoViewIfNeeded();
   await expect(entries.last()).toBeInViewport();
   const header = log.getByRole('columnheader', { name: 'Message' });
@@ -1104,6 +1105,7 @@ test('network-long-log', async () => {
   await expect(fetches).toHaveCount(512, { timeout: 30_000 });
   const table = page.locator('.devtools-network-table');
   const search = page.getByTestId('devtools-network-search');
+  await checkScrollBackground(page.locator('.devtools-network .devtools-table-wrap'), page.getByTestId('devtools'));
   const initial = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   try {
     await page.setViewportSize({ ...initial, width: CHROME_MIN_CONTENT_WIDTH_PX });

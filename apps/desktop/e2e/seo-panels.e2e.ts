@@ -12,7 +12,7 @@ import { HEADINGS_CSV_COLUMNS, SEO_EXPORT_KINDS } from '@app/specs/seo-exports.s
 import { HIGHLIGHT_STYLES, LINKS_CSV_COLUMNS } from '@app/specs/seo-sidebar.spec';
 import { closeApp, launchApp } from './harness';
 import { accessibleTree } from './accessible-tree';
-import { chromeHelpers } from './helpers';
+import { checkScrollBackground, chromeHelpers } from './helpers';
 
 /** A valid grayscale PNG of `width` × `height` (so the page's images have real intrinsic sizes). */
 function png(width: number, height: number): Buffer {
@@ -904,6 +904,7 @@ test('links-skip-to-tools, long-panels-keep-their-edges and restore-link-labels'
   await expect(page.getByTestId('seo-link-url')).toContainText('/m/999');
   const body = page.locator('.seo-body');
   await expect(body).toHaveCSS('contain', 'strict');
+  await checkScrollBackground(body, page.getByTestId('seo-panel'));
   const width = () => body.evaluate((el) => getComputedStyle(el).getPropertyValue('--pane-width').trim());
   const initial = await width();
   const separator = page.getByTestId('seo-resize');

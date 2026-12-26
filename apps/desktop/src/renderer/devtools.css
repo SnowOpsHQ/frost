@@ -401,6 +401,7 @@
    every row in Chromium's accessibility tree, even outside the viewport. */
 :is(.devtools-network, .devtools-console) .devtools-table-wrap {
   contain: strict;
+  background-color: var(--bg-sheet);
 }
 
 .devtools-table[data-long],
