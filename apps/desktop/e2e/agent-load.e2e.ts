@@ -349,6 +349,63 @@ test('agent-menu-skill-boundary handles an early key and a click on the popup pa
   });
 });
 
+// specs/desktop-performance.feature.md — agent-menu-focus-handoff
+test('agent-menu-focus-handoff accepts the next key on a newly focused button', async () => {
+  await withSlowViews(async (page, release) => {
+    await release();
+    const skill = page.getByTestId('agent-skill-picker');
+    const model = page.getByTestId('agent-model-menu');
+    await skill.press('Enter');
+    await page.getByTestId('agent-skill-option').last().focus();
+    await model.focus();
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByTestId('agent-model-option').last()).toBeFocused({ timeout: 1000 });
+    await expect(skill).toHaveAttribute('aria-expanded', 'false');
+    await page.keyboard.press('Escape');
+    await expect(model).toBeFocused();
+  });
+});
+
+// specs/desktop-performance.feature.md — agent-menu-focus-handoff
+test('agent-menu-focus-handoff leaves the Address Bar ready to type', async () => {
+  await withSlowViews(async (page, release) => {
+    await release();
+    await page.getByTestId('agent-skill-picker').click();
+    await expect(page.getByTestId('agent-skill-search')).toBeFocused();
+    const address = page.getByTestId('address');
+    await address.click();
+    await expect(page.getByTestId('agent-skill-menu')).toHaveCount(0);
+    await page.keyboard.type('docs');
+    await expect(address).toBeFocused({ timeout: 1000 });
+    await expect(address).toHaveValue(/docs/);
+  });
+});
+
+// specs/desktop-performance.feature.md — agent-menu-focus-handoff
+test('agent-menu-focus-handoff dismisses the popup when the Command Palette takes focus', async () => {
+  const { app, page } = await launchApp();
+  try {
+    const { menu } = chromeHelpers(() => app, () => page);
+    await page.getByTestId('agent-toggle').press('Enter');
+    for (const name of ['agent-model-menu', 'agent-skill-picker']) {
+      const trigger = page.getByTestId(name);
+      await trigger.press('Enter');
+      await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      await menu(COMMAND_PALETTE_MENU_ID);
+      const input = page.getByTestId('command-palette-input');
+      await expect(input).toBeFocused();
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false', { timeout: 1000 });
+      await expect(page.locator('[data-base-ui-inert]')).toHaveCount(0);
+      await page.keyboard.type('History');
+      await expect(input).toHaveValue('History');
+      await input.press('Escape');
+      await expect(input).toBeHidden();
+    }
+  } finally {
+    await closeApp(app);
+  }
+});
+
 // specs/desktop-performance.feature.md — agent-menu-leaves-with-composer
 for (const fold of [false, true]) {
   test(`agent-menu-leaves-with-composer when the Command Palette ${fold ? 'folds the Agent Panel' : 'opens Agent Settings'}`, async () => {

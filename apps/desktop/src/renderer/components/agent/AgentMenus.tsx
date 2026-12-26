@@ -1,4 +1,4 @@
-import { useCallback, useState, type RefObject } from 'react';
+import { useCallback, useRef, useState, type FocusEvent as ReactFocusEvent, type RefObject } from 'react';
 import type { AgentSetupView, AgentSkillView } from '@app/specs/agent-session.spec';
 import { AGENT_CHAT_TEST_IDS, AGENT_TOOLBAR_WORDS } from '@app/specs/agent-panel.spec';
 import { SKILL_LIBRARY_WORDS } from '@app/specs/agent-data.spec';
@@ -23,6 +23,22 @@ interface PopupProps {
   readonly close: () => void;
 }
 
+// A keyboard shortcut or assistive tool can move focus without a
+// pointer press. Leave the receiving control ready for its first key.
+function usePopupFocus(anchor: PopupProps['anchor'], close: () => void) {
+  const moving = useRef(false);
+  return {
+    onBlurCapture(event: ReactFocusEvent<HTMLDivElement>) {
+      const next = event.relatedTarget;
+      if (!next || next === anchor.current || event.currentTarget.contains(next)) return;
+      // activeElement may still be the body until the new field receives focus.
+      moving.current = true;
+      close();
+    },
+    finalFocus: () => moving.current ? false : anchor.current,
+  };
+}
+
 // Positioning can reduce the available height after the first keyboard
 // choice has focus. Reveal the current choice without moving focus.
 function revealChoice(popup: HTMLDivElement | null) {
@@ -45,6 +61,7 @@ export function SkillMenu({ id, anchor, close, skills, skillId, onPick }: PopupP
 }) {
   const [query, setQuery] = useState('');
   const matching = pickerSkills(skills, query, skillId);
+  const focusProps = usePopupFocus(anchor, close);
   return (
     <Popover open onOpenChange={(next, details) => {
       if (next) return;
@@ -58,7 +75,7 @@ export function SkillMenu({ id, anchor, close, skills, skillId, onPick }: PopupP
         id={id}
         anchor={anchor}
         initialFocus={false}
-        finalFocus={anchor}
+        {...focusProps}
         data-testid={AGENT_CHAT_TEST_IDS.skillMenu}
         aria-label={AGENT_TOOLBAR_WORDS.skillMenu}
         onKeyDownCapture={(event) => {
@@ -122,6 +139,7 @@ export function ModelMenu({ id, anchor, close, choice, focus, setup, effort, onF
   readonly effort: ReturnType<typeof reasoningSelect>;
   readonly onFailed: (failed: boolean) => void;
 }) {
+  const focusProps = usePopupFocus(anchor, close);
   // The popup can take a frame to position. Accept keyboard navigation
   // immediately, without putting focus back on the first item later.
   const focusMenu = useCallback((popup: HTMLDivElement | null) => {
@@ -152,7 +170,7 @@ export function ModelMenu({ id, anchor, close, choice, focus, setup, effort, onF
         ref={focusMenu}
         id={id}
         anchor={anchor}
-        finalFocus={anchor}
+        {...focusProps}
         aria-label={choice === 'model' ? AGENT_TOOLBAR_WORDS.modelMenu : AGENT_TOOLBAR_WORDS.effortMenu}
         onKeyDownCapture={(event) => {
           if (event.key !== 'Tab') return;

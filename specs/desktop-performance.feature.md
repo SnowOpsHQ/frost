@@ -193,6 +193,12 @@ as a correctness test.
 - **Scenario: agent-menu-skill-boundary** — Focus the Skill search on
   open. Shift+Tab from the search or from the popup itself (after a
   click on blank space) returns to the picker. Tab re-enters search.
+- **Scenario: agent-menu-focus-handoff** — Moving focus from a popup to
+  another control dismisses the popup without moving focus back to its
+  button. The new control receives the next key even if focus moved
+  programmatically. Clicking in the Address Bar or opening the Command
+  Palette keeps its field ready to type in. Do not leave a modal
+  backdrop over the newly focused control.
 - **Scenario: agent-menu-leaves-with-composer** — Opening the Command
   Palette and switching to Agent Settings or folding the Agent Panel
   must dismiss the popup and its backdrop. Showing Chat View again
