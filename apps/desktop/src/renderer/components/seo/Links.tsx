@@ -67,8 +67,9 @@ function describeLink(link: PageLink) {
     rel: labels.join(' '),
     name: (
       <>
-        {link.text === '' ? <span className="seo-missing links-text">{link.textTruncated ? 'No anchor text read' : 'No anchor text'}</span> : <PageText value={link.text} className="links-text" testId="seo-link-text" />}
-        {path === null ? <span className="seo-missing">No usable URL</span> : <PageText value={path} className="seo-mono" testId="seo-link-href" />}
+        {/* Keep both text nodes in the button's name. The bidi wrappers need no separate announcement. */}
+        {link.text === '' ? <span className="seo-missing links-text">{link.textTruncated ? 'No anchor text read' : 'No anchor text'}</span> : <PageText value={link.text} className="links-text" testId="seo-link-text" role="none" />}
+        {path === null ? <span className="seo-missing">No usable URL</span> : <PageText value={path} className="seo-mono" testId="seo-link-href" role="none" />}
         {labels.length > 0 || target !== null ? (
           <span className="links-flags">
             {labels.map((flag) => FLAG_LABELS.get(flag))}

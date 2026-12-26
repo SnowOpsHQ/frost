@@ -114,6 +114,30 @@ test('link-filter-keeps-checks and reuse-link-cells through a reset and neighbou
   }
 });
 
+// specs/desktop-performance.feature.md — link-button-text
+test('link-button-text keeps both directions and full tooltips inside the named button', async () => {
+  const base = cleanSnapshot();
+  const text = 'تقرير 25 <strong>';
+  const path = '/guide?year=2026#results';
+  const audit = runAudit({ ...base, links: [{ ...base.links[0]!, text, href: `https://example.org${path}` }] });
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    await act(() => root.render(createElement(Links, { audit, audited: true, tab })));
+    const labels = [...host.querySelectorAll<HTMLElement>('.links-open bdi')];
+    expect(labels.map((el) => el.textContent)).toEqual([text, path]);
+    for (const label of labels) {
+      expect(label.dir).toBe('auto');
+      expect(label.title).toBe(`\u2068${label.textContent}\u2069`);
+      expect(label.closest('[aria-hidden="true"], [inert]')).toBeNull();
+      expect(['none', 'presentation']).toContain(label.getAttribute('role'));
+    }
+    expect(host.querySelector('.links-site bdi')!.hasAttribute('role')).toBe(false);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
 test('independent-table-rows', async () => {
   const audit = runAudit(cleanSnapshot());
   const rootElement = document.createElement('div');

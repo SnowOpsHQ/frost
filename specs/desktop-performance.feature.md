@@ -429,6 +429,14 @@ as a correctness test.
   addresses or user text. Opening, closing or filtering a checked result
   must not recreate its destination cell. A change of status, text, cut
   address or check state must update the displayed result.
+- **Scenario: link-button-text** (renderer `table-performance.test.ts` and
+  Electron `seo-panels.e2e.ts`) — The anchor and path are text in the
+  result button. Avoid a separate accessible object for each directional
+  wrapper that repeats the same text as a tooltip. Preserve both text
+  nodes, automatic direction, the full isolated tooltips and the button's
+  complete name. After narrowing 1,000 links to one and restoring the
+  list, keep every button and all three cells per link available by name.
+  Site headings and other page text keep their own semantics.
 - **Scenario: link-selection-regroup** (renderer `links-view.test.ts`) —
   When grouping changes, the listener for a row can be replaced before
   the previous group finishes unsubscribing. Keep the replacement live,

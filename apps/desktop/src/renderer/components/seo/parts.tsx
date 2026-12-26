@@ -8,10 +8,20 @@ import { isolatedTooltip, rawSegments } from '../../seo-view';
 // markup and never as a link; long values are cut by styles.css with the full value in `title`.
 
 /** Page text: inert, bidi-isolated, cut with an ellipsis, the full value as its tooltip. */
-export function PageText({ value, className, testId, lines, parts, tooltip }: { readonly value: string; /** In place of the value, when more than it is hidden. */ readonly tooltip?: string; readonly className?: string; readonly testId?: string; readonly lines?: 1 | 2 | 3; readonly parts?: readonly string[] }) {
+export function PageText({ value, className, testId, lines, parts, tooltip, role }: {
+  readonly value: string;
+  /** In place of the value, when more than it is hidden. */
+  readonly tooltip?: string;
+  readonly className?: string;
+  readonly testId?: string;
+  readonly lines?: 1 | 2 | 3;
+  readonly parts?: readonly string[];
+  /** Use inside a button when the wrapper's tooltip only repeats the label. */
+  readonly role?: 'none';
+}) {
   const clamp = lines && lines > 1 ? ` seo-clamp-${lines}` : ' seo-ellipsis';
   return (
-    <bdi className={`seo-page-text${clamp}${className ? ` ${className}` : ''}`} title={isolatedTooltip(tooltip ?? value)} data-testid={testId} dir="auto">
+    <bdi className={`seo-page-text${clamp}${className ? ` ${className}` : ''}`} title={isolatedTooltip(tooltip ?? value)} data-testid={testId} dir="auto" role={role}>
       {/* `parts`: the value in pieces with a break opportunity between them (they join to `value`). */}
       {parts
         ? parts.map((part, i) => (

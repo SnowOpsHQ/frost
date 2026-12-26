@@ -995,8 +995,8 @@ test('link-filter-style-scope leaves already excluded rows alone when typing', a
   }
 });
 
-// specs/desktop-performance.feature.md (reuse-filtered-link-rows)
-test('reuse-filtered-link-rows without exposing nonmatches', async () => {
+// specs/desktop-performance.feature.md (reuse-filtered-link-rows, link-button-text)
+test('reuse-filtered-link-rows and link-button-text expose only matching results', async () => {
   await audit(`${site.origin}/many-links`);
   await showPanel('links');
   const search = page.getByTestId('seo-links-search');
@@ -1017,6 +1017,10 @@ test('reuse-filtered-link-rows without exposing nonmatches', async () => {
       expect(await table.evaluate((el) => el.scrollHeight)).toBeLessThan(250);
     };
     await check();
+    const label = await accessibleTree(page, '.links-row:not([inert]) .links-open');
+    expect(label('button')).toEqual(['m999 /m/999']);
+    expect(label('StaticText')).toEqual(['m999', '/m/999']);
+    expect(label('generic')).toHaveLength(0);
     const separator = page.getByTestId('seo-resize');
     await separator.hover();
     await page.mouse.down();
