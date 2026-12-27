@@ -42,9 +42,12 @@ const { requestAgentPanel } = await import('../agent-palette');
 
 /** What `App.tsx` does: one `useAgentPanel` for the chrome row's toggle and the panel. */
 function Harness() {
-  const { agentDock, setSidebarOpen } = useWorkspaceDocks(undefined);
+  const { agentDock, sidebarOpen, setSidebarOpen } = useWorkspaceDocks(undefined);
   const agent = useAgentPanel(agentDock);
-  return createElement(Fragment, null, createElement('button', { 'data-testid': 'seo-open', onClick: () => setSidebarOpen(true) }), createElement(AgentToggle, { agent }), createElement(AgentPanel, { tab: undefined, tabs: [], agent }));
+  return createElement(Fragment, null,
+    createElement('button', { 'data-testid': 'seo-open', 'aria-pressed': sidebarOpen, onClick: () => setSidebarOpen(true) }),
+    createElement(AgentToggle, { agent }),
+    createElement(AgentPanel, { tab: undefined, tabs: [], agent }));
 }
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -1009,6 +1012,31 @@ test('a-closed-panel-forgets-focus', () => {
     expect(document.activeElement).toBe(document.body);
   } finally {
     chrome.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+// specs/margin.feature.md
+test('margin-lends-room-to-agent keeps a reopened SEO Sheet through approvals and palette actions', () => {
+  vi.stubGlobal('innerWidth', 1100);
+  try {
+    show(makeState());
+    const seo = byTestId('seo-open')!;
+    click('seo-open');
+    click('agent-toggle');
+    expect(seo.getAttribute('aria-pressed')).toBe('false');
+    click('seo-open');
+    expect(seo.getAttribute('aria-pressed')).toBe('true');
+    expect(byTestId('agent-panel')!.hidden).toBe(false);
+    seo.focus();
+    show(makeState({ running: true, approval: { request: approval(), queued: 0 } }));
+    expect(byTestId('agent-approval')).not.toBeNull();
+    expect(document.activeElement).toBe(seo);
+    expect(seo.getAttribute('aria-pressed')).toBe('true');
+    act(() => requestAgentPanel({ kind: 'settings' }));
+    expect(document.activeElement).toBe(byTestId('agent-settings-toggle'));
+    expect(seo.getAttribute('aria-pressed')).toBe('true');
+  } finally {
     vi.unstubAllGlobals();
   }
 });

@@ -28,7 +28,11 @@ export function useWorkspaceDocks(toggleSeq: number | undefined) {
   const setAgentOpen = useCallback((agent: boolean) => {
     // On open, lend the Agent Panel the space for its default width (specs/margin.feature.md).
     const borrow = roomForDocks() !== 'defaults';
-    setDocks((was) => ({ ...was, agent, folded: agent && was.sidebar && borrow ? 'sidebar' : null }));
+    setDocks((was) => {
+      // Approvals and palette actions also request an already visible panel.
+      if (agent && was.agent && was.folded !== 'agent') return was;
+      return { ...was, agent, folded: agent && was.sidebar && borrow ? 'sidebar' : null };
+    });
   }, []);
   const sidebarOpen = docks.sidebar && docks.folded !== 'sidebar';
   const toggleSidebar = useCallback(() => setSidebarOpen(!sidebarOpen), [sidebarOpen, setSidebarOpen]);

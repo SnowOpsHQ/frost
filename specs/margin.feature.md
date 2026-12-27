@@ -84,7 +84,10 @@ The example article belongs to a website. No fixture text, pictures or scores sh
 - **Scenario: margin-lends-room-to-agent** — Below the width that fits both default docks and
   the minimum Page Sheet, opening the Agent Panel temporarily folds the SEO Sheet. Leave the
   SEO Rail available, preserve the preference and finding, and restore them on close. An explicit
-  request to reopen the SEO Sheet wins. Keep existing dock behaviour when both fit.
+  request to reopen the SEO Sheet wins. When both minimum widths fit and the user
+  has reopened the SEO Sheet, a new approval or Command Palette action on the
+  visible Agent Panel keeps both docks visible. A folded Agent Panel still opens
+  for a new approval.
 - **Scenario: margin-rechecks-on-return** — On Back to findings, revalidate the live target.
   A current match gets its outline back without moving the page, including after Highlight lazy
   images was enabled in Images. Clear a stale outline and offer a fresh audit if the image changes,
