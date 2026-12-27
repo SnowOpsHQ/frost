@@ -63,9 +63,9 @@ let seq = 0;
 const tabAt = (url: string) => ({ id: 1, url, documentSeq: 1, title: TITLE, loading: false, error: null, crashed: false, highlight: 'off' }) as unknown as TabState;
 /** The sheet with `response`; `panel` jumps there, as the palette does. */
 let jump: { panel: SeoPanelId; focus: boolean; seq: number } | null = null;
-const show = (response: SeoAuditResponse, panel?: SeoPanelId) => {
+const show = (response: SeoAuditResponse, panel?: SeoPanelId, folded = false) => {
   if (panel) jump = { panel, focus: false, seq: ++seq };
-  return act(async () => root.render(createElement(SeoSidebar, { tab: tabAt(response.url), open: true, response, onOpenChange: () => undefined, jump: jump as never })));
+  return act(async () => root.render(createElement(SeoSidebar, { tab: tabAt(response.url), open: !folded, folded, response, onOpenChange: () => undefined, jump: jump as never })));
 };
 const one = <T extends HTMLElement = HTMLElement>(id: string) => host.querySelector<T>(`[data-testid="${id}"]`)!;
 const click = (el: HTMLElement) =>
@@ -89,6 +89,18 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+});
+
+// specs/workspace-layout.feature.md
+test('folding-the-active-dock moves focus from the hidden filter to its SEO Rail item', async () => {
+  const response = audited();
+  await show(response, 'links');
+  const filter = one('seo-links-search');
+  filter.focus();
+  expect(document.activeElement).toBe(filter);
+  await show(response, undefined, true);
+  expect(one('seo-panel').hidden).toBe(true);
+  expect(document.activeElement).toBe(host.querySelector('[data-testid="seo-rail-item"][data-panel="links"]'));
 });
 
 test('sections-stay-as-the-reader-left-them', async () => {

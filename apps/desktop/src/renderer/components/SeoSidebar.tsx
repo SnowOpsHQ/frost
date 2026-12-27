@@ -758,8 +758,9 @@ export function SeoSidebar({
   // gone with it: "More panels" then).
   useEffect(() => {
     if (wasOpen.current && !open) {
-      const active = document.activeElement;
-      if (active === null || active === document.body || !document.contains(active)) (railItems.get(panel) ?? moreButton.current)?.focus();
+      // A folded sheet stays mounted. Its hidden field may still be active until the next layout.
+      const active = focused();
+      if (active === null || !document.contains(active) || sheet.current?.contains(active)) (railItems.get(panel) ?? moreButton.current)?.focus();
     }
     if (!open) focusInSheet.current = false;
     wasOpen.current = open;

@@ -45,7 +45,8 @@ to one named test.
   skill: {name}" to the composer. The composer's focus is its message field, or its skill picker
   while a picked skill replaces that field. While a request waits there is no message box: focus goes to the
   approval card itself, where Escape denies, never to a button. While a turn runs the message box is disabled: focus
-  goes to Stop, and to the message box when the turn ends. A new approval opening the panel moves no focus.
+  goes to Stop, and to the message box when the turn ends. A new approval never takes focus. If it hides
+  the focused SEO Sheet, the SEO Rail keeps the user's place (`workspace-layout.feature.md`, folding-the-active-dock).
 - **Focus is never lost** (`hooks/useHeldFocus.ts`). A focused control in the panel that is removed, disabled or hidden
   leaves focus on the nearest box around it that is still there: Tab goes on from the same place, and Escape is heard.
   Never on another control. Focus that is held for one control is not free for another's: a turn that ends gives the
