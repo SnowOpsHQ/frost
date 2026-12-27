@@ -769,6 +769,13 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
 
 ## Compact Projects Sheet
 
+- **Scenario: projects-compact-first-visit** — On the first visit from
+  Changes with Unfiled selected, show the Project list and New project
+  field just as on the first visit from the Chrome Row. Keep Unfiled
+  selected. A later visit to the same project, a named project or a
+  specific view starts on the project with the list collapsed. The
+  Project list button still opens the list for creation or switching.
+
 - **Scenario: projects-compact-switch** — At a sheet width of 640 px or
   less, give the list and current project one scrolling column. Show a
   Project list disclosure so a long list need not compete with the active

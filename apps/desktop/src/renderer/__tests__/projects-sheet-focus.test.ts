@@ -183,6 +183,20 @@ describe('projects-read-unfiled-with-list', () => {
 });
 
 describe('projects-focus-stays-in-the-sheet', () => {
+  // specs/projects.feature.md — projects-compact-first-visit
+  test('projects-compact-first-visit from Changes offers creation with Unfiled selected', async () => {
+    stored.projects.unshift(summary({ id: UNFILED_PROJECT_ID, name: UNFILED_PROJECT_NAME, unfiled: true }));
+    setLastOpenedProject(undefined);
+    for (const expanded of ['true', 'false']) {
+      openProjects({ projectId: UNFILED_PROJECT_ID });
+      await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
+      await flush();
+      expect($('projects-detail')!.dataset.project).toBe(UNFILED_PROJECT_ID);
+      expect($('projects-list-toggle')!.getAttribute('aria-expanded')).toBe(expanded);
+      await act(async () => root.render(null));
+    }
+  });
+
   // specs/projects.feature.md — projects-list-request-focus
   test('projects-list-request-focus on an already open sheet', async () => {
     await openSheet();

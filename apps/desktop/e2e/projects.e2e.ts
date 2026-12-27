@@ -75,6 +75,13 @@ async function openSheet(): Promise<void> {
   await expect(sheet()).toBeVisible();
 }
 
+/** A compact sheet returns to a project with its list collapsed. */
+async function showProjectList(): Promise<void> {
+  const list = page.getByRole('navigation', { name: 'Projects' });
+  if (await list.isHidden()) await page.getByTestId('projects-list-toggle').click();
+  await expect(list).toBeVisible();
+}
+
 /** Main's message box answers `index` for the test; every question is counted. */
 async function answerDialogs(index: number): Promise<void> {
   await app.evaluate(({ dialog }, index) => {
@@ -122,7 +129,8 @@ test('projects-create-and-add-pages', async () => {
   await expect.poll(async () => (await page.locator('.page-area').boundingBox())?.height ?? 0).toBe(0);
   // Unfiled first.
   await expect(page.getByTestId('projects-item').first()).toHaveAttribute('data-unfiled', 'true');
-
+  // specs/projects.feature.md — projects-compact-first-visit
+  await expect(page.getByTestId('projects-create-name')).toBeVisible();
   await page.getByTestId('projects-create-name').fill(PROJECT);
   await page.getByTestId('projects-create').click();
   await expect(page.getByTestId('projects-name')).toHaveText(PROJECT);
@@ -180,6 +188,7 @@ test('projects-capture-now', async () => {
   const before = await activeTab().getAttribute('data-tab-id');
   await expect(strip()).toHaveCount(1);
   await openSheet();
+  await showProjectList();
   await projectItem(PROJECT).getByTestId('projects-item-open').click();
   await expect(page.getByTestId('projects-run-note')).toHaveText(CAPTURE_RUN_NOTE);
   await page.getByTestId('projects-capture-screenshots').check();
@@ -220,9 +229,11 @@ test('projects-capture-now', async () => {
 // Chromium drops focus from a node that moves: the list keeps it on the control that was used.
 test('projects-focus-follows-a-moved-project', async () => {
   await openSheet();
+  await showProjectList();
   await page.getByTestId('projects-create-name').fill('Aroma');
   await page.getByTestId('projects-create').click();
   await expect(page.getByTestId('projects-name')).toHaveText('Aroma');
+  await showProjectList();
   const names = page.getByTestId('projects-item').locator('.projects-item-name');
   await expect(names).toHaveText(['Unfiled', 'Aroma', PROJECT]);
   const star = projectItem(PROJECT).getByTestId('projects-star');
@@ -248,6 +259,7 @@ test('projects-focus-follows-a-moved-project', async () => {
 
 test('projects-delete-purges', async () => {
   await openSheet();
+  await showProjectList();
   await projectItem(PROJECT).getByTestId('projects-item-open').click();
   // Delete project is in Settings. Cancel in main's dialog: nothing goes.
   await page.getByTestId('projects-view-settings').click();
@@ -288,7 +300,7 @@ test('projects-compact-switch', async () => {
   try {
     await page.setViewportSize({ width: 664, height: 540 });
     await expect(toggle).toBeVisible();
-    if (await list.isHidden()) await toggle.click();
+    await showProjectList();
     await create.fill('Northern garden');
     await create.press('Enter');
     await expect(page.getByTestId('projects-name')).toHaveText('Northern garden');
@@ -352,7 +364,7 @@ test('projects-compact-view-change', async () => {
   try {
     await page.setViewportSize({ width: 664, height: 540 });
     await expect(toggle).toBeVisible();
-    if (await create.isHidden()) await toggle.click();
+    await showProjectList();
     await create.fill('Winter guide');
     await create.press('Enter');
     await expect(page.getByTestId('projects-name')).toHaveText('Winter guide');

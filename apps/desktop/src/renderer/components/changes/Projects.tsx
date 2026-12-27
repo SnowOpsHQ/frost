@@ -463,15 +463,18 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     return () => { live = false; };
   }, []);
   const request = useProjectsRequest();
+  const openingRequest = useRef(request?.seq);
   const run = useRunState();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   // Unfiled is permanent and always first. Its read need not wait for the list.
-  const initialChoice = request?.projectId ?? lastOpenedProject();
+  const remembered = lastOpenedProject();
+  const initialChoice = request?.projectId ?? remembered;
   const [selected, setSelected] = useState<string | null>(initialChoice ?? UNFILED_PROJECT_ID);
   const listToggle = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLElement>(null);
   const listId = useId();
-  const [listOpen, setListOpen] = useState(request?.addUrl != null || (initialChoice === undefined && !request?.view));
+  // Changes names Unfiled explicitly even on a first visit. Offer creation there too.
+  const [listOpen, setListOpen] = useState(() => request?.addUrl != null || (remembered === undefined && selected === UNFILED_PROJECT_ID && !request?.view));
   // Only in the compact sheet does choosing a project hide the control that had focus.
   const showProject = (id: string) => {
     setSelected(id);
@@ -541,9 +544,10 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   useEffect(() => {
     loadList();
   }, [loadList, generation]);
-  // A new request (the palette, the Changes panel) shows what it asked for.
+  // The initial state already handles the opening request. Only a new request
+  // from the palette or Changes should redirect an open sheet.
   useEffect(() => {
-    if (!request) return;
+    if (!request || request.seq === openingRequest.current) return;
     if (request.projectId !== null) {
       // A line about one project does not stay over another.
       if (request.projectId !== shown.current) setStatus('');
