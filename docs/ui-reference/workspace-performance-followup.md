@@ -225,3 +225,16 @@ for the Workspace subset. The full study used Electron 45.8.2 on a shared Ryzen 
 5700X, isolated Xvfb displays, synthetic pages and scripted replies. It does not
 measure production traffic, a physical display, speech output, human screen-reader
 use, or native macOS and Windows behaviour.
+
+## Matching the measured builds
+
+The three reports retain the build IDs used when collecting the measurements.
+Rebasing the branch onto `9f3b0cf8` changed the commit IDs. The application source
+matches at each pair below. CI and test changes are outside the timed application.
+
+| Stage | Measured build | Rebased commit |
+| --- | --- | --- |
+| First Workspace review | `4d10b86a` | `6e3f6ba1` |
+| Intermediate resize check | `2dbec07c` | `d9da2632` |
+| First performance follow-up | `663e8d33` | `cf729c4b` |
+| Performance and accessibility recheck | `2cb32321` | `8bddf628` |
