@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { BrowserState } from '@app/specs/browser.spec';
 import { editRenderProfile, type RenderCustomKind } from '@app/specs/browser-menu.spec';
@@ -357,6 +357,8 @@ function PositionGrid({ draft }: { readonly draft: GeolocationDraft }) {
   );
 }
 
+type CustomInput = keyof GeolocationDraft | 'user-agent';
+
 /** The custom field in the page header: a custom user agent, or a location; Set, Cancel, Esc. */
 export function RenderCustomFieldForm({ field, tab, onDone }: { readonly field: RenderCustomField; readonly tab: RenderControlTab; readonly onDone: () => void }) {
   const first = useRef<HTMLInputElement>(null);
@@ -366,19 +368,34 @@ export function RenderCustomFieldForm({ field, tab, onDone }: { readonly field: 
   const state = tab.renderProfile;
   const [userAgent, setUserAgent] = useState(() => (state?.profile.userAgent === 'custom' ? state.profile.customUserAgent : ''));
   const [geo, setGeo] = useState<GeolocationDraft>(() => geolocationDraftOf(tab.tabOverrides.geolocation));
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ field: CustomInput; message: string } | null>(null);
+  const message = useRef<HTMLParagraphElement>(null);
+  const validation = (name: CustomInput) => (error?.field === name ? { 'aria-invalid': true, 'aria-describedby': 'render-custom-error' } : {});
+  const editCoordinate = (name: keyof GeolocationDraft, value: string) => {
+    if (error?.field === name) setError(null);
+    setGeo({ ...geo, [name]: value });
+  };
+
+  useLayoutEffect(() => {
+    const alert = message.current;
+    if (!alert) return;
+    const input = alert.closest('form')?.querySelector<HTMLInputElement>('[aria-invalid="true"]');
+    input?.focus({ preventScroll: true });
+    alert.scrollIntoView?.({ block: 'nearest' });
+    input?.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
   const label = RENDER_CUSTOM_FIELD_LABELS[field.kind];
   const set = (): void => {
     if (field.kind === 'user-agent') {
       const checked = profileOfDraft({ ...draftOf(state), userAgent: 'custom', customUserAgent: userAgent });
-      if (!checked.ok) return setError(checked.error);
+      if (!checked.ok) return setError({ field: 'user-agent', message: checked.error });
       const edit = editRenderProfile(state?.profile ?? DEFAULT_RENDER_PROFILE, { kind: 'custom-user-agent', text: checked.profile.customUserAgent });
       // The tab's own profile; the site's pin, if any, stays (`pin` left out, as the menu's items).
       if (edit.kind === 'set') void actions.setRenderProfile(field.tabId, edit.profile);
       else if (edit.kind === 'clear') void actions.clearRenderProfile(field.tabId);
     } else {
       const checked = geolocationOfDraft(geo);
-      if (!checked.ok) return setError(checked.error);
+      if (!checked.ok) return setError({ field: checked.field, message: checked.error });
       void actions.setTabOverrides(field.tabId, { ...tab.tabOverrides, geolocation: checked.geolocation });
     }
     onDone();
@@ -421,12 +438,16 @@ export function RenderCustomFieldForm({ field, tab, onDone }: { readonly field: 
               ref={first}
               className="render-custom-input render-custom-ua"
               data-testid={IDS.customUserAgent}
+              {...validation('user-agent')}
               aria-label={label}
               placeholder="User-Agent header"
               spellCheck={false}
               maxLength={MAX_CUSTOM_USER_AGENT_LENGTH}
               value={userAgent}
-              onChange={(event) => setUserAgent(event.target.value)}
+              onChange={(event) => {
+                setError(null);
+                setUserAgent(event.target.value);
+              }}
             />
           ) : (
             <ChipGroup label={RENDER_CUSTOM_CITIES_LABEL}>
@@ -434,7 +455,15 @@ export function RenderCustomFieldForm({ field, tab, onDone }: { readonly field: 
                 const at = draftPosition(geo);
                 const pressed = at !== null && at.latitude === city.geolocation.latitude && at.longitude === city.geolocation.longitude;
                 return (
-                  <Chip key={city.id} pressed={pressed} data-testid={`render-custom-city-${city.id}`} onClick={() => setGeo(geolocationDraftOf(city.geolocation))}>
+                  <Chip
+                    key={city.id}
+                    pressed={pressed}
+                    data-testid={`render-custom-city-${city.id}`}
+                    onClick={() => {
+                      setError(null);
+                      setGeo(geolocationDraftOf(city.geolocation));
+                    }}
+                  >
                     {city.label}
                   </Chip>
                 );
@@ -444,38 +473,37 @@ export function RenderCustomFieldForm({ field, tab, onDone }: { readonly field: 
           {field.kind === 'user-agent' ? buttons : null}
         </div>
         {field.kind === 'location' ? (
-          <>
-            <div className="render-custom-row">
-              <label className="render-custom-input render-custom-labelled">
-                Latitude
-                <input ref={first} className="render-custom-number" data-testid={IDS.customLatitude} inputMode="decimal" value={geo.latitude} onChange={(event) => setGeo({ ...geo, latitude: event.target.value })} />
-              </label>
-              <label className="render-custom-input render-custom-labelled">
-                Longitude
-                <input className="render-custom-number" data-testid={IDS.customLongitude} inputMode="decimal" value={geo.longitude} onChange={(event) => setGeo({ ...geo, longitude: event.target.value })} />
-              </label>
-              <label className="render-custom-input render-custom-labelled">
-                Accuracy
-                <input
-                  className="render-custom-number render-custom-metres"
-                  data-testid={IDS.customAccuracy}
-                  aria-label={`Accuracy in metres (${GEOLOCATION_LIMITS.minAccuracy}–${GEOLOCATION_LIMITS.maxAccuracy})`}
-                  inputMode="numeric"
-                  value={geo.accuracy}
-                  onChange={(event) => setGeo({ ...geo, accuracy: event.target.value })}
-                />
-                <span aria-hidden="true">m</span>
-              </label>
-              {buttons}
-            </div>
-            <p className="render-custom-note">{GEOLOCATION_FIELD_NOTE}</p>
-          </>
+          <div className="render-custom-row render-custom-coordinates">
+            <label className="render-custom-input render-custom-labelled">
+              Latitude
+              <input ref={first} className="render-custom-number" data-testid={IDS.customLatitude} {...validation('latitude')} inputMode="decimal" value={geo.latitude} onChange={(event) => editCoordinate('latitude', event.target.value)} />
+            </label>
+            <label className="render-custom-input render-custom-labelled">
+              Longitude
+              <input className="render-custom-number" data-testid={IDS.customLongitude} {...validation('longitude')} inputMode="decimal" value={geo.longitude} onChange={(event) => editCoordinate('longitude', event.target.value)} />
+            </label>
+            <label className="render-custom-input render-custom-labelled">
+              Accuracy
+              <input
+                className="render-custom-number render-custom-metres"
+                data-testid={IDS.customAccuracy}
+                {...validation('accuracy')}
+                aria-label={`Accuracy in metres (${GEOLOCATION_LIMITS.minAccuracy}–${GEOLOCATION_LIMITS.maxAccuracy})`}
+                inputMode="numeric"
+                value={geo.accuracy}
+                onChange={(event) => editCoordinate('accuracy', event.target.value)}
+              />
+              <span aria-hidden="true">m</span>
+            </label>
+            {buttons}
+          </div>
         ) : null}
         {error !== null ? (
-          <p className="render-custom-error" role="alert" data-testid="render-custom-error">
-            {error}
+          <p ref={message} className="render-custom-error" id="render-custom-error" role="alert" data-testid="render-custom-error">
+            {error.message}
           </p>
         ) : null}
+        {field.kind === 'location' ? <p className="render-custom-note">{GEOLOCATION_FIELD_NOTE}</p> : null}
       </div>
     </form>
   );

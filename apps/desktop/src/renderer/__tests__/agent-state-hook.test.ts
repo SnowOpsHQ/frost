@@ -5,9 +5,12 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { AgentState } from '@app/specs/agent-session.spec';
-import { state as makeState } from './agent-fixtures';
+import { approval, state as makeState } from './agent-fixtures';
 
-vi.mock('../ipc', () => ({ ipc: {} }));
+const watchQuery = vi.hoisted(() => vi.fn<() => Promise<AgentState>>());
+vi.mock('../ipc', () => ({ ipc: { agent: { watch: { query: watchQuery } } } }));
+const { useAgentPanel } = await import('../components/agent/useAgentPanel');
+const { AgentToggle } = await import('../components/agent/AgentToggle');
 const { AGENT_WATCH_IDLE_PAUSE_MS, AGENT_WATCH_RETRY_MS, agentWatchRetryMs, useAgentState } = await import('../hooks/useAgentState');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -139,4 +142,47 @@ test('agent-watch-is-shared-by-every-caller', async () => {
   expect(seenBy.map((s) => s?.version)).toEqual([8, 8]);
   act(() => root.unmount());
   expect(polls[4]!.signal.aborted).toBe(true);
+});
+
+// specs/desktop-performance.feature.md (agent-stream-keeps-the-workspace-still)
+test('agent-stream-keeps-the-workspace-still', async () => {
+  let answer!: (state: AgentState) => void;
+  watchQuery.mockImplementation(() => new Promise<AgentState>((resolve) => { answer = resolve; }));
+  const setOpen = vi.fn();
+  const host = document.createElement('div');
+  const tree = createRoot(host);
+  let workspace = 0;
+  const versions: number[] = [];
+  function Thread() {
+    const state = useAgentState();
+    if (state !== null) versions.push(state.version);
+    return null;
+  }
+  function Workspace() {
+    workspace++;
+    const agent = useAgentPanel({ open: false, folded: false, setOpen });
+    return createElement('div', null, createElement(AgentToggle, { agent }), createElement(Thread));
+  }
+  const badge = () => host.querySelector('[data-testid="agent-toggle-badge"]')?.getAttribute('data-badge');
+  try {
+    act(() => tree.render(createElement(Workspace)));
+    const before = workspace;
+    for (let version = 1; version <= 60; version++) {
+      await act(async () => answer(makeState({ version, running: true })));
+    }
+    expect(versions).toEqual(Array.from({ length: 60 }, (_, i) => i + 1));
+    expect(watchQuery).toHaveBeenCalledTimes(61);
+    expect(badge()).toBe('running');
+    expect(workspace - before).toBe(0);
+    for (const [i, id] of ['first', 'first', 'next'].entries()) {
+      await act(async () => answer(makeState({ version: 61 + i, running: true, approval: { request: approval({ id }), queued: 0 } })));
+      expect(badge()).toBe('approval');
+    }
+    expect(setOpen.mock.calls).toEqual([[true], [true]]);
+    await act(async () => answer(makeState({ version: 64 })));
+    expect(badge()).toBeUndefined();
+    expect(watchQuery).toHaveBeenCalledTimes(65);
+  } finally {
+    act(() => tree.unmount());
+  }
 });

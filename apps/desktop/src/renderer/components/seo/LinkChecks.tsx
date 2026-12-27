@@ -1,18 +1,18 @@
 import type { ReactNode } from 'react';
 import type { Finding } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
-import { CHECKS_VISIBILITY_NOTICE, CHECKS_WAIT_FOR_AUDIT, LINK_STATUS_KINDS, LINK_STATUS_LABELS, type CheckRunStatus, type LinkCheckResult, type LinkRunState } from '@app/specs/seo-checks.spec';
+import { CHECKS_VISIBILITY_NOTICE, CHECKS_WAIT_FOR_AUDIT, LINK_STATUS_KINDS, LINK_STATUS_LABELS, type CheckRunStatus, type LinkStatusKind, type LinkRunState } from '@app/specs/seo-checks.spec';
 import { pageRefOf, type PageStart } from '@app/specs/page-ref.spec';
 import { checksPaletteSources } from '../../checks-palette';
 import type { Tone } from '../../indexability-view';
-import { knownChecks, linkKindCounts, linkRunSaid, linkRunSummary, linkStatusText, linkTone, LOADING, LOADING_LINK_CHECK, noBrokenNote } from '../../checks-view';
+import { knownChecks, linkKindCounts, linkRunSaid, linkRunSummary, linkTone, LOADING, LOADING_LINK_CHECK, noBrokenNote } from '../../checks-view';
 import { checksActions } from '../../hooks/useChecks';
 import { useSaid } from '../../hooks/usePanelParts';
 import { LinksIcon, StopIcon } from '../../icons';
 import { pageStartMessage } from '../../page-start';
 import { registerPaletteActions } from '../../palette/registry';
 import { formatCount } from '../../seo-view';
-import { StatusMark, type StatusMarkStatus } from '../StatusMark';
+import type { StatusMarkStatus } from '../StatusMark';
 import { IssueList } from './actions';
 import { useSheetFlash } from './sheet-status';
 
@@ -57,15 +57,22 @@ export function CheckButton({ running, audited, start, stop, icon, label, testId
 
 const MARKS: Readonly<Record<Tone, StatusMarkStatus>> = { ok: 'pass', warn: 'warning', error: 'error', muted: 'unchecked' };
 
-/** What is known about a link's destination: "Not checked" until a check answered for it. `run`: the check's status, `null` until main has answered. `cut`: only the start of its address was kept, and the check asked for that. */
-export function LinkDestination({ result, run, cut }: { readonly result: LinkCheckResult | undefined; readonly run: CheckRunStatus | null; readonly cut: boolean }) {
-  const tone = result && !cut ? linkTone(result.kind) : 'muted';
+function destinationCell(status: LinkStatusKind | 'loading' | 'pending' | 'unchecked', tone: Tone, text: string) {
   return (
-    <span className="links-status" data-testid="seo-link-status" data-status={result?.kind ?? (run === null ? 'loading' : run === 'running' ? 'pending' : 'unchecked')} data-tone={tone}>
-      <StatusMark status={MARKS[tone]} />
-      <span>{result ? `${linkStatusText(result)}${cut ? ', for a cut address' : ''}` : run === null ? LOADING : run === 'running' ? 'Checking…' : 'Not checked'}</span>
-    </span>
+    <td className="links-status" data-testid="seo-link-status" data-status={status} data-tone={tone} data-status-mark={MARKS[tone]}>
+      {text}
+    </td>
   );
+}
+
+const LOADING_CELL = destinationCell('loading', 'muted', LOADING);
+const PENDING_CELL = destinationCell('pending', 'muted', 'Checking…');
+const UNCHECKED_CELL = destinationCell('unchecked', 'muted', 'Not checked');
+
+/** `run` is null until main answers. For a cut address, the check only saw the start. */
+export function linkDestinationCell(kind: LinkStatusKind | undefined, text: string | undefined, run: CheckRunStatus | null, cut: boolean) {
+  if (!kind || !text) return run === null ? LOADING_CELL : run === 'running' ? PENDING_CELL : UNCHECKED_CELL;
+  return destinationCell(kind, cut ? 'muted' : linkTone(kind), cut ? `${text}, for a cut address` : text);
 }
 
 export function LinkChecks({ tab, audited, run, unchecked, findings, earlier, brokenOnly, onBrokenOnly }: { readonly findings: readonly Finding[]; readonly earlier: ReadonlySet<string>; readonly tab: TabState; readonly audited: boolean; /** `null` until main has answered. */ readonly run: LinkRunState | null; /** The heading before a check ran. */ readonly unchecked: string; readonly brokenOnly: boolean; readonly onBrokenOnly: (on: boolean) => void }) {

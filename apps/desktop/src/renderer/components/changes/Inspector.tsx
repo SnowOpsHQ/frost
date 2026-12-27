@@ -1,5 +1,5 @@
 import { useSheetStatus } from '../seo/sheet-status';
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type Ref } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
 import {
   INSPECTOR_LABELS,
@@ -717,7 +717,7 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   );
 
   const rows = useMemo(() => visibleRows(tree), [tree]);
-  const tabKey = tabStop(rows, focusKey);
+  const tabKey = useMemo(() => tabStop(rows, focusKey), [rows, focusKey]);
 
   // The details are of the element its row names now: a row that went, or is another element's, takes them with it; one read
   // differently, or in another language by now, has them read again.
@@ -762,113 +762,22 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
     else choose(action.key);
   };
 
-  /** One ref callback per row key (stable, so React calls it only when the row mounts or unmounts). */
-  const refCallbacks = useRef(new Map<string, (el: HTMLLIElement | null) => void>());
-  const refFor = (key: string): ((el: HTMLLIElement | null) => void) => {
-    let callback = refCallbacks.current.get(key);
-    if (!callback) {
-      callback = (el) => {
-        if (el) rowRefs.current.set(key, el);
-        else {
-          rowRefs.current.delete(key);
-          refCallbacks.current.delete(key);
-        }
-      };
-      refCallbacks.current.set(key, callback);
-    }
-    return callback;
-  };
-
   const canPick = isPicking || status === 'ready';
   const selectedPath = details && tree.get(details.key)?.path;
-  const renderItem = (key: string, level: number) => {
-    const entry = tree.get(key);
-    if (!entry) return null;
-    const expandable = entry.row.childElementCount > 0;
-    const expanded = expandable && entry.expanded;
-    const labelId = `${ids}-row-${key || 'root'}`;
-    const label = `<${rowLabel(entry.row)}>`;
-    const more = moreKey(key);
-    // How many links are inside is not said beside them, nor beside what was read of them at another moment.
-    const mark = rowMark(entry.row, !expanded && search?.status !== 'ok' && !details?.key.startsWith(`${key}.`));
-    const preview = rowPreview(entry.row);
-    return (
-      <li
-        key={key}
-        role="treeitem"
-        className="inspector-item"
-        aria-level={level}
-        aria-expanded={expandable ? expanded : undefined}
-        aria-selected={details?.key === key}
-        aria-labelledby={mark ? `${labelId} ${labelId}-mark` : labelId}
-        tabIndex={tabKey === key ? 0 : -1}
-        data-testid="inspector-row"
-        data-path={key}
-        data-tag={entry.row.tag}
-        ref={refFor(key)}
-        onFocus={(event) => {
-          if (event.target !== event.currentTarget) return;
-          setFocusKey(key);
-          outline(key);
-        }}
-        onBlur={(event) => {
-          if (event.target !== event.currentTarget) return;
-          outline(null);
-        }}
-      >
-        <span className="inspector-row" data-selected={details?.key === key} onClick={() => choose(key)} onMouseEnter={() => outline(key)} onMouseLeave={() => outline(null)}>
-          <span
-            className="inspector-twisty"
-            data-open={expanded}
-            data-leaf={!expandable}
-            aria-hidden="true"
-            data-testid="inspector-twisty"
-            onClick={(event) => {
-              event.stopPropagation();
-              chooses();
-              if (expandable) void (expanded ? collapse(key) : expand(key));
-            }}
-          >
-            {expandable ? <ChevronIcon /> : null}
-          </span>
-          <span className="inspector-tag" id={labelId}>
-            {label}
-          </span>
-          {entry.row.shadow ? <span className="inspector-shadow">{INSPECTOR_LABELS.shadow}</span> : null}
-          {preview !== '' ? (
-            <bdi className="inspector-preview" dir="auto">
-              {preview}
-            </bdi>
-          ) : null}
-          <RowMark mark={mark} id={`${labelId}-mark`} />
-        </span>
-        {expanded && entry.kids ? (
-          <ul role="group" className="inspector-group">
-            {entry.kids.map((kid) => renderItem(kid, level + 1))}
-            {entry.more ? (
-              <li
-                key={more}
-                role="treeitem"
-                className="inspector-item inspector-more"
-                aria-level={level + 1}
-                tabIndex={tabKey === more ? 0 : -1}
-                data-testid="inspector-show-more"
-                data-path={more}
-                ref={refFor(more)}
-                onFocus={(event) => {
-                  if (event.target !== event.currentTarget) return;
-                  setFocusKey(more);
-                }}
-                onClick={() => void showMore(key)}
-              >
-                <span className="inspector-row inspector-more-row">{INSPECTOR_LABELS.showMore}</span>
-              </li>
-            ) : null}
-          </ul>
-        ) : null}
-      </li>
-    );
+  // Keep the latest committed actions available to rows whose content
+  // and tab stop have not changed since the user's last interaction.
+  const actions: TreeActions = {
+    choose,
+    showMore,
+    toggle(key, expandable, expanded) {
+      chooses();
+      if (expandable) void (expanded ? collapse(key) : expand(key));
+    },
+    setFocusKey,
+    outline,
   };
+  const rowActions = useRef(actions);
+  useLayoutEffect(() => { rowActions.current = actions; });
 
   return (
     <div className="changes inspector" data-testid="inspector" data-state={status}>
@@ -961,7 +870,8 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
               spellCheck={false}
               autoComplete="off"
               aria-label={searchMode === 'text' ? 'Search element text' : 'Search by CSS selector'}
-              placeholder={searchMode === 'text' ? 'Find text, e.g. Contact us' : 'CSS, e.g. main h2'}
+              placeholder={searchMode === 'text' ? 'Find text' : 'CSS selector'}
+              title={searchMode === 'text' ? 'Try Contact us' : 'Try main h2'}
               maxLength={INSPECTOR_SEARCH_LIMITS.maxQueryChars}
               data-testid="inspector-search-query"
               value={searchQuery}
@@ -996,7 +906,14 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
             }} />
           {/* While the page is read again it holds the focus of a row that went. */}
           <ul ref={treeList} className="inspector-tree" role="tree" aria-label={INSPECTOR_LABELS.tree} aria-busy={reading || undefined} tabIndex={reading ? -1 : undefined} data-testid="inspector-tree" onKeyDown={onTreeKey}>
-            {renderItem(ROOT_KEY, 1)}
+            <InspectorRows
+              tree={tree}
+              selectedKey={details?.key}
+              tabKey={tabKey}
+              matching={search?.status === 'ok'}
+              rowRefs={rowRefs}
+              rowActions={rowActions}
+            />
           </ul>
           <div className="inspector-selected">
             {details && selectedPath ? (
@@ -1018,11 +935,178 @@ function InspectorTab({ tab }: { readonly tab: TabState }) {
   );
 }
 
+interface TreeActions {
+  readonly choose: (key: string) => void;
+  readonly showMore: (key: string) => Promise<void>;
+  readonly toggle: (key: string, expandable: boolean, expanded: boolean) => void;
+  readonly setFocusKey: (key: string) => void;
+  readonly outline: (key: string | null) => void;
+}
+
+// A query edit only changes the listing when it clears search results.
+// In that case, reconsider which closed rows may show earlier link counts.
+const InspectorRows = memo(function InspectorRows({ tree, selectedKey, tabKey, matching, rowRefs, rowActions }: {
+  readonly tree: Tree;
+  readonly selectedKey: string | undefined;
+  readonly tabKey: string;
+  readonly matching: boolean;
+  readonly rowRefs: RefObject<Map<string, HTMLLIElement>>;
+  readonly rowActions: RefObject<TreeActions>;
+}) {
+  const ids = useId();
+  /** One ref callback per row key (stable, so React calls it only when the row mounts or unmounts). */
+  const refCallbacks = useRef(new Map<string, (el: HTMLLIElement | null) => void>());
+  const refFor = (key: string): ((el: HTMLLIElement | null) => void) => {
+    let callback = refCallbacks.current.get(key);
+    if (!callback) {
+      callback = (el) => {
+        if (el) rowRefs.current.set(key, el);
+        else {
+          rowRefs.current.delete(key);
+          refCallbacks.current.delete(key);
+        }
+      };
+      refCallbacks.current.set(key, callback);
+    }
+    return callback;
+  };
+
+  const renderItem = (key: string, level: number) => {
+    const entry = tree.get(key);
+    if (!entry) return null;
+    const expandable = entry.row.childElementCount > 0;
+    const expanded = expandable && entry.expanded;
+    const more = moreKey(key);
+    return (
+      <InspectorItem
+        key={key}
+        path={key}
+        level={level}
+        row={entry.row}
+        expanded={expanded}
+        selected={selectedKey === key}
+        tabStop={tabKey === key}
+        previewId={`${ids}-preview-${key || 'root'}`}
+        showCounts={!expanded && !matching && !selectedKey?.startsWith(`${key}.`)}
+        itemRef={refFor(key)}
+        actions={rowActions}
+      >
+        {expanded && entry.kids ? (
+          <ul role="group" className="inspector-group">
+            {entry.kids.map((kid) => renderItem(kid, level + 1))}
+            {entry.more ? (
+              <li
+                key={more}
+                role="treeitem"
+                className="inspector-item inspector-more"
+                aria-level={level + 1}
+                tabIndex={tabKey === more ? 0 : -1}
+                data-testid="inspector-show-more"
+                data-path={more}
+                ref={refFor(more)}
+                onFocus={(event) => {
+                  if (event.target !== event.currentTarget) return;
+                  rowActions.current.setFocusKey(more);
+                }}
+                onClick={() => void rowActions.current.showMore(key)}
+              >
+                <span className="inspector-row inspector-more-row">{INSPECTOR_LABELS.showMore}</span>
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
+      </InspectorItem>
+    );
+  };
+  return renderItem(ROOT_KEY, 1);
+});
+
+interface InspectorItemProps {
+  readonly path: string;
+  readonly level: number;
+  readonly row: InspectorChild;
+  readonly expanded: boolean;
+  readonly selected: boolean;
+  readonly tabStop: boolean;
+  readonly previewId: string;
+  readonly showCounts: boolean;
+  readonly itemRef: Ref<HTMLLIElement>;
+  readonly actions: RefObject<TreeActions>;
+  readonly children: ReactNode;
+}
+
+// Each listing can have hundreds of siblings. Typing a query or moving
+// focus between two of them leaves the others' labels and handlers alone.
+const InspectorItem = memo(function InspectorItem({
+  path: key, level, row, expanded, selected, tabStop, previewId, showCounts, itemRef, actions, children,
+}: InspectorItemProps) {
+  const expandable = row.childElementCount > 0;
+  const label = `<${rowLabel(row)}>`;
+  // How many links are inside is not said beside them, nor beside what was read of them at another moment.
+  const mark = rowMark(row, showCounts);
+  const preview = rowPreview(row);
+  return (
+    <li
+      role="treeitem"
+      className="inspector-item"
+      aria-level={level}
+      aria-expanded={expandable ? expanded : undefined}
+      aria-selected={selected}
+      aria-describedby={preview !== '' ? previewId : undefined}
+      tabIndex={tabStop ? 0 : -1}
+      data-testid="inspector-row"
+      data-path={key}
+      data-tag={row.tag}
+      ref={itemRef}
+      onFocus={(event) => {
+        if (event.target !== event.currentTarget) return;
+        actions.current.setFocusKey(key);
+        actions.current.outline(key);
+      }}
+      onBlur={(event) => {
+        if (event.target !== event.currentTarget) return;
+        actions.current.outline(null);
+      }}
+    >
+      <span
+        className="inspector-row"
+        data-selected={selected}
+        onClick={() => actions.current.choose(key)}
+        onMouseEnter={() => actions.current.outline(key)}
+        onMouseLeave={() => actions.current.outline(null)}
+      >
+        <span
+          className="inspector-twisty"
+          data-open={expanded}
+          data-leaf={!expandable}
+          aria-hidden="true"
+          data-testid="inspector-twisty"
+          onClick={(event) => {
+            event.stopPropagation();
+            actions.current.toggle(key, expandable, expanded);
+          }}
+        >
+          {expandable ? <ChevronIcon /> : null}
+        </span>
+        <span className="inspector-tag">{label}</span>
+        {row.shadow ? <span className="inspector-shadow">{INSPECTOR_LABELS.shadow}</span> : null}
+        {preview !== '' ? (
+          <bdi className="inspector-preview" dir="auto" id={previewId} aria-hidden="true">
+            {preview}
+          </bdi>
+        ) : null}
+        <RowMark mark={mark} />
+      </span>
+      {children}
+    </li>
+  );
+});
+
 /** What a row says for search, at its end: a warning with its mark. */
-function RowMark({ mark, id }: { readonly mark: ReturnType<typeof rowMark>; readonly id?: string }) {
+function RowMark({ mark }: { readonly mark: ReturnType<typeof rowMark> }) {
   if (mark === null) return null;
   return (
-    <span className="inspector-mark" id={id} data-testid="inspector-mark" data-warn={mark.warn}>
+    <span className="inspector-mark" data-testid="inspector-mark" data-warn={mark.warn}>
       {mark.warn ? <StatusMark status="warning" /> : null}
       <bdi>{mark.text}</bdi>
     </span>
@@ -1242,7 +1326,7 @@ export const SourceLines = memo(function SourceLines({
 }) {
   const marked = useMemo(() => new Set(matches), [matches]);
   return (
-    <ol className="inspector-source-lines" aria-label={INSPECTOR_LABELS.sourceLines} data-testid="inspector-source-lines" ref={listRef}>
+    <ol className="inspector-source-lines" tabIndex={0} aria-label={INSPECTOR_LABELS.sourceLines} data-testid="inspector-source-lines" ref={listRef}>
       {rows.slice(start, end).map((row, offset) => {
         const i = start + offset;
         return (

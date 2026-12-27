@@ -336,7 +336,7 @@ function RobotsCard({ robots, flash }: { readonly robots: RobotsReport | null; r
             {robots.text === '' ? (
               <p className="seo-empty-line">The file is empty.</p>
             ) : (
-              <pre className="seo-raw seo-robots-text" data-testid="seo-index-robots-text">
+              <pre className="seo-raw seo-robots-text" data-testid="seo-index-robots-text" role="region" aria-label="robots.txt" tabIndex={0}>
                 <RawText text={robots.text} />
               </pre>
             )}

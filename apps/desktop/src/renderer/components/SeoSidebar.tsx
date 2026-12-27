@@ -1,3 +1,4 @@
+import { PaneSeparator } from './PaneSeparator';
 import { UpdateNotice } from './UpdateNotice';
 import { SETTINGS_BUTTON } from '@app/specs/account-settings.spec';
 import { cancelTargetQueryFocus, documentKey as pageKey } from '../content-palette';
@@ -725,7 +726,7 @@ export function SeoSidebar({
   const aside = useRef<HTMLElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const present = useExitPresence(open, sheet);
-  const { separator } = usePaneLayout('sidebar', present && !folded, aside);
+  usePaneLayout('sidebar', present && !folded, aside);
   const [unpinned, togglePinned] = useSidebarPins();
   const railNames = useRailNames();
   // Focus for a panel's rail item once it is rendered (an unpinned panel's item appears only once it is open).
@@ -757,8 +758,9 @@ export function SeoSidebar({
   // gone with it: "More panels" then).
   useEffect(() => {
     if (wasOpen.current && !open) {
-      const active = document.activeElement;
-      if (active === null || active === document.body || !document.contains(active)) (railItems.get(panel) ?? moreButton.current)?.focus();
+      // A folded sheet stays mounted. Its hidden field may still be active until the next layout.
+      const active = focused();
+      if (active === null || !document.contains(active) || sheet.current?.contains(active)) (railItems.get(panel) ?? moreButton.current)?.focus();
     }
     if (!open) focusInSheet.current = false;
     wasOpen.current = open;
@@ -776,6 +778,7 @@ export function SeoSidebar({
   const audited = !sample && tab !== undefined && response !== null && current.categories.length > 0;
   const status = sample ? 'Practice only' : (toolStatus ?? 'No page selected');
   const ready = response?.status === 'ready' ? response : null;
+  const manyRows = ready && ((panel === 'links' && ready.audit.page.linkList.length >= 100) || (panel === 'images' && ready.audit.page.imageList.length >= 100));
   const address = ready?.url ?? tab?.url ?? '';
   const host = hostOf(address);
   const path = host ? new URL(address).pathname : '';
@@ -996,6 +999,7 @@ export function SeoSidebar({
               key={panel}
               ref={body}
               className="seo-body"
+              data-long-list={manyRows || undefined}
               onScroll={(event) => {
                 if (!away) scrolled.current = event.currentTarget.scrollTop;
               }}
@@ -1031,14 +1035,14 @@ export function SeoSidebar({
               <span role="status">{audited ? (pending ? 'Auditing this page…' : 'Audit unavailable') : status}</span>
             )}
             {onQuickOpen && (
-              <button className="finding-quick" type="button" aria-label="Quick open" onClick={onQuickOpen}>
+              <button className="finding-quick" type="button" onClick={onQuickOpen}>
                 <kbd>{shortcutLabel('Mod+K', /\bMac/.test(navigator.userAgent))}</kbd> Quick open
               </button>
             )}
           </footer>
         </div>
       ) : null}
-      {open ? <div className="pane-separator seo-separator" data-testid="seo-resize" {...separator} /> : null}
+      {open ? <PaneSeparator pane="sidebar" /> : null}
     </aside>
   );
 }

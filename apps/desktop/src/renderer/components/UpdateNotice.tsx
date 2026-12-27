@@ -15,30 +15,31 @@ import.meta.hot?.dispose(unregisterPaletteActions);
 
 type Notice = Exclude<UpdateBarView, { kind: 'hidden' }>;
 
-// The tab's native WebContentsView draws above the chrome. Only the part of the SEO
-// Sheet to its left is safe. Page-Column Sheets collapse the native view to zero.
-function useNoticeRoom(livePage: boolean) {
+// A live WebContentsView draws over the notice. A Page-Column Sheet collapses the
+// Page Card to zero height and draws under the notice. Keep clear of both.
+function useNoticeRoom(visible: boolean, livePage: boolean) {
   const slot = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<'free' | 'sheet' | 'rail'>('free');
   useLayoutEffect(() => {
     const rail = slot.current?.closest('.seo-rail');
     const page = document.querySelector('.page-area');
     const sidebar = rail?.closest('.seo');
-    if (!livePage || !page || !rail || !sidebar) {
+    if (!visible || !page || !rail || !sidebar) {
       setRoom('free');
       return;
     }
     const measure = () => {
       const bounds = page.getBoundingClientRect();
+      if (!livePage && bounds.height > 0) return setRoom('free');
       const gap = bounds.left - rail.getBoundingClientRect().right;
-      setRoom(!bounds.height || !bounds.width ? 'free' : gap >= 264 ? 'sheet' : 'rail');
+      setRoom(gap >= 264 ? 'sheet' : 'rail');
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(sidebar);
     observer.observe(page);
     return () => observer.disconnect();
-  }, [livePage]);
+  }, [visible, livePage]);
   return { slot, room };
 }
 
@@ -51,13 +52,13 @@ export function UpdateNotice({ livePage, sheetOpen, openSheet }: {
 }) {
   const state = useUpdate();
   const view = updateBarView(state);
-  const { slot, room } = useNoticeRoom(livePage && view.kind !== 'hidden');
+  const visible = view.kind !== 'hidden';
+  const { slot, room } = useNoticeRoom(visible, livePage);
   const trigger = useRef<HTMLButtonElement>(null);
   // Main can take any of this away at any time (a download starts, a scheduled check hides it all): focus that
   // was on it goes to the card's own button, else the trigger, else Settings under it, which is always there.
   useFocusKept(slot, () => slot.current?.querySelector<HTMLElement>('.update-dismiss') ?? trigger.current ?? slot.current?.closest('.seo-rail')?.querySelector<HTMLElement>('.seo-rail-settings'));
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(() => new Set());
-  const visible = view.kind !== 'hidden';
   const expanded = visible && room !== 'rail' && !dismissed.has(view.key);
   const toggle = () => {
     if (!visible) return;
@@ -84,7 +85,7 @@ export function UpdateNotice({ livePage, sheetOpen, openSheet }: {
       }}>
       {visible && (
         <button ref={trigger} type="button" className="tool update-trigger" data-testid="update-trigger"
-          data-compact={room === 'rail'} aria-label={view.text} title={view.text}
+          data-compact={room === 'rail'} aria-label={labels.trigger} title={view.text}
           aria-expanded={expanded} aria-controls={expanded ? 'update-notice' : undefined} onClick={toggle}>
           {view.kind === 'error' ? <AlertIcon /> : <SendIcon />}
           <span className="update-trigger-label">{labels.trigger}</span>

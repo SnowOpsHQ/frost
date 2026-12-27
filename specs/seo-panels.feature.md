@@ -406,4 +406,19 @@ page", the Images panel "Highlight lazy images", Overview "Highlight everything"
   JavaScript, every row open, never scroll sideways and cut no text but a one-line page value (which
   ends in an ellipsis) at the panel's default, narrowest and widest width. A short value
   (`Not set`, a header's value) is never the one that is cut, and a finding's facts never sit in a
-  column a few letters wide.
+  column a few letters wide. In Links the anchor, path, rel flags and
+  target badge stay in the Link column at all three widths. Check that
+  the measured labels include the long target at each width. It can end
+  in an ellipsis but never extends into Markup.
+
+## Working through many links
+
+- **Scenario: links-skip-to-tools** — Above more than 20 matching links,
+  a single action after the filters moves focus past the rows to the
+  highlighting, CSV and destination tools. Offer the return trip to search.
+  Neither jump activates a tool, changes the results or makes a request.
+- **Scenario: links-clear-filters** — One Clear filters button resets the
+  type, rel, text, Broken only and open row together. Restore focus to
+  search and show all the links from the existing audit. No extra button
+  with the filters already clear. Distinguish zero matches from a page
+  with no links without repeating the zero count.

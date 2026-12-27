@@ -360,3 +360,36 @@ DevTools drawer, the sheets of the page column), `components/agent/agent.css`, `
   on the Linux (xvfb), Windows and macOS runners alike, at 1×, the first page pixel is 5px in at every corner
   and one pixel in is the window's background; with the radius forced to 0 under the spy (probe 44184888383),
   it fails on each, one pixel in the page's colour.
+
+## Switching docks on a narrow Workspace
+
+- **Scenario: narrow-docks-preserve-work** — If both minimum dock widths,
+  the icon SEO Rail, the minimum Page Sheet and the gaps cannot fit, show
+  only the dock the user asks for. Opening a panel from the SEO Rail or
+  Command Palette takes the place of the Agent Panel. The Agent toggle or
+  a new approval can take it back. A folded dock is hidden and inert.
+  Preserve the unsent draft, active SEO Panel and its filter or finding.
+  The toggles describe the visible docks and the Page Card still matches
+  its native view. Closing the visible dock restores the folded one.
+- **Scenario: resizing-keeps-the-focused-dock** — With both open, narrowing
+  past the minimum keeps the dock being used (prefer the Agent Panel when
+  focus is elsewhere). Restore both when there is room again. Never write
+  a preferred width on a window resize. If both minimum widths fit, a user
+  may explicitly open both even after automatic folding on Agent Panel open.
+- **Scenario: folding-the-active-dock** — When the menu opens the SEO Sheet
+  over a focused Agent Panel, return focus to the Agent toggle in the Chrome
+  Row. If an approval folds the SEO Sheet while the user is typing there,
+  move focus to that panel's SEO Rail item, or More panels if unpinned.
+  Keep focus where the user moved it if the new target is visible.
+  A folded or closing dock has no live separator. If a drag was under way,
+  finish it once and keep its last width. Opening the dock again starts
+  with no drag, even if the pointer button is still down.
+  Switching with focus on neutral chrome must not focus the Agent toggle.
+- **Scenario: a-closed-panel-forgets-focus** — Closing the Agent Panel
+  clears its previous focus even if its focused resize handle disappeared
+  during the close. When a new approval opens the panel without moving
+  focus, folding it from the menu leaves focus on neutral chrome.
+- **Scenario: resize-without-pointer-capture** — If a dock separator
+  cannot capture its pointer, releasing or cancelling outside the edge
+  still ends the drag. A later pointer can start a new drag. Losing window
+  focus also ends a drag without capture. Keep the last width once.

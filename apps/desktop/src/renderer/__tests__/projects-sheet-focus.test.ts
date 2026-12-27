@@ -10,6 +10,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { DATA_CHECK_TEXT } from '@app/specs/data-sources.spec';
+import { UNFILED_PROJECT_ID, UNFILED_PROJECT_NAME } from '@app/specs/capture-db.spec';
 import { FAVORITE_TEXT, PROJECTS_UNREAD_TEXT, PROJECT_SETTINGS_TEXT, type ProjectSummary } from '@app/specs/projects.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -46,7 +47,7 @@ vi.mock('../ipc', () => {
 
 const { UNSAVED_POLICY_PREVIEW } = await import('../projects-view');
 const { Projects } = await import('../components/changes/Projects');
-const { openProjects } = await import('../components/changes/projects-sheet');
+const { lastOpenedProject, openProjects, setLastOpenedProject } = await import('../components/changes/projects-sheet');
 
 let host: HTMLDivElement;
 let root: Root;
@@ -65,7 +66,7 @@ const type = (testId: string, value: string) =>
   });
 /** Presses `element` as the keyboard does: it has the focus. */
 const press = async (element: HTMLElement) => {
-  element.focus();
+  await act(async () => element.focus());
   await act(async () => element.click());
   await flush();
 };
@@ -123,7 +124,107 @@ afterEach(async () => {
   host.remove();
 });
 
+// specs/desktop-performance.feature.md — projects-first-read-fails
+test('projects-first-read-fails', async () => {
+  setLastOpenedProject(undefined);
+  stored.projects.unshift(summary({ id: UNFILED_PROJECT_ID, name: UNFILED_PROJECT_NAME, unfiled: true }));
+  fakes.list.mockRejectedValueOnce(new Error('Unreadable list'));
+  fakes.get.mockRejectedValueOnce(new Error('Unreadable project'));
+  openProjects();
+  await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
+  await flush();
+  expect($('projects-list-unread')!.textContent).toBe(PROJECTS_UNREAD_TEXT.list);
+  expect(lastOpenedProject()).toBeUndefined();
+  await act(async () => root.render(null));
+  openProjects();
+  await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
+  await flush();
+  expect($('projects-list-toggle')!.getAttribute('aria-expanded')).toBe('true');
+  expect($('projects-detail')!.dataset.project).toBe(UNFILED_PROJECT_ID);
+  expect(lastOpenedProject()).toBe(UNFILED_PROJECT_ID);
+});
+
+// specs/desktop-performance.feature.md — projects-read-unfiled-with-list
+describe('projects-read-unfiled-with-list', () => {
+  test('the first detail read starts before the list answers and respects a newer request', async () => {
+    const unfiled = summary({ id: UNFILED_PROJECT_ID, name: UNFILED_PROJECT_NAME, unfiled: true });
+    const list = deferred<{ projects: ProjectSummary[] }>();
+    const first = deferred<{ project: ProjectSummary; pages: []; queries: []; competitors: [] }>();
+    fakes.list.mockReturnValueOnce(list.promise);
+    fakes.get.mockReturnValueOnce(first.promise);
+    setLastOpenedProject(undefined);
+    openProjects();
+    await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
+    expect(fakes.list).toHaveBeenCalledTimes(1);
+    expect(fakes.get).toHaveBeenCalledExactlyOnceWith({ projectId: UNFILED_PROJECT_ID });
+    expect($('projects-list-toggle')!.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => openProjects({ projectId: P2, view: 'settings' }));
+    await flush();
+    await act(async () => $('projects-view-settings')!.focus());
+    await act(async () => {
+      list.resolve({ projects: [unfiled, ...stored.projects] });
+      first.resolve({ project: unfiled, pages: [], queries: [], competitors: [] });
+    });
+    await flush();
+    expect(fakes.get).toHaveBeenCalledTimes(2);
+    expect($('projects-detail')!.dataset.project).toBe(P2);
+    expect($('projects-detail')!.dataset.view).toBe('settings');
+    expect(focused()).toBe('projects-view-settings');
+  });
+
+  test('a remembered project opens without a speculative Unfiled read', async () => {
+    setLastOpenedProject(P1);
+    openProjects();
+    await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
+    await flush();
+    expect(fakes.get).toHaveBeenCalledExactlyOnceWith({ projectId: P1 });
+    expect($('projects-list-toggle')!.getAttribute('aria-expanded')).toBe('false');
+  });
+});
+
 describe('projects-focus-stays-in-the-sheet', () => {
+  // specs/projects.feature.md — projects-compact-first-visit
+  test('projects-compact-first-visit from Changes offers creation with Unfiled selected', async () => {
+    stored.projects.unshift(summary({ id: UNFILED_PROJECT_ID, name: UNFILED_PROJECT_NAME, unfiled: true }));
+    setLastOpenedProject(undefined);
+    for (const expanded of ['true', 'false']) {
+      openProjects({ projectId: UNFILED_PROJECT_ID });
+      await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
+      await flush();
+      expect($('projects-detail')!.dataset.project).toBe(UNFILED_PROJECT_ID);
+      expect($('projects-list-toggle')!.getAttribute('aria-expanded')).toBe(expanded);
+      await act(async () => root.render(null));
+    }
+  });
+
+  // specs/projects.feature.md — projects-list-request-focus
+  test('projects-list-request-focus on an already open sheet', async () => {
+    await openSheet();
+    const toggle = $('projects-list-toggle')!;
+    const create = $('projects-create-name')!;
+    // jsdom has no layout. With both columns visible the disclosure has no box.
+    await act(async () => create.focus());
+    await act(async () => openProjects({ projectId: P2 }));
+    await flush();
+    expect(document.activeElement).toBe(create);
+    expect.soft(toggle.getAttribute('aria-expanded')).toBe('true');
+    Object.defineProperty(toggle, 'getClientRects', { value: () => [new DOMRect()] });
+    await type('projects-create-name', 'Winter guide');
+    await act(async () => openProjects({ view: 'settings' }));
+    await flush();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle);
+    await press(toggle);
+    expect($<HTMLInputElement>('projects-create-name')!.value).toBe('Winter guide');
+    const settings = $('projects-view-settings')!;
+    await act(async () => settings.focus());
+    await act(async () => openProjects({ view: 'settings' }));
+    await flush();
+    expect(document.activeElement).toBe(settings);
+    await act(async () => void settings.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   test('a removed page gives focus to the one in its place, then to the last, then to what is left', async () => {
     stored.pages = [page('a'), page('b'), page('c')];
     fakes.removePage.mockImplementation(async ({ pageId }: { pageId: string }) => {
@@ -468,7 +569,7 @@ describe('projects-late-answers: the list and what is typed', () => {
     fakes.create.mockReturnValue(created.promise);
     await type('projects-create-name', 'New');
     await press($('projects-create')!);
-    $('projects-page-url')!.focus();
+    await act(async () => $('projects-page-url')!.focus());
     await answered(created, { status: 'created', project: summary({ id: '01920000-0000-7000-8000-0000000000a3', name: 'New' }) });
     stillTyping();
   });
@@ -528,7 +629,7 @@ describe('projects-late-answers: the list and what is typed', () => {
     fakes.setSite.mockReturnValue(site.promise);
     await type('projects-site-input', 'shop.com');
     await press($('projects-site-save')!);
-    $('projects-site-input')!.focus();
+    await act(async () => $('projects-site-input')!.focus());
     await type('projects-site-input', 'shop.org');
     stored.projects = stored.projects.map((project) => (project.id === P1 ? { ...project, site: { domain: 'shop.com', subdomains: true } } : project));
     await answered(site, { status: 'ok', site: { domain: 'shop.com', subdomains: true } });
@@ -645,7 +746,7 @@ describe('projects-late-answers: the list and what is typed', () => {
 
 describe('projects-esc-closes-one-thing', () => {
   const esc = async (on: HTMLElement) => {
-    on.focus();
+    await act(async () => on.focus());
     await act(async () => void on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
     await flush();
   };
@@ -711,7 +812,7 @@ const LAYERS = [
 
 describe('projects-esc-layers: the one holding focus closes first', () => {
   const esc = async (on: HTMLElement) => {
-    on.focus();
+    await act(async () => on.focus());
     expect(document.activeElement).toBe(on);
     await act(async () => void on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
     await flush();

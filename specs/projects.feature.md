@@ -766,3 +766,51 @@ purge in `workspace-db.feature.md` (API readings (Phase 12)) and `retention.feat
 - **Scenario: saved-search-is-named-one-way** — the sheet's list, its form, its toast, the run refusal
   `no-targets` and the delete dialog all say "saved search" (`SAVED_SEARCH_TEXT`); "query" is only the text field's
   word and Bulk add's lines.
+
+## Compact Projects Sheet
+
+- **Scenario: projects-compact-first-visit** — On the first visit from
+  Changes with Unfiled selected, show the Project list and New project
+  field just as on the first visit from the Chrome Row. Keep Unfiled
+  selected. A later visit to the same project, a named project or a
+  specific view starts on the project with the list collapsed. The
+  Project list button still opens the list for creation or switching.
+
+- **Scenario: projects-compact-switch** — At a sheet width of 640 px or
+  less, give the list and current project one scrolling column. Show a
+  Project list disclosure so a long list need not compete with the active
+  project. Offer creation on a first visit. Selecting or creating a
+  project closes the list and leaves focus on the disclosure. Reopening
+  the list keeps its draft and the current Project Settings or other
+  view. Opening to add a page shows the list. The four tabs fit on one
+  row at the minimum supported Page Sheet width, with the whole active
+  tab in view. Wide sheets retain both columns and the existing focus rules.
+  Narrowing while editing in the list keeps it expanded and focused.
+  After moving from the wide list into the current project, narrowing
+  keeps that project in view with the list closed. Preserve its draft.
+  If widening hides the focused Project list disclosure, move focus to
+  the current project in the newly visible list, or its creation field
+  if nothing is selected.
+
+- **Scenario: projects-list-request-focus** — A request to show a project
+  or one of its views can collapse the compact Project list. If the list
+  held focus, return it to its disclosure so Escape still closes the
+  Projects Sheet. Otherwise leave focus where the user moved it. Never
+  focus the disclosure when both columns fit side by side.
+
+- **Scenario: projects-compact-view-change** — With the list expanded
+  above the project, selecting a tab by pointer or keyboard brings the
+  start of that view into the same scroll area. At 664 × 540 the active
+  tab and the first controls below it are fully visible together. Keep
+  focus on the selected tab, the disclosure open and the creation draft
+  intact. Do not move the view again when data arrives. The no-site
+  notice in Rankings names Project Settings, with a button at least 24 px
+  high. Activating it still focuses the field for the site's domain.
+
+- **projects-create-and-add-pages** — Add tags and Edit tags have a
+  target at least 24 px tall on the page and search rows. The visible
+  action starts its accessible name. Saving tags returns focus to the
+  same row's Edit tags button, which stays reachable without a pointer.
+  A stacked page with a single line of capture and tag information fits
+  within 64 px at default text size. The tags action starts at or below
+  the bottom edge of the page and Remove buttons.

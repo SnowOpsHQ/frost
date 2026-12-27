@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react';
-import type { TabState } from '@app/specs/browser.spec';
+import type { PageBounds, TabState } from '@app/specs/browser.spec';
 import { LOAD_PATH_LABEL, LOAD_STEP_LABELS, LOAD_STEP_STATE_LABELS, type LoadStep } from '@app/specs/browse-guard.spec';
 import { BackIcon, CheckIcon, CloseIcon, ForwardIcon, PageIcon, ReloadIcon, SearchIcon } from '../icons';
 import { useFocusKept } from '../hooks/useFocusKept';
@@ -134,6 +134,7 @@ export function PageArea({ tab, empty }: { readonly tab: TabState | undefined; r
   // A panel's button goes with the panel, or on its own: focus that was on it goes to the page, else to
   // what is there now. Focus elsewhere is left alone.
   useFocusKept(area, pageFocus);
+  const last = useRef<PageBounds | null>(null);
   const report = useCallback(() => {
     const el = area.current;
     if (!el) return;
@@ -142,7 +143,14 @@ export function PageArea({ tab, empty }: { readonly tab: TabState | undefined; r
     // (alone in it, the page fills it), and where the address bar starts.
     const covered = el.parentElement !== null && el.parentElement.getBoundingClientRect().height - height >= 1;
     const addressX = document.querySelector('.chrome-row .address')?.getBoundingClientRect().x;
-    void actions.setPageBounds({ x, y, width, height, covered, ...(addressX === undefined ? {} : { addressX }) });
+    // Multiple observers often describe the same layout. Keep position-only and cover-only changes.
+    const prev = last.current;
+    if (prev && prev.x === x && prev.y === y && prev.width === width && prev.height === height && prev.covered === covered && prev.addressX === addressX) return;
+    const bounds = { x, y, width, height, covered, ...(addressX === undefined ? {} : { addressX }) };
+    last.current = bounds;
+    void actions.setPageBounds(bounds).then((sent) => {
+      if (!sent && last.current === bounds) last.current = null;
+    });
   }, []);
 
   useLayoutEffect(() => {

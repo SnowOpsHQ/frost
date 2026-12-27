@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { BrowserState, TabState } from '@app/specs/browser.spec';
 import { FLOATING_PROMPT_HINT, FLOATING_STOP_LABELS } from '@app/specs/floating-view.spec';
 
-const sent = vi.hoisted(() => ({ calls: [] as [string, unknown][], enters: true }));
+const sent = vi.hoisted(() => ({ calls: [] as [string, unknown][], enters: true, boundsFail: false }));
 vi.mock('../ipc', () => {
   const never = () => new Promise<never>(() => undefined);
   const procedure: unknown = new Proxy(() => undefined, { get: (_target, key) => (key === 'then' ? undefined : key === 'query' || key === 'mutate' ? never : procedure) });
@@ -16,7 +16,10 @@ vi.mock('../ipc', () => {
       sent.calls.push(['enterFloating', at]);
       return sent.enters;
     },
-    setPageBounds: async (bounds: unknown) => void sent.calls.push(['setPageBounds', bounds]),
+    setPageBounds: async (bounds: unknown) => {
+      sent.calls.push(['setPageBounds', bounds]);
+      return !sent.boundsFail;
+    },
   };
   return { ipc: procedure, actions: new Proxy(actions, { get: (target, key) => (key === 'then' ? undefined : (Reflect.get(target, key) ?? never)) }) };
 });
@@ -41,6 +44,7 @@ let root: Root;
 beforeEach(() => {
   sent.calls = [];
   sent.enters = true;
+  sent.boundsFail = false;
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -57,7 +61,7 @@ const tab = (id: number, over: Partial<TabState> = {}): TabState => ({ id, url: 
 const stateOf = (tabs: TabState[], floating: BrowserState['floating']) => ({ tabs, activeTabId: 1, focusAddressBarSeq: 0, floating }) as unknown as BrowserState;
 
 test('stop-after-the-address-bar-enters-the-view', async () => {
-  const agent = { state: null, open: false, setOpen: () => undefined, show: () => undefined, focusAfter: { current: null }, toggleRef: { current: null } };
+  const agent = { open: false, folded: false, setOpen: () => undefined, show: () => undefined, focusAfter: { current: null }, toggleRef: { current: null } };
   const row = (floating: BrowserState['floating']) => render(createElement(ChromeRow, { state: stateOf([tab(1)], floating), tab: undefined, sidebarOpen: false, onToggleSidebar: () => undefined, onOpenOverview: () => undefined, agent }));
   const stop = () => host.querySelector<HTMLElement>('[data-testid="floating-stop"]');
   await row(null);
@@ -123,4 +127,38 @@ test('page-area-says-when-it-is-covered', async () => {
   sheet = 380;
   act(() => resized());
   expect(sent.calls.at(-1)).toEqual(['setPageBounds', { x: 0, y: 480, width: 800, height: 220, covered: true }]);
+});
+
+// specs/desktop-performance.feature.md
+test('report-new-page-bounds-only', async () => {
+  let x = 0;
+  let addressX = 90;
+  let covered = false;
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return { x: this.className === 'address' ? addressX : x, y: 80, width: 920, height: this.className === 'page-column' && covered ? 600 : 550 } as DOMRect;
+  });
+  await render(createElement('div', { className: 'page-column' },
+    createElement('div', { className: 'chrome-row' }, createElement('div', { className: 'address' })),
+    createElement(PageArea, { tab: undefined, empty: false })));
+  act(() => resized());
+  window.dispatchEvent(new Event('resize'));
+  expect(sent.calls).toHaveLength(1);
+  x = 0.5;
+  act(() => resized());
+  addressX = 154;
+  act(() => resized());
+  covered = true;
+  act(() => resized());
+  act(() => resized());
+  expect(sent.calls).toHaveLength(4);
+  expect(sent.calls.at(-1)).toEqual(['setPageBounds', { x, addressX, covered, y: 80, width: 920, height: 550 }]);
+});
+
+test('report-new-page-bounds-only retries an unacknowledged layout', async () => {
+  sent.boundsFail = true;
+  await render(createElement(PageArea, { tab: undefined, empty: false }));
+  sent.boundsFail = false;
+  await act(async () => resized());
+  await act(async () => resized());
+  expect(sent.calls).toHaveLength(2);
 });

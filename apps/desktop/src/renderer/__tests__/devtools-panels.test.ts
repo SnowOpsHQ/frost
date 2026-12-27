@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { SeoAuditResponse } from '@app/seo-core';
 import type { TabState } from '@app/specs/browser.spec';
-import { MASKED_VALUE, type ClearSiteDataResult, type ConsoleLogAnswer, type NetworkEntry, type NetworkExportResult, type NetworkLogAnswer, type RedirectTraceAnswer, type StorageAnswer } from '@app/specs/devtools.spec';
+import { MASKED_VALUE, NETWORK_RESOURCE_TYPES, NETWORK_TYPE_LABELS, ROBOTS_VERDICTS, type ClearSiteDataResult, type ConsoleLogAnswer, type NetworkEntry, type NetworkExportResult, type NetworkLogAnswer, type RedirectTraceAnswer, type StorageAnswer } from '@app/specs/devtools.spec';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -41,13 +41,29 @@ vi.mock('../components/devtools/api', () => ({
 }));
 /** How often each status was drawn: once per drawn Network row. */
 const drawn: string[] = [];
-vi.mock('../components/StatusMark', () => ({
-  StatusMark: ({ status }: { status: string }) => {
-    drawn.push(status);
-    return createElement('span', { className: 'status-mark', 'data-status': status, 'aria-hidden': true });
-  },
-}));
+const reads: number[] = [];
+vi.mock('../devtools-view', async (load) => {
+  const view = await load<typeof import('../devtools-view')>();
+  return {
+    ...view,
+    waterfall(entries: Parameters<typeof view.waterfall>[0]) {
+      const bars = view.waterfall(entries);
+      const get = bars.get.bind(bars);
+      bars.get = (key) => {
+        reads.push(key);
+        return get(key);
+      };
+      return bars;
+    },
+    requestMark(entry: Parameters<typeof view.requestMark>[0]) {
+      const mark = view.requestMark(entry);
+      drawn.push(mark);
+      return mark;
+    },
+  };
+});
 
+const { ROBOTS_VERDICT_LABELS } = await import('../devtools-view');
 const { NetworkPanel } = await import('../components/devtools/NetworkPanel');
 const { ConsolePanel } = await import('../components/devtools/ConsolePanel');
 const { StoragePanel } = await import('../components/devtools/StoragePanel');
@@ -78,6 +94,7 @@ beforeEach(() => {
   main.clear = 'cleared';
   main.exported = 'saved';
   drawn.length = 0;
+  reads.length = 0;
   asked.length = 0;
   Element.prototype.scrollIntoView = () => {};
   host = document.body.appendChild(document.createElement('div'));
@@ -99,6 +116,11 @@ const click = (el: Element) => act(async () => (el as HTMLElement).click());
 const heads = (scope: ParentNode = host) => [...scope.querySelectorAll('th')].map((th) => th.textContent);
 const cells = (row: Element) => [...row.children].map((cell) => cell.textContent);
 const network = (version = 1) => show(createElement(NetworkPanel, { tab, version }));
+const filterRequests = (value: string) => act(() => {
+  const search = one('devtools-network-search');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value);
+  search.dispatchEvent(new Event('input', { bubbles: true }));
+});
 
 test('devtools-tabs-share-one-toolbar', async () => {
   const panels: ReactElement[] = [
@@ -120,7 +142,7 @@ test('network-row-reads-status-first', async () => {
   expect(cells(image!).slice(0, 3)).toEqual(['200', '/img/jar.png', 'Image']);
   expect(image!.querySelector('.devtools-path-name')!.textContent).toBe('jar.png');
   expect(cells(api!)[1]).toBe('POST cdn.other.net/apiThird-partyCached');
-  expect(api!.querySelector('.status-mark')!.getAttribute('data-status')).toBe('error');
+  expect(api!.querySelector('.devtools-status')!.getAttribute('data-status-mark')).toBe('error');
   // Counted chips, over the whole log.
   const chips = all('devtools-network-type');
   expect(chips.map((chip) => chip.textContent)).toEqual(['All2', 'Image1', 'Fetch/XHR1']);
@@ -139,6 +161,29 @@ test('network-row-reads-status-first', async () => {
   expect(all('devtools-network-row').map((row) => row.dataset.type)).toEqual(['fetch']);
 });
 
+// specs/devtools.feature.md — Following a Network request
+test('network-type-controls-stay-put', async () => {
+  main.network = log([1, 2, 3].map((key) => request(key)));
+  await network();
+  const box = host.querySelector('.devtools-types')!;
+  const measures: MutationRecord[] = [];
+  const observer = new MutationObserver((changes) => measures.push(...changes));
+  observer.observe(box, { attributeFilter: ['data-measure'] });
+  try {
+    main.network = log([request(2, { rev: 4, status: 500 }), request(4)], { full: false, rev: 4 });
+    await network(2);
+    expect(all('devtools-network-row')).toHaveLength(4);
+    expect.soft(measures).toHaveLength(0);
+    measures.length = 0;
+    main.network = log([5, 6, 7, 8, 9, 10].map((key) => request(key)), { full: false, rev: 10 });
+    await network(3);
+    expect(all('devtools-network-row')).toHaveLength(10);
+    expect(measures.length).toBeGreaterThan(0);
+  } finally {
+    observer.disconnect();
+  }
+});
+
 test('network-rows-redraw-alone', async () => {
   main.network = log([1, 2, 3].map((key) => request(key)));
   await network();
@@ -153,6 +198,88 @@ test('network-rows-redraw-alone', async () => {
   await click(all('devtools-network-name')[0]!);
   expect(one('devtools-network-details').textContent).toContain('GET https://site.example/a/1.js');
   expect(drawn).toEqual(['pass']);
+});
+
+// specs/desktop-performance.feature.md — network-excluded-groups
+test('network-excluded-groups discard removed requests on the next snapshot', async () => {
+  const many = Array.from({ length: 128 }, (_, i) => request(i + 1));
+  main.network = log(many);
+  await network();
+  await filterRequests('/1.js');
+  expect(one('devtools-network-row').textContent).toContain('1.js');
+  expect(host.querySelectorAll('tbody tr[hidden]')).toHaveLength(127);
+  main.network = log([request(1, { url: 'https://site.example/new/1.js', status: 404 }), request(2)], { rev: 2 });
+  await network(2);
+  expect(one('devtools-network-row').textContent).toContain('/new/1.js');
+  expect(one('devtools-network-row').dataset.status).toBe('404');
+  expect(host.querySelectorAll('tbody tr[hidden]')).toHaveLength(0);
+  await filterRequests('');
+  expect(all('devtools-network-row').map((el) => el.dataset.status)).toEqual(['404', '200']);
+  expect(host.textContent).not.toContain('128.js');
+});
+
+// specs/desktop-performance.feature.md — network-local-groups
+test('network-local-groups leaves unrelated bars alone on selection and a narrower search', async () => {
+  main.network = log(Array.from({ length: 128 }, (_, index) => request(index + 1)));
+  await network();
+  const buttons = all('devtools-network-name');
+  expect(reads).toContain(128);
+  reads.length = 0;
+  await click(buttons[0]!);
+  expect(buttons[0]!.ariaExpanded).toBe('true');
+  expect.soft(reads).not.toContain(128);
+  await click(buttons[64]!);
+  expect(buttons[0]!.ariaExpanded).toBe('false');
+  expect(buttons[64]!.ariaExpanded).toBe('true');
+  expect.soft(reads).not.toContain(128);
+  await filterRequests('/6');
+  reads.length = 0;
+  await filterRequests('/65');
+  expect(one('devtools-network-row').textContent).toContain('65.js');
+  expect.soft(reads).not.toContain(128);
+  await filterRequests('');
+  expect(reads).toContain(128);
+  expect(all('devtools-network-name')[127]).toBe(buttons[127]);
+});
+
+test('network-local-groups covers every type and robots verdict', async () => {
+  const entries = [
+    ...NETWORK_RESOURCE_TYPES.map((type, i) => request(i + 1, { type })),
+    ...ROBOTS_VERDICTS.map((robots, i) => request(i + 1 + NETWORK_RESOURCE_TYPES.length, { robots })),
+  ];
+  main.network = log(entries);
+  await network();
+  const rows = all('devtools-network-row');
+  expect(rows.map((row) => cells(row)[2])).toEqual(entries.map((entry) => NETWORK_TYPE_LABELS[entry.type]));
+  expect(rows.map((row) => cells(row)[5])).toEqual(entries.map((entry) => ROBOTS_VERDICT_LABELS[entry.robots]));
+});
+
+// specs/desktop-performance.feature.md — network-filter-keeps-bars
+test('network-filter-keeps-bars and updates a replacement with the same key', async () => {
+  const many = Array.from({ length: 100 }, (_, i) => request(i + 1, { startedAt: i * 10 }));
+  const state = vi.fn(() => 'done');
+  Object.defineProperty(many[0]!, 'state', { get: state });
+  main.network = log(many);
+  await network();
+  const [first, second] = all('devtools-network-row');
+  const bar = first!.querySelector('rect')!;
+  const width = second!.querySelector('rect')!.getAttribute('width');
+  expect(state).toHaveBeenCalled();
+  state.mockClear();
+  await filterRequests('/2.js');
+  expect(first!.hidden).toBe(true);
+  expect(one('devtools-network-row')).toBe(second);
+  expect(second!.querySelector('rect')!.getAttribute('width')).not.toBe(width);
+  await filterRequests('');
+  expect(first!.hidden).toBe(false);
+  expect(first!.querySelector('rect')).toBe(bar);
+  expect(second!.querySelector('rect')!.getAttribute('width')).toBe(width);
+  expect(state).not.toHaveBeenCalled();
+  main.network = log([request(1, { rev: 101, startedAt: 0, state: 'failed', status: null })], { full: false, rev: 101 });
+  await network(2);
+  expect(first!.dataset.failed).toBe('true');
+  expect(bar.classList.contains('devtools-bar-failed')).toBe(true);
+  expect(first!.querySelector('.devtools-status')!.getAttribute('data-status-mark')).toBe('error');
 });
 
 test('console-levels-named-and-counted', async () => {

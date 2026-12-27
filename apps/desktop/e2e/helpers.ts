@@ -5,6 +5,125 @@ import { SIDEBAR_PANEL_WIDTH_RANGE } from '@app/specs/seo-sidebar.spec';
 /** A modifier for `press`: `mod` is Cmd on macOS and Ctrl elsewhere. */
 export type KeyModifier = 'mod' | 'control' | 'shift' | 'alt';
 
+/** Observe the theme change itself. Looking after a click can miss a low-contrast frame. */
+export async function themeColourTransitions(page: Page, next: 'light' | 'dark', change: () => Promise<unknown>) {
+  const observation = await page.evaluateHandle((next) => ({
+    sample: new Promise<string[]>((resolve) => {
+      const root = document.documentElement;
+      const observer = new MutationObserver(() => {
+        if (root.dataset.theme !== next) return;
+        observer.disconnect();
+        resolve(document.getAnimations().flatMap((a) =>
+          a instanceof CSSTransition && a.playState === 'running' && /color|shadow/.test(a.transitionProperty)
+            ? [a.transitionProperty + ' on ' + (a.effect instanceof KeyframeEffect ? a.effect.target?.getAttribute('class') : '')]
+            : [],
+        ));
+      });
+      observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    }),
+  }), next);
+  try {
+    await change();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', next);
+    return await observation.evaluate(({ sample }) => sample);
+  } finally {
+    await observation.dispose();
+  }
+}
+
+/** Hold only the local views module, after the app's request checks.
+ * The app:// request guard and security response headers stay installed. */
+export async function withHeldModule(
+  app: ElectronApplication,
+  page: Page,
+  pattern: RegExp,
+  check: (wait: () => Promise<void>, release: (fail?: boolean) => Promise<void>) => Promise<void>,
+): Promise<void> {
+  const gate = await app.evaluateHandle(({ BrowserWindow }, pattern) => {
+    const requests = BrowserWindow.getAllWindows()[0]!.webContents.session.webRequest;
+    let resume: ((fail: boolean) => void) | undefined;
+    const script = new RegExp(pattern);
+    requests.onBeforeSendHeaders((details, respond) => {
+      if (!script.test(details.url)) return respond({ requestHeaders: details.requestHeaders });
+      resume = (cancel) => respond({ cancel, requestHeaders: details.requestHeaders });
+    });
+    return {
+      waiting: () => !!resume,
+      release: (fail: boolean) => {
+        requests.onBeforeSendHeaders(null);
+        resume?.(fail);
+        resume = undefined;
+      },
+    };
+  }, pattern.source);
+  try {
+    const wait = () => expect.poll(() => gate.evaluate((hold) => hold.waiting())).toBe(true);
+    await check(wait, async (fail = false) => {
+      const loaded = fail ? null : page.waitForResponse(pattern);
+      await gate.evaluate((hold, cancel) => hold.release(cancel), fail);
+      if (loaded) {
+        await (await loaded).finished();
+        await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      }
+    });
+  } finally {
+    await gate.evaluate((hold) => hold.release(true));
+    await gate.dispose();
+  }
+}
+
+/** specs/desktop-performance.feature.md — table-status-text, table-check-direction */
+export async function checkTableMarkSpacing(cell: Locator, hanging: boolean): Promise<void> {
+  await expect(cell).toHaveAttribute('data-status-mark', 'pass');
+  await expect(cell.locator('*')).toHaveCount(0);
+  const offsets = await cell.evaluate((cell) => {
+    const original = cell.getAttribute('dir');
+    try {
+      return ['ltr', 'rtl'].map((direction) => {
+        cell.setAttribute('dir', direction);
+        const style = getComputedStyle(cell, '::before');
+        const gap = parseFloat(style.getPropertyValue('--space-2'));
+        return { start: parseFloat(style.marginInlineStart), end: parseFloat(style.marginInlineEnd), gap };
+      });
+    } finally {
+      if (original === null) cell.removeAttribute('dir');
+      else cell.setAttribute('dir', original);
+    }
+  });
+  for (const { start, end, gap } of offsets) {
+    expect(start).toBe(hanging ? -9 - gap : -1);
+    expect(end).toBe(gap - 1);
+  }
+}
+
+/** specs/desktop-performance.feature.md — long-list-repaint */
+export async function checkScrollBackground(scroll: Locator, sheet: Locator): Promise<void> {
+  const background = await sheet.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(background).toMatch(/^rgb\(/);
+  expect(await scroll.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(background);
+}
+
+/** specs/design-tokens.feature.md · keyboard-reading-blocks. A read-only scroller in the tab order. */
+export async function checkReadingKeys(previous: Locator, block: Locator, name: string): Promise<void> {
+  await previous.press('Tab');
+  await expect(block).toBeFocused();
+  await expect(block).toHaveAccessibleName(name);
+  expect(await block.evaluate((el) => el.tabIndex)).toBe(0);
+  await expect(block).not.toHaveCSS('box-shadow', 'none');
+  await expect(block).toHaveCSS('outline-width', '2px');
+  const clearance = await block.evaluate((el) => {
+    const frame = el.closest('.seo-body, .help-body')!.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return Math.min(box.top - frame.top, frame.bottom - box.bottom);
+  });
+  expect(clearance).toBeGreaterThanOrEqual(4);
+  expect(await block.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+  await block.press('End');
+  await expect.poll(() => block.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop)).toBeLessThan(1);
+  await block.press('Shift+Tab');
+  await expect(previous).toBeFocused();
+}
+
 /**
  * The e2e helpers the suites share, bound to a suite's current app and chrome page (getters, as
  * suites relaunch). Everything acts through main (`app.evaluate`) or the chrome page; nothing here

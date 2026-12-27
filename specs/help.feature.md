@@ -180,3 +180,11 @@ Spec: `specs/help.spec.ts` (`HELP_MENU`, `HELP_URLS`, `KEYBOARD_SHORTCUTS`, `SHO
 - **Scenario: whats-new-changelog** — searching for “changelog” in the Command Palette opens What’s
   New. The latest highlights stay visible while the keyboard opens and closes an earlier release.
   Opening the sheet again starts with earlier releases collapsed.
+
+- **Scenario: shortcuts-compact-header** (Electron) — At the smallest window
+  with the SEO Sheet open the Keyboard shortcuts heading fits in one
+  line beside Close. Give the filter a full line of its own so its prompt
+  is readable. Find and Esc keep their behavior.
+- **shortcuts-compact-header** also includes reaching and scrolling the
+  shortcut list with the keyboard after the filter and Close. The scroll
+  region is named and shows a focus indicator. Esc still closes the sheet.

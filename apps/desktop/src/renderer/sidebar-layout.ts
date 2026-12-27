@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { captureResize } from './resize-pointer';
 import { AGENT_PANEL_RESIZE_LABEL, AGENT_PANEL_WIDTH, AGENT_PANEL_WIDTH_RANGE, AGENT_PANEL_WIDTH_STORAGE_KEY } from '@app/specs/agent-panel.spec';
 import {
   ALWAYS_PINNED_PANELS,
@@ -37,8 +38,6 @@ export interface WidthRange {
 export const PANE_RANGES: Readonly<Record<PaneId, WidthRange>> = { sidebar: SIDEBAR_PANEL_WIDTH_RANGE, agent: AGENT_PANEL_WIDTH_RANGE };
 export const PANE_DEFAULTS: Readonly<Record<PaneId, number>> = { sidebar: SIDEBAR_PANEL_WIDTH, agent: AGENT_PANEL_WIDTH };
 const STORAGE_KEYS: Readonly<Record<PaneId, string>> = { sidebar: SIDEBAR_WIDTH_STORAGE_KEY, agent: AGENT_PANEL_WIDTH_STORAGE_KEY };
-/** The CSS custom property each pane's width is set as (on the pane's own element). */
-const WIDTH_PROPERTIES: Readonly<Record<PaneId, string>> = { sidebar: '--seo-panel-width', agent: '--agent-panel-width' };
 const RESIZE_LABELS: Readonly<Record<PaneId, string>> = { sidebar: SIDEBAR_RESIZE_LABEL, agent: AGENT_PANEL_RESIZE_LABEL };
 
 /** `width` as a whole number in `[range.min, range.max]` (not a number: the minimum). */
@@ -316,14 +315,23 @@ const workspaceLayout = createWorkspaceLayout();
  * sheet's end, left of what its width says. `layout` is for tests.
  */
 export function usePageStart(element: RefObject<HTMLElement | null>, layout: WorkspaceLayout = workspaceLayout): void {
-  const { input, widths, rail, drawn } = useSyncExternalStore(layout.subscribe, layout.snapshot);
-  const given = pageStart(widths.sidebar, input.gap, rail.named ? SIDEBAR_RAIL_NAMED_WIDTH : SIDEBAR_RAIL_WIDTH);
-  // The rail and the sheet between the window's inset and the gap before the page.
-  const start = !input.sidebar.open ? null : drawn === null ? given : Math.min(given, drawn + 2 * (input.gap ?? WORKSPACE_GAP.px));
   useLayoutEffect(() => {
-    if (start === null) element.current?.style.removeProperty('--page-start');
-    else element.current?.style.setProperty('--page-start', `${start}px`);
-  }, [element, start]);
+    const row = element.current;
+    if (!row) return;
+    let last: number | null | undefined;
+    const align = () => {
+      const { input, widths, rail, drawn } = layout.snapshot();
+      const given = pageStart(widths.sidebar, input.gap, rail.named ? SIDEBAR_RAIL_NAMED_WIDTH : SIDEBAR_RAIL_WIDTH);
+      // The rail and the sheet between the window's inset and the gap before the page.
+      const start = !input.sidebar.open ? null : drawn === null ? given : Math.min(given, drawn + 2 * (input.gap ?? WORKSPACE_GAP.px));
+      if (start === last) return;
+      last = start;
+      if (start === null) row.style.removeProperty('--page-start');
+      else row.style.setProperty('--page-start', `${start}px`);
+    };
+    align();
+    return layout.subscribe(align);
+  }, [element, layout]);
 }
 
 /** What a pane's separator element takes (`role="separator"`, its value and its handlers). */
@@ -346,13 +354,10 @@ export interface SeparatorProps {
 /**
  * A pane of the workspace row (`sidebar` or `agent`): reports whether it is open, watches the row's
  * width (the pane element's parent), sets its width on `element` as its CSS custom property, and
- * answers its separator's props. The collapsed agent renders no element: the row is watched again
+ * leaves the live ARIA values to the separator. The collapsed agent renders no element: the row is watched again
  * once it has one. `layout` is for tests.
  */
-export function usePaneLayout(pane: PaneId, open: boolean, element: RefObject<HTMLElement | null>, layout: WorkspaceLayout = workspaceLayout): { readonly width: number; readonly separator: SeparatorProps } {
-  const snapshot = useSyncExternalStore(layout.subscribe, layout.snapshot);
-  const width = snapshot.widths[pane];
-  const max = snapshot.max[pane];
+export function usePaneLayout(pane: PaneId, open: boolean, element: RefObject<HTMLElement | null>, layout: WorkspaceLayout = workspaceLayout): void {
   useLayoutEffect(() => layout.setOpen(pane, open), [layout, pane, open]);
   useLayoutEffect(() => {
     const row = element.current?.parentElement;
@@ -372,10 +377,25 @@ export function usePaneLayout(pane: PaneId, open: boolean, element: RefObject<HT
     return () => observer.disconnect();
   }, [layout, pane, element, open]);
   useLayoutEffect(() => {
-    element.current?.style.setProperty(WIDTH_PROPERTIES[pane], `${width}px`);
-  }, [element, pane, width, open]);
+    const dock = element.current;
+    if (!dock) return;
+    let last: number | undefined;
+    const size = () => {
+      const width = layout.snapshot().widths[pane];
+      if (width === last) return;
+      last = width;
+      dock.style.setProperty('--pane-width', `${width}px`);
+    };
+    size();
+    return layout.subscribe(size);
+  }, [element, layout, pane, open]);
+}
 
-  const drag = useRef<{ readonly pointer: number; readonly x: number; readonly width: number } | null>(null);
+/** Only the edge needs to render on each step of a drag. */
+export function usePaneSeparator(pane: PaneId, layout: WorkspaceLayout = workspaceLayout): SeparatorProps {
+  const width = useSyncExternalStore(layout.subscribe, () => layout.snapshot().widths[pane]);
+  const max = useSyncExternalStore(layout.subscribe, () => layout.snapshot().max[pane]);
+  const drag = useRef<{ readonly pointer: number; readonly x: number; readonly width: number; readonly release: () => void } | null>(null);
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>) => {
       const { widths, max: limits } = layout.snapshot();
@@ -386,26 +406,24 @@ export function usePaneLayout(pane: PaneId, open: boolean, element: RefObject<HT
     },
     [layout, pane],
   );
-  const onPointerDown = useCallback(
-    (event: PointerEvent<HTMLElement>) => {
-      if (event.button !== 0) return;
-      event.preventDefault();
-      drag.current = { pointer: event.pointerId, x: event.clientX, width: layout.snapshot().widths[pane] };
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {
-        // No capture (the pointer is gone): the drag still follows while over the separator.
-      }
-      event.currentTarget.focus();
-    },
-    [layout, pane],
-  );
   /** Ends a drag under way (keeping the width it reached); nothing when none is. */
   const endDrag = useCallback(() => {
-    if (drag.current === null) return;
+    const current = drag.current;
+    if (!current) return;
     drag.current = null;
+    current.release();
     layout.persist(pane);
   }, [layout, pane]);
+  const onPointerDown = useCallback(
+    (event: PointerEvent<HTMLElement>) => {
+      if (event.button !== 0 || drag.current) return;
+      event.preventDefault();
+      const release = captureResize(event.currentTarget, event.pointerId, endDrag);
+      drag.current = { pointer: event.pointerId, x: event.clientX, width: layout.snapshot().widths[pane], release };
+      event.currentTarget.focus();
+    },
+    [layout, pane, endDrag],
+  );
   const onPointerMove = useCallback(
     (event: PointerEvent<HTMLElement>) => {
       const start = drag.current;
@@ -423,34 +441,30 @@ export function usePaneLayout(pane: PaneId, open: boolean, element: RefObject<HT
     },
     [endDrag],
   );
-  // The pane closing (its separator goes) or unmounting ends a drag too, so none is left stuck.
-  useEffect(() => {
-    if (!open) endDrag();
-    return endDrag;
-  }, [open, endDrag]);
+  // Removing the separator also ends a drag under way.
+  useEffect(() => endDrag, [endDrag]);
   return {
-    width,
-    separator: {
-      role: 'separator',
-      'aria-orientation': 'vertical',
-      'aria-label': RESIZE_LABELS[pane],
-      'aria-valuenow': width,
-      'aria-valuemin': PANE_RANGES[pane].min,
-      'aria-valuemax': max,
-      tabIndex: 0,
-      onKeyDown,
-      onPointerDown,
-      onPointerMove,
-      onPointerUp: onPointerEnd,
-      onPointerCancel: onPointerEnd,
-      onLostPointerCapture: onPointerEnd,
-    },
+    role: 'separator',
+    'aria-orientation': 'vertical',
+    'aria-label': RESIZE_LABELS[pane],
+    'aria-valuenow': width,
+    'aria-valuemin': PANE_RANGES[pane].min,
+    'aria-valuemax': max,
+    tabIndex: 0,
+    onKeyDown,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp: onPointerEnd,
+    onPointerCancel: onPointerEnd,
+    onLostPointerCapture: onPointerEnd,
   };
 }
 
 /** Whether the SEO rail shows its names now, whether they fit, and its toggle. */
 export function useRailNames(layout: WorkspaceLayout = workspaceLayout): RailView & { readonly toggle: () => void } {
-  return { ...useSyncExternalStore(layout.subscribe, layout.snapshot).rail, toggle: layout.toggleNames };
+  const named = useSyncExternalStore(layout.subscribe, () => layout.snapshot().rail.named);
+  const fits = useSyncExternalStore(layout.subscribe, () => layout.snapshot().rail.fits);
+  return { named, fits, toggle: layout.toggleNames };
 }
 
 /** The SEO rail's unpinned panels (persisted under `SIDEBAR_PINS_STORAGE_KEY`) and the pin toggle. */

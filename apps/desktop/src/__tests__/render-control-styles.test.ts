@@ -132,6 +132,13 @@ test('notes-row-is-bounded-and-scrolls', () => {
   expect(custom).toMatch(/height:\s*auto;/);
 });
 
+// specs/render-profile.feature.md · custom-field-follows-the-page-header
+test('custom-field-follows-the-page-header', () => {
+  expect(rule('.page-header')).toMatch(/container-type:\s*inline-size;/);
+  expect(rule(".page-header[data-mode='custom']")).toMatch(/container-name:\s*render-field;/);
+  expect(SOURCE).toMatch(/@container render-field \(width < 540px\)\s*\{\s*\.render-custom\[data-kind='location'\]/);
+});
+
 test('no-fold-or-header-control-rules-remain', () => {
   for (const gone of ['render-control-chip', 'render-control-reload', 'render-control-tool', 'render-control-button', 'render-control-text', 'render-control-tag', 'render-notes-toggle', 'status-tab-overrides', 'status-render-profile-tag', 'data-folded', '.page-header > .render-control']) {
     expect(SOURCE.includes(gone), gone).toBe(false);

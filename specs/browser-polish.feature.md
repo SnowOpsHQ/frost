@@ -149,7 +149,8 @@ fields, the `find.*` / `history.*` / `settings.*` inputs). Shortcuts: `RESERVED_
   audited shows nothing there. In a list too narrow for the change count, the audit and the time beside a
   readable title (440px of the list's own width: beside the details it is narrow in a wide sheet too), the
   first two go on a line under the address. (`history-hides-nothing-when-narrow`, e2e
-  `history-row-keeps-its-title`)
+  `history-row-keeps-its-title`, measured at each History Sheet width after the SEO Sheet has
+  finished collapsing and given up its space)
 - The details (`history-details`) show the full address, the last visit (day and time), the projects that
   hold the page (`projects.forPage`, asked for the chosen visit; "Not in a project"; a failed read says so,
   and so does a list that is cut: `PROJECTS_UNREAD_TEXT.cut`, for the project filter too, `history-says-when-projects-are-cut`),
@@ -322,3 +323,22 @@ are read from `ci_project_pages` / `ci_versions` in the same database file.
   `enforceSender`, validate their input strictly and fail closed without their service. The engine in
   use reaches the chrome in the browser state, not through a `settings.*` query.
   (`polish-router-guards-and-validates`)
+
+## Returning to History search
+
+- **Scenario: history-with-little-height** — when the SEO Devtools Drawer or the clear
+  controls leave too little height, History scrolls to reveal visits and details. The first
+  visit comes fully into view on Arrow Down from search and Arrow Up returns to search.
+  A short list and the details share the same scroll area. A long list remains bounded so
+  details stay reachable. Clear controls remain reachable without clearing anything.
+
+- **Scenario: history-search-to-visit** — Down from Search history moves
+  focus to the selected visit without opening it. Up from the first visit
+  returns to the field. Leave modified arrows and composing input alone.
+  Down does nothing for an empty list, an in-flight read or results for a
+  previous search. Enter on a visit keeps its existing behaviour.
+- **Scenario: history-empty-recovery** — An empty filtered listing offers
+  Clear filters. One activation removes both the project and text filters,
+  keeps History open and focuses search. It never clears records. A failed
+  first read instead offers Try again, preserving the filters. Neither
+  action appears on a genuinely empty history.

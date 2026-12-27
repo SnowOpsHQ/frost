@@ -458,16 +458,34 @@ test('agent-notice-and-skill-page-fit-a-short-panel', async () => {
     await openSkillMenu();
     await skillOption('audit-this-page').click();
     await expect(page.getByTestId('agent-skill-target')).toContainText('“This page” is another tab: ');
+    const chat = page.getByTestId('agent-chat');
+    const jump = page.getByTestId('agent-latest');
+    const conversationRoom = () => chat.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      const foot = document.querySelector('.agent-foot')!.getBoundingClientRect();
+      return { overlaps: box.bottom > foot.top, height: box.height };
+    });
     for (const [width, height] of [[1_280, 680], [664, 560]] as const) {
       await page.setViewportSize({ width, height });
       await settled();
       const run = page.getByTestId('agent-skill-run');
+      // specs/agent-panel.feature.md, agent-notice-and-skill-page-fit-a-short-panel.
+      // A padded Chat View can extend outside a flex item that shrank to zero.
+      await expect(assistantTexts().last()).toBeInViewport({ ratio: 1 });
+      await chat.evaluate((el) => { el.scrollTop = 0; });
+      await expect(jump).toBeInViewport({ ratio: 1 });
+      const space = await conversationRoom();
+      expect.soft(space.overlaps, `form at ${width}x${height}`).toBe(false);
+      expect.soft(space.height, `reply at ${width}x${height}`).toBeGreaterThanOrEqual(44);
+      await jump.press('Enter');
+      await expect(jump).toBeHidden();
       await run.focus();
       await run.evaluate((el) => el.scrollIntoView({ block: 'end' }));
       for (const id of ['agent-skill-target', 'agent-skill-run']) expect.soft(await whole(id), `${id} at ${width}x${height}`).toBe(true);
       // Refused there, it comes into view by itself, and the focus stays on Run.
       await refused({ chatId: null, skillId: 'audit-this-page', page: { tabId: 1, documentSeq: 99, url: 'https://gone.example/' } });
       await expect.poll(() => whole('agent-notice'), `notice at ${width}x${height}`).toBe(true);
+      expect((await conversationRoom()).overlaps).toBe(false);
       await expect(run).toBeFocused();
       // The chat's page moves on while the line is out of view: it comes into view, naming the new page.
       await run.evaluate((el) => el.scrollIntoView({ block: 'end' }));
@@ -1007,6 +1025,11 @@ test('agent-focus-stays-in-the-panel', async () => {
   expect(await page.evaluate(() => document.activeElement?.closest('[data-testid="agent-chat-item"]') !== null)).toBe(true);
   // Its row's menu: Rename left with Escape, and Export picked twice, are back on the menu's button.
   const more = page.getByTestId(AGENT_POLISH_TEST_IDS.chatMore);
+  // specs/desktop-performance.feature.md — agent-more-menu-on-demand
+  await more.press('ArrowUp');
+  await expect(page.getByRole('menu').getByTestId('agent-chat-delete')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
   const pick = async (action: string) => {
     await more.press('Enter');
     await page.locator('[role="menu"]').getByTestId(action).press('Enter');
@@ -1640,6 +1663,26 @@ async function openFromSettings(button: 'agent-open-grants' | 'agent-open-skills
   await page.getByTestId(button).click();
 }
 
+// specs/agent-mcp.feature.md (agent-mcp-fields-in-view)
+test('agent-mcp-fields-in-view', async () => {
+  await launchWith([{ text: ['unused'] }], null);
+  await page.setViewportSize({ width: 1024, height: 690 });
+  await openFromSettings('agent-open-mcp');
+  const args = page.getByTestId('agent-mcp-field-args');
+  const folders = page.getByTestId('agent-mcp-field-read');
+  await page.getByTestId('agent-mcp-field-command').press('Tab');
+  await expect(args).toBeFocused();
+  await expect(args).toBeInViewport({ ratio: 1 });
+  await args.fill('--local');
+  await args.press('Tab');
+  await expect(folders).toBeFocused();
+  await expect(folders).toBeInViewport({ ratio: 1, timeout: 2_000 });
+  await folders.press('Shift+Tab');
+  await expect(args).toBeFocused();
+  await expect(args).toBeInViewport({ ratio: 1 });
+  await expect(args).toHaveValue('--local');
+});
+
 /** Opens a skill's row in the library: its text and its actions are inside. */
 const openSkillRow = (id: string) => page.locator(`[data-testid="agent-skill-item"][data-skill-id="${id}"]`).getByTestId(AGENT_POLISH_TEST_IDS.skillOpen).click();
 
@@ -1965,6 +2008,38 @@ test('agent-chat-export-and-restore', async () => {
   }
 });
 
+// specs/desktop-performance.feature.md — chat-list-ellipsis
+test('chat-list-ellipsis keeps the title and search match available without nested scrolling', async () => {
+  const answer = `A tea tasting with ${'long floral notes '.repeat(5)}`.trim();
+  const title = 'Tea menu ' + 'W'.repeat(84);
+  await launchWith([{ text: [answer] }]);
+  await send('Green tea');
+  await expect(assistantTexts().last()).toHaveText(answer);
+  await page.getByTestId('agent-chats-toggle').press('Enter');
+  await page.getByTestId('agent-chat-rename').press('Enter');
+  const editor = page.getByTestId('agent-chat-rename-input');
+  await editor.fill(title);
+  await editor.press('Enter');
+  await expect(page.getByTestId('agent-chat-title')).toHaveText(title);
+  await page.getByTestId('agent-chats-search').fill('tea tasting');
+  const snippet = page.getByTestId('agent-chat-snippet');
+  await expect(snippet.locator('mark')).toHaveText('tea tasting');
+  await expect(snippet).toHaveText(answer);
+  const button = page.locator('.agent-chat-select');
+  await expect(button).toHaveAccessibleName(new RegExp(`${title}.*${answer}`));
+  await button.focus();
+  for (const label of [page.getByTestId('agent-chat-title'), snippet]) {
+    await expect(label).toHaveCSS('text-overflow', 'ellipsis');
+    expect(await label.evaluate((el) => {
+      el.scrollLeft = 25;
+      return [el.scrollWidth > el.clientWidth, el.scrollLeft];
+    })).toEqual([true, 0]);
+  }
+  await expect(button).toBeFocused();
+  await button.press('Enter');
+  await expect(assistantTexts().last()).toHaveText(answer);
+});
+
 // Phase 11 Task 8 (specs/agent-data.feature.md, Chat history): two chats with the scripted model; one
 // renamed inline and archived (it leaves Active, shows under Archived); main's search finds it by the
 // assistant's text, with the match marked in a snippet, and a phrase only a tool read finds nothing.
@@ -2266,3 +2341,233 @@ test('agent-serp-tools-read-the-serp-service', async () => {
   }
 });
 
+
+// specs/agent-panel.feature.md (agent-normal-minimum-spacing)
+test('agent-normal-minimum-spacing', async () => {
+  await launchWith([{ text: ['Ready.'] }]);
+  const grip = page.getByTestId('agent-resize');
+  const spacing = async () => ({
+    tool: await page.locator('.agent-head-tool').first().evaluate((el) => getComputedStyle(el).width),
+    inset: await page.locator('.agent-foot').evaluate((el) => getComputedStyle(el).paddingInlineStart),
+  });
+  await expect(grip).toHaveAttribute('aria-valuenow', String(AGENT_PANEL_WIDTH));
+  const regular = await spacing();
+  await grip.press('Home');
+  await expect(grip).toHaveAttribute('aria-valuenow', String(AGENT_PANEL_WIDTH_RANGE.min));
+  expect(await spacing()).toEqual(regular);
+});
+
+// specs/agent-panel.feature.md (agent-compact-header)
+test('agent-compact-header', async () => {
+  await launchWith([{ text: ['Ready.'] }]);
+  await page.setViewportSize({ width: 664, height: 540 });
+  await page.getByTestId('agent-settings-toggle').click();
+  const title = page.getByTestId(AGENT_POLISH_TEST_IDS.headTitle);
+  await expect(title).toHaveText('Agent settings');
+  expect(await title.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  const tools = page.locator('.agent-head-tool');
+  await expect(tools).toHaveCount(5);
+  for (const tool of await tools.all()) {
+    await expect(tool).toBeInViewport({ ratio: 1 });
+    expect((await tool.boundingBox())!.width).toBeGreaterThanOrEqual(28);
+  }
+});
+
+// specs/desktop-performance.feature.md — agent-conversation-layout
+test('agent-conversation-layout', async () => {
+  const links = Array.from({ length: 36 }, (_, i) => `Read [guide ${i}](https://example.test/guides/${i}) for this section.\n\n`);
+  await launchWith([{ text: links }]);
+  const chat = page.getByTestId('agent-chat');
+  const input = page.getByTestId('agent-input');
+  const guides = chat.getByTestId('agent-markdown-link');
+  const room = () => chat.evaluate((el) => el.clientHeight);
+  const bottom = () => chat.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+  await send('List all guides.');
+  await expect(guides).toHaveCount(links.length);
+  await expect(input).toBeEnabled();
+  await expect.poll(bottom).toBe(0);
+  const initial = await room();
+  await input.fill('First line\nSecond line\nThird line\nFourth line\nFifth line');
+  await expect.poll(room).toBeLessThan(initial);
+  await expect.poll(bottom).toBe(0);
+  await input.fill('');
+  await expect.poll(room).toBe(initial);
+  await expect.poll(bottom).toBe(0);
+  await guides.first().focus();
+  await expect(guides.first()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Tab');
+  await expect(guides.nth(1)).toBeFocused();
+  await guides.last().focus();
+  await expect(guides.last()).toBeInViewport({ ratio: 1 });
+  await expect(input).toBeInViewport({ ratio: 1 });
+  await expect(chat).toHaveCSS('contain', 'strict');
+});
+
+// specs/desktop-performance.feature.md — agent-panel-height
+test('agent-panel-height follows the Workspace as the conversation grows', async () => {
+  await launchWith([{ text: Array.from({ length: 24 }, (_, i) => `Finding ${i}\n\n`) }]);
+  const sheet = page.locator('.agent-main');
+  const chat = page.getByTestId('agent-chat');
+  const input = page.getByTestId('agent-input');
+  await send('Review the headings.');
+  await expect(chat).toContainText('Finding 23');
+  await expect(input).toBeEnabled();
+  await input.focus();
+  for (const size of [{ width: 1_280, height: 800 }, { width: 664, height: 560 }, { width: 998, height: 690 }]) {
+    await page.setViewportSize(size);
+    await expect(input).toBeFocused();
+    await expect(input).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => chat.evaluate((el) => Math.round(el.scrollHeight - el.scrollTop - el.clientHeight))).toBe(0);
+    const aligned = await sheet.evaluate((el) => {
+      const panel = el.getBoundingClientRect();
+      const row = el.closest('.workspace')!.getBoundingClientRect();
+      return panel.top === row.top && panel.bottom === row.bottom;
+    });
+    expect(aligned).toBe(true);
+  }
+  // A stretched auto height has the same pixels but requires an extra layout pass per reply.
+  expect(await sheet.evaluate((el) => el.computedStyleMap().get('height')?.toString())).toBe('100%');
+});
+
+// specs/agent-panel.feature.md (agent-jump-to-latest)
+test('agent-jump-to-latest', async () => {
+  const paragraphs = Array.from({ length: 20 }, (_, i) => `### Note ${i + 1}\n\nGive the headings on this page useful names.\n\n`);
+  await launchWith([{ text: paragraphs }, { text: ['The summary is ready.'] }, { text: ['The next finding.'] }]);
+  const chat = page.getByTestId('agent-chat');
+  const jump = page.getByTestId('agent-latest');
+  const bottom = () => chat.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop));
+  await send('Review this page.');
+  await expect(chat.getByRole('heading', { name: 'Note 20', exact: true })).toBeVisible();
+  await expect.poll(bottom).toBe(0);
+  await expect(jump).toBeHidden();
+  await chat.evaluate((el) => { el.scrollTop = 0; });
+  await expect(jump).toBeInViewport({ ratio: 1 });
+  await send('Summarize it.');
+  await expect(chat).toContainText('The summary is ready.');
+  await expect(chat.getByRole('heading', { name: 'Note 1', exact: true })).toBeInViewport();
+  await expect(chat.getByText('The summary is ready.')).not.toBeInViewport();
+  await jump.press('Enter');
+  await expect(jump).toBeHidden();
+  await expect(chat).toBeFocused();
+  await expect.poll(bottom).toBe(0);
+  await send('Keep reading.');
+  await expect(chat.getByText('The next finding.')).toBeInViewport();
+  await expect.poll(bottom).toBe(0);
+  await expect(jump).toBeHidden();
+});
+
+// specs/agent-panel.feature.md (agent-approval-while-reading)
+test('agent-approval-while-reading', async () => {
+  const next = `${site.origin}/next`;
+  await launchWith([
+    { text: Array.from({ length: 20 }, (_, i) => `### Finding ${i + 1}\n\nThis page is missing a heading.\n\n`) },
+    { toolCalls: [{ toolName: 'navigate', input: { url: next } }] },
+    { text: ['Stayed here.'] },
+  ]);
+  const chat = page.getByTestId('agent-chat');
+  const jump = page.getByTestId('agent-latest');
+  await send('Explain the findings.');
+  await expect(chat.getByRole('heading', { name: 'Finding 20' })).toBeInViewport();
+  await page.getByTestId('agent-input').fill('Open the next page.');
+  await chat.evaluate((el) => { el.scrollTop = 0; });
+  await expect(jump).toBeVisible();
+  // Move to Jump immediately after Send, before the scripted model can answer.
+  expect(await jump.evaluate((button) => {
+    document.querySelector<HTMLButtonElement>('[data-testid="agent-send"]')!.click();
+    button.focus();
+    return document.activeElement === button;
+  })).toBe(true);
+  await expect(approvalCard()).toBeFocused();
+  await expect(jump).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(approvalCard()).toHaveCount(0);
+  await expect(chat).toContainText('Stayed here.');
+  await expect(chat.getByRole('heading', { name: 'Finding 1', exact: true })).toBeInViewport();
+  await jump.press('Enter');
+  await expect(chat.getByText('Stayed here.')).toBeInViewport();
+});
+
+// specs/agent-data.feature.md (agent-skill-editor-compact-recovery)
+test('agent-skill-editor-compact-recovery', async () => {
+  await launchWith([{ text: ['unused'] }]);
+  await page.setViewportSize({ width: 664, height: 540 });
+  await openFromSettings('agent-open-skills');
+  await openSkillRow('audit-this-page');
+  await page.getByTestId('agent-skill-duplicate').click();
+  const editor = page.getByTestId('agent-skill-editor');
+  await expect(editor).toHaveAttribute('data-mode', 'update');
+  await expect(page.getByTestId('agent-resize')).toHaveAttribute('aria-valuenow', String(AGENT_PANEL_WIDTH_RANGE.min));
+  const choices = page.getByTestId('agent-skill-inputs').locator('label:has(input[type=checkbox])');
+  await expect(choices).toHaveCount(2);
+  for (const choice of await choices.all()) expect.soft((await choice.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  const hint = page.getByTestId('agent-skill-input-placeholder-userNote');
+  await hint.focus();
+  expect.soft(await editor.evaluate((form) => form.scrollWidth - form.clientWidth)).toBeLessThanOrEqual(1);
+  expect.soft(await page.locator('.agent-scroll').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  const instructions = page.getByTestId('agent-skill-field-instructions');
+  const original = await instructions.inputValue();
+  await instructions.fill(original + ' {{url}}');
+  const save = page.getByTestId('agent-skill-save');
+  await save.click();
+  const error = page.getByTestId('agent-skill-error-instructions');
+  await expect(error).toBeVisible();
+  await expect(instructions).toBeFocused();
+  await expect(instructions).toHaveAccessibleDescription(await error.innerText());
+  await expect(instructions).toBeInViewport({ ratio: 1 });
+  await expect(error).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('agent-skill-error-inputs')).toHaveCount(1);
+  await instructions.fill(original);
+  await expect(error).toHaveCount(0);
+  await expect(page.getByTestId('agent-skill-error-inputs')).toHaveCount(0);
+  await save.click();
+  await expect(editor).toHaveCount(0);
+});
+
+// specs/agent-panel.feature.md (agent-and-tall-drawer)
+// specs/devtools.feature.md (drawer-leaves-room-for-the-agent)
+// specs/agent-model-logos.feature.md (agent-and-tall-drawer)
+test('agent-and-tall-drawer', async () => {
+  await launchWith([{ text: ['One small change.'] }]);
+  await page.setViewportSize({ width: 664, height: 540 });
+  await page.getByTestId('agent-collapse').click();
+  await expect(panel()).toHaveCount(0);
+  await menu(DEVTOOLS_MENU_ID);
+  const grip = page.getByTestId('devtools-resize');
+  await grip.press('End');
+  const preferred = Number(await grip.getAttribute('aria-valuenow'));
+  await page.getByTestId('agent-toggle').click();
+  const input = page.getByTestId('agent-input');
+  await expect(input).toBeFocused();
+  await send('Help me improve the title.');
+  await expect(assistantTexts().last()).toHaveText('One small change.');
+  await expect(assistantTexts().last()).toBeInViewport({ ratio: 1 });
+  await expect(input).toBeInViewport({ ratio: 1 });
+  const room = () => page.getByTestId('agent-chat').evaluate((el) => el.getBoundingClientRect().height);
+  expect(await room()).toBeGreaterThanOrEqual(80);
+  await input.fill('Draft');
+  const model = page.getByTestId(AGENT_CHAT_TEST_IDS.modelMenu);
+  const effort = page.getByTestId(AGENT_CHAT_TEST_IDS.effortMenu);
+  expect((await model.boundingBox())!.y).toBe((await effort.boundingBox())!.y);
+  for (const control of [input, model, effort, page.getByTestId('agent-send')]) await expect(control).toBeInViewport({ ratio: 1 });
+  await input.fill('');
+  await page.getByTestId('agent-chats-toggle').click();
+  const search = page.getByTestId('agent-chats-search');
+  await search.focus();
+  await expect(search).toBeInViewport({ ratio: 1 });
+  const fits = await search.evaluate((el: HTMLInputElement) => {
+    const style = getComputedStyle(el);
+    const pen = document.createElement('canvas').getContext('2d')!;
+    pen.font = style.font;
+    // Leave room for the search input's built-in clear icon.
+    return pen.measureText(el.placeholder).width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 16 <= el.clientWidth;
+  });
+  expect(fits).toBe(true);
+  const choice = page.locator('.agent-chat-select').first();
+  await choice.focus();
+  await expect(choice).toBeInViewport({ ratio: 1 });
+  await choice.press('Enter');
+  await expect(assistantTexts().last()).toBeInViewport({ ratio: 1 });
+  expect(Number(await grip.getAttribute('aria-valuemax'))).toBeLessThan(preferred);
+  await page.getByTestId('agent-collapse').click();
+  await expect(grip).toHaveAttribute('aria-valuenow', String(preferred));
+});

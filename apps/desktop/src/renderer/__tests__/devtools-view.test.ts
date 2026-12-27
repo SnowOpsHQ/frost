@@ -95,6 +95,25 @@ describe('devtools drawer helpers', () => {
     expect(drawerColumn(800, WORKSPACE_GAP_TIGHT.px)).toBe(800 - WORKSPACE_GAP_TIGHT.px);
   });
 
+  test('drawer-leaves-room-for-a-sheet', () => {
+    for (const gap of [WORKSPACE_GAP.px, WORKSPACE_GAP_TIGHT.px]) {
+      const sheet = drawerColumn(800, gap, 'sheet');
+      expect(maxHeight(sheet)).toBe(800 - gap - DEVTOOLS_HEIGHT.sheetMinVisible - 2);
+      expect(maxHeight(drawerColumn(800, gap, 'page'))).toBe(800 - gap - DEVTOOLS_HEIGHT.pageMinVisible);
+      expect(clampHeight(600, drawerColumn(430, gap, 'sheet'))).toBe(DEVTOOLS_HEIGHT.min);
+      expect(maxHeight(drawerColumn(0, gap, 'sheet'))).toBeNull();
+    }
+  });
+
+  test('drawer-leaves-room-for-the-agent', () => {
+    const height = 550;
+    const gap = WORKSPACE_GAP_TIGHT.px;
+    const agent = maxHeight(drawerColumn(height, gap, 'agent'))!;
+    expect(agent).toBe(height - gap - DEVTOOLS_HEIGHT.agentMinVisible - 2);
+    expect(agent).toBeGreaterThan(maxHeight(drawerColumn(height, gap, 'sheet'))!);
+    expect(agent).toBeLessThan(maxHeight(drawerColumn(height, gap))!);
+  });
+
   test('drawer-state-from-storage', () => {
     expect(openFromStorage('1')).toBe(true);
     expect(openFromStorage('0')).toBe(false);
@@ -103,6 +122,14 @@ describe('devtools drawer helpers', () => {
     expect(tabFromStorage('console')).toBe('console');
     expect(tabFromStorage('elements')).toBe(DEFAULT_DEVTOOLS_TAB);
     expect(tabFromStorage(null)).toBe(DEFAULT_DEVTOOLS_TAB);
+  });
+
+  // specs/devtools.feature.md — Following a Network request
+  test('network-filter-keeps-identical-results', () => {
+    const entries = [row({ key: 1, url: 'https://example.org/page' }), row({ key: 2, url: 'https://example.org/file' })];
+    expect(filterNetwork(entries, NO_NETWORK_FILTER)).toBe(entries);
+    expect(filterNetwork(entries, { ...NO_NETWORK_FILTER, search: 'HTTP' })).toBe(entries);
+    expect(filterNetwork(entries, { ...NO_NETWORK_FILTER, search: 'file' })).toEqual([entries[1]]);
   });
 
   test('network-filters', () => {

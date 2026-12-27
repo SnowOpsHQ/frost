@@ -264,6 +264,60 @@ describe('agent data components', () => {
     expect(byTestId('agent-chats-hint')!.textContent).toBe(CHAT_RETENTION_HINTS['30d']);
   });
 
+  // specs/desktop-performance.feature.md — chat-list-work
+  test('chat-list-work reads each title once and keeps the More buttons available', async () => {
+    const title = vi.fn((i: number) => `Conversation ${i}`);
+    const chats = Array.from({ length: 50 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+      get title() { return title(i); },
+      tabId: null, updatedAt: 1000 - i, running: false, archived: false,
+    }));
+    render(createElement(AgentChatList, { chats, activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d' }));
+    expect.soft(title.mock.calls).toHaveLength(50);
+    const buttons = allByTestId(AGENT_POLISH_TEST_IDS.chatMore);
+    expect(buttons).toHaveLength(50);
+    expect(buttons.every((button) => button.querySelectorAll('svg[aria-hidden="true"] path').length === 1)).toBe(true);
+    expect(inMenu('agent-chat-rename')).toBeNull();
+    expect(buttons[49]!.getAttribute('aria-label')).toContain('Conversation 49');
+    click(buttons[49]!);
+    await flush();
+    expect(inMenu('agent-chat-rename')?.textContent).toBe(AGENT_CHAT_LIST_WORDS.rename);
+    expect(title.mock.calls).toHaveLength(50);
+  });
+
+  // specs/desktop-performance.feature.md — chat-list-time-formatters
+  test('chat-list-time-formatters reuse a style and follow the local day on a new render', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 31, 23, 59));
+    const chats = Array.from({ length: 50 }, (_, i) => ({
+      id: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+      title: `Conversation ${i}`, tabId: null, updatedAt: Date.now() - i * 60_000, running: false, archived: false,
+    }));
+    const draw = () => render(createElement(AgentChatList, { chats, activeId: null, onSelected: () => undefined, onOpenRetention: () => undefined, chatRetention: '30d' }));
+    const labels = () => allByTestId(AGENT_POLISH_TEST_IDS.chatTime).map((el) => el.textContent);
+    const clocks = chats.map(({ updatedAt }) => new Date(updatedAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }));
+    const dates = chats.map(({ updatedAt }) => new Date(updatedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }));
+    const perRow = vi.spyOn(Date.prototype, 'toLocaleTimeString');
+    const formats = vi.spyOn(Intl, 'DateTimeFormat');
+    try {
+      draw();
+      expect(labels()).toEqual(clocks);
+      expect(perRow).not.toHaveBeenCalled();
+      expect(formats).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(new Date(2027, 0, 1, 0, 1));
+      draw();
+      expect(labels()).toEqual(clocks);
+      vi.setSystemTime(new Date(2027, 0, 2, 0, 1));
+      draw();
+      expect(labels()).toEqual(dates);
+      expect(formats).toHaveBeenCalledTimes(3);
+    } finally {
+      formats.mockRestore();
+      perRow.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   test('chat-list-days-and-menus', async () => {
     const now = new Date();
     const at = (days: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 0, 5).getTime();
@@ -347,7 +401,7 @@ describe('agent data components', () => {
     calls.listChats.mockResolvedValueOnce([{ ...chats[0], match: { snippet: 'The <i>oolong</i> is fresh.', start: 4, length: 13 } }]);
     type(byTestId('agent-chats-search'), 'oolong');
     expect(calls.listChats).not.toHaveBeenCalled();
-    await vi.waitFor(() => expect(calls.listChats).toHaveBeenCalledWith('active', 'oolong'));
+    await act(async () => vi.waitFor(() => expect(calls.listChats).toHaveBeenCalledWith('active', 'oolong')));
     await flush();
     expect(titles()).toEqual(['First']);
     expect(byTestId('agent-chat-snippet')!.textContent).toBe('The <i>oolong</i> is fresh.');
@@ -356,7 +410,7 @@ describe('agent data components', () => {
     // No hit: said so.
     calls.listChats.mockResolvedValueOnce([]);
     type(byTestId('agent-chats-search'), 'nothing');
-    await vi.waitFor(() => expect(calls.listChats).toHaveBeenLastCalledWith('active', 'nothing'));
+    await act(async () => vi.waitFor(() => expect(calls.listChats).toHaveBeenLastCalledWith('active', 'nothing')));
     await flush();
     expect(titles()).toEqual([]);
     expect(byTestId('agent-chats-no-match')!.textContent).toBe(CHAT_HISTORY_WORDS.noMatch);
@@ -486,7 +540,7 @@ describe('agent data components', () => {
       calls.listChats.mockClear();
       calls.listChats.mockResolvedValueOnce([...answer]);
       run();
-      await vi.waitFor(() => expect(calls.listChats).toHaveBeenCalled());
+      await act(async () => vi.waitFor(() => expect(calls.listChats).toHaveBeenCalled()));
       await flush();
     };
     const enter = () => act(() => field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
@@ -610,7 +664,7 @@ describe('agent data components', () => {
         calls.listChats.mockResolvedValueOnce([{ ...twin, match: { snippet, start: 0, length: 3 } }]);
         type(search, query);
         await before?.();
-        await vi.waitFor(() => expect(calls.listChats).toHaveBeenCalled());
+        await act(async () => vi.waitFor(() => expect(calls.listChats).toHaveBeenCalled()));
         await flush();
         expect(byTestId('agent-chat-snippet')!.textContent).toBe(snippet);
       };
@@ -731,6 +785,53 @@ describe('agent data components', () => {
     expect(byTestId('agent-skills-message')!.textContent).toBe(AGENT_SAVE_SKILL_MESSAGES.saved);
     calls.skillDetail.mockReset();
     calls.skillDetail.mockResolvedValue(null);
+  });
+
+  test('skill-editor-returns-to-the-first-invalid-field', async () => {
+    render(createElement(AgentSkills, { skills: SKILLS }));
+    click(byTestId('agent-skill-new'));
+    const save = byTestId('agent-skill-save')!;
+    const name = byTestId('agent-skill-field-name')!;
+    const id = byTestId('agent-skill-field-id')!;
+    const toolError = { field: 'allowedTools', message: 'Check the tools.' };
+    calls.saveSkill.mockResolvedValueOnce({ result: 'invalid', errors: [toolError, { field: 'name', message: 'Give the skill a name.' }] });
+    click(save);
+    await flush();
+    expect(document.activeElement).toBe(name);
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(name.getAttribute('aria-describedby')!)).toBe(byTestId('agent-skill-error-name'));
+    type(name, 'My audit');
+    expect(name.hasAttribute('aria-invalid')).toBe(false);
+    expect(byTestId('agent-skill-error-name')).toBeNull();
+    expect(byTestId('agent-skill-error-allowedTools')).not.toBeNull();
+
+    calls.saveSkill.mockResolvedValueOnce({ result: 'invalid', errors: [toolError] });
+    click(save);
+    await flush();
+    const tools = byTestId('agent-skill-tools')!;
+    expect(document.activeElement).toBe(tools.querySelector('input'));
+    expect(document.getElementById(tools.getAttribute('aria-describedby')!)).toBe(byTestId('agent-skill-error-allowedTools'));
+    calls.saveSkill.mockResolvedValueOnce({ result: 'invalid', errors: [{ field: 'inputs', message: 'Check your placeholders.' }] });
+    click(save);
+    await flush();
+    expect(document.activeElement).toBe(byTestId('agent-skill-ask-targetQuery'));
+    type(byTestId('agent-skill-field-instructions'), 'Read this page.');
+    expect(byTestId('agent-skill-error-inputs')).toBeNull();
+    calls.saveSkill.mockResolvedValueOnce({ result: 'exists' });
+    click(save);
+    await flush();
+    expect(document.activeElement).toBe(id);
+    expect(document.getElementById(id.getAttribute('aria-describedby')!)?.textContent).toBe(AGENT_SAVE_SKILL_MESSAGES.exists);
+    expect((name as HTMLInputElement).value).toBe('My audit');
+
+    // Another control received focus while main was validating. Keep it there.
+    const outside = document.createElement('button');
+    host.append(outside);
+    calls.saveSkill.mockResolvedValueOnce({ result: 'builtin-id' });
+    click(save);
+    outside.focus();
+    await flush();
+    expect(document.activeElement).toBe(outside);
   });
 
   test('skill-editor-new-and-delete', async () => {

@@ -11,7 +11,7 @@ import { PROMPT_ARMING_DELAY_MS } from '@app/specs/permissions.spec';
 import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
 import { floatingHelpers } from './floating-helpers';
 import { closeApp, launchApp } from './harness';
-import { chromeHelpers } from './helpers';
+import { chromeHelpers, themeColourTransitions } from './helpers';
 
 /**
  * `/hostile`: a page that covers itself with a fixed element at the top z-index, opens a modal `<dialog>` in the top
@@ -355,6 +355,23 @@ test('held-escape-answers-one-request', async () => {
   await view.keyboard.press('Escape');
   await expect(second).resolves.toBe('denied');
   await expect.poll(floatingPlace).toBeNull();
+});
+
+// specs/margin.feature.md, App Settings
+test('theme-colours-change-together in the Floating View', async () => {
+  const id = await open('/words');
+  await focus(id);
+  await press(id, 'F', ['mod']);
+  const view = await findBar();
+  await view.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+  await expect(view.locator('html')).toHaveAttribute('data-theme', 'light');
+  try {
+    expect(await themeColourTransitions(view, 'dark', () => view.emulateMedia({ colorScheme: 'dark' }))).toEqual([]);
+    await expect(view.getByTestId('find-input')).toBeFocused();
+  } finally {
+    await view.emulateMedia({ colorScheme: null, reducedMotion: null });
+    await view.getByTestId('find-input').press('Escape');
+  }
 });
 
 test('find-has-the-focus-again-after-the-palette', async () => {

@@ -48,7 +48,8 @@
    error a filled --danger square, a warning a --warn ring (a border), a notice a hollow --accent diamond,
    not checked a dashed ring. They keep their colours in forced colours, where a fill would turn to the
    canvas. */
-.status-mark {
+.status-mark,
+td[data-status-mark]::before {
   position: relative;
   flex: none;
   box-sizing: border-box;
@@ -62,12 +63,33 @@
   background: transparent;
 }
 
-.status-mark[data-status='error'] {
+/* A Links or Network cell needs only its text node. The empty alternative
+   keeps the decoration out of the accessibility tree. */
+td[data-status-mark]::before {
+  content: '' / '';
+  display: inline-block;
+  margin-inline-end: var(--space-2);
+}
+
+/* The check extends 1px on each side of the mark's usual 8px space. */
+td[data-status-mark='pass']::before {
+  width: 10px;
+  height: 10px;
+  margin-block: -1px;
+  margin-inline: -1px calc(var(--space-2) - 1px);
+  border-radius: 0;
+  background-color: var(--ok);
+  mask: url('./pass-check.svg?no-inline') center / contain no-repeat;
+}
+
+.status-mark[data-status='error'],
+td[data-status-mark='error']::before {
   border-radius: calc(var(--r-xs) / 2);
   background: var(--danger);
 }
 
-.status-mark[data-status='warning'] {
+.status-mark[data-status='warning'],
+td[data-status-mark='warning']::before {
   border: 2px solid var(--warn);
 }
 
@@ -77,6 +99,7 @@
   transform: rotate(45deg);
 }
 
-.status-mark[data-status='unchecked'] {
+.status-mark[data-status='unchecked'],
+td[data-status-mark='unchecked']::before {
   border: 1px dashed var(--text-faint);
 }

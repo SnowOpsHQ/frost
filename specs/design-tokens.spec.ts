@@ -554,8 +554,8 @@ export const FORCED_COLOURS_BUSY = [
   // Compliance (Indexability, Page Speed and Compliance's PR): an impact with no violated rule is a
   // dimmed tile (--text-faint, where its tinted edge and fill went).
   { stylesheet: 'styles.css', element: ['.seo-a11y-tally-item', ".seo-a11y-tally-item[data-count='0']"], why: 'the accessibility tally\'s tile for an impact with no violated rule ("0 Minor")' },
-  // Content: a place an n-gram is not in is its letter dimmed (--text-faint at half strength) where a
-  // place it is in is --accent on --accent-soft; forced colours replace both, so the dimmed one is GrayText.
+  // Content: a place an n-gram is not in uses --text-muted where a
+  // place it is in is --accent on --accent-soft; forced colours replace both, so the absent one is GrayText.
   { stylesheet: 'styles.css', element: ['.seo-ngram-place', ".seo-ngram-place[data-present='false']"], why: 'Content: an n-gram\'s place mark (T, H1, D, U) for a place the phrase is not in' },
   // Projects (the Changes panel's surface PR): a sheet button is --text-faint on --bg-subtle with no shadow when disabled (it faded).
   { stylesheet: 'styles.css', element: ['.projects-small-button', ".projects-small-button[aria-disabled='true']"], why: 'a Projects sheet button, disabled (Add the current page with no page, Save while tags save)' },
@@ -704,6 +704,7 @@ export const FORCED_COLOURS_KEPT = [
     why: 'the shared status mark (Overview\'s checks by category): its worst finding a notice (a hollow diamond)',
   },
   { stylesheet: 'surfaces.css', element: ['.status-mark', ".status-mark[data-status='unchecked']"], why: 'the shared status mark (Overview\'s checks by category): not checked (a dashed ring)' },
+  { stylesheet: 'surfaces.css', element: ['td[data-status-mark]::before'], why: 'the decorative status mark in Links and Network, leaving the text in system colours' },
   // The result strip's marks (specs/surface-parts.feature.md, Result strip): shape and height say the same.
   { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='pass']"], why: 'a result strip\'s mark, passed (a low bar)' },
   { stylesheet: 'seo-sheet.css', element: ['.result-mark', ".result-mark[data-status='error']"], why: 'a result strip\'s mark, an error (a filled block)' },
@@ -1314,6 +1315,8 @@ const INK = '"Text on a soft status fill uses its -ink colour (≥ 4.5:1)"';
  * on-colour buttons on every surface; checked against `tokens.css` in both themes.
  */
 export const CONTRAST_PAIRS = [
+  { fg: '--text', bg: '--accent-soft', over: '--bg-active', under: '--bg-surface', min: 4.5, why: 'selected Schema node notice on its row' },
+  { fg: '--accent-hover', bg: '--bg-selected', min: 4.5, why: 'selected tag in the Inspector tree' },
   { fg: '--text', bg: '--bg-selected', min: 4.5, why: 'selected control labels' },
   { fg: '--text-muted', bg: '--bg-selected', min: 4.5, why: 'expanded finding metadata' },
   { fg: '--warn', bg: '--bg-selected', min: 3, why: 'expanded warning' },
@@ -2836,6 +2839,7 @@ export const FOCUS_RING_RULES = [
   { stylesheet: 'devtools.css', element: ['.devtools-link', '.devtools-link:focus-visible'], why: 'a DevTools drawer link (a URL, a hop), focused' },
   { stylesheet: 'devtools.css', element: ['.devtools-sort', '.devtools-sort:focus-visible'], why: 'a DevTools drawer column\'s sort button, focused' },
   { stylesheet: 'devtools.css', element: ['.devtools-row-button', '.devtools-row-button:focus-visible'], why: 'a DevTools drawer row\'s button, focused' },
+  { stylesheet: 'devtools.css', element: ['.devtools-path', '.devtools-row-button:focus-visible .devtools-path'], why: 'a focused Network request draws its ring around the path inside the button' },
   { stylesheet: 'devtools.css', element: ['.devtools-search', '.devtools-search:focus-visible'], why: 'the DevTools drawer\'s search, focused' },
   { stylesheet: 'devtools.css', loadsBefore: ['styles.css'], element: ['.tool', ".tool.devtools-step[aria-disabled='true']", '.tool:focus-visible'], why: 'the Issues details\' Previous or Next at an end of the list, focused' },
   { stylesheet: 'seo-sheet.css', loadsBefore: ['styles.css'], element: ['.tool', '.sheet-audit.tool', ".tool.sheet-audit[aria-disabled='true']", '.tool:focus-visible'], why: 'the SEO Sheet\'s Audit button while an audit runs, focused' },

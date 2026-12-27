@@ -48,6 +48,30 @@ const sent = (contentsId: number, url: string, resourceType = 'script') =>
   ({ id: nextId++, url, method: 'GET', webContentsId: contentsId, resourceType, referrer: '', timestamp: 1, requestHeaders: {} }) as unknown as OnSendHeadersListenerDetails;
 
 describe('devtools service', () => {
+  // specs/devtools.feature.md — Network recording between views
+  test('devtools-version-without-listeners', async () => {
+    let lookups = 0;
+    const { service } = setup({
+      tabIdOf: (id) => {
+        lookups++;
+        return id === 21 ? 1 : 2;
+      },
+    });
+    const signal = new AbortController().signal;
+    for (let id = 0; id < 100; id++) service.observer.sent!(sent(21, `https://example.com/${id}.js`));
+    const seen = service.version(1);
+    expect(seen).toBe(100);
+    expect(await service.watch(1, 0, signal)).toBe(seen);
+    expect(lookups).toBe(0);
+    const pending = service.watch(1, seen, signal);
+    service.observer.sent!(sent(22, 'https://example.com/background'));
+    service.observer.sent!(sent(21, 'https://example.com/next'));
+    expect(await pending).toBe(seen + 2);
+    service.observer.sent!(sent(21, 'https://example.com/last'));
+    expect(lookups).toBe(2);
+    expect(service.version(1)).toBe(seen + 3);
+  });
+
   test('devtools-watch-wakes-on-change', async () => {
     const { service, tabs } = setup();
     expect(service.version(1)).toBe(0);

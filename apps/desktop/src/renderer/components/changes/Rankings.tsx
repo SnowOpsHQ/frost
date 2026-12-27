@@ -18,9 +18,8 @@ import {
 import { useEscLayer } from '../../hooks/useEscLayer';
 import { useTableFit } from '../../hooks/useTableFit';
 import { CloseIcon } from '../../icons';
-import { createSerpProviderCache, dataSourcesPaletteSources, onApiCheckRequest, requestApiCheck, takeApiCheckRequest } from '../../data-sources-palette';
+import { onApiCheckRequest, takeApiCheckRequest } from '../../data-sources-palette';
 import { rankingsActions } from '../../ipc';
-import { registerPaletteActions } from '../../palette/registry';
 import { dataSourcesActions } from '../../settings-data-sources-actions';
 import {
   CHART_GEOMETRY,
@@ -48,7 +47,7 @@ import { isolatedTooltip } from '../../seo-view';
 import { WaitButton } from '../WaitButton';
 import '../../rankings.css';
 import { useWriting } from './project-writes';
-import { lastOpenedProject, openProjects } from './projects-sheet';
+import { serpProviderCache } from './project-checks';
 
 // A project's Rankings view (Phase 10 Task 6; acceptance `rankings.feature.md`, The views): the rank
 // table of its tracked searches over a range and a tag, the history note, the empty states, Export… (main
@@ -62,23 +61,6 @@ import { lastOpenedProject, openProjects } from './projects-sheet';
 // sends N requests to <provider>." and `DATA_SPEND_NOTE`); each point says where it came from ("Tab
 // capture" or "<Vendor> API"). The palette's "Check searches via <provider>" (`data-sources-palette.ts`)
 // opens this view on the same confirm.
-
-// The palette's "Check searches via <provider>", once per module instance: offered while main's view
-// names a vendor (read in the background, throttled) and a project was opened.
-const serpProviderCache = createSerpProviderCache(() => dataSourcesActions.serpProvider());
-serpProviderCache.refresh();
-const unregisterPaletteActions = registerPaletteActions(
-  ...dataSourcesPaletteSources({
-    provider: () => serpProviderCache.current(),
-    refresh: () => serpProviderCache.refresh(),
-    lastProject: lastOpenedProject,
-    openCheck: (projectId) => {
-      openProjects({ projectId, view: 'rankings' });
-      requestApiCheck(projectId);
-    },
-  }),
-);
-import.meta.hot?.dispose(unregisterPaletteActions);
 
 /** What a check did, in words (`null`: the call failed). */
 function checkedText(answer: DataCheckProjectAnswer | null): string {
@@ -288,10 +270,16 @@ function PositionChart({ points, competitors, siteHost }: { readonly points: rea
   );
 }
 
+/** Main's last answer, and the range and tag it is for. */
+interface TableRead {
+  readonly filter: RankFilter;
+  readonly answer: RankTableAnswer | null;
+}
+
 /** The rank table's card: a table wider than it scrolls sideways inside it, and it says so. */
-function TableScroller({ children }: { readonly children: ReactNode }) {
+function TableScroller({ reading, children }: { readonly reading: TableRead; readonly children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
-  const { wide, more, onScroll } = useTableFit(box);
+  const { wide, more, onScroll } = useTableFit(box, reading);
   const id = useId();
   return (
     <>
@@ -512,8 +500,7 @@ export function Rankings({
   const id = useId();
   const apiCheck = useApiCheck({ projectId, refreshKey, busy, say, onChecked });
   const [filter, setFilter] = useState<RankFilter>({ range: DEFAULT_RANK_RANGE, tag: null });
-  /** Main's last answer, and the range and tag it is for. */
-  const [read, setRead] = useState<{ readonly filter: RankFilter; readonly answer: RankTableAnswer | null } | undefined>(undefined);
+  const [read, setRead] = useState<TableRead>();
   const [selected, setSelected] = useState<string | null>(null);
   const [kind, setKind] = useState<RankCsvKind>('table');
   const [exportOpen, setExportOpen] = useState(false);
@@ -643,7 +630,7 @@ export function Rankings({
             <>
               {' '}
               <button type="button" className="projects-link-button" data-testid="rankings-open-settings" onClick={onOpenSettings}>
-                Open Settings
+                Open Project Settings
               </button>
             </>
           ) : null}
@@ -659,8 +646,8 @@ export function Rankings({
         </p>
       ) : null}
 
-      {rows.length > 0 ? (
-        <TableScroller>
+      {read && rows.length > 0 ? (
+        <TableScroller reading={read}>
           <table className="rankings-table" data-testid="rankings-table">
             <thead>
               <tr>

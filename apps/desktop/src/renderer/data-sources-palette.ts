@@ -7,10 +7,9 @@ import type { PaletteSource } from './palette/registry';
 // `data-sources.feature.md`, Check via API: api-check-palette-command; `projects.feature.md`, Checking
 // searches via a data API). Offered only while main's view names a vendor (`dataSources.serpProvider`:
 // a legal gate open and a key set) and a project was opened this session; it never sends by itself: it
-// opens that project's Rankings view on the same confirm the "Check via API" button shows. Registered
-// from `components/changes/Rankings.tsx`; pure (main's view and the sheet are injected) so availability
-// is unit tested. Also here: the cache of main's view the palette reads (the registry asks synchronously),
-// and the request the palette leaves for the Rankings view.
+// opens that project's Rankings view on the same confirm the "Check via API" button shows.
+// `components/changes/Projects.tsx` registers the command from `project-checks.ts` before Rankings
+// loads. The palette reads main's cached choice synchronously and leaves a request for Rankings.
 
 export interface DataSourcesPaletteApi {
   /** The vendor main's view named when last read (`null`: none, or not read yet). */

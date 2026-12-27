@@ -2,6 +2,7 @@
 // EXPORT_URLS_REDACTED_NOTE, EXPORT_REDACTION_HINT, HAR_NO_BODY_COMMENT, REDACTED_VALUE), specs/devtools.schema.ts (HarLogSchema),
 // specs/browser.spec.ts (BrowserState.devtoolsToggleSeq)
 // Acceptance: specs/devtools.feature.md (End to end)
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -9,13 +10,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { CLEAR_SITE_DATA, DEVTOOLS_HEIGHT, DEVTOOLS_MENU_ID, DEVTOOLS_STORAGE_KEYS, EXPORT_REDACTION_HINT, EXPORT_URLS_REDACTED_NOTE, HAR_NO_BODY_COMMENT, MASKED_VALUE, NETWORK_TYPE_FILTERS, REDACTED_VALUE } from '@app/specs/devtools.spec';
-import { PAGE_SHEET_INSET, WORKSPACE_GAP } from '@app/specs/workspace-layout.spec';
+import { PAGE_SHEET_INSET, WORKSPACE_GAP, workspaceGap } from '@app/specs/workspace-layout.spec';
 import { HarLogSchema } from '@app/specs/devtools.schema';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS } from '@app/specs/seo-limits.spec';
 import { E2E_PUBLIC_HOSTS_SWITCH } from '@app/specs/fetcher.spec';
 import { CHROME_MIN_CONTENT_WIDTH_PX } from '@app/specs/tabs.spec';
+import { HISTORY_MENU_ID } from '@app/specs/browser-polish.spec';
 import { closeApp, launchApp } from './harness';
-import { chromeHelpers } from './helpers';
+import { accessibleTree } from './accessible-tree';
+import { checkScrollBackground, checkTableMarkSpacing, chromeHelpers } from './helpers';
 
 /** The site's public-looking name and a third party's (`--host-resolver-rules`), both served by the loopback server. */
 const SITE_HOST = 'devtools.frost-e2e.net';
@@ -49,6 +52,24 @@ async function startSiteServer() {
     if (path === '/r301') return response.writeHead(301, { Location: '/r302', 'Cache-Control': 'max-age=60' }).end();
     if (path === '/r302') return response.writeHead(302, { Location: '/final', 'X-Robots-Tag': 'noarchive' }).end();
     if (path === '/no-content') return response.writeHead(204).end();
+    // Electron logs warnings for missing CSP and HTTP subresources. Authorize only the fixture's own script.
+    const consolePage = (title: string, script: string) => {
+      const hash = createHash('sha256').update(script).digest('base64');
+      return html(`<title>${title}</title><script>${script}</script>`, { 'Content-Security-Policy': `default-src 'self'; script-src 'sha256-${hash}'` });
+    };
+    if (path === '/one-message') return consolePage('One message', 'console.log("Just one")');
+    if (path === '/long-log') return consolePage('Long log', 'for(let i=0;i<401;i++)console.info("Entry "+i);console.warn("Warning")');
+    if (path === '/many-requests') return html(`<title>Requests</title><script>
+      async function load() {
+        for (let i = 0; i < 512; i += 16) {
+          await Promise.all(Array.from({ length: 16 }, (_, j) => {
+            const n = i + j;
+            return fetch('/api?batch=' + n + (n === 511 ? '&path=' + 'a'.repeat(250) : '')).then(r => r.json());
+          }));
+        }
+      }
+      load();
+    </script>`);
     if (path === '/final') return html('<html lang="en"><title>Final</title><h1>Final</h1></html>');
     // Phase 11 Task 4: a page whose URLs, Referer, Location and Link carry secrets, and one with web storage.
     if (path === '/r-token') return response.writeHead(302, { Location: '/final?code=codesecret-e2e&lang=en' }).end();
@@ -284,6 +305,121 @@ test('network-lists-requests-and-filters', async () => {
   await expect(rows()).toHaveCount(all);
 });
 
+// specs/desktop-performance.feature.md — network-filter-restores-rows, network-excluded-groups
+test('network-filter-restores-rows', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/many-requests`);
+  await contentsIdAt(`${site.origin}/many-requests`);
+  await expect(rows().and(page.locator('[data-type="fetch"][data-status="200"]'))).toHaveCount(512, { timeout: 30_000 });
+  const search = page.getByTestId('devtools-network-search');
+  const table = page.locator('.devtools-network-table');
+  const names = rows().getByTestId('devtools-network-name');
+  const initial = await table.evaluateHandle((el) => [...el.querySelectorAll('tbody button, tbody td')]);
+  const bars = () => rows().locator('rect').evaluateAll((rects) => rects.map((rect) => [rect.getAttribute('x'), rect.getAttribute('width')]));
+  const original = await bars();
+  const all = await accessibleTree(page, '.devtools-network-table');
+  try {
+    // A single row, then eleven in nonadjacent groups.
+    await search.fill('batch=101');
+    await expect(rows()).toHaveCount(1);
+    const one = await accessibleTree(page, '.devtools-network-table');
+    expect(one('button')).toEqual(all('button').filter((name) => name.includes('batch=101')));
+    expect(one('cell')).toHaveLength(7);
+    expect(await table.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(100);
+    const groups = await table.locator('tbody').evaluateAll((bodies) => bodies.map((body) => {
+      const css = getComputedStyle(body);
+      return body.querySelector('tr:not([hidden])') ? css.tableLayout : css.contentVisibility;
+    }));
+    expect(groups.filter((value) => value === 'fixed')).toHaveLength(1);
+    expect(groups.filter((value) => value === 'hidden')).toHaveLength(groups.length - 1);
+    expect((await bars())[0]![0]).toBe('0');
+    await search.press('ArrowDown');
+    await expect(names.first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('devtools-network-details')).toContainText('batch=101');
+    await search.fill('batch=10');
+    await expect(rows()).toHaveCount(11);
+    const few = await accessibleTree(page, '.devtools-network-table');
+    expect(few('button')).toEqual(all('button').filter((name) => name.includes('batch=10')));
+    expect(few('cell')).toHaveLength(77);
+    await search.press('ArrowDown');
+    await expect(names.first()).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(names.nth(1)).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(names.first()).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(names.nth(1)).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(names.last()).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(names.first()).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(search).toBeFocused();
+    await search.fill('not a request');
+    await expect(rows()).toHaveCount(0);
+    await expect(page.getByTestId('devtools-network-details')).toHaveCount(0);
+    expect((await accessibleTree(page, '.devtools-network'))('cell')).toHaveLength(0);
+    await search.press('ArrowDown');
+    await expect(search).toBeFocused();
+    await page.locator('.devtools-empty').getByRole('button', { name: 'Clear filters' }).click();
+    await expect(search).toBeFocused();
+    await expect(rows()).toHaveCount(original.length);
+    expect(await bars()).toEqual(original);
+    const restored = await accessibleTree(page, '.devtools-network-table');
+    expect(restored('button')).toEqual(all('button'));
+    expect(restored('cell')).toEqual(all('cell'));
+    await expect(page.getByTestId('devtools-network-details')).toContainText('batch=101');
+    await page.getByRole('button', { name: 'Close request details' }).click();
+    await expect(rowFor('batch=101').getByTestId('devtools-network-name')).toBeFocused();
+    expect(await table.evaluate((el, previous) => {
+      const now = el.querySelectorAll('tbody button, tbody td');
+      return previous.length === now.length && previous.every((item, i) => item === now[i]);
+    }, initial)).toBe(true);
+  } finally {
+    await initial.dispose();
+  }
+});
+
+// specs/devtools.feature.md — Following a Network request
+// specs/desktop-performance.feature.md (shared-table-check, single-box-table-check, table-status-text)
+test('shared-table-check in Network uses a single-box-table-check and table-status-text', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/page`);
+  await contentsIdAt(`${site.origin}/page`);
+  const status = rowFor('/app.js').getByTestId('devtools-network-status');
+  await expect(status).toHaveAccessibleName('200');
+  await checkTableMarkSpacing(status, false);
+  expect(await status.evaluate((el) => {
+    const style = getComputedStyle(el, '::before');
+    const space = parseFloat(style.width) + parseFloat(style.marginLeft) + parseFloat(style.marginRight) - parseFloat(style.getPropertyValue('--space-2'));
+    return [style.width, style.height, space, style.content, style.maskImage];
+  })).toEqual(['10px', '10px', 8, '"" / ""', expect.stringMatching(/app:\/\//)]);
+});
+
+test('network-request-targets', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/page`);
+  await contentsIdAt(`${site.origin}/page`);
+  await rowFor('/api').getByTestId('devtools-network-name').click();
+  await expect(page.getByTestId('devtools-network-details')).toBeVisible();
+  for (const path of ['/site.css', '/app.js', '/lib.js']) {
+    const row = rowFor(path);
+    const button = row.getByTestId('devtools-network-name');
+    const frame = (await row.boundingBox())!;
+    const hit = (await button.boundingBox())!;
+    expect(Math.min(hit.width, hit.height), path).toBeGreaterThanOrEqual(24);
+    expect(hit.y).toBeGreaterThanOrEqual(frame.y);
+    expect(hit.y + hit.height).toBeLessThanOrEqual(frame.y + frame.height);
+    expect(frame.height).toBeLessThanOrEqual(30);
+    const type = (await row.getByTestId('devtools-network-type-cell').boundingBox())!;
+    expect(hit.x + hit.width).toBeLessThanOrEqual(type.x);
+  }
+});
+
 test('network-masks-authorization', async () => {
   await setDrawer(true);
   await showTab('network');
@@ -428,6 +564,36 @@ test('issues-jump-to-panel', async () => {
   await page.getByTestId('devtools-issue-open').click();
   await expect(page.getByTestId('seo-sidebar')).toHaveAttribute('data-open', 'true');
   await expect(page.getByTestId('seo-panel')).toHaveAttribute('data-panel', panel);
+});
+
+// specs/devtools.feature.md (issue-sort-stays-visible)
+test('issue-sort-stays-visible', async () => {
+  await setDrawer(true);
+  await showTab('issues');
+  await go(`${site.origin}/page`);
+  await contentsIdAt(`${site.origin}/page`);
+  const selected = page.getByTestId('devtools-issue-details');
+  await expect(selected).toBeVisible({ timeout: AUDIT_WAIT });
+  const title = await selected.getByRole('heading').innerText();
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  try {
+    await page.setViewportSize({ width: CHROME_MIN_CONTENT_WIDTH_PX, height: 540 });
+    const sort = page.getByTestId('devtools-issue-sort');
+    const row = page.getByTestId('devtools-issue-select').first();
+    const category = sort.nth(1);
+    const rule = sort.nth(2);
+    await sort.first().focus();
+    for (const key of ['Tab', 'Shift+Tab']) {
+      for (const button of key === 'Tab' ? [category, rule, row] : [rule, category, sort.first()]) {
+        await page.keyboard.press(key);
+        await expect(button).toBeFocused();
+        await expect(button).toBeInViewport({ ratio: 1, timeout: 2_000 });
+      }
+    }
+    await expect(selected.getByRole('heading')).toHaveText(title);
+  } finally {
+    await page.setViewportSize(before);
+  }
 });
 
 test('devtools-fits-narrow-and-default', async () => {
@@ -661,4 +827,444 @@ test('storage-shows-local-and-session-keys-masked', async () => {
   // Same origin: the keys are still there, masked.
   await expect(page.locator('[data-testid="devtools-web-storage"][data-area="local"] [data-key="auth_token"]')).toHaveAttribute('data-masked', 'true');
   expect(await page.content()).not.toContain(LOCAL_SECRET);
+});
+
+// specs/devtools.feature.md (Resizing and returning to the page)
+test('drawer-resize-keeps-up', async () => {
+  await setDrawer(true);
+  const edge = page.getByTestId('devtools-resize');
+  const saved = () => page.evaluate((key) => localStorage.getItem(key), DEVTOOLS_STORAGE_KEYS.height);
+  const height = Number(await edge.getAttribute('aria-valuenow'));
+  const previous = await saved();
+  const box = (await edge.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  try {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 36, { steps: 6 });
+    await expect(edge).toHaveAttribute('aria-valuenow', String(height + 36));
+    expect(await saved()).toBe(previous);
+  } finally {
+    await page.mouse.up();
+  }
+  await expect.poll(saved).toBe(String(height + 36));
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  try {
+    await edge.press('End');
+    const preferred = await edge.getAttribute('aria-valuenow');
+    await page.setViewportSize({ width: before.width, height: before.height - 140 });
+    await expect.poll(async () => Number(await edge.getAttribute('aria-valuenow'))).toBeLessThan(Number(preferred));
+    expect(await saved()).toBe(preferred);
+    const shown = Number(await edge.getAttribute('aria-valuemax'));
+    await edge.press('ArrowDown');
+    await expect(edge).toHaveAttribute('aria-valuenow', String(shown - DEVTOOLS_HEIGHT.keyboardStep));
+  } finally {
+    await page.setViewportSize(before);
+    await setDrawer(false);
+  }
+});
+
+// specs/desktop-performance.feature.md (drawer-live-height, drawer-resize-takeover)
+test('drawer-resize-takeover keeps screen and accessibility values together', async () => {
+  await setDrawer(true);
+  const edge = page.getByTestId('devtools-resize');
+  const strut = page.locator('.devtools-strut');
+  const saved = () => page.evaluate((key) => localStorage.getItem(key), DEVTOOLS_STORAGE_KEYS.height);
+  await edge.press('Home');
+  await expect.poll(saved).toBe(String(DEVTOOLS_HEIGHT.min));
+  const box = (await edge.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const next = DEVTOOLS_HEIGHT.min + 60 - DEVTOOLS_HEIGHT.keyboardStep;
+  const check = async (height: number) => {
+    await expect(edge).toBeFocused();
+    await expect(edge).toHaveAttribute('aria-valuenow', String(height));
+    await expect(strut).toHaveAttribute('height', String(height));
+    await expect.poll(async () => (await edge.boundingBox())!.y).toBeCloseTo(box.y + DEVTOOLS_HEIGHT.min - height, 0);
+  };
+  try {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 60, { steps: 4 });
+    await check(DEVTOOLS_HEIGHT.min + 60);
+    expect(await saved()).toBe(String(DEVTOOLS_HEIGHT.min));
+    await page.keyboard.press('ArrowDown');
+    await check(next);
+    await page.mouse.move(x, y - 90);
+  } finally {
+    await page.mouse.up();
+  }
+  await check(next);
+  await expect.poll(saved).toBe(String(next));
+  await edge.press('End');
+  await expect.poll(async () => edge.getAttribute('aria-valuenow')).toBe(await edge.getAttribute('aria-valuemax'));
+  await setDrawer(false);
+});
+
+// specs/devtools.feature.md (drawer-interrupted-drag)
+test('drawer-interrupted-drag', async () => {
+  await setDrawer(true);
+  const edge = page.getByTestId('devtools-resize');
+  const next = String(DEVTOOLS_HEIGHT.min + 42);
+  await edge.press('Home');
+  await edge.hover();
+  const box = (await edge.boundingBox())!;
+  try {
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 42, { steps: 4 });
+    await expect(edge).toHaveAttribute('aria-valuenow', next);
+    await setDrawer(false);
+    await expect.soft(page.getByTestId('status-devtools')).toBeFocused({ timeout: 1000 });
+    expect.soft(await page.evaluate((key) => localStorage.getItem(key), DEVTOOLS_STORAGE_KEYS.height)).toBe(next);
+    await setDrawer(true);
+    await edge.hover();
+    await page.mouse.move(box.x + box.width / 2, box.y);
+    await expect(edge).toHaveAttribute('aria-valuenow', next, { timeout: 1000 });
+  } finally {
+    await page.mouse.up();
+  }
+  const address = page.getByTestId('address');
+  await address.focus();
+  await setDrawer(false);
+  await expect(address).toBeFocused();
+});
+
+// specs/devtools.feature.md (drawer-release-without-capture)
+test('drawer-release-without-capture', async () => {
+  await setDrawer(true);
+  const edge = page.getByTestId('devtools-resize');
+  const errors: string[] = [];
+  const record = (error: Error) => errors.push(error.message);
+  page.on('pageerror', record);
+  try {
+    await edge.press('Home');
+    // The pointer has already gone. Chromium rejects capture of that id.
+    await edge.evaluate((el) => {
+      const pointer = (type: string, buttons: number, clientY: number) =>
+        el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 380, button: 0, buttons, clientY }));
+      pointer('pointerdown', 1, 200);
+      pointer('pointermove', 1, 182);
+      pointer('pointermove', 0, 150);
+      pointer('pointermove', 1, 100);
+      pointer('lostpointercapture', 0, 100);
+    });
+    expect.soft(errors).toEqual([]);
+    await expect.soft(edge).toHaveAttribute('aria-valuenow', String(DEVTOOLS_HEIGHT.min + 18), { timeout: 1000 });
+    // No capture: the release can go to another target. An unrelated
+    // pointer must leave this drag alone.
+    await edge.evaluate((el) => {
+      const event = (type: string, pointerId: number, clientY = 200) =>
+        new PointerEvent(type, { bubbles: true, pointerId, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientY });
+      el.dispatchEvent(event('pointerdown', 381));
+      document.body.dispatchEvent(event('pointerup', 280));
+      el.dispatchEvent(event('pointermove', 381, 180));
+      document.body.dispatchEvent(event('pointerup', 381));
+    });
+    const saved = () => page.evaluate((key) => localStorage.getItem(key), DEVTOOLS_STORAGE_KEYS.height);
+    await expect.poll(saved, { timeout: 1500 }).toBe(String(DEVTOOLS_HEIGHT.min + 38));
+    // A pointer already gone may send nothing else. The next press (a new
+    // touch id) must still work, and cancellation elsewhere ends it.
+    await edge.evaluate((el) => {
+      const point = (pointerId: number, clientY: number) => ({ bubbles: true, button: 0, buttons: 1, pointerId, clientY });
+      el.dispatchEvent(new PointerEvent('pointerdown', point(382, 170)));
+      el.dispatchEvent(new PointerEvent('pointerdown', point(383, 160)));
+      el.dispatchEvent(new PointerEvent('pointermove', point(383, 150)));
+      document.body.dispatchEvent(new PointerEvent('pointercancel', point(383, 150)));
+    });
+    await expect.poll(saved).toBe(String(DEVTOOLS_HEIGHT.min + 48));
+    // A captured pointer can also report the button up before pointerup.
+    await edge.evaluate((el) => el.addEventListener('pointerdown', (event) => {
+      el.setAttribute('data-drag-id', String((event as PointerEvent).pointerId));
+    }, { once: true }));
+    await edge.hover();
+    await page.mouse.down();
+    expect(await edge.evaluate((el) => {
+      const pointerId = Number(el.getAttribute('data-drag-id'));
+      el.removeAttribute('data-drag-id');
+      const captured = el.hasPointerCapture(pointerId);
+      el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerId, buttons: 0 }));
+      return [captured, el.hasPointerCapture(pointerId)];
+    })).toEqual([true, false]);
+  } finally {
+    await page.mouse.up();
+    page.off('pageerror', record);
+    await setDrawer(false);
+  }
+});
+
+test('drawer-navigation-and-return', async () => {
+  await setDrawer(true);
+  await showTab('console');
+  await page.keyboard.press('End');
+  await expect(tabButton('issues')).toBeFocused();
+  await expect(tabButton('issues')).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Home');
+  await expect(tabButton('network')).toBeFocused();
+  await page.getByTestId('devtools-close').press('Enter');
+  await expect(page.getByTestId('status-devtools')).toBeFocused();
+  await expect(drawer()).toHaveCount(0);
+});
+
+test('console-message-count', async () => {
+  await setDrawer(true);
+  await go(`${site.origin}/one-message`);
+  await showTab('console');
+  await expect(page.getByTestId('devtools-console-row')).toHaveCount(1);
+  await expect(page.getByTestId('devtools-console').locator('.devtools-count')).toHaveText('1 message, 1 distinct');
+});
+
+// specs/desktop-performance.feature.md (long-console-scrolls-in-groups, clipped-log-cells)
+test('long-console-scrolls-in-groups', async () => {
+  await setDrawer(true);
+  await go(`${site.origin}/long-log`);
+  await showTab('console');
+  const log = page.getByTestId('devtools-console');
+  const entries = log.getByTestId('devtools-console-row');
+  await expect(entries).toHaveCount(402);
+  await expect(entries.first()).toContainText('Warning');
+  await expect(entries.last()).toContainText('Entry 400');
+  expect(await log.locator('tbody').count()).toBeGreaterThan(1);
+  await checkScrollBackground(log.locator('.devtools-table-wrap'), page.getByTestId('devtools'));
+  await entries.last().scrollIntoViewIfNeeded();
+  await expect(entries.last()).toBeInViewport();
+  expect(await entries.last().locator('td').evaluateAll((cells) => cells.map((cell) => getComputedStyle(cell).overflow))).toEqual(Array(4).fill('clip'));
+  const header = log.getByRole('columnheader', { name: 'Message' });
+  await expect(header).toBeInViewport();
+  const title = (await header.boundingBox())!;
+  const last = (await entries.last().getByTestId('devtools-console-message').boundingBox())!;
+  expect(Math.abs(title.x - last.x)).toBeLessThanOrEqual(1);
+  expect(title.y + title.height).toBeLessThanOrEqual(last.y);
+  const names = await accessibleTree(page, '.devtools-console-table');
+  expect(names('table')).toHaveLength(1);
+  expect(names('columnheader')).toEqual(['Level', 'Times', 'Message', 'Source']);
+  expect(names('row').length).toBe(403);
+  expect(names('cell').length).toBe(402 * 4);
+  expect(names('cell').at(-2)).toContain('Entry 400');
+  await log.locator('[data-level="warning"][data-testid="devtools-console-level"]').click();
+  await expect(entries).toHaveCount(1);
+  await expect(entries.first()).toContainText('Warning');
+  await expect(log.locator('tbody')).toHaveCount(1);
+  await log.locator('[data-level="all"][data-testid="devtools-console-level"]').click();
+  await expect(entries).toHaveCount(402);
+});
+
+// specs/devtools.feature.md — Following a Network request
+test('network-details-and-filter-recovery', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/page`);
+  await contentsIdAt(`${site.origin}/page`);
+  const input = page.getByTestId('devtools-network-search');
+  const details = page.getByTestId('devtools-network-details');
+  const failed = page.getByTestId('devtools-network-failed');
+  const other = page.getByTestId('devtools-network-third-party');
+  const preserve = page.getByTestId('devtools-network-preserve');
+  await rowFor('/api').getByTestId('devtools-network-name').click();
+  await expect(details).toBeVisible();
+  const was = await preserve.getAttribute('aria-pressed');
+  await input.fill('LOGO');
+  await expect(rows()).toHaveCount(1);
+  await expect.soft(details).toHaveCount(0, { timeout: 1_000 });
+  await other.click();
+  await failed.click();
+  await expect(rows()).toHaveCount(0);
+  if (await typeChip('image').isVisible()) await typeChip('image').click();
+  else await page.getByTestId('devtools-network-type-select').selectOption('image');
+  await expect(drawer().getByText('No requests match these filters.')).toBeVisible();
+  await drawer().getByRole('button', { name: 'Clear filters' }).press('Enter');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+  await expect(page.getByTestId('devtools-network-type-select')).toHaveValue('all');
+  for (const chip of [failed, other]) await expect(chip).toHaveAttribute('aria-pressed', 'false');
+  await expect(preserve).toHaveAttribute('aria-pressed', was!);
+  await expect(details).toContainText('/api');
+});
+
+test('network-keyboard-details', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/page`);
+  await contentsIdAt(`${site.origin}/page`);
+  const request = rowFor('/app.js').getByTestId('devtools-network-name');
+  const region = drawer().getByRole('region', { name: 'Request details' });
+  await request.press('Enter');
+  await expect(request).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('Tab');
+  await expect(region).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(request).toBeFocused();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Escape');
+  await expect(request).toBeFocused();
+  await expect(request).toHaveAttribute('aria-expanded', 'false');
+  await request.press('Enter');
+  await region.getByRole('button', { name: 'Close request details' }).click();
+  await expect(request).toBeFocused();
+  await expect(region).toHaveCount(0);
+});
+
+// specs/devtools.feature.md (network-long-log)
+// specs/desktop-performance.feature.md (clipped-table-names, clipped-log-cells)
+test('network-long-log', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/many-requests`);
+  await contentsIdAt(`${site.origin}/many-requests`);
+  const fetches = rows().and(page.locator('[data-type="fetch"]'));
+  await expect(fetches).toHaveCount(512, { timeout: 30_000 });
+  const table = page.locator('.devtools-network-table');
+  const search = page.getByTestId('devtools-network-search');
+  await checkScrollBackground(page.locator('.devtools-network .devtools-table-wrap'), page.getByTestId('devtools'));
+  const initial = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  try {
+    await page.setViewportSize({ ...initial, width: CHROME_MIN_CONTENT_WIDTH_PX });
+    await search.fill('batch=511');
+    await expect(rows()).toHaveCount(1);
+    const request = rows().getByTestId('devtools-network-name');
+    await expect(request).toHaveAccessibleName(/batch=511&path=a{250}/);
+    expect(await request.locator('.devtools-path-name').evaluate((el) => {
+      el.scrollLeft = 50;
+      return [el.scrollWidth > el.clientWidth, getComputedStyle(el).textOverflow, el.scrollLeft];
+    })).toEqual([true, 'ellipsis', 0]);
+    const widths = () => table.locator('th').evaluateAll((headers) => headers.map((cell) => cell.getBoundingClientRect().width));
+    const single = await widths();
+    await search.fill('');
+    await expect(fetches).toHaveCount(512);
+    expect(await widths()).toEqual(single);
+    const groups = await table.locator('tbody').evaluateAll((bodies) =>
+      bodies.map((body) => ({
+        layout: getComputedStyle(body).tableLayout,
+        row: getComputedStyle(body.firstElementChild!).display,
+        widths: [...body.firstElementChild!.children].map((cell) => cell.getBoundingClientRect().width),
+      })),
+    );
+    expect(groups.length).toBeGreaterThan(1);
+    for (const group of groups) expect(group).toEqual({ layout: 'fixed', row: 'table-row', widths: single });
+  } finally {
+    await page.setViewportSize(initial);
+  }
+  const last = fetches.last();
+  const name = last.getByTestId('devtools-network-name');
+  await name.focus();
+  await expect(name).toBeInViewport({ ratio: 1 });
+  await expect(table.getByRole('columnheader')).toHaveCount(7);
+  await expect(last.getByRole('cell')).toHaveCount(7);
+  expect(await last.locator('td').evaluateAll((cells) => cells.map((cell) => getComputedStyle(cell).overflow))).toEqual(Array(7).fill('clip'));
+  await expect(table.locator('th').first()).toBeInViewport({ ratio: 1 });
+  const metrics = await last.evaluate((row) => {
+    const heads = row.closest('table')!.querySelectorAll('th');
+    const deltas = [...row.children].map((cell, i) => Math.abs(cell.getBoundingClientRect().left - heads[i]!.getBoundingClientRect().left));
+    return Math.max(...deltas);
+  });
+  expect(metrics).toBeLessThan(1);
+  const names = await accessibleTree(page, '.devtools-network-table');
+  const total = await rows().count();
+  expect(names('columnheader')).toHaveLength(7);
+  expect(names('cell').length).toBe(7 * total);
+  expect(names('button').filter(Boolean).length).toBe(total);
+  await name.press('Enter');
+  await expect(name).toBeFocused();
+  await expect(page.getByTestId('devtools-network-details')).toContainText('/api?batch=');
+  await search.fill('no match');
+  await expect(rows()).toHaveCount(0);
+});
+
+// specs/devtools.feature.md — Following a Network request
+test('network-move-through-requests', async () => {
+  await setDrawer(true);
+  await showTab('network');
+  await go(`${site.origin}/many-requests`);
+  await contentsIdAt(`${site.origin}/many-requests`);
+  const input = page.getByTestId('devtools-network-search');
+  await input.fill('batch=');
+  const names = rows().getByTestId('devtools-network-name');
+  await expect(names).toHaveCount(512, { timeout: 30_000 });
+  await input.press('Shift+ArrowDown');
+  await expect(input).toBeFocused();
+  await input.press('ArrowDown');
+  await expect(names.first()).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(input).toBeFocused();
+  await names.nth(31).press('Enter');
+  await page.keyboard.press('ArrowDown');
+  await expect(names.nth(32)).toBeFocused();
+  await expect(names.nth(31)).toHaveAttribute('aria-expanded', 'true');
+  await page.keyboard.press('End');
+  await expect(names.last()).toBeFocused();
+  await expect(names.last()).toBeInViewport({ ratio: 1 });
+  // network-request-targets — at the bottom there is no spare space for a clipped ring.
+  const clearance = await names.last().evaluate((button) => {
+    const ring = [button, ...button.querySelectorAll('*')].find((el) => getComputedStyle(el).boxShadow !== 'none')!;
+    return button.closest('.devtools-table-wrap')!.getBoundingClientRect().bottom - ring.getBoundingClientRect().bottom;
+  });
+  expect(clearance).toBeGreaterThanOrEqual(4);
+  await page.keyboard.press('Home');
+  await expect(names.first()).toBeFocused();
+  await expect(names.first()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Enter');
+  await expect(names.first()).toHaveAttribute('aria-expanded', 'true');
+});
+
+// specs/devtools.feature.md (drawer-and-sheet-restore-height)
+// specs/browser-polish.feature.md (history-with-little-height)
+test('drawer-and-sheet-restore-height', async () => {
+  const initial = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  for (const visit of ['other', 'compact-history-a', 'compact-history-b', 'compact-history-c']) {
+    const url = `${site.origin}/final?visit=${visit}`;
+    await go(url);
+    await contentsIdAt(url);
+  }
+  const grip = page.getByTestId('devtools-resize');
+  const saved = () => page.evaluate((key) => localStorage.getItem(key), DEVTOOLS_STORAGE_KEYS.height);
+  try {
+    await page.setViewportSize({ width: CHROME_MIN_CONTENT_WIDTH_PX, height: 540 });
+    if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
+    await setDrawer(true);
+    // If the drawer was already open its ResizeObserver must see the smaller window first.
+    const stack = await page.locator('.workspace-stack').evaluate((el) => el.clientHeight);
+    const preferred = String(stack - workspaceGap(CHROME_MIN_CONTENT_WIDTH_PX) - DEVTOOLS_HEIGHT.pageMinVisible);
+    await expect(grip).toHaveAttribute('aria-valuemax', preferred);
+    await grip.press('Home');
+    await grip.press('End');
+    await expect(grip).toHaveAttribute('aria-valuenow', preferred);
+    await expect.poll(saved).toBe(preferred);
+    await menu(HISTORY_MENU_ID);
+    const row = page.getByTestId('history-row').first();
+    await expect(row).toBeVisible();
+    const sheetHeight = () => page.locator('.page-sheet').evaluate((el) => el.getBoundingClientRect().height);
+    await expect.poll(sheetHeight).toBeGreaterThanOrEqual(DEVTOOLS_HEIGHT.sheetMinVisible - 1);
+    const bound = Number(await grip.getAttribute('aria-valuemax'));
+    expect(bound).toBeLessThan(Number(preferred));
+    await expect(grip).toHaveAttribute('aria-valuenow', String(bound));
+    await grip.press('End');
+    expect(await saved()).toBe(preferred);
+    await page.getByTestId('history-clear-open').click();
+    const search = page.getByTestId('history-search');
+    await search.fill('compact-history');
+    await expect(page.getByTestId('history-row')).toHaveCount(3);
+    const list = page.getByTestId('history-list');
+    await expect(list).toHaveAttribute('aria-busy', 'false');
+    expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    await search.press('ArrowDown');
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('ArrowUp');
+    await expect(search).toBeFocused();
+    await expect(search).toBeInViewport({ ratio: 1 });
+    await page.getByTestId('history-close').click();
+    await expect(grip).toHaveAttribute('aria-valuenow', preferred);
+    await setDrawer(false);
+    await menu('help-shortcuts');
+    await setDrawer(true);
+    await expect(grip).toHaveAttribute('aria-valuemax', String(bound));
+    await expect.poll(sheetHeight).toBeGreaterThanOrEqual(DEVTOOLS_HEIGHT.sheetMinVisible - 1);
+    await grip.press('Home');
+    await page.locator('.help-close').click();
+    await expect(grip).toHaveAttribute('aria-valuenow', String(DEVTOOLS_HEIGHT.min));
+    await expect.poll(saved).toBe(String(DEVTOOLS_HEIGHT.min));
+  } finally {
+    await page.setViewportSize(initial);
+    await setDrawer(false);
+  }
 });

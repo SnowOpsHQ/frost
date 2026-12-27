@@ -1,4 +1,4 @@
-import { Component, useLayoutEffect, useMemo, type MouseEvent, type ReactNode } from 'react';
+import { Component, memo, useLayoutEffect, useMemo, type MouseEvent, type ReactNode } from 'react';
 import type { Definition, Nodes, Parents, Root, RootContent, Table } from 'mdast';
 import { fromMarkdown } from 'mdast-util-from-markdown';
 import { gfmFromMarkdown } from 'mdast-util-gfm';
@@ -394,10 +394,10 @@ class MarkdownBoundary extends Component<{ readonly text: string; readonly trail
  * The reply's Markdown as React elements (parsed again only when the text changes). `trailer` (the streaming
  * caret) ends the reply's last paragraph or heading, or follows the reply when it ends otherwise.
  */
-export function Markdown({ text, trailer = null, onDrawn }: { readonly text: string; readonly trailer?: ReactNode; readonly onDrawn?: () => void }) {
+export const Markdown = memo(function Markdown({ text, trailer = null, onDrawn }: { readonly text: string; readonly trailer?: ReactNode; readonly onDrawn?: () => void }) {
   // Told after each commit of the reply (its first, when the chunk has just loaded, commits apart from the list).
   useLayoutEffect(() => onDrawn?.(), [text, onDrawn]);
   return <MarkdownBoundary text={text} trailer={trailer} />;
-}
+});
 
 export default Markdown;

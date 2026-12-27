@@ -109,7 +109,12 @@ async function openProject(view: 'overview' | 'rankings' | 'compare' | 'settings
     await page.getByTestId('changes-open-projects').click();
     await expect(sheet()).toBeVisible();
   }
-  await page.locator('[data-testid="projects-item"]').filter({ hasText: PROJECT }).getByTestId('projects-item-open').click();
+  const project = page.getByTestId('projects-item').filter({ hasText: PROJECT }).getByTestId('projects-item-open');
+  await expect(project).toBeAttached();
+  if ((await project.getAttribute('aria-current')) !== 'true') {
+    if (await project.isHidden()) await page.getByTestId('projects-list-toggle').click();
+    await project.click();
+  }
   await expect(page.getByTestId('projects-name')).toHaveText(PROJECT);
   await page.getByTestId(`projects-view-${view}`).click();
   await expect(page.getByTestId('projects-detail')).toHaveAttribute('data-view', view);

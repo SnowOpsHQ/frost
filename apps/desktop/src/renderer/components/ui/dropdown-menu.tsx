@@ -5,16 +5,15 @@
 // makes no Trusted Types policy; Task 0's probe ran it under the chrome's CSP: it opens, moves with the arrow keys
 // and closes with Escape); `"use client"` and the icon placeholder are gone; the theme's `cn-*` classes are spelled
 // out as `tw:` utilities on the Signal theme; only the parts the message box draws are kept (`DropdownMenu`, its
-// trigger, content, group, label, radio group and radio item); the trigger is the vendored `Button`
-// (`ghost`, `xs`); the content opens above its trigger by default, has a border and no shadow, and scrolls when
-// tall (no arbitrary `--available-height`); an item shows focus with the accent outline and its highlight with the
+// content, group, label, radio group and radio item). The caller owns the button and supplies its anchor.
+// The content opens above its anchor by default, has a border and no shadow, and scrolls when
+// tall (agent.css caps it to the available space); an item shows focus with the accent outline and its highlight with the
 // hover fill, a disabled one dims its text, and its text wraps; a radio item marks the chosen one with a check;
-// a plain item (a chat row's and the skill library's actions) takes a `destructive` ink; an icon trigger (`icon`)
-// draws no chevron; submenus, checkbox items and shortcuts are gone; no `style` prop.
-import type { ReactNode } from 'react';
+// a plain item (a chat row's and the skill library's actions) takes a `destructive` ink.
+// Submenus, checkbox items and shortcuts are gone; no `style` prop.
 import { Menu as MenuPrimitive } from '@base-ui/react/menu';
-import { cn } from '../../lib/cn';
-import { Button, type ButtonProps } from './button';
+import { clsx } from 'clsx';
+import { withOverrides } from '../../lib/cn';
 
 type NoStyle<P> = Omit<P, 'style' | 'className'> & { readonly className?: string };
 
@@ -22,37 +21,22 @@ function DropdownMenu(props: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
 }
 
-/** The menu's button: the vendored `Button` (ghost, extra small), its label and a chevron; with `icon`, the icon alone. */
-function DropdownMenuTrigger({ className, children, icon = false, variant = 'ghost', size = icon ? 'icon' : 'xs', ...props }: Omit<ButtonProps, 'children'> & { readonly children?: ReactNode; readonly icon?: boolean }) {
-  return (
-    <MenuPrimitive.Trigger
-      data-slot="dropdown-menu-trigger"
-      render={<Button variant={variant} size={size} className={cn('tw:max-w-full tw:gap-1 tw:wrap-anywhere', className)} />}
-      {...props}
-    >
-      {children}
-      {icon ? null : (
-        <svg className="tw:shrink-0" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true">
-          <path d="M6 9l6 6 6-6" />
-        </svg>
-      )}
-    </MenuPrimitive.Trigger>
-  );
-}
-
 function DropdownMenuContent({
   className,
+  compact = false,
+  anchor,
   side = 'top',
   align = 'start',
   sideOffset = 6,
   ...props
-}: NoStyle<MenuPrimitive.Popup.Props> & Pick<MenuPrimitive.Positioner.Props, 'side' | 'align' | 'sideOffset'>) {
+}: NoStyle<MenuPrimitive.Popup.Props> & Pick<MenuPrimitive.Positioner.Props, 'anchor' | 'side' | 'align' | 'sideOffset'> & { readonly compact?: boolean }) {
+  const classes = clsx('tw:flex tw:max-w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-1.5 tw:text-sm tw:text-foreground', compact ? 'tw:w-44' : 'tw:w-64');
   return (
     <MenuPrimitive.Portal>
-      <MenuPrimitive.Positioner className="tw:z-50" side={side} align={align} sideOffset={sideOffset}>
+      <MenuPrimitive.Positioner anchor={anchor} className="tw:z-50" side={side} align={align} sideOffset={sideOffset}>
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
-          className={cn('tw:flex tw:max-h-80 tw:w-64 tw:max-w-full tw:flex-col tw:gap-0.5 tw:overflow-y-auto tw:rounded-lg tw:border tw:border-border tw:bg-background tw:p-1.5 tw:text-sm tw:text-foreground', className)}
+          className={withOverrides(classes, className)}
           {...props}
         />
       </MenuPrimitive.Positioner>
@@ -65,7 +49,7 @@ function DropdownMenuGroup(props: NoStyle<MenuPrimitive.Group.Props>) {
 }
 
 function DropdownMenuLabel({ className, ...props }: NoStyle<MenuPrimitive.GroupLabel.Props>) {
-  return <MenuPrimitive.GroupLabel data-slot="dropdown-menu-label" className={cn('tw:px-2 tw:pt-1.5 tw:pb-0.5 tw:text-xs tw:font-semibold tw:text-faint', className)} {...props} />;
+  return <MenuPrimitive.GroupLabel data-slot="dropdown-menu-label" className={withOverrides('tw:px-2 tw:pt-1.5 tw:pb-0.5 tw:text-xs tw:font-semibold tw:text-faint', className)} {...props} />;
 }
 
 function DropdownMenuRadioGroup(props: NoStyle<MenuPrimitive.RadioGroup.Props>) {
@@ -77,13 +61,13 @@ const ITEM =
 
 /** An action: the menu closes and focus returns to its button, unless the press moves it. */
 function DropdownMenuItem({ className, destructive = false, ...props }: NoStyle<MenuPrimitive.Item.Props> & { readonly destructive?: boolean }) {
-  return <MenuPrimitive.Item data-slot="dropdown-menu-item" className={cn(ITEM, destructive && 'tw:text-danger-ink', className)} {...props} />;
+  return <MenuPrimitive.Item data-slot="dropdown-menu-item" className={withOverrides(clsx(ITEM, destructive && 'tw:text-danger-ink'), className)} {...props} />;
 }
 
 /** A choice: the check marks the chosen one; the item closes the menu when chosen. */
 function DropdownMenuRadioItem({ className, children, closeOnClick = true, ...props }: NoStyle<MenuPrimitive.RadioItem.Props>) {
   return (
-    <MenuPrimitive.RadioItem data-slot="dropdown-menu-radio-item" closeOnClick={closeOnClick} className={cn(ITEM, className)} {...props}>
+    <MenuPrimitive.RadioItem data-slot="dropdown-menu-radio-item" closeOnClick={closeOnClick} className={withOverrides(ITEM, className)} {...props}>
       <span className="tw:mt-0.5 tw:flex tw:size-3.5 tw:shrink-0 tw:items-center tw:justify-center tw:text-primary">
         <MenuPrimitive.RadioItemIndicator>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -96,4 +80,4 @@ function DropdownMenuRadioItem({ className, children, closeOnClick = true, ...pr
   );
 }
 
-export { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem };
+export { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem };

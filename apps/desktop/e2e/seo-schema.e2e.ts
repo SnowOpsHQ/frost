@@ -7,7 +7,8 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { SCHEMA_PANEL_LIMITS } from '@app/specs/schema-types.spec';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { closeApp, launchApp } from './harness';
-import { chromeHelpers } from './helpers';
+import { accessibleTree } from './accessible-tree';
+import { checkReadingKeys, chromeHelpers } from './helpers';
 
 const AUDIT_WAIT = AUDIT_DEBOUNCE_MS + EXTRACT_TIMEOUT_MS + 5_000;
 const ld = (value: unknown) => `<script type="application/ld+json">${JSON.stringify(value)}</script>`;
@@ -91,6 +92,10 @@ async function startSchemaServer() {
     const html = (body: string) => response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(body);
     if (pathname === '/valid') html(VALID_PAGE(origin));
     else if (pathname === '/optional') html(page_('Organization', ld({ ...ORGANIZATION(origin), sameAs: undefined })));
+    else if (pathname === '/long-outline') {
+      const graph = Array.from({ length: SCHEMA_PANEL_LIMITS.outlineShown + 2 }, (_, i) => ({ '@type': 'Thing', name: `Shoe ${i + 1}` }));
+      html(page_('Shoes', ld({ '@context': 'https://schema.org', '@graph': graph })));
+    }
     else if (pathname === '/many-items') html(page_('A long list', ld({ '@context': 'https://schema.org', '@type': 'ItemList', name: 'Shoes', itemListElement: Array.from({ length: SCHEMA_PANEL_LIMITS.valuesShown + 2 }, (_, i) => ({ '@type': 'ListItem', position: i + 1, name: `Shoe ${i + 1}`, url: `${origin}/shoes/${i + 1}` })) })));
     else if (pathname === '/malformed') html(MALFORMED_PAGE);
     else if (pathname === '/microdata') html(MICRODATA_PAGE);
@@ -212,6 +217,7 @@ test('schema-valid-page-shows-clean-tree', async () => {
   const pretty = JSON.stringify(PRODUCT(site.origin), null, 2);
   await view('raw').click();
   await expect(node().getByTestId('seo-schema-raw')).toBeVisible();
+  await checkReadingKeys(node().getByTestId('seo-schema-copy'), node().getByTestId('seo-schema-raw'), 'Raw JSON-LD');
   expect(await rawText()).toBe(pretty);
   await app.evaluate(({ clipboard }) => clipboard.writeText('before'));
   await node().getByTestId('seo-schema-copy').click();
@@ -227,6 +233,10 @@ test('schema-optional-property-is-a-field', async () => {
   await audit(`${site.origin}/optional`);
   const tag = entity('Organization').getByTestId('seo-entity-issue-count');
   await expect(tag).toHaveText('1 optional');
+  // specs/design-tokens.feature.md — the notice keeps its contrast on the active row.
+  const chosen = entity('Organization').getByTestId('seo-entity-choose');
+  await expect(chosen).toHaveAttribute('aria-current', 'true');
+  expect(await tag.evaluate((el) => getComputedStyle(el).color)).toBe(await chosen.evaluate((el) => getComputedStyle(el).color));
   const optional = node().getByTestId('seo-prop-optional');
   await expect(optional).toHaveCount(1);
   await expect(optional).toHaveAttribute('data-name', 'sameAs');
@@ -253,6 +263,28 @@ test('schema-show-more-keeps-the-focus', async () => {
   await expect(values).toHaveCount(SCHEMA_PANEL_LIMITS.valuesShown + 2);
   await expect(prop('itemListElement').getByTestId('seo-schema-show-more')).toHaveCount(0);
   await expect(values.nth(SCHEMA_PANEL_LIMITS.valuesShown)).toBeFocused();
+});
+
+// specs/seo-schema.feature.md (schema-outline-keyboard-after-expanding)
+test('schema-outline-keyboard-after-expanding', async () => {
+  await audit(`${site.origin}/long-outline`);
+  const outline = page.getByTestId('seo-schema-outline');
+  const lines = outline.getByTestId('seo-entity-choose');
+  await expect(lines).toHaveCount(SCHEMA_PANEL_LIMITS.outlineShown);
+  await page.getByTestId('seo-schema-summary').getByTestId('seo-schema-show-more').press('Enter');
+  const firstAdded = lines.nth(SCHEMA_PANEL_LIMITS.outlineShown);
+  await expect(firstAdded).toBeFocused();
+  await expect(firstAdded).toBeInViewport({ ratio: 1 });
+  const height = await outline.evaluate((el) => el.scrollHeight);
+  await page.keyboard.press('Tab');
+  await expect(lines.last()).toBeFocused();
+  await expect(lines.last()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Enter');
+  await expect(lines.last()).toHaveAttribute('aria-current', 'true');
+  await expect(node()).toContainText(`Shoe ${SCHEMA_PANEL_LIMITS.outlineShown + 2}`);
+  expect(await outline.evaluate((el) => el.scrollHeight)).toBe(height);
+  const names = await accessibleTree(page, '[data-testid="seo-schema-outline"]');
+  expect(names('button').filter((name) => name.includes('Shoe ')).length).toBe(await lines.count());
 });
 
 test('schema-syntax-error-shows-location', async () => {

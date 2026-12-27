@@ -255,8 +255,16 @@ test('content-panel-on-article', async () => {
   // n-grams: counts as information, with where each phrase appears.
   await showView('ngrams');
   await page.locator('[data-testid="seo-ngram-size"][data-size="2"]').click();
+  // specs/design-tokens.feature.md — selected counts keep the label's contrast.
+  const picked = page.locator('[data-testid="seo-ngram-size"][aria-pressed="true"]');
+  expect(await picked.locator('.seo-segment-count').evaluate((el) => getComputedStyle(el).color)).toBe(await picked.evaluate((el) => getComputedStyle(el).color));
   const greenTea = page.getByTestId('seo-ngram').filter({ has: page.getByTestId('seo-ngram-text').getByText('green tea', { exact: true }) });
   await expect(greenTea).toHaveCount(1);
+  // specs/seo-sheet-workflows.feature.md (Reading controls at compact widths)
+  await expect(greenTea.getByRole('img', { name: 'In: Title, H1, Meta description, URL' })).toHaveCount(1);
+  const absent = page.locator('.seo-ngram-place[data-present="false"]').first();
+  // The absent mark has an opaque, readable ink, independent of its neighbours.
+  expect(await absent.evaluate((el) => getComputedStyle(el).color)).toMatch(/^rgb\(/);
   await expect(greenTea.locator('[data-place="title"]')).toHaveAttribute('data-present', 'true');
   await expect(greenTea.locator('[data-place="h1"]')).toHaveAttribute('data-present', 'true');
   await expect(greenTea.locator('[data-place="description"]')).toHaveAttribute('data-present', 'true');

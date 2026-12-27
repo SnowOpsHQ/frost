@@ -100,12 +100,24 @@ function createAgentStore(watch: Watch): AgentStore {
 /** One store per `watch` (the app's is `agent.watch`; a test passes its own). */
 const stores = new WeakMap<Watch, AgentStore>();
 
-/** Main's `AgentState` (`null` until main answers), from the one poll every caller shares. */
-export function useAgentState(watch: Watch = defaultWatch): AgentState | null {
+function storeFor(watch: Watch): AgentStore {
   let store = stores.get(watch);
   if (store === undefined) {
     store = createAgentStore(watch);
     stores.set(watch, store);
   }
+  return store;
+}
+
+/** Main's `AgentState` (`null` until main answers), from the one poll every caller shares. */
+export function useAgentState(watch: Watch = defaultWatch): AgentState | null {
+  const store = storeFor(watch);
   return useSyncExternalStore(store.subscribe, store.current);
+}
+
+/** For chrome that needs just an ID or badge. Keep the snapshot primitive so
+ * unchanged values stay equal across streamed messages (desktop-performance.feature.md). */
+export function useAgentSelection<T extends string | number | boolean | null>(select: (state: AgentState | null) => T): T {
+  const store = storeFor(defaultWatch);
+  return useSyncExternalStore(store.subscribe, () => select(store.current()));
 }

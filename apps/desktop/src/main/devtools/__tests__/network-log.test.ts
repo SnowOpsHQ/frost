@@ -3,7 +3,7 @@
 // Acceptance: specs/devtools.feature.md (Network log)
 import type { OnBeforeRedirectListenerDetails, OnCompletedListenerDetails, OnErrorOccurredListenerDetails, OnResponseStartedListenerDetails, OnSendHeadersListenerDetails } from 'electron';
 import { describe, expect, test, vi } from 'vitest';
-import { MASKED_VALUE, NETWORK_LIMITS, NETWORK_TYPE_OF, type NetworkEntry } from '@app/specs/devtools.spec';
+import { MASKED_VALUE, NETWORK_LIMITS, NETWORK_TYPE_OF, ROBOTS_VERDICT_BATCH, type NetworkEntry } from '@app/specs/devtools.spec';
 import { createNetworkLog, type NetworkLog } from '../network-log';
 
 const TAB = 7;
@@ -170,6 +170,43 @@ describe('network log', () => {
     expect(snapshot.notKept).toBe(0);
   });
 
+  // specs/devtools.feature.md — Network recording between views
+  test('network-log-shrinks-a-full-ring-once', () => {
+    const { log } = onPage();
+    log.setPreserve(TAB, true);
+    const start = sent('https://www.example.com/from', { resourceType: 'mainFrame' });
+    const end = sent('https://www.example.com/to', { id: start.id, resourceType: 'mainFrame' });
+    log.sent(start);
+    log.redirected(redirected(start, end.url));
+    log.sent(end);
+    log.responded(responded(end));
+    log.committed(TAB, end.url);
+    const total = NETWORK_LIMITS.closedRingSize + 300;
+    for (let i = 0; i < total; i++) log.sent(sent(`https://www.example.com/${i}.js`));
+    const full = log.rows(TAB)!;
+    log.setFullCapture(false);
+    // Measure only one synchronous recorder callback. No per-eviction list copies.
+    const newest = sent('https://www.example.com/latest.js');
+    const filters = vi.spyOn(Array.prototype, 'filter');
+    let scans: number;
+    try {
+      log.sent(newest);
+      scans = filters.mock.calls.length;
+    } finally {
+      filters.mockRestore();
+    }
+    expect.soft(scans).toBeLessThanOrEqual(1);
+    const delta = log.rows(TAB, full.rev)!;
+    const discarded = total - NETWORK_LIMITS.closedRingSize + 1;
+    expect(delta.removed).toEqual(full.entries.slice(3, 3 + discarded).map((entry) => entry.key));
+    expect(delta.entries.map((entry) => entry.url)).toEqual([newest.url]);
+    const kept = snap(log);
+    expect(kept.notKept).toBe(discarded);
+    expect(kept.entries.slice(0, 3).map((entry) => entry.url)).toEqual([PAGE, start.url, end.url]);
+    expect(kept.entries).toHaveLength(3 + NETWORK_LIMITS.closedRingSize);
+    expect(kept.entries.at(-1)!.url).toBe(newest.url);
+  });
+
   test('network-log-ring-while-closed', () => {
     const { log } = onPage(false);
     const total = NETWORK_LIMITS.closedRingSize + 40;
@@ -191,6 +228,45 @@ describe('network log', () => {
     snapshot = snap(log);
     expect(snapshot.entries).toHaveLength(NETWORK_LIMITS.closedRingSize + 11);
     expect(snapshot.notKept).toBe(40);
+  });
+
+  // specs/devtools.feature.md — Network recording between views
+  test('network-batches-parse-only-what-they-need', () => {
+    const { log } = onPage();
+    const otherOrigin = sent('https://www.example.com:8800/cross-port.js');
+    log.sent(otherOrigin);
+    log.sent(sent('https://third.test/other.js'));
+    log.sent(sent('not a URL'));
+    for (let i = 0; i < ROBOTS_VERDICT_BATCH + 10; i++) log.sent(sent(`https://www.example.com/${i}.js`));
+    const NativeURL = globalThis.URL;
+    const parsed = vi.fn();
+    vi.stubGlobal('URL', class extends NativeURL {
+      constructor(value: string) {
+        parsed(value);
+        super(value);
+      }
+    });
+    try {
+      const rows = log.rows(TAB)!.entries;
+      const rowReads = parsed.mock.calls.length;
+      expect.soft(rowReads).toBeLessThanOrEqual(rows.length + 1);
+      expect(rows[1]).toMatchObject({ thirdParty: false, robots: 'not-checked' });
+      expect(rows[2]).toMatchObject({ thirdParty: true, robots: 'not-checked' });
+      expect(rows[3]).toMatchObject({ thirdParty: true, robots: 'not-checked' });
+      parsed.mockClear();
+      const first = log.robotsPending(TAB);
+      const verdictReads = parsed.mock.calls.length;
+      expect.soft(first).toHaveLength(ROBOTS_VERDICT_BATCH);
+      expect.soft(verdictReads).toBeLessThanOrEqual(1 + 3 + ROBOTS_VERDICT_BATCH);
+      expect(first[0]?.url).toBe(PAGE);
+      expect(first.some(({ url }) => url === otherOrigin.url)).toBe(false);
+      log.setRobots(TAB, new Map(first.map(({ key }) => [key, 'allowed' as const])));
+      const second = log.robotsPending(TAB);
+      expect(second).toHaveLength(11);
+      expect(second[0]?.url).toBe(`https://www.example.com/${ROBOTS_VERDICT_BATCH - 1}.js`);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   test('network-log-resets-on-commit', () => {

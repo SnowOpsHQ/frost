@@ -5,13 +5,14 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { crc32, deflateSync } from 'node:zlib';
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import { AUDIT_DEBOUNCE_MS, EXTRACT_TIMEOUT_MS, SEO_WORLD_ID, SNAPSHOT_LIMITS } from '@app/specs/seo-limits.spec';
 import { CONTEXT_MENU_COPY_SEO_LABELS, CONTEXT_MENU_COPY_SEO_VALUES, CONTEXT_MENU_LABELS } from '@app/specs/page-commands.spec';
 import { HEADINGS_CSV_COLUMNS, SEO_EXPORT_KINDS } from '@app/specs/seo-exports.spec';
 import { HIGHLIGHT_STYLES, LINKS_CSV_COLUMNS } from '@app/specs/seo-sidebar.spec';
 import { closeApp, launchApp } from './harness';
-import { chromeHelpers } from './helpers';
+import { accessibleTree } from './accessible-tree';
+import { checkTableMarkSpacing, chromeHelpers } from './helpers';
 
 /** A valid grayscale PNG of `width` × `height` (so the page's images have real intrinsic sizes). */
 function png(width: number, height: number): Buffer {
@@ -116,6 +117,16 @@ async function startPanelServer() {
     if (size) response.writeHead(200, { 'Content-Type': 'image/png' }).end(png(size[0], size[1]));
     else if (pathname === '/links') html(LINKS_PAGE(origin, other));
     else if (pathname === '/many-links') html(MANY_LINKS_PAGE);
+    else if (pathname === '/long-link') html(`<!doctype html><title>Long link</title><h1>Long link</h1>
+      <a href="/${'path-'.repeat(36)}end" target="_blank">Begin ${'important '.repeat(16)}end</a>`);
+    else if (pathname === '/mixed-links') html(`<!doctype html><title>Mixed sites</title><h1>Mixed sites</h1>
+      <a href="/start">Start</a>
+      <a href="https://example.org/post">First match</a>
+      <a href="/next">Second match</a>
+      <a href="https://example.org/final">Last match</a>
+      ${Array.from({ length: 100 }, (_, i) => `<a href="https://example.net/no/${i}">Other ${i}</a>`).join(' ')}`);
+    else if (pathname === '/many-images') html(`<!doctype html><title>Gallery</title><h1>Gallery</h1>${Array.from({ length: 100 }, (_, i) =>
+      `<img src="/img/fallback.png?id=${i}" width="40" height="20" alt="View ${i}">`).join('')}`);
     else if (pathname === '/images') html(IMAGES_PAGE);
     else if (pathname === '/logo') html('<title>Sample site</title><link rel="icon" href="/img/hero.png"><body><h1><picture><img src="/img/hero.png" alt="Watch Baywatch 2027"></picture></h1></body>');
     else if (pathname === '/social') html(SOCIAL_PAGE(origin));
@@ -776,7 +787,10 @@ test('relief-finding-and-command', async () => {
   const { finding } = await missingAltFinding();
   // The open finding is one card; its head draws no face of its own.
   await expect(finding).not.toHaveCSS('box-shadow', 'none');
-  await page.getByRole('button', { name: 'Quick open' }).click();
+  // specs/seo-sheet-workflows.feature.md (Reading controls at compact widths)
+  const quick = page.getByRole('button', { name: 'Quick open' });
+  await expect(quick).toHaveAccessibleName(process.platform === 'darwin' ? '⌘K Quick open' : 'Ctrl+K Quick open');
+  await quick.click();
   await page.getByTestId('command-palette-input').fill('settings');
   const active = page.locator(".palette-option[data-active='true']");
   await expect(active).toHaveAttribute('data-action', 'settings.open');
@@ -852,4 +866,397 @@ test('margin-prioritises-findings without moving the Page Card', async () => {
   } finally {
     await page.emulateMedia({ reducedMotion: null });
   }
+});
+
+// specs/desktop-performance.feature.md (long-list-entry)
+test('long-list-entry keeps large results still and the SEO Sheet entrance intact', async () => {
+  const body = page.locator('.seo-body');
+  try {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await audit(`${site.origin}/many-links`);
+    await showPanel('links');
+    await expect(page.getByTestId('seo-link-row')).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+    await expect(body).toHaveCSS('animation-name', 'none');
+    await expect(page.getByTestId('seo-panel')).toHaveCSS('animation-name', 'seo-panel-in');
+    const search = page.getByTestId('seo-links-search');
+    await search.fill('/m/999');
+    await expect(page.getByTestId('seo-link-row')).toHaveCount(1);
+    await expect(search).toBeFocused();
+    await expect(body).toHaveCSS('animation-name', 'none');
+    await audit(`${site.origin}/many-images`);
+    await showPanel('images');
+    await expect(body).toHaveCSS('animation-name', 'none');
+    await audit(`${site.origin}/links`);
+    await showPanel('links');
+    await expect(body).toHaveCSS('animation-name', 'sheet-in');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(body).toHaveCSS('animation-name', 'none');
+  } finally {
+    await page.emulateMedia({ reducedMotion: null });
+  }
+});
+
+// specs/seo-panels.feature.md (Working through many links), specs/desktop-performance.feature.md
+test('links-skip-to-tools, long-panels-keep-their-edges and restore-link-labels', async () => {
+  await audit(`${site.origin}/many-links`);
+  await railItem('links').click();
+  const rows = page.getByTestId('seo-link-row');
+  await expect(rows).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+  const search = page.getByTestId('seo-links-search');
+  await search.fill('/m/999');
+  await expect(rows).toHaveCount(1);
+  await search.fill('');
+  await expect(rows).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+  await expect(search).toBeFocused();
+  const labels = rows.locator('.links-status');
+  await expect(labels).toHaveCount(SNAPSHOT_LIMITS.maxLinks * 2);
+  const names = await accessibleTree(page, '.links-table');
+  expect(names('button').filter(Boolean).length).toBe(SNAPSHOT_LIMITS.maxLinks);
+  expect(names('cell').filter(Boolean).length).toBe(SNAPSHOT_LIMITS.maxLinks * 3);
+  expect(await labels.evaluateAll((items) => items.every((item) =>
+    item.matches('td[data-status-mark]') && item.childElementCount === 0 && item.textContent!.trim() !== '' &&
+    getComputedStyle(item, '::before').content === '"" / ""',
+  ))).toBe(true);
+  await page.getByTestId('seo-links-rel').press('Tab');
+  const jump = page.getByTestId('seo-links-jump');
+  await expect(jump).toBeFocused();
+  await jump.press('Enter');
+  const highlight = page.locator('.links-foot summary');
+  await expect(highlight).toBeFocused();
+  await expect(highlight).toBeInViewport();
+  await expect(page.getByTestId('seo-link-checks')).toHaveAttribute('data-status', 'idle');
+  await page.getByTestId('seo-links-back').click();
+  await expect(search).toBeFocused();
+  await expect(search).toBeInViewport();
+  const last = rows.last().getByRole('button');
+  await last.press('Enter');
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport();
+  await expect(page.getByTestId('seo-link-url')).toContainText('/m/999');
+  const body = page.locator('.seo-body');
+  await expect(body).toHaveCSS('contain', 'strict');
+  // specs/desktop-performance.feature.md — long-list-repaint
+  await expect(body).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)', { timeout: 1000 });
+  const width = () => body.evaluate((el) => getComputedStyle(el).getPropertyValue('--pane-width').trim());
+  const initial = await width();
+  const separator = page.getByTestId('seo-resize');
+  const before = await separator.getAttribute('aria-valuenow');
+  try {
+    await separator.press('ArrowRight');
+    await expect(separator).not.toHaveAttribute('aria-valuenow', before!);
+    const live = await separator.getAttribute('aria-valuenow');
+    expect(await page.getByTestId('seo-panel').evaluate((el) => getComputedStyle(el).getPropertyValue('--pane-width').trim())).toBe(live + 'px');
+    expect(await width()).toBe(initial);
+  } finally {
+    await separator.press('ArrowLeft');
+  }
+  expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+// specs/desktop-performance.feature.md — link-filter-style-scope
+test('link-filter-style-scope leaves already excluded rows alone when typing', async () => {
+  await audit(`${site.origin}/many-links`);
+  await showPanel('links');
+  const search = page.getByTestId('seo-links-search');
+  const rows = page.getByTestId('seo-link-row');
+  await expect(rows).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+  await expect(rows.first().getByTestId('seo-link-status')).toHaveText('Not checked');
+  await search.fill('/m/1');
+  await expect(rows).toHaveCount(111);
+  await expect(rows.first()).toBeVisible();
+
+  // Chromium may record several reasons for the same element. Count it once.
+  const affected = new Set<number>();
+  const cdp = await page.context().newCDPSession(page);
+  const finished = new Promise<void>((resolve) => cdp.once('Tracing.tracingComplete', () => resolve()));
+  cdp.on('Tracing.dataCollected', ({ value }) => {
+    for (const event of value) {
+      if (event.name !== 'StyleRecalcInvalidationTracking') continue;
+      // Playwright types the fields of every event as strings. Chromium
+      // includes a nested object for style invalidations.
+      const { data } = event.args as unknown as { data?: { nodeName?: string; nodeId?: number } };
+      if (data?.nodeName?.includes('links-row') && typeof data.nodeId === 'number') affected.add(data.nodeId);
+    }
+  });
+  try {
+    await cdp.send('Tracing.start', {
+      categories: 'devtools.timeline,disabled-by-default-devtools.timeline.invalidationTracking',
+      transferMode: 'ReportEvents',
+    });
+    await page.keyboard.press('9');
+    await expect(rows).toHaveCount(11);
+    await expect(search).toBeFocused();
+    await cdp.send('Tracing.end');
+    await finished;
+    expect(affected.size).toBeGreaterThan(0);
+    expect(affected.size).toBeLessThanOrEqual(111);
+  } finally {
+    await cdp.detach();
+  }
+});
+
+// specs/desktop-performance.feature.md (reuse-filtered-link-rows, link-button-text)
+test('reuse-filtered-link-rows and link-button-text expose only matching results', async () => {
+  await audit(`${site.origin}/many-links`);
+  await showPanel('links');
+  const search = page.getByTestId('seo-links-search');
+  const rows = page.getByTestId('seo-link-row');
+  const table = page.getByRole('table', { name: 'Links', exact: true });
+  const reset = page.getByRole('button', { name: 'Clear filters' });
+  await expect(rows).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+  const original = await table.evaluateHandle((el) => [...el.querySelectorAll('tbody button, tbody td')]);
+  try {
+    await search.fill('/m/999');
+    await expect(rows).toHaveCount(1);
+    await expect(page.getByTestId('seo-link-site')).toHaveText(`${new URL(site.origin).host} · 1 internal link`);
+    await expect(search).toBeFocused();
+    const check = async () => {
+      const names = await accessibleTree(page, '.links-table');
+      expect(names('button')).toEqual(['m999 /m/999']);
+      expect(names('cell')).toEqual(['m999 /m/999', 'OK', 'Not checked']);
+      expect(await table.evaluate((el) => el.scrollHeight)).toBeLessThan(250);
+    };
+    await check();
+    const label = await accessibleTree(page, '.links-row:not([inert]) .links-open');
+    expect(label('button')).toEqual(['m999 /m/999']);
+    expect(label('StaticText')).toEqual(['m999', '/m/999']);
+    expect(label('generic')).toHaveLength(0);
+    const separator = page.getByTestId('seo-resize');
+    await separator.hover();
+    await page.mouse.down();
+    try {
+      await expect(rows.first()).toHaveCSS('content-visibility', 'visible');
+      await check();
+    } finally {
+      await page.mouse.up();
+    }
+    await reset.press('Tab');
+    const only = rows.getByRole('button');
+    await expect(only).toBeFocused();
+    await only.press('Tab');
+    await expect(page.locator('.links-foot summary')).toBeFocused();
+    await search.fill('no such link');
+    await expect(rows).toHaveCount(0);
+    await expect(table).toBeHidden();
+    const empty = await accessibleTree(page, '.seo-links');
+    expect(empty('cell')).toHaveLength(0);
+    await reset.press('Tab');
+    await expect(page.locator('.links-foot summary')).toBeFocused();
+    await reset.click();
+    await expect(search).toBeFocused();
+    await expect(rows).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+    const named = await accessibleTree(page, '.links-table');
+    expect(named('button')).toEqual(Array.from({ length: SNAPSHOT_LIMITS.maxLinks }, (_, i) => `m${i} /m/${i}`));
+    expect(named('cell')).toEqual(named('button').flatMap((name) => [name, 'OK', 'Not checked']));
+    expect(await table.evaluate((el, previous) => {
+      const current = el.querySelectorAll('tbody button, tbody td');
+      return previous.length === current.length && previous.every((item, i) => item === current[i]);
+    }, original)).toBe(true);
+  } finally {
+    await original.dispose();
+  }
+});
+
+// specs/desktop-performance.feature.md (link-table-first-layout, shared-table-check, shared-check-zoom, single-box-table-check, table-status-text)
+test('link-table-first-layout and shared-table-check with a single-box-table-check and table-status-text', async () => {
+  await audit(`${site.origin}/mixed-links`);
+  await showPanel('links');
+  const row = page.getByTestId('seo-link-row').last();
+  const edge = page.getByTestId('seo-resize');
+  const initial = await edge.getAttribute('aria-valuenow');
+  await expect(page.locator('.seo-body')).toHaveCSS('scrollbar-gutter', 'stable');
+  const aligned = () => row.evaluate((tr) => {
+    const headers = tr.closest('table')!.querySelectorAll('thead th');
+    return [...tr.children].every((child, i) => {
+      const box = child.getBoundingClientRect();
+      const head = headers[i]!.getBoundingClientRect();
+      return Math.abs(box.x - head.x) < 1 && Math.abs(box.width - head.width) < 1 && child.scrollWidth <= child.clientWidth + 1;
+    });
+  });
+  expect(await aligned()).toBe(true);
+  const markup = row.getByTestId('seo-link-markup');
+  await checkTableMarkSpacing(markup, true);
+  await expect(markup).toHaveAccessibleName('OK');
+  try {
+    await edge.press('Home');
+    await expect(edge).toHaveAttribute('aria-valuenow', (await edge.getAttribute('aria-valuemin'))!);
+    expect(await aligned()).toBe(true);
+    await expect(row.getByRole('button')).toHaveAccessibleName('Other 99 /no/99');
+    await page.emulateMedia({ forcedColors: 'active' });
+    const check = await markup.evaluate(async (el) => {
+      const style = getComputedStyle(el, '::before');
+      const src = /^url\("(.+)"\)$/.exec(style.maskImage)?.[1];
+      if (!src) return null;
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const space = parseFloat(style.height) + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+      return [new URL(src).protocol, style.forcedColorAdjust, style.width, style.height, style.backgroundColor, style.maskRepeat, style.maskSize, style.maskPosition, space, style.content, getComputedStyle(el).forcedColorAdjust];
+    });
+    expect(check).toEqual(['app:', 'none', '10px', '10px', expect.stringMatching(/^rgb\(/), 'no-repeat', 'contain', '50% 50%', 8, '"" / ""', 'auto']);
+    // The button's hit area extends over the status cells.
+    await row.scrollIntoViewIfNeeded();
+    const cell = (await row.getByTestId('seo-link-markup').boundingBox())!;
+    await page.mouse.click(cell.x + cell.width / 2, cell.y + cell.height / 2);
+    await expect(page.getByTestId('seo-link-url')).toHaveText('https://example.net/no/99');
+  } finally {
+    await page.emulateMedia({ forcedColors: null });
+    const delta = Number(initial) - Number(await edge.getAttribute('aria-valuenow'));
+    const box = (await edge.boundingBox())!;
+    await edge.hover();
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + delta, box.y + box.height / 2);
+    await page.mouse.up();
+    await expect(edge).toHaveAttribute('aria-valuenow', initial!);
+  }
+});
+
+// specs/desktop-performance.feature.md (clipped-table-names, link-button-text)
+test('clipped-table-names keep long anchor text and paths readable', async () => {
+  await audit(`${site.origin}/long-link`);
+  await showPanel('links');
+  const row = page.getByTestId('seo-link-row');
+  const name = `Begin ${'important '.repeat(16)}end`;
+  const path = `/${'path-'.repeat(36)}end`;
+  const button = row.getByRole('button');
+  await expect(button).toHaveAccessibleName(`${name} ${path} target _blank`);
+  const contents = await accessibleTree(page, '.links-open');
+  expect(contents('StaticText')).toEqual([name, path, 'target _blank']);
+  expect.soft(contents('generic')).toHaveLength(0);
+  for (const id of ['seo-link-text', 'seo-link-href']) {
+    const label = row.getByTestId(id);
+    await expect(label).toHaveAttribute('dir', 'auto');
+    await expect(label).toHaveAttribute('title', /end/);
+    expect(await label.evaluate((el) => {
+      el.scrollLeft = 50;
+      return [el.scrollWidth > el.clientWidth, getComputedStyle(el).textOverflow, el.scrollLeft];
+    })).toEqual([true, 'ellipsis', 0]);
+  }
+  // The full-row hit area must let the native tooltip see the hovered text.
+  const labels = button.locator('bdi');
+  await expect(labels).toHaveCount(3);
+  for (const label of await labels.all()) {
+    const rect = (await label.boundingBox())!;
+    const point = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    await page.mouse.move(point.x, point.y);
+    await expect.poll(() => label.evaluate((el, p) => document.elementFromPoint(p.x, p.y) === el, point)).toBe(true);
+  }
+  await labels.last().click();
+  await expect(button).toBeFocused();
+  await expect(page.getByTestId('seo-link-url')).toHaveText(`${site.origin}${path}`);
+  await button.press('Enter');
+  await expect(button).toHaveAttribute('aria-expanded', 'false');
+  await expect(button).toBeFocused();
+});
+
+// specs/desktop-performance.feature.md (filtered-link-sites, one-visible-link-detail)
+test('filtered-link-sites', async () => {
+  await audit(`${site.origin}/mixed-links`);
+  await showPanel('links');
+  const rows = page.getByTestId('seo-link-row');
+  await expect(rows).toHaveCount(104);
+  const first = await rows.first().getByRole('button').elementHandle();
+  await rows.first().getByRole('button').click();
+  await expect(page.getByTestId('seo-link-detail')).toBeVisible();
+  const search = page.getByTestId('seo-links-search');
+  await search.fill('match');
+  await expect(rows).toHaveCount(3);
+  await expect(page.getByTestId('seo-link-detail')).toHaveCount(0);
+  await expect(page.getByTestId('seo-link-site')).toHaveText(['example.org · 2 external links', `${new URL(site.origin).host} · 1 internal link`]);
+  const names = await accessibleTree(page, '.links-table');
+  expect(names('button')).toEqual(['First match /post', 'Last match /final', 'Second match /next']);
+  expect(names('row')).toHaveLength(6); // column headings, two sites, three results
+  await expect(page.locator('.links-table tbody:not([inert])')).toHaveCount(2);
+  expect(await rows.evaluateAll((items) => items.map((row) => getComputedStyle(row).borderTopWidth))).toEqual(['0px', '1px', '0px']);
+  expect(await first.evaluate((button) => {
+    button.focus();
+    return button.isConnected && !!button.closest('[inert]');
+  })).toBe(true);
+  await first.dispose();
+  await expect(search).toBeFocused();
+  await page.getByTestId('seo-links-copy-csv').click();
+  await expect(page.getByTestId('seo-links-flash')).toHaveText('Copied 3 links as CSV');
+  const csv = await app.evaluate(({ clipboard }) => clipboard.readText());
+  expect(csv.trim().split('\r\n').slice(1).map((line) => line.split(',')[0])).toEqual(['https://example.org/post', `${site.origin}/next`, 'https://example.org/final']);
+  await showPanel('overview');
+  await showPanel('links');
+  await expect(search).toHaveValue('match');
+  await expect(page.locator('.links-row')).toHaveCount(3);
+  await search.fill('');
+  await expect(rows).toHaveCount(104);
+  await expect(page.getByTestId('seo-link-detail')).toHaveCount(0);
+  await expect(rows.first().getByRole('button')).toHaveAccessibleName('Start /start');
+});
+
+async function resizeAtMiddle(rows: Locator): Promise<void> {
+  const middle = rows.nth(Math.floor(await rows.count() / 2));
+  await middle.evaluate((row) => row.scrollIntoView({ block: 'center' }));
+  await expect(middle).toBeInViewport({ ratio: 1 });
+  const height = () => page.locator('.seo-body').evaluate((body) => body.scrollHeight);
+  await expect(rows.first()).toHaveCSS('content-visibility', 'visible');
+  const edge = page.getByTestId('seo-resize');
+  await edge.hover();
+  const box = (await edge.boundingBox())!;
+  const y = (await middle.boundingBox())!.y;
+  const x = box.x + box.width / 2;
+  const start = await height();
+  try {
+    await page.mouse.down();
+    await expect(rows.first()).toHaveCSS('content-visibility', 'auto');
+    expect(await height()).toBe(start);
+    expect(Math.abs((await middle.boundingBox())!.y - y)).toBeLessThanOrEqual(1);
+    await page.mouse.move(x + 72, box.y + box.height / 2, { steps: 8 });
+    expect(Math.abs((await middle.boundingBox())!.y - y)).toBeLessThanOrEqual(1);
+    await page.mouse.move(x, box.y + box.height / 2, { steps: 8 });
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(rows.first()).toHaveCSS('content-visibility', 'visible');
+  expect(Math.abs((await middle.boundingBox())!.y - y)).toBeLessThanOrEqual(1);
+}
+
+// specs/desktop-performance.feature.md (distant-rows)
+test('distant-rows keep the middle link in place through a drag', async () => {
+  await audit(`${site.origin}/many-links`);
+  await showPanel('links');
+  const rows = page.getByTestId('seo-link-row');
+  await expect(rows).toHaveCount(SNAPSHOT_LIMITS.maxLinks);
+  await resizeAtMiddle(rows);
+  const names = await accessibleTree(page, '.links-table');
+  expect(names('button').filter(Boolean).length).toBe(SNAPSHOT_LIMITS.maxLinks);
+});
+
+// specs/desktop-performance.feature.md (distant-rows)
+test('distant-rows keep image controls available by name', async () => {
+  await audit(`${site.origin}/many-images`);
+  await showPanel('images');
+  await page.getByTestId('seo-images-show-all').press('Enter');
+  const rows = page.getByTestId('seo-image-row');
+  await expect(rows).toHaveCount(100);
+  await rows.first().locator('.images-open').press('Enter');
+  expect((await rows.first().boundingBox())!.height).toBeGreaterThan(150);
+  await resizeAtMiddle(rows);
+  const names = await accessibleTree(page, '.images-list');
+  expect(names('button').filter(Boolean).length).toBe(await page.locator('.images-list button').count());
+});
+
+test('links-clear-filters', async () => {
+  await audit(`${site.origin}/links`);
+  await showPanel('links');
+  // specs/desktop-performance.feature.md (long-panels-keep-their-edges)
+  expect(await page.locator('.seo-body').evaluate((body) => getComputedStyle(body).contain)).toBe('none');
+  const search = page.getByTestId('seo-links-search');
+  const reset = page.getByRole('button', { name: 'Clear filters' });
+  await expect(reset).toHaveCount(0);
+  await page.locator('[data-testid="seo-links-type"][data-type="external"]').click();
+  await page.getByTestId('seo-links-rel').selectOption('sponsored');
+  await search.fill('no links like this');
+  await expect(page.getByTestId('seo-link-row')).toHaveCount(0);
+  await expect(reset).toBeVisible();
+  await reset.click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
+  await expect(page.getByTestId('seo-links-rel')).toHaveValue('all');
+  await expect(page.getByTestId('seo-link-row')).toHaveCount(7);
+  await expect(reset).toHaveCount(0);
 });

@@ -99,6 +99,15 @@ const VIEW: Readonly<Record<Panel, (audit: SeoAudit) => ReactElement>> = {
   javascript: (audit) => createElement(JavaScript, { audit, tab: TAB }),
 };
 
+// specs/desktop-performance.feature.md — link-details-static-state
+test('link-details-static-state', () => {
+  const markup = renderToStaticMarkup(VIEW.links(FULL));
+  const panel = new DOMParser().parseFromString(markup, 'text/html');
+  const rows = panel.querySelectorAll('[data-testid="seo-link-row"]');
+  expect(rows.length).toBeGreaterThan(0);
+  for (const row of rows) expect(row.querySelector('button')?.getAttribute('aria-expanded')).toBe('false');
+});
+
 /** Rules a panel has another place for than its findings, here as before the redesign. */
 const ELSEWHERE: Readonly<Partial<Record<SeoRuleId, string>>> = {
   'schema-recommended-missing': 'the node’s own optional properties',
@@ -253,10 +262,20 @@ const claims = (panel: Panel, page: PageSnapshot, read: Map<string, ReadonlySet<
   box.innerHTML = markup;
   const texts = (el: Element): string[] => [...el.childNodes].flatMap((node) => (node.nodeType === Node.TEXT_NODE ? [node.textContent!.trim()] : node instanceof Element ? texts(node) : [])).filter(Boolean);
   const said = new Set(texts(box).filter((text) => CLAIM.test(text)));
-  for (const mark of box.querySelectorAll('.seo-pass-check')) said.add(`✓ ${texts(mark.closest('li, tr, button, h3') ?? mark.closest('.status-mark')?.parentElement ?? mark.parentElement!).slice(0, 4).join(' ')}`);
+  for (const mark of box.querySelectorAll('.seo-pass-check, .status-mark[data-status="pass"]:empty, td[data-status-mark="pass"]')) said.add(`✓ ${texts(mark.closest('li, tr, button, h3') ?? mark.closest('.status-mark')?.parentElement ?? mark.parentElement!).slice(0, 4).join(' ')}`);
   read.set(markup, said);
   return said;
 };
+
+// specs/desktop-performance.feature.md — link-pass-claims
+test('link-pass-claims', () => {
+  const link = { kind: 'external', text: 'Example anchor', href: 'https://example.org/info', scheme: 'https:', rel: '', target: null } as const;
+  const read = new Map<string, ReadonlySet<string>>();
+  const passes = (row: PageSnapshot['links'][number]) =>
+    [...claims('links', { ...PAGE, links: [row], linkTotal: 1 }, read)].filter((text) => text.startsWith('✓ Example anchor '));
+  expect(passes(link)).toHaveLength(1);
+  expect(passes({ ...link, textTruncated: true })).toEqual([]);
+});
 
 test.each(Object.keys(VIEW) as Panel[])('panel-claims-of-a-page-read-in-part: %s', (panel) => {
   const mine = new Set(SEO_RULE_SPECS.filter((rule) => (SEO_PANELS.find(({ id }) => id === panel)!.categories as readonly string[]).includes(rule.category)).map((rule) => rule.id));

@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { INSPECTOR_LABELS, INSPECTOR_PICK_HINT, INSPECTOR_REFUSAL_MESSAGES, INSPECTOR_REGION_LABELS, INSPECTOR_SOURCE_NOTES } from '@app/specs/inspector.spec';
 import { closeApp, launchApp, pageAt } from './harness';
-import { atNarrowestPanel, chromeHelpers } from './helpers';
+import { atNarrowestPanel, checkReadingKeys, chromeHelpers } from './helpers';
 
 /**
  * A page with landmarks, an H1, a link and a frame holding a link of its own. Its own capture
@@ -317,6 +317,8 @@ test('rendered-and-served-source', async () => {
   await page.getByTestId('inspector-find').press('Enter');
   await expect(page.getByTestId('inspector-find-count')).toHaveText(/^1 \/ [1-9]\d*$/);
   await expect(page.locator('[data-testid="inspector-source-row"][aria-current="true"]')).toContainText('Inspect me');
+  const lines = page.getByTestId('inspector-source-lines');
+  await checkReadingKeys(page.getByTestId('inspector-find-next'), lines, INSPECTOR_LABELS.sourceLines);
   // Copy source: main writes its own reading of the source.
   await app.evaluate(({ clipboard }) => clipboard.writeText('before'));
   await page.getByTestId('inspector-copy-source').click();
@@ -329,6 +331,7 @@ test('rendered-and-served-source', async () => {
   await expect(page.getByTestId('inspector-source')).toContainText(INSPECTOR_SOURCE_NOTES.served);
   const served = await sourceText();
   expect(served).toBe(PAGE_HTML);
+  await checkReadingKeys(page.getByTestId('inspector-find'), lines, INSPECTOR_LABELS.sourceLines);
   expect(served).not.toContain('<div id="added">');
   await page.getByTestId('inspector-copy-source').click();
   await expect(page.getByTestId('inspector-source-status')).toHaveText(INSPECTOR_LABELS.sourceCopied);
@@ -380,6 +383,7 @@ test('inspector-marks-headings-links-and-images', async () => {
   await expect(page.getByTestId('inspector')).toHaveAttribute('data-state', 'ready');
   await expect(row('1')).toHaveAttribute('aria-expanded', 'false');
   await expect(mark('')).toHaveText('de');
+  await expect(row('')).toHaveAccessibleName('<html> de');
   await open('1');
   await expect(mark('1.0')).toHaveText('2 links');
   await open('1.1');
@@ -389,6 +393,7 @@ test('inspector-marks-headings-links-and-images', async () => {
   await expect(mark('1.1.6')).toHaveAttribute('data-warn', 'true');
   await expect(mark('1.1.6').locator('.status-mark')).toBeVisible();
   await expect(row('1.1.6')).toHaveAccessibleName('<img> No alt');
+  await expect(row('1.1.6')).toHaveAccessibleDescription('steps.png');
   await row('1.1.6').click();
   await expect(details()).toHaveAttribute('data-tag', 'img');
   await expect(page.getByTestId('inspector-seo').locator('dt').first()).toHaveText('alt');
@@ -429,6 +434,23 @@ test('inspector-fits-the-narrowest-sheet', async () => {
     expect(await page.getByTestId('inspector').evaluate((panel) => panel.scrollWidth - panel.clientWidth)).toBeLessThanOrEqual(0);
     const tree = page.getByTestId('inspector-tree');
     expect(await tree.evaluate((list) => list.scrollWidth - list.clientWidth)).toBeLessThanOrEqual(0);
+    const query = page.getByTestId('inspector-search-query');
+    const mode = page.getByTestId('inspector-search-mode');
+    await mode.selectOption({ label: 'CSS selector' });
+    await expect(query).toHaveAttribute('placeholder', 'CSS selector');
+    await expect(query).toHaveAccessibleDescription(/main h2/);
+    await mode.selectOption({ label: 'Text' });
+    await expect(query).toHaveAttribute('placeholder', 'Find text');
+    await expect(query).toHaveAccessibleDescription(/Contact us/);
+    // specs/design-tokens.feature.md — readable on --bg-selected, in both themes.
+    const tag = row('1.1.6').locator('.inspector-row[data-selected="true"] > .inspector-tag');
+    expect(await tag.evaluate((el) => {
+      const { color } = getComputedStyle(el);
+      const ink = getComputedStyle(el).getPropertyValue('--accent-hover').trim();
+      const canvas = document.createElement('canvas').getContext('2d')!;
+      canvas.fillStyle = color;
+      return canvas.fillStyle === ink;
+    })).toBe(true);
     await expect(mark('1.1.6')).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId('inspector-pick')).toBeInViewport({ ratio: 1 });
   });

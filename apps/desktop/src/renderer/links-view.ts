@@ -6,6 +6,37 @@ import { formatCount } from './seo-view';
 // The Links panel's table (acceptance `seo-panels.feature.md`, Page panel helpers): the links by site,
 // and what is known about each one's markup. Pure, from the audit's own list.
 
+/** One watcher per group. A regroup can replace an id's listener before its previous group leaves. */
+export function createLinkSelection(initial: string | null, save: (id: string | null) => void) {
+  let openId = initial;
+  const listeners = new Map<string, () => void>();
+  return {
+    watch(ids: readonly string[]) {
+      return {
+        selected: () => openId !== null && ids.includes(openId) ? openId : null,
+        subscribe(notify: () => void) {
+          for (const id of ids) listeners.set(id, notify);
+          return () => {
+            for (const id of ids) {
+              if (listeners.get(id) === notify) listeners.delete(id);
+            }
+          };
+        },
+      };
+    },
+    select(next: string | null) {
+      if (openId === next) return;
+      const previous = openId;
+      openId = next;
+      save(next);
+      const before = previous === null ? undefined : listeners.get(previous);
+      const after = next === null ? undefined : listeners.get(next);
+      before?.();
+      if (before !== after) after?.();
+    },
+  };
+}
+
 function webUrl(href: string): URL | null {
   const url = URL.canParse(href) ? new URL(href) : null;
   return url && /^https?:$/.test(url.protocol) ? url : null;
@@ -47,17 +78,33 @@ export function relCount(links: readonly PageLink[], rel: Exclude<LinkRelFilter,
   return !more ? formatCount(count) : rel === 'followed' ? `up to ${formatCount(count)}` : `${formatCount(count)}+`;
 }
 
+// These fixed outcomes can be shared by any audit. Never put page text in this table.
+export const LINK_MARKUP = {
+  missingScript: { status: 'warning', text: 'No text, script URL' },
+  missing: { status: 'warning', text: 'No text' },
+  script: { status: 'warning', text: 'Script URL' },
+  empty: { status: 'unchecked', text: 'No URL' },
+  partial: { status: 'unchecked', text: 'Not read whole' },
+  ok: { status: 'pass', text: 'OK' },
+} as const satisfies Record<string, { status: StatusMarkStatus; text: string }>;
+
 /** What frost's markup rules (`links-empty-anchor`, `links-javascript-href`) say about this one link: of one not read to its end only what was seen. */
-export function linkMarkup(link: PageLink): { readonly status: StatusMarkStatus; readonly text: string } {
-  const faults = [link.text === '' && !link.textTruncated ? 'No text' : '', link.scheme === 'javascript:' ? 'Script URL' : ''].filter(Boolean);
-  if (faults.length > 0) return { status: 'warning', text: faults.join(', ').replace(', S', ', s') };
-  if (link.href === '') return { status: 'unchecked', text: 'No URL' };
-  return link.textTruncated || link.relTruncated ? { status: 'unchecked', text: 'Not read whole' } : { status: 'pass', text: 'OK' };
+export function linkMarkup(link: PageLink) {
+  const missing = link.text === '' && !link.textTruncated;
+  if (link.scheme === 'javascript:') return missing ? LINK_MARKUP.missingScript : LINK_MARKUP.script;
+  if (missing) return LINK_MARKUP.missing;
+  if (link.href === '') return LINK_MARKUP.empty;
+  return link.textTruncated || link.relTruncated ? LINK_MARKUP.partial : LINK_MARKUP.ok;
+}
+
+/** Reuse the keys counted in the idle summary for every progress update on this audit. */
+export function linkTargets(links: readonly PageLink[]): ReadonlyMap<PageLink, string | null> {
+  return new Map(links.map((link) => [link, linkTargetKey(link.href)]));
 }
 
 /** `partial`: the page was read in part, so it may have more. How many web targets a check would ask (each once, as `planLinks` does), before one ran. */
-export function destinationsUnchecked(links: readonly PageLink[], total: number, partial = false): string {
-  const count = new Set(links.map((link) => linkTargetKey(link.href)).filter((key) => key !== null)).size;
+export function destinationsUnchecked(links: readonly PageLink[], total: number, partial = false, targets = linkTargets(links)): string {
+  const count = new Set([...targets.values()].filter((key) => key !== null)).size;
   if (links.length === 0 && total > 0) return 'Destinations not read';
   const scope = links.length < total ? ` in the first ${formatCount(links.length)} links` : partial ? ' in the part read' : '';
   if (count === 0) return `No destinations to check${scope}`;

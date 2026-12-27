@@ -214,11 +214,13 @@ async function waitLoaded(id: number): Promise<void> {
   await expect.poll(() => app.evaluate(({ webContents }, id) => webContents.fromId(id)!.isLoading(), id)).toBe(false);
 }
 
+/** The document requests for `path`, in order. A background audit can fetch the same URL later. */
+const documents = (path: string) => requests.filter((r) => r.path === path && r.dest === 'document');
 /** Reloads the tab (as its Reload button does) and waits until the server answered it and it settled. */
 async function reload(id: number, pathname: string): Promise<void> {
-  const before = requests.filter((r) => r.path === pathname).length;
+  const before = documents(pathname).length;
   await app.evaluate(({ webContents }, id) => webContents.fromId(id)!.reload(), id);
-  await expect.poll(() => requests.filter((r) => r.path === pathname).length).toBeGreaterThan(before);
+  await expect.poll(() => documents(pathname).length).toBeGreaterThan(before);
   await waitLoaded(id);
 }
 
@@ -249,9 +251,9 @@ test('mobile-preset-viewport-and-ua', async () => {
   // Visible on the tab, in the status bar and on the address bar's render control; the page loaded before it.
   await r.expectChips(`Phone 412×915 · Mobile browser · ${RELOAD_TO_APPLY_LABEL}`);
   await expect(r.control()).toHaveAttribute('data-state', 'on');
-  const reloads = requests.filter((r) => r.path === '/page').length;
+  const reloads = documents('/page').length;
   await chrome.getByTestId('reload').click();
-  await expect.poll(() => requests.filter((r) => r.path === '/page').length).toBeGreaterThan(reloads);
+  await expect.poll(() => documents('/page').length).toBeGreaterThan(reloads);
   await waitLoaded(id);
   await r.expectChips('Phone 412×915 · Mobile browser');
 
@@ -260,16 +262,16 @@ test('mobile-preset-viewport-and-ua', async () => {
   expect(after.ua).toMatch(/^Mozilla\/5\.0 \(Linux; Android 10; K\) .* Mobile Safari\/537\.36$/);
   expect(after.mobile).toBe(true);
   // The server got it too (the request itself carried the profile).
-  expect(requests.filter((r) => r.path === '/page').at(-1)!.userAgent).toBe(after.ua);
+  expect(documents('/page').at(-1)!.userAgent).toBe(after.ua);
 
   // Back to frost's own user agent, keeping the device (an empty user-agent override restores it).
   await applyProfile({ userAgent: 'browser' });
-  await r.expectChips('Phone 412×915', 'contains');
+  await r.expectChips(`Phone 412×915 · ${RELOAD_TO_APPLY_LABEL}`);
   await reload(id, '/page');
   const own = await sees(id);
   expect(own.ua).toBe(before.ua);
   expect(own.width).toBe(DEVICE_PRESETS.phone.width);
-  expect(requests.filter((r) => r.path === '/page').at(-1)!.userAgent).toBe(before.ua);
+  expect(documents('/page').at(-1)!.userAgent).toBe(before.ua);
 });
 
 test('javascript-off-marker-absent', async () => {
@@ -293,9 +295,9 @@ test('javascript-off-marker-absent', async () => {
   await expect(chrome.getByTestId('seo-speed-lab-note')).toContainText('under the render profile “JavaScript off”');
 
   // Reset (the Browser menu's): one click, and the page loads again as it is by default.
-  const reloads = requests.filter((r) => r.path === '/page').length;
+  const reloads = documents('/page').length;
   await r.click(BROWSER_MENU_IDS.resetProfile);
-  await expect.poll(() => requests.filter((r) => r.path === '/page').length).toBeGreaterThan(reloads);
+  await expect.poll(() => documents('/page').length).toBeGreaterThan(reloads);
   await waitLoaded(id);
   await expect.poll(() => isolated(id, `document.getElementById('marker') !== null`)).toBe(true);
 });
@@ -465,15 +467,15 @@ test('reset-restores-defaults', async () => {
   await profileActive();
   await reload(id, '/page');
   expect((await sees(id)).ua).toContain('Googlebot');
-  const reloads = requests.filter((r) => r.path === '/page').length;
+  const reloads = documents('/page').length;
   await r.click(BROWSER_MENU_IDS.resetProfile);
-  await expect.poll(() => requests.filter((r) => r.path === '/page').length).toBeGreaterThan(reloads);
+  await expect.poll(() => documents('/page').length).toBeGreaterThan(reloads);
   await waitLoaded(id);
   await expect(r.control()).toHaveAttribute('data-state', 'rest');
   await expect(chrome.getByTestId('status-render-profile')).toHaveCount(0);
   await expect(h.activeTab().getByTestId('tab-render-profile')).toHaveCount(0);
   await expect.poll(() => sees(id)).toEqual(before);
-  expect(requests.filter((r) => r.path === '/page').at(-1)!.userAgent).toBe(before.ua);
+  expect(documents('/page').at(-1)!.userAgent).toBe(before.ua);
   expect(await isAttached(id)).toBe(false);
 });
 
@@ -491,8 +493,8 @@ test('pin-persists-across-relaunch', async () => {
     requests.length = 0;
     ({ app, page: chrome } = await launchApp([], { userDataDir: profile }));
     // The restored tab's very first request already carried the pinned profile.
-    await expect.poll(() => requests.filter((r) => r.path === '/page').length).toBeGreaterThan(0);
-    expect(requests.find((r) => r.path === '/page')!.userAgent).toContain('Googlebot/2.1');
+    await expect.poll(() => documents('/page').length).toBeGreaterThan(0);
+    expect(documents('/page')[0]!.userAgent).toContain('Googlebot/2.1');
     await profileActive();
     await expect(chrome.getByTestId(RC.pin)).toBeVisible();
     await expect(chrome.getByTestId('status-render-profile')).not.toContainText(RELOAD_TO_APPLY_LABEL);
@@ -522,8 +524,6 @@ async function askPosition(id: number): Promise<unknown> {
   return asked;
 }
 
-/** The document requests (not frost's own served-source fetch) of `path`, in order. */
-const documents = (path: string) => requests.filter((r) => r.path === path && r.dest === 'document');
 const cookieNames = () => app.evaluate(async ({ session }, partition) => (await session.fromPartition(partition).cookies.get({})).map((c) => c.name).sort(), BROWSE_PARTITION);
 
 test('geolocation-override-after-permission-allow', async () => {
@@ -749,9 +749,9 @@ test('emulation-survives-profile-reset', async () => {
   await reload(id, '/page');
   expect((await sees(id)).ua).toContain('Googlebot');
   // Reset: the profile goes (and the page reloads without it), the location stays with the tab.
-  const reloads = requests.filter((r) => r.path === '/page').length;
+  const reloads = documents('/page').length;
   await r.click(BROWSER_MENU_IDS.resetProfile);
-  await expect.poll(() => requests.filter((r) => r.path === '/page').length).toBeGreaterThan(reloads);
+  await expect.poll(() => documents('/page').length).toBeGreaterThan(reloads);
   await waitLoaded(id);
   await r.expectChips('Location 35.67620, 139.65030');
   await expect(chrome.getByTestId('status-render-profile')).toContainText('Location');

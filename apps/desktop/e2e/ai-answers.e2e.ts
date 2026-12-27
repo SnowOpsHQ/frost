@@ -246,4 +246,36 @@ test('ai-answers-narrow-window', async () => {
   await page.getByTestId('ai-answers-watch').fill('');
   await expect(page.getByTestId('ai-answers-position').first().getByText(/^\d+ sources?$/)).toBeVisible();
   await expect(page.getByTestId('ai-answers-position').first().getByText('—')).toBeHidden();
+
+  // specs/ai-answers.feature.md — ai-answers-narrow-window, short Page Column
+  await page.setViewportSize({ ...size, height: 540 });
+  await expect.poll(() => page.evaluate(() => innerHeight)).toBe(540);
+  const heading = view().getByRole('heading', { level: 1 });
+  expect.soft(await heading.evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(1.1);
+  for (const id of ['ai-answers-tab-answers', 'ai-answers-tab-settings', 'ai-answers-view-close']) {
+    await expect(page.getByTestId(id)).toBeInViewport({ ratio: 1 });
+  }
+  const query = page.getByTestId('ai-answers-query');
+  await query.fill('What is a cold brew?');
+  await query.press('Enter');
+  const confirm = page.getByTestId('ai-answers-confirm');
+  await expect(confirm).toBeVisible();
+  await expect(confirm).toContainText(DATA_SPEND_NOTE);
+  await expect.soft(confirm).toBeFocused({ timeout: 1500 });
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press('Enter');
+  await expect(confirm).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('ai-answers-send')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(query).toBeFocused();
+  await expect(confirm).toHaveCount(0);
+  await query.press('Enter');
+  await page.getByTestId('ai-answers-cancel').press('Enter');
+  await expect(query).toBeFocused();
+  await expect(query).toHaveValue('What is a cold brew?');
+  expect(fake.requestsTo('openai-search')).toHaveLength(1);
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByTestId('ai-answers-pick')).toHaveCount(2);
+  expect(await page.locator('.help-body').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
 });

@@ -75,6 +75,13 @@ async function openSheet(): Promise<void> {
   await expect(sheet()).toBeVisible();
 }
 
+/** A compact sheet returns to a project with its list collapsed. */
+async function showProjectList(): Promise<void> {
+  const list = page.getByRole('navigation', { name: 'Projects' });
+  if (await list.isHidden()) await page.getByTestId('projects-list-toggle').click();
+  await expect(list).toBeVisible();
+}
+
 /** Main's message box answers `index` for the test; every question is counted. */
 async function answerDialogs(index: number): Promise<void> {
   await app.evaluate(({ dialog }, index) => {
@@ -122,7 +129,8 @@ test('projects-create-and-add-pages', async () => {
   await expect.poll(async () => (await page.locator('.page-area').boundingBox())?.height ?? 0).toBe(0);
   // Unfiled first.
   await expect(page.getByTestId('projects-item').first()).toHaveAttribute('data-unfiled', 'true');
-
+  // specs/projects.feature.md — projects-compact-first-visit
+  await expect(page.getByTestId('projects-create-name')).toBeVisible();
   await page.getByTestId('projects-create-name').fill(PROJECT);
   await page.getByTestId('projects-create').click();
   await expect(page.getByTestId('projects-name')).toHaveText(PROJECT);
@@ -138,6 +146,22 @@ test('projects-create-and-add-pages', async () => {
   await expect(pages().nth(0)).toHaveAttribute('data-url', alpha());
   await expect(pages().nth(1)).toHaveAttribute('data-url', beta());
   await expect(pages().first().getByTestId('projects-page-last')).toHaveText(PROJECT_OVERVIEW_TEXT.notYet);
+  const tags = pages().first().getByTestId('projects-page-tags-edit');
+  const box = (await tags.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(24);
+  expect((await pages().first().boundingBox())!.height).toBeLessThanOrEqual(64);
+  for (const action of ['open', 'remove']) {
+    const above = (await pages().first().getByTestId('projects-page-' + action).boundingBox())!;
+    expect(above.y + above.height).toBeLessThanOrEqual(box.y);
+  }
+  await tags.press('Enter');
+  await expect(page.getByTestId('projects-tags-input')).toBeFocused();
+  await page.getByTestId('projects-tags-input').fill('guide');
+  await page.getByTestId('projects-tags-input').press('Enter');
+  await expect(tags).toBeFocused();
+  await expect(tags).toHaveAccessibleName(/^Edit tags/);
+  await expect(pages().first().getByTestId('projects-tag')).toHaveText('guide');
+  expect((await tags.boundingBox())!.height).toBeGreaterThanOrEqual(24);
   // Not a web address: refused, nothing added.
   await page.getByTestId('projects-page-url').fill('javascript:alert(1)');
   await page.getByTestId('projects-page-add').click();
@@ -164,6 +188,7 @@ test('projects-capture-now', async () => {
   const before = await activeTab().getAttribute('data-tab-id');
   await expect(strip()).toHaveCount(1);
   await openSheet();
+  await showProjectList();
   await projectItem(PROJECT).getByTestId('projects-item-open').click();
   await expect(page.getByTestId('projects-run-note')).toHaveText(CAPTURE_RUN_NOTE);
   await page.getByTestId('projects-capture-screenshots').check();
@@ -204,9 +229,11 @@ test('projects-capture-now', async () => {
 // Chromium drops focus from a node that moves: the list keeps it on the control that was used.
 test('projects-focus-follows-a-moved-project', async () => {
   await openSheet();
+  await showProjectList();
   await page.getByTestId('projects-create-name').fill('Aroma');
   await page.getByTestId('projects-create').click();
   await expect(page.getByTestId('projects-name')).toHaveText('Aroma');
+  await showProjectList();
   const names = page.getByTestId('projects-item').locator('.projects-item-name');
   await expect(names).toHaveText(['Unfiled', 'Aroma', PROJECT]);
   const star = projectItem(PROJECT).getByTestId('projects-star');
@@ -232,6 +259,7 @@ test('projects-focus-follows-a-moved-project', async () => {
 
 test('projects-delete-purges', async () => {
   await openSheet();
+  await showProjectList();
   await projectItem(PROJECT).getByTestId('projects-item-open').click();
   // Delete project is in Settings. Cancel in main's dialog: nothing goes.
   await page.getByTestId('projects-view-settings').click();
@@ -258,4 +286,110 @@ test('projects-delete-purges', async () => {
     const holder = globalThis as { __projectBox?: typeof dialog.showMessageBox };
     if (holder.__projectBox) dialog.showMessageBox = holder.__projectBox;
   });
+});
+
+// specs/projects.feature.md (Compact Projects Sheet)
+test('projects-compact-switch', async () => {
+  await go(beta());
+  await openSheet();
+  const toggle = page.getByTestId('projects-list-toggle');
+  const list = page.getByRole('navigation', { name: 'Projects' });
+  const create = page.getByTestId('projects-create-name');
+  const tabs = page.getByTestId('projects-views');
+  const settings = page.getByTestId('projects-view-settings');
+  try {
+    await page.setViewportSize({ width: 664, height: 540 });
+    await expect(toggle).toBeVisible();
+    await showProjectList();
+    await create.fill('Northern garden');
+    await create.press('Enter');
+    await expect(page.getByTestId('projects-name')).toHaveText('Northern garden');
+    await expect(toggle).toBeFocused();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(list).toBeHidden();
+    await expect(tabs).toBeInViewport({ ratio: 1 });
+    expect(await tabs.getByRole('tab').evaluateAll((items) => new Set(items.map((el) => el.getBoundingClientRect().top)).size)).toBe(1);
+    await page.getByTestId('projects-view-overview').press('End');
+    await expect(settings).toBeFocused();
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    await toggle.click();
+    await create.fill('Draft name');
+    await toggle.click();
+    await expect(settings).toHaveAttribute('aria-selected', 'true');
+    await toggle.click();
+    await expect(create).toHaveValue('Draft name');
+    await projectItem('Unfiled').getByTestId('projects-item-open').click();
+    await expect(toggle).toBeFocused();
+    await expect(list).toBeHidden();
+    await expect(page.getByTestId('projects-name')).toHaveText('Unfiled');
+    await page.setViewportSize({ width: 1400, height: 780 });
+    await expect(toggle).toBeHidden();
+    await expect(list).toBeVisible();
+    await expect(create).toHaveValue('Draft name');
+    const current = projectItem('Unfiled').getByTestId('projects-item-open');
+    await expect.soft(current).toBeFocused({ timeout: 1500 });
+    await current.click();
+    await settings.click();
+    await page.setViewportSize({ width: 664, height: 540 });
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false', { timeout: 1500 });
+    await expect(settings).toBeFocused();
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 1400, height: 780 });
+    await expect(toggle).toBeHidden();
+    await expect(create).toHaveValue('Draft name');
+    await create.focus();
+    await page.setViewportSize({ width: 664, height: 540 });
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(create).toBeFocused();
+    await create.press('Tab');
+    await expect(list).toBeVisible();
+  } finally {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+    await page.getByTestId('projects-close').click();
+  }
+});
+
+// specs/projects.feature.md — projects-compact-view-change
+test('projects-compact-view-change', async () => {
+  await go(beta());
+  await openSheet();
+  const toggle = page.getByTestId('projects-list-toggle');
+  const create = page.getByTestId('projects-create-name');
+  const rankings = page.getByTestId('projects-view-rankings');
+  const settings = page.getByTestId('projects-view-settings');
+  const domain = page.getByTestId('projects-site-input');
+  const open = page.getByTestId('rankings-open-settings');
+  try {
+    await page.setViewportSize({ width: 664, height: 540 });
+    await expect(toggle).toBeVisible();
+    await showProjectList();
+    await create.fill('Winter guide');
+    await create.press('Enter');
+    await expect(page.getByTestId('projects-name')).toHaveText('Winter guide');
+    await toggle.click();
+    await create.fill('Next guide');
+    await rankings.click();
+    await expect(rankings).toBeFocused();
+    await expect(rankings).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('rankings-range')).toBeInViewport({ ratio: 1 });
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await expect(open).toHaveAccessibleName('Open Project Settings');
+    expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+    await create.focus();
+    await rankings.press('End');
+    await expect(settings).toBeFocused();
+    await expect(settings).toBeInViewport({ ratio: 1 });
+    await expect(domain).toBeInViewport({ ratio: 1 });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(create).toHaveValue('Next guide');
+    await rankings.click();
+    await open.click();
+    await expect(domain).toBeFocused();
+    await expect(domain).toBeInViewport({ ratio: 1 });
+  } finally {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+    await page.getByTestId('projects-close').click();
+  }
 });

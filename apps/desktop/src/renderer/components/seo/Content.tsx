@@ -221,7 +221,7 @@ function NgramTable({ content, size, tab }: { readonly content: ContentReport; r
             <rect className="seo-ngram-track" x="0" y="0" width="100" height="4" rx="2" />
             <rect className="seo-ngram-fill" x="0" y="0" width={ngramBar(row.count, max)} height="4" rx="2" />
           </svg>
-          <span className="seo-ngram-places" aria-label={phrasePlaces(row, read)}>
+          <span className="seo-ngram-places" role="img" aria-label={phrasePlaces(row, read)}>
             {NGRAM_PLACES.map((place) => (
               <span key={place} className="seo-ngram-place" data-place={place} data-present={row.in[place] || (read[place] === 'full' ? false : 'unknown')} title={!row.in[place] && read[place] !== 'full' ? `${PLACE_SHORT[place][1]} ${READ_LABEL[read[place]]}` : `${row.in[place] ? 'In' : 'Not in'} the ${PLACE_SHORT[place][1]}`} aria-hidden="true">
                 {PLACE_SHORT[place][0]}

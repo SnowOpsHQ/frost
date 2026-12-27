@@ -52,6 +52,17 @@
 
   .projects-view-tab {
     padding: 0 var(--space-2);
+    /* Leave the first two rows of the selected view in reach as well. */
+    scroll-margin-block-end: calc(5 * var(--h-control));
+  }
+}
+
+@container projects (max-width: 380px) {
+  .projects-view-tab {
+    flex: 1 0 auto;
+    padding-inline: var(--space-1);
+    font: var(--text-small);
+    font-weight: 500;
   }
 }
 
@@ -643,6 +654,18 @@
   outline: 2px solid transparent;
   outline-offset: 2px;
   box-shadow: var(--focus-ring);
+}
+
+/* Use the notice's padding for an easier target around its inline action. */
+.rankings-notice .projects-link-button {
+  margin-block: calc(-1 * var(--space-1));
+  padding-block: var(--space-1);
+  min-height: 24px;
+}
+
+.projects-entry-tags .projects-link-button {
+  min-height: 24px;
+  padding-block: var(--space-1);
 }
 
 .projects-entry-tags {

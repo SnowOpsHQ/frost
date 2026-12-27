@@ -413,3 +413,10 @@ An Inspector rail item after Changes (`SEO_PANELS`, no rules, no status dot).
 - `rendered-and-served-source`: the Rendered view lists the page's markup as text (the doctype, a
   script's source as text, the H1 after the page's script changed it); the Served view lists the HTML
   as served (the H1 as the server sent it); find marks a row; Copy source writes main's text.
+
+- **inspector-marks-headings-links-and-images** — An expanded tree item's
+  name includes its own tag and SEO mark. Child nodes have separate names.
+  Give the text or file preview as the item's description so the reader
+  can distinguish two similar items without expanding either one.
+- **inspector-fits-the-narrowest-sheet** — Keep the Text and CSS selector
+  prompts legible at minimum width. Keep an example available for each mode.

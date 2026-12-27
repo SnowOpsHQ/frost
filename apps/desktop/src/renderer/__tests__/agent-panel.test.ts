@@ -16,7 +16,15 @@ import { SKILLS, approval, state as makeState } from './agent-fixtures';
 
 // The panel's state comes from a stand-in for `useAgentState` that the test sets.
 const current = vi.hoisted(() => ({ state: null as AgentState | null }));
-vi.mock('../hooks/useAgentState', () => ({ useAgentState: () => current.state }));
+const availability = vi.hoisted(() => ({ views: 'loaded' as 'loaded' | 'failed' | null }));
+vi.mock('../components/agent/useAgentViews', async () => {
+  const views = await import('../components/agent/agent-views');
+  return { useAgentViews: () => availability.views === 'loaded' ? views : availability.views, prepareAgentViews: vi.fn() };
+});
+vi.mock('../hooks/useAgentState', () => ({
+  useAgentState: () => current.state,
+  useAgentSelection: (select: (state: AgentState | null) => unknown) => select(current.state),
+}));
 /** An action the test answers itself; every other one answers `true` at once. */
 const actions = vi.hoisted(() => ({}) as Record<string, (...args: unknown[]) => Promise<unknown>>);
 vi.mock('../agent-actions', () => ({
@@ -28,13 +36,18 @@ const seam = vi.hoisted(() => ({ trusted: false }));
 vi.mock('../trusted-event', () => ({ isTrustedEvent: () => seam.trusted }));
 const { AgentPanel } = await import('../components/agent/AgentPanel');
 const { AgentToggle } = await import('../components/agent/AgentToggle');
+const { useWorkspaceDocks } = await import('../hooks/useWorkspaceDocks');
 const { useAgentPanel } = await import('../components/agent/useAgentPanel');
 const { requestAgentPanel } = await import('../agent-palette');
 
 /** What `App.tsx` does: one `useAgentPanel` for the chrome row's toggle and the panel. */
 function Harness() {
-  const agent = useAgentPanel();
-  return createElement(Fragment, null, createElement(AgentToggle, { agent }), createElement(AgentPanel, { tab: undefined, tabs: [], agent }));
+  const { agentDock, sidebarOpen, setSidebarOpen } = useWorkspaceDocks(undefined);
+  const agent = useAgentPanel(agentDock);
+  return createElement(Fragment, null,
+    createElement('button', { 'data-testid': 'seo-open', 'aria-pressed': sidebarOpen, onClick: () => setSidebarOpen(true) }),
+    createElement(AgentToggle, { agent }),
+    createElement(AgentPanel, { tab: undefined, tabs: [], agent }));
 }
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -57,6 +70,7 @@ const click = (id: string) => act(() => byTestId(id)!.dispatchEvent(new MouseEve
 
 beforeEach(() => {
   vi.useFakeTimers();
+  availability.views = 'loaded';
   window.localStorage.clear();
   host = document.createElement('div');
   document.body.append(host);
@@ -75,6 +89,141 @@ test('agent-panel-starts-closed even with legacy open preference', () => {
   window.localStorage.setItem(AGENT_PANEL_STORAGE_KEY, '1');
   show(makeState());
   expect(isOpen()).toBe(false);
+});
+
+// specs/desktop-performance.feature.md — the built module is covered by agent-load.e2e.ts.
+test('agent-views-late', () => {
+  const state = makeState();
+  availability.views = null;
+  show(null);
+  click('agent-toggle');
+  expect(isOpen()).toBe(true);
+  expect(byTestId('agent-input')).toBeNull();
+  const elsewhere = byTestId('seo-open')!;
+  elsewhere.focus();
+  show(state);
+  expect(byTestId('agent-chat')).not.toBeNull();
+  expect(byTestId('agent-input')).not.toBeNull();
+  expect(document.activeElement).toBe(elsewhere);
+  availability.views = 'loaded';
+  show(state);
+  expect(byTestId('agent-input')).not.toBeNull();
+  expect(document.activeElement).toBe(elsewhere);
+
+  availability.views = null;
+  show(state);
+  click('agent-collapse');
+  availability.views = 'loaded';
+  show(state);
+  expect(isOpen()).toBe(false);
+  expect(document.activeElement).toBe(byTestId('agent-toggle'));
+
+  availability.views = 'failed';
+  show(makeState({ running: true, approval: { request: approval(), queued: 0 } }));
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('couldn’t load');
+  expect(byTestId('agent-deny')).not.toBeNull();
+  expect(allowOnce().disabled).toBe(true);
+  click('agent-collapse');
+  expect(document.activeElement).toBe(byTestId('agent-toggle'));
+});
+
+// specs/desktop-performance.feature.md — agent-cancel-early-menu
+test('agent-cancel-early-menu drops a request across a turn or an unavailable choice', () => {
+  const state = makeState({ skills: SKILLS });
+  availability.views = null;
+  show(state);
+  click('agent-toggle');
+  for (const [id, changed] of [
+    ['agent-model-menu', { ...state, running: true }],
+    ['agent-effort-menu', { ...state, setup: { ...state.setup, reasoning: { effort: 'auto', levels: ['auto'] } } }],
+    ['agent-skill-picker', { ...state, skills: [] }],
+    ['agent-model-menu', { ...state, setup: { ...state.setup, allowedModels: [] } }],
+  ] as const) {
+    act(() => byTestId(id)!.focus());
+    click(id);
+    expect(byTestId(id)!.getAttribute('aria-busy')).toBe('true');
+    show(changed);
+    show(state);
+    expect(byTestId(id)!.hasAttribute('aria-busy')).toBe(false);
+  }
+  availability.views = 'loaded';
+  show(state);
+  expect(document.querySelector('[role="menu"], [data-testid="agent-skill-search"]')).toBeNull();
+});
+
+test('agent-cancel-early-menu does not take focus from another control on failure', () => {
+  const state = makeState();
+  availability.views = null;
+  show(state);
+  click('agent-toggle');
+  act(() => byTestId('agent-model-menu')!.focus());
+  click('agent-model-menu');
+  const elsewhere = byTestId('seo-open')!;
+  act(() => elsewhere.focus());
+  availability.views = 'failed';
+  show(state);
+  expect(document.activeElement).toBe(elsewhere);
+});
+
+// specs/desktop-performance.feature.md — agent-first-keystrokes
+test('agent-first-keystrokes', () => {
+  const state = makeState();
+  const send = vi.fn(async () => 'started');
+  actions.send = send;
+  availability.views = null;
+  show(state);
+  click('agent-toggle');
+  const input = byTestId('agent-input') as HTMLTextAreaElement;
+  expect(input).toBe(document.activeElement);
+  expect(byTestId('agent-chat')).not.toBeNull();
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Check this page');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  const press = () => act(() => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));
+  expect((byTestId('agent-send') as HTMLButtonElement).disabled).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+  input.setSelectionRange(6, 10);
+  availability.views = 'loaded';
+  show(state);
+  expect(byTestId('agent-input')).toBe(input);
+  expect(document.activeElement).toBe(input);
+  expect(input.value).toBe('Check this page');
+  expect([input.selectionStart, input.selectionEnd]).toEqual([6, 10]);
+  expect((byTestId('agent-send') as HTMLButtonElement).disabled).toBe(false);
+  expect(send).not.toHaveBeenCalled();
+  availability.views = 'failed';
+  show(state);
+  expect(byTestId('agent-input')).toBe(input);
+  expect(input.value).toBe('Check this page');
+  expect((byTestId('agent-send') as HTMLButtonElement).disabled).toBe(true);
+  press();
+  expect(send).not.toHaveBeenCalled();
+});
+
+// specs/desktop-performance.feature.md — agent-send-before-menus
+test('agent-send-before-menus', async () => {
+  const state = makeState();
+  const send = vi.fn(async () => 'refused');
+  actions.send = send;
+  availability.views = null;
+  show(state);
+  click('agent-toggle');
+  const input = byTestId('agent-input') as HTMLTextAreaElement;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Check the links');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  });
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledWith(state.active?.id ?? null, 'Check the links');
+  availability.views = 'loaded';
+  show(state);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(input.value).toBe('Check the links');
+  expect(input.disabled).toBe(false);
 });
 
 test('agent-panel-swapped-approval-starts-disarmed', () => {
@@ -556,6 +705,28 @@ test('agent-back-during-a-turn-focuses-stop', async () => {
   expect(document.activeElement).toBe(byTestId('agent-input'));
 });
 
+// specs/agent-panel.feature.md — agent-focus-transfer-while-disabled
+test('agent-focus-transfer-while-disabled', async () => {
+  show(makeState());
+  click('agent-toggle');
+  const button = byTestId('agent-collapse') as HTMLButtonElement;
+  const toggle = byTestId('agent-toggle')!;
+  act(() => button.focus());
+  button.disabled = true;
+  // Some focus transitions run before the disabled element blurs.
+  expect(document.activeElement).toBe(button);
+  await settle();
+  const box = document.activeElement!;
+  expect(box.hasAttribute('data-focus-held')).toBe(true);
+  expect(box.contains(button)).toBe(true);
+  expect(box.getAttribute('tabindex')).toBe('-1');
+  act(() => toggle.focus());
+  button.disabled = false;
+  await settle();
+  expect(box.hasAttribute('data-focus-held')).toBe(false);
+  expect(document.activeElement).toBe(toggle);
+});
+
 test('agent-focus-held-when-its-control-goes', async () => {
   const held = () => document.activeElement as HTMLElement;
   /** Focus is on what held the control: inside the panel, on no control, and not left behind in the Tab order. */
@@ -818,4 +989,78 @@ test('agent-focus-held-for-one-place', async () => {
   });
   await settle();
   expect(document.activeElement).toBe(markdown);
+});
+
+// specs/workspace-layout.feature.md
+test('a-closed-panel-forgets-focus', () => {
+  vi.stubGlobal('innerWidth', 664);
+  const chrome = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+  try {
+    show(makeState());
+    click('agent-toggle');
+    byTestId('agent-resize')!.focus();
+    expect(document.activeElement).toBe(byTestId('agent-resize'));
+    click('agent-collapse');
+    expect(document.activeElement).toBe(byTestId('agent-toggle'));
+    show(makeState({ running: true, approval: { request: approval(), queued: 0 } }));
+    expect(byTestId('agent-approval')).not.toBeNull();
+    expect(document.activeElement).toBe(byTestId('agent-toggle'));
+    byTestId('agent-toggle')!.blur();
+    expect(document.activeElement).toBe(document.body);
+    click('seo-open');
+    expect(byTestId('agent-panel')!.hidden).toBe(true);
+    expect(document.activeElement).toBe(document.body);
+  } finally {
+    chrome.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
+// specs/margin.feature.md
+test('margin-lends-room-to-agent keeps a reopened SEO Sheet through approvals and palette actions', () => {
+  vi.stubGlobal('innerWidth', 1100);
+  try {
+    show(makeState());
+    const seo = byTestId('seo-open')!;
+    click('seo-open');
+    click('agent-toggle');
+    expect(seo.getAttribute('aria-pressed')).toBe('false');
+    click('seo-open');
+    expect(seo.getAttribute('aria-pressed')).toBe('true');
+    expect(byTestId('agent-panel')!.hidden).toBe(false);
+    seo.focus();
+    show(makeState({ running: true, approval: { request: approval(), queued: 0 } }));
+    expect(byTestId('agent-approval')).not.toBeNull();
+    expect(document.activeElement).toBe(seo);
+    expect(seo.getAttribute('aria-pressed')).toBe('true');
+    act(() => requestAgentPanel({ kind: 'settings' }));
+    expect(document.activeElement).toBe(byTestId('agent-settings-toggle'));
+    expect(seo.getAttribute('aria-pressed')).toBe('true');
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+// specs/workspace-layout.feature.md
+test('narrow-docks-preserve-work shows new approvals over a folded Agent Panel', () => {
+  vi.stubGlobal('innerWidth', 664);
+  try {
+    show(makeState());
+    click('agent-toggle');
+    click('seo-open');
+    expect(byTestId('agent-panel')!.hidden).toBe(true);
+    act(() => requestAgentPanel({ kind: 'settings' }));
+    expect(byTestId('agent-panel')!.hidden).toBe(false);
+    expect(document.activeElement).toBe(byTestId('agent-settings-toggle'));
+    click('seo-open');
+    expect(byTestId('agent-panel')!.hidden).toBe(true);
+    byTestId('seo-open')!.focus();
+    show(makeState({ running: true, approval: { request: approval(), queued: 0 } }));
+    expect(byTestId('agent-panel')!.hidden).toBe(false);
+    expect(byTestId('agent-approval')).not.toBeNull();
+    expect(allowOnce().disabled).toBe(true);
+    expect(document.activeElement).toBe(byTestId('seo-open'));
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

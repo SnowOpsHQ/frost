@@ -1268,6 +1268,17 @@ test('status-marks-keep-their-colours-under-forced-colours', () => {
   }
 });
 
+// specs/desktop-performance.feature.md (shared-table-check)
+test('shared-table-check', () => {
+  const glyph = read('pass-check.svg');
+  expect(glyph).toContain(`viewBox="${PASS_CHECK.viewBox}"`);
+  expect(glyph).toContain(`d="${PASS_CHECK.d}"`);
+  expect(glyph).toContain(`stroke-width="${PASS_CHECK.strokeWidth}"`);
+  expect(glyph).toContain('fill="none"');
+  expect(glyph).toContain('stroke-linecap="round"');
+  expect(glyph).toContain('stroke-linejoin="round"');
+});
+
 test('pass-marks-draw-a-check', () => {
   // The glyph's markup is checked where it renders (overview-page-type.test.ts, seo-sidebar.e2e.ts). It is
   // sized and stroked by styles.css: --ok by `stroke` (forced colours leave it, and it is no text colour),
@@ -1443,6 +1454,22 @@ function disabledProblems(css: string, entry: DisabledControl): string[] {
   }
   return problems;
 }
+
+// specs/design-tokens.feature.md — primary-button-colours-change-together
+test('primary-button-colours-change-together', () => {
+  const css = read('styles.css');
+  for (const [button, primary] of [['.panel-button', '.panel-button-primary'], ['.update-button', '.update-primary']] as const) {
+    for (const target of ['', ':disabled', "[aria-disabled='true']"]) {
+      const element = target ? [button, primary, button + target] : [button, primary];
+      for (const { theme, context, state } of STATES) {
+        for (const property of ['transition', 'transition-property']) {
+          const value = resolvedOrNull(css, element, property, theme, context) ?? '';
+          expect(value, primary + target + ' in ' + state).not.toMatch(/(?:^|[\s,])(?:all|color|background(?:-color)?)(?=[\s,]|$)/);
+        }
+      }
+    }
+  }
+});
 
 test('disabled-controls-dim-their-text', () => {
   const entries: readonly DisabledControl[] = DISABLED_CONTROLS;
@@ -1688,7 +1715,9 @@ function surfaceProblems(css: string, surface: SignalSurface): { problems: strin
     }
     if (d.property.startsWith('--') && reserved(d.property)) problems.push(`${label}: ${d.property} is a token: only tokens.css declares it`);
     if (COLOUR_LITERAL.test(d.value)) problems.push(`${label}: a literal colour (hex or a colour function)`);
-    if (COLOUR_PROPERTY.test(d.property) || d.property.startsWith('--')) {
+    if (d.property === '--list-row-visibility') {
+      if (d.value !== 'visible' && d.value !== 'auto') problems.push(`${label}: expected a list visibility state`);
+    } else if (COLOUR_PROPERTY.test(d.property) || d.property.startsWith('--')) {
       // Only var() of a token (no fallback), the keywords above, numbers and lengths.
       const rest = d.value.replace(/var\(\s*--[\w-]+\s*\)/g, ' ').toLowerCase();
       const words = rest.replace(/-?\d*\.?\d+[a-z%]*/g, ' ').match(/[a-z][\w-]*/g) ?? [];
@@ -1772,6 +1801,15 @@ test('surface-rules-read-signal-tokens', () => {
   expect(problemsIn('.palette { box-shadow: var(--e-ring), inset 0 0 0 100vmax var(--bg-hover); border: 0; }')).toEqual([]);
   // A component-scoped property (the values step's --tone-ink pattern), and text-decoration's keywords.
   expect(problemsIn('.palette { --tone-ink: var(--ok-ink); color: var(--tone-ink); }')).toEqual([]);
+  // Only the list's two layout states. A colour, token fallback or an
+  // unrelated property still fails the check.
+  for (const value of ['visible', 'auto']) {
+    expect(problemsIn(`.palette { --list-row-visibility: ${value}; content-visibility: var(--list-row-visibility); }`)).toEqual([]);
+    expect(problemsIn(`.palette { --tone-ink: ${value}; }`)).not.toEqual([]);
+  }
+  for (const value of ['red', 'hidden', 'var(--ok-ink)', 'var(--ok, auto)']) {
+    expect(problemsIn(`.palette { --list-row-visibility: ${value}; }`)).not.toEqual([]);
+  }
   expect(problemsIn('.palette-hit { text-decoration: underline; }')).toEqual([]);
   // A table's border-collapse and border-spacing hold no colour; a border colour still does.
   expect(problemsIn('.palette-table { border-collapse: separate; border-spacing: 0 2px; }')).toEqual([]);

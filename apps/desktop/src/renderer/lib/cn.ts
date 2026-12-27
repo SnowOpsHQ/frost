@@ -14,3 +14,9 @@ const merge = extendTailwindMerge({ prefix: CN_PREFIX });
 export function cn(...inputs: ClassValue[]): string {
   return merge(clsx(inputs));
 }
+
+/** The defaults already form one conflict-free set. Initialize the utility
+ * resolver only when a caller provides additional classes. */
+export function withOverrides(defaults: string, overrides?: string): string {
+  return overrides ? cn(defaults, overrides) : defaults;
+}

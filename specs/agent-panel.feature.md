@@ -45,7 +45,8 @@ to one named test.
   skill: {name}" to the composer. The composer's focus is its message field, or its skill picker
   while a picked skill replaces that field. While a request waits there is no message box: focus goes to the
   approval card itself, where Escape denies, never to a button. While a turn runs the message box is disabled: focus
-  goes to Stop, and to the message box when the turn ends. A new approval opening the panel moves no focus.
+  goes to Stop, and to the message box when the turn ends. A new approval never takes focus. If it hides
+  the focused SEO Sheet, the SEO Rail keeps the user's place (`workspace-layout.feature.md`, folding-the-active-dock).
 - **Focus is never lost** (`hooks/useHeldFocus.ts`). A focused control in the panel that is removed, disabled or hidden
   leaves focus on the nearest box around it that is still there: Tab goes on from the same place, and Escape is heard.
   Never on another control. Focus that is held for one control is not free for another's: a turn that ends gives the
@@ -225,6 +226,9 @@ to one named test.
   opened, during a turn; the held Enter doesn't stop it; the message box when the turn ends.
 - **Scenario: agent-focus-held-when-its-control-goes** (`agent-panel.test.ts`) — a message sent, Stop pressed, an export
   under way, the focused chat's row deleted and the list with it; focus the user moved or let go of is left alone.
+- **Scenario: agent-focus-transfer-while-disabled** (`agent-panel.test.ts`) — if a disabled control still has
+  focus when its container takes over, finish that transfer. Keep the container out of the Tab order.
+  An intentional move to the Chrome Row releases it, even if the control becomes available again.
 - **Scenario: agent-held-escape-denies-one-request** (`agent-panel.test.ts`) — a request that opens the panel is denied and
   focus stays in it; Escape held on Back denies that request and not the next; pressed again, it denies that one.
 - **Scenario: agent-held-key-presses-nothing-new** (`agent-panel.test.ts`) — Enter from the header to Back and to a message
@@ -445,6 +449,16 @@ to one named test.
   and a picked skill's other-tab line together with Run, can each be read whole. Refused with Run in view and in focus,
   the refusal comes into view by itself, and the focus stays on Run (`agent-refusal-comes-into-view`). While a request waits the refusal
   gives way to it (two lines of the request, Deny in view) and is back once it is answered.
+  While the form is open, the previous short reply remains in view. Scrolling
+  back leaves at least 44 px for the conversation beside Jump to latest. Neither
+  can paint over the form or intercept clicks on the refusal.
+- **Scenario: agent-and-tall-drawer** — at 664×540 with the SEO Devtools Drawer at its
+  tallest, a short reply remains visible above the Agent Composer. The message field,
+  the Chats View search field and chat choices are reachable without resizing. Keep
+  room for the thread and let a long composer scroll. In a short Chats View the
+  retention note scrolls with the list so it cannot cover the search field. Keep the full
+  search hint beside the Active and Archived filters. An Approval Card keeps its own
+  space and arming rules. Collapsing the panel restores the drawer's previous height.
 - **Scenario: agent-approval-needs-room-to-read** — the drawer as tall as it goes, at 1280×680 and 664×560: the message
   box gives way, at least 56px to read in, every line of the address readable. In a window too low even so: the
   reason and Deny in view and no Allow; made taller, the whole delay.
@@ -469,3 +483,25 @@ to one named test.
   said; choosing Medium on a Gemini model is stored (the select still reads Medium after the state
   comes back) and, on switching to a Grok model, reads Auto while the stored level returns on a
   model that offers it.
+
+- **agent-compact-header** (Electron) — At minimum Agent Panel width the
+  full Agent Settings heading fits next to Back and the four header tools.
+  Keep their accessible names and at least a chip-sized target. Long
+  user-defined chat names can still ellipsize.
+- **agent-normal-minimum-spacing** (Electron) — At the 320px minimum chosen with
+  Home, keep the Agent Header tools and Agent Composer side padding at their
+  regular size. Apply the narrower spacing only when the Workspace forces the
+  outer panel below 320px. The two 1px edges count toward the outer width.
+  Compare layout widths independently of the panel's entrance translation.
+
+- **agent-jump-to-latest** (Electron) — In Chat View, scrolling up to
+  read earlier messages pauses following the turn. A new reply keeps
+  the reader's place. Offer a compact Jump to latest button below the
+  messages only while away from the end. Activating it moves to the latest
+  message, puts keyboard focus in the conversation and resumes following
+  replies. New chats start at the end. Keep the button out of the way of
+  approvals and hide it when there is nothing below to read.
+- **agent-approval-while-reading** (Electron) — When an approval arrives
+  while Jump to latest has focus, focus moves to the request itself. Escape
+  denies that request. The reader stays in place and can still return to
+  the latest reply afterwards.

@@ -10,9 +10,9 @@ import { BROWSER_MENU_IDS } from '@app/specs/browser-menu.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { DEVTOOLS_MENU_ID } from '@app/specs/devtools.spec';
 import { fitRenderViewport } from '@app/specs/render-profile.spec';
-import { AGENT_PANEL_WIDTH } from '@app/specs/agent-panel.spec';
+import { AGENT_PANEL_WIDTH, AGENT_PANEL_WIDTH_STORAGE_KEY } from '@app/specs/agent-panel.spec';
 import { SEO_CATEGORIES } from '@app/specs/seo-rules.spec';
-import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH, SIDEBAR_RAIL_NAMED_WIDTH } from '@app/specs/seo-sidebar.spec';
+import { PAGE_MIN_WIDTH, SIDEBAR_PANEL_WIDTH, SIDEBAR_RAIL_NAMED_WIDTH, SIDEBAR_TOGGLE_MENU_ID } from '@app/specs/seo-sidebar.spec';
 import { NARROW_WINDOW, PAGE_SHEET_INSET, pageViewRadius, TIGHT_WORKSPACE_BELOW, WORKSPACE_GAP, WORKSPACE_GAP_TIGHT, workspaceGap, workspaceRowChrome, workspaceRowWidth } from '@app/specs/workspace-layout.spec';
 import { floatingHelpers } from './floating-helpers';
 import { closeApp, launchApp } from './harness';
@@ -99,13 +99,13 @@ const sameBox = (a: Box, b: Box) => near(a.x, b.x) && near(a.y, b.y) && near(a.w
 /**
  * The page card and the view line up (each edge within 1px), the view has `radius`, and the sheets
  * beside the page sheet (which holds the card) stand WORKSPACE_GAP off it: the SEO sidebar's right edge
- * on the left, the agent panel's left edge on the right; with the agent collapsed (it renders nothing)
+ * on the left, the agent panel's left edge on the right; with the agent collapsed or folded
  * the page sheet reaches the workspace's right inset.
  */
 async function cardMatches(radius: number, view: (card: Box) => Box = (card) => card): Promise<void> {
   await expect
     .poll(async () => {
-      const [state, card, sheet, sidebar, agent, width] = await Promise.all([viewState(), box('.page-area'), box('.page-sheet'), box('.seo'), box('.agent'), page.evaluate(() => innerWidth)]);
+      const [state, card, sheet, sidebar, agent, width] = await Promise.all([viewState(), box('.page-area'), box('.page-sheet'), box('.seo'), box('.agent:not([hidden])'), page.evaluate(() => innerWidth)]);
       // The workspace's gap at this width: tight under TIGHT_WORKSPACE_BELOW.
       const gap = workspaceGap(width);
       if (!state.bounds || !card || !sheet || !sidebar) return 'missing';
@@ -574,5 +574,136 @@ test('workspace-motion respects reduced motion and rapid reopen', async () => {
     await expect(page.getByTestId('agent-panel')).toHaveCount(0);
   } finally {
     await page.emulateMedia({ reducedMotion: null });
+  }
+});
+
+// specs/workspace-layout.feature.md (Switching docks on a narrow Workspace)
+test('narrow-docks-preserve-work', async () => {
+  await go(`${origin}/switch`);
+  await contentsIdAt(`${origin}/switch`);
+  const seo = page.getByTestId('seo-panel');
+  const agent = page.getByTestId('agent-panel');
+  const toggle = page.getByTestId('agent-toggle');
+  const input = page.getByTestId('agent-input');
+  const links = page.locator('[data-testid="seo-rail-item"][data-panel="links"]');
+  const filter = page.getByTestId('seo-links-search');
+  try {
+    await page.setViewportSize({ width: NARROW_WINDOW.width, height: 560 });
+    if (await agent.isVisible()) await toggle.click();
+    await links.click();
+    await filter.fill('keep search');
+    await toggle.click();
+    await expect(seo).toBeHidden();
+    await input.fill('keep draft');
+    await links.click();
+    await expect(seo).toBeVisible();
+    await expect(agent).toBeHidden();
+    await expect(agent).toHaveAttribute('inert', '');
+    expect(await agent.boundingBox()).toBeNull();
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(filter).toHaveValue('keep search');
+    await expect.poll(async () => (await box('.seo-panel'))?.width ?? 0).toBeGreaterThanOrEqual(NARROW_WINDOW.seoSheet - 1);
+    await cardMatches(PLAIN);
+    await toggle.press('Enter');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('keep draft');
+    await expect(seo).toBeHidden();
+    await page.getByTestId('agent-collapse').click();
+    await expect(agent).toHaveCount(0);
+    await expect(filter).toHaveValue('keep search');
+    await cardMatches(PLAIN);
+  } finally {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+test('resizing-keeps-the-focused-dock', async () => {
+  await go(`${origin}/resize`);
+  await contentsIdAt(`${origin}/resize`);
+  const seo = page.getByTestId('seo-panel');
+  const agent = page.getByTestId('agent-panel');
+  const size = (width: number) => page.setViewportSize({ width, height: 670 });
+  try {
+    await size(1280);
+    if (!(await seo.isVisible())) await page.getByTestId('seo-toggle').click();
+    if (!(await agent.isVisible())) await page.getByTestId('agent-toggle').click();
+    await page.getByTestId('seo-collapse').focus();
+    await size(NARROW_WINDOW.width);
+    await expect(agent).toBeHidden();
+    await expect(page.getByTestId('seo-collapse')).toBeFocused();
+    await size(1280);
+    await expect(agent).toBeVisible();
+    await page.getByTestId('agent-input').focus();
+    await size(NARROW_WINDOW.width);
+    await expect(seo).toBeHidden();
+    await expect(page.getByTestId('agent-input')).toBeFocused();
+    await size(1280);
+    await expect(seo).toBeVisible();
+    await expect(page.getByTestId('agent-input')).toBeFocused();
+    await cardMatches(PLAIN);
+    await page.getByTestId('agent-collapse').click();
+    await expect(agent).toHaveCount(0);
+  } finally {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
+  }
+});
+
+// specs/workspace-layout.feature.md (folding-the-active-dock)
+test('folding-the-active-dock', async () => {
+  await go(`${origin}/fold`);
+  await contentsIdAt(`${origin}/fold`);
+  const agent = page.getByTestId('agent-panel');
+  const toggle = page.getByTestId('agent-toggle');
+  const input = page.getByTestId('agent-input');
+  const grip = page.getByTestId('agent-resize');
+  try {
+    await page.setViewportSize({ width: 900, height: 600 });
+    if (!(await agent.isVisible())) await toggle.click();
+    await input.fill('Unsent');
+    await menu(SIDEBAR_TOGGLE_MENU_ID);
+    await expect(agent).toBeHidden();
+    await expect.soft(toggle).toBeFocused({ timeout: 1500 });
+    await toggle.press('Enter');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('Unsent');
+    const address = page.getByTestId('address');
+    await address.focus();
+    await menu(SIDEBAR_TOGGLE_MENU_ID);
+    await expect(agent).toBeHidden();
+    await expect(address).toBeFocused();
+    await toggle.press('Enter');
+    await expect(input).toBeFocused();
+    await input.blur();
+    const neutral = () => page.evaluate(() => document.hasFocus() && document.activeElement === document.body);
+    expect(await neutral()).toBe(true);
+    await menu(SIDEBAR_TOGGLE_MENU_ID);
+    await expect(agent).toBeHidden();
+    expect.soft(await neutral()).toBe(true);
+    await toggle.press('Enter');
+    await expect(input).toBeFocused();
+    // A menu command while the primary pointer is still down ends the drag.
+    await grip.hover();
+    const box = (await grip.boundingBox())!;
+    const width = Number(await grip.getAttribute('aria-valuenow'));
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 32, box.y + box.height / 2);
+    const changed = Number(await grip.getAttribute('aria-valuenow'));
+    expect(changed).toBeGreaterThan(width);
+    await menu(SIDEBAR_TOGGLE_MENU_ID);
+    await expect(agent).toBeHidden();
+    await expect.soft(grip).toHaveCount(0, { timeout: 1000 });
+    await expect(toggle).toBeFocused({ timeout: 1500 });
+    await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), AGENT_PANEL_WIDTH_STORAGE_KEY)).toBe(String(changed));
+    await toggle.press('Enter');
+    await expect(grip).toHaveAttribute('aria-valuenow', String(changed));
+    await grip.hover();
+    await page.mouse.move(box.x - 50, box.y + box.height / 2);
+    await page.mouse.up();
+    await expect(grip).toHaveAttribute('aria-valuenow', String(changed));
+    await page.getByTestId('agent-collapse').click();
+    await expect(agent).toHaveCount(0);
+  } finally {
+    await page.mouse.up();
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.webContents.disableDeviceEmulation());
   }
 });

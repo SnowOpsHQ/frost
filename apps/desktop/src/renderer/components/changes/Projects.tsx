@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { TabState } from '@app/specs/browser.spec';
-import { PROJECT_NAME_MAX_CHARS } from '@app/specs/capture-db.spec';
+import { PROJECT_NAME_MAX_CHARS, UNFILED_PROJECT_ID } from '@app/specs/capture-db.spec';
 import {
   DEFAULT_PROJECT_SORT,
   DELETED_NOT_PURGED,
@@ -21,7 +21,7 @@ import { focusHeld } from '../../focus-held';
 import { useDraft } from '../../hooks/useDraft';
 import { EscLayers, closeTopLayer, useEscLayer, type EscLayer } from '../../hooks/useEscLayer';
 import { useKeptFocus } from '../../hooks/useKeptFocus';
-import { CloseIcon, PencilIcon, PlusIcon } from '../../icons';
+import { ChevronIcon, CloseIcon, PencilIcon, PlusIcon } from '../../icons';
 import { actions, ipc, projectsActions } from '../../ipc';
 import { registerPaletteActions } from '../../palette/registry';
 import { projectsPaletteSources, retentionPaletteSources } from '../../projects-palette';
@@ -44,11 +44,12 @@ import {
   type KeptChange,
 } from '../../projects-view';
 import { tablistFocusTarget } from '../../tablist-keys';
-import { Compare } from './Compare';
+// The project tabs and stars use these styles before the reports load.
+import '../../rankings.css';
+import { projectCheckActions } from './project-checks';
 import { ProjectOverview } from './ProjectOverview';
 import { ProjectSettings } from './ProjectSettings';
 import { lastOpenedProject, notifyProjectsChanged, openProjects, setLastOpenedProject, useProjectsRequest } from './projects-sheet';
-import { Rankings } from './Rankings';
 import { Retention } from './Retention';
 import { projectWritten, sayOfProject, useProjectWritten, useSaidOfProject, useWriting } from './project-writes';
 import { SiteCrawlButton } from '../crawl/SiteCrawlButton';
@@ -69,6 +70,7 @@ import '../../projects.css';
 
 // The palette's Projects and retention actions (`projects-palette.ts`), once per module instance.
 const unregisterPaletteActions = registerPaletteActions(
+  ...projectCheckActions,
   ...projectsPaletteSources({
     open: (request) => openProjects(request),
     lastProject: lastOpenedProject,
@@ -288,6 +290,12 @@ function RunProgress({ run, onCancel }: { readonly run: RunState; readonly onCan
 /** The project's views as a tablist: real buttons, the selected one in the tab order, arrows move between them. */
 function ViewSwitch({ view, panelId, onView }: { readonly view: ProjectViewId; readonly panelId: string; readonly onView: (view: ProjectViewId) => void }) {
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  // The new view can be taller than the old one. After it mounts, leave room
+  // for its first controls below the tab, without moving a reader on refresh.
+  useLayoutEffect(() => {
+    const active = buttons.current[PROJECT_VIEWS.indexOf(view)];
+    if (active === document.activeElement) active?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  }, [view]);
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const target = tablistFocusTarget(event.key, index, PROJECT_VIEWS.length);
     if (target === null) return;
@@ -321,8 +329,11 @@ function ViewSwitch({ view, panelId, onView }: { readonly view: ProjectViewId; r
   );
 }
 
+type Reports = typeof import('./project-reports') | 'failed' | null;
+
 function ProjectView({
   detail,
+  reports,
   readKey,
   run,
   tab,
@@ -334,6 +345,7 @@ function ProjectView({
   say,
 }: {
   readonly detail: NonNullable<ProjectDetail>;
+  readonly reports: Reports;
   /** Changes with each read of the project that ended, read or not: the views read theirs again. */
   readonly readKey: unknown;
   readonly view: ProjectViewId;
@@ -363,7 +375,7 @@ function ProjectView({
   const panelId = useId();
   const detailRef = useRef<HTMLDivElement>(null);
   const focusSettings = useRef(false);
-  // "Open Settings" (the Rankings view's no-site notice): focus goes to the site input once it shows.
+  // The button in the Rankings notice goes straight to the site's domain.
   useEffect(() => {
     if (view !== 'settings' || !focusSettings.current) return;
     focusSettings.current = false;
@@ -374,6 +386,8 @@ function ProjectView({
     focusSettings.current = true;
     onView('settings');
   };
+  const report = view === 'rankings' || view === 'compare';
+  const views = reports === 'failed' ? null : reports;
 
   return (
     <div ref={detailRef} className="projects-detail" data-testid="projects-detail" data-project={projectId} data-view={view}>
@@ -390,8 +404,16 @@ function ProjectView({
       {mine && run ? <RunProgress run={run} onCancel={() => void ipc.projects.cancelRun.mutate().catch(() => false)} /> : null}
 
       <div className="projects-view-panel" id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${view}`} data-testid="projects-view-panel">
-        {view === 'rankings' ? <Rankings projectId={projectId} refreshKey={readKey} busy={busy} onOpenUrl={onOpenUrl} say={say} onChecked={onChanged} onOpenSettings={project.unfiled ? undefined : openSettings} /> : null}
-        {view === 'compare' ? <Compare projectId={projectId} refreshKey={readKey} /> : null}
+        {report && reports === null ? (
+          <p className="projects-empty" role="status">Opening {PROJECT_VIEW_LABELS[view]}…</p>
+        ) : null}
+        {report && reports === 'failed' ? (
+          <p className="projects-empty" role="alert">{PROJECT_VIEW_LABELS[view]} couldn’t load. Restart frost to try again.</p>
+        ) : null}
+        {view === 'rankings' && views ? (
+          <views.Rankings projectId={projectId} refreshKey={readKey} busy={busy} onOpenUrl={onOpenUrl} say={say} onChecked={onChanged} onOpenSettings={project.unfiled ? undefined : openSettings} />
+        ) : null}
+        {view === 'compare' && views ? <views.Compare projectId={projectId} refreshKey={readKey} /> : null}
         {view === 'settings' ? (
           <ProjectSettings
             project={project}
@@ -429,10 +451,39 @@ export function Projects(props: ProjectsProps) {
 }
 
 function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly layers: RefObject<EscLayer[]> }) {
+  // Fetch the views alongside the project list. Only code arrives asynchronously.
+  // Which project and tab to show always comes from the current sheet.
+  const [reports, setReports] = useState<Reports>(null);
+  useEffect(() => {
+    let live = true;
+    const show = (result: Reports) => {
+      if (live) setReports(result);
+    };
+    void import('./project-reports').then(show, () => show('failed'));
+    return () => { live = false; };
+  }, []);
   const request = useProjectsRequest();
+  const openingRequest = useRef(request?.seq);
   const run = useRunState();
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
-  const [selected, setSelected] = useState<string | null>(request?.projectId ?? lastOpenedProject() ?? null);
+  // Unfiled is permanent and always first. Its read need not wait for the list.
+  const remembered = lastOpenedProject();
+  const initialChoice = request?.projectId ?? remembered;
+  const [selected, setSelected] = useState<string | null>(initialChoice ?? UNFILED_PROJECT_ID);
+  const listToggle = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLElement>(null);
+  const listId = useId();
+  // Changes names Unfiled explicitly even on a first visit. Offer creation there too.
+  const [listOpen, setListOpen] = useState(() => request?.addUrl != null || (remembered === undefined && selected === UNFILED_PROJECT_ID && !request?.view));
+  // Only in the compact sheet does choosing a project hide the control that had focus.
+  const showProject = (id: string) => {
+    setSelected(id);
+    const toggle = listToggle.current;
+    if (toggle?.getClientRects().length) {
+      setListOpen(false);
+      toggle.focus();
+    }
+  };
   /** The list's last read failed: `projects` is an earlier read's, or none. */
   const [listUnread, setListUnread] = useState(false);
   /** There are more projects than the list holds: one it does not have may still exist. */
@@ -493,24 +544,38 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
   useEffect(() => {
     loadList();
   }, [loadList, generation]);
-  // A new request (the palette, the Changes panel) shows what it asked for.
+  // The initial state already handles the opening request. Only a new request
+  // from the palette or Changes should redirect an open sheet.
   useEffect(() => {
-    if (!request) return;
+    if (!request || request.seq === openingRequest.current) return;
     if (request.projectId !== null) {
       // A line about one project does not stay over another.
       if (request.projectId !== shown.current) setStatus('');
       setSelected(request.projectId);
     }
     if (request.view !== null) setView(request.view);
+    if (request.addUrl !== null) setListOpen(true);
+    else if (request.view !== null || request.projectId !== null) {
+      const toggle = listToggle.current;
+      if (!list.current?.contains(document.activeElement)) setListOpen(false);
+      else if (toggle?.getClientRects().length) {
+        toggle.focus();
+        setListOpen(false);
+      }
+    }
     setAddUrl(request.addUrl);
   }, [request]);
-  // Nothing chosen yet: the first project (Unfiled).
+  // After deleting the current project, select the first surviving entry.
   useEffect(() => {
     if (selected === null && projects && projects.length > 0) setSelected(projects[0]!.id);
   }, [projects, selected]);
+  // A speculative Unfiled read must not become a palette target if storage is unavailable.
+  const unconfirmed = selected === UNFILED_PROJECT_ID && initialChoice === undefined && projects === null && detail?.project.id !== selected;
+  useEffect(() => {
+    if (selected !== null && !unconfirmed) setLastOpenedProject(selected);
+  }, [selected, unconfirmed]);
   useEffect(() => {
     if (selected === null) return;
-    setLastOpenedProject(selected);
     const mine = ++detailReads.current;
     void ipc.projects.get
       .query({ projectId: selected })
@@ -560,7 +625,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     if (answer?.status === 'created') {
       // What was typed, or chosen, meanwhile stays.
       if (untouched()) resetNewName('');
-      if (shown.current === from && held()) setSelected(answer.project.id);
+      if (shown.current === from && held()) showProject(answer.project.id);
       setStatus(`Created ${answer.project.name}.`);
       notifyProjectsChanged();
       projectWritten(answer.project.id);
@@ -587,7 +652,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
     if (show) setStatus(addPageText(answer));
     else sayOf(project)(addPageText(answer));
     if (answer?.status === 'added') setAddUrl((current) => (current === addUrl ? null : current));
-    if (show) setSelected(project.id);
+    if (show) showProject(project.id);
     projectWritten(project.id);
   };
   const favorite = async (project: ProjectSummary, next: boolean) => {
@@ -603,7 +668,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
       setMissingId(null);
       reload();
     }
-    setSelected(projectId);
+    showProject(projectId);
   };
   const openUrl = (url: string) => {
     onClose();
@@ -640,7 +705,26 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
           </p>
         ) : null}
         <div className="projects-body">
-          <nav className="projects-list" aria-label="Projects">
+          <button
+            ref={listToggle}
+            type="button"
+            className="projects-small-button projects-list-toggle"
+            data-testid="projects-list-toggle"
+            aria-expanded={listOpen}
+            aria-controls={listId}
+            onClick={() => setListOpen(!listOpen)}
+            onBlur={(event) => {
+              // Two columns again: the disclosure just disappeared under the keyboard.
+              if (event.relatedTarget || event.currentTarget.getClientRects().length) return;
+              const current = list.current?.querySelector<HTMLButtonElement>('.projects-item-open[aria-current="true"]');
+              (current ?? list.current?.querySelector<HTMLInputElement>('[data-testid="projects-create-name"]'))?.focus();
+            }}
+          >
+            Project list
+            <ChevronIcon />
+          </button>
+          {/* A field being edited in the wide layout stays visible if the sheet narrows. */}
+          <nav ref={list} id={listId} className="projects-list" aria-label="Projects" onFocusCapture={() => setListOpen(true)}>
             <label className="projects-field projects-profile projects-sort">
               <span>Sort by</span>
               <select className="projects-select" data-testid="projects-sort" value={sort} onChange={(event) => setSort(projectSortOf(event.target.value))}>
@@ -683,7 +767,11 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
               </button>
             </form>
           </nav>
-          <div className="projects-main">
+          <div className="projects-main" onFocusCapture={() => {
+            // In two columns, narrowing follows the column in use. In one,
+            // opening the list is an explicit choice that survives tab changes.
+            if (listOpen && !listToggle.current?.getClientRects().length) setListOpen(false);
+          }}>
             {detailNote !== null ? (
               <p className="projects-empty" data-testid="projects-detail-unread">
                 {detailNote}
@@ -698,6 +786,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
               <ProjectView
                 key={current.project.id}
                 detail={current}
+                reports={reports}
                 readKey={readKey}
                 run={run}
                 tab={tab}
@@ -712,6 +801,7 @@ function ProjectsSheet({ tab, onClose, layers }: ProjectsProps & { readonly laye
                   // Another project was chosen meanwhile: it stays.
                   if (shown.current === current.project.id) {
                     setSelected(null);
+                    setListOpen(true);
                     setDetail(undefined);
                   }
                   projectWritten(current.project.id);

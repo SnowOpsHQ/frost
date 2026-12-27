@@ -1,4 +1,5 @@
 import type { WindowTheme } from '@app/specs/browser-polish.schema';
+import { applyColours } from './apply-colours';
 import { actions } from './ipc';
 
 // specs/margin.feature.md. Scope the choice to app:// chrome. Changing Electron's nativeTheme
@@ -24,7 +25,7 @@ const effectivePreference = () => forced?.matches ? 'system' : preference;
 
 function applyTheme() {
   const choice = effectivePreference();
-  document.documentElement.dataset.theme = choice === 'system' ? (system?.matches ? 'dark' : 'light') : choice;
+  applyColours(choice === 'system' ? (system?.matches ? 'dark' : 'light') : choice);
 }
 
 function applyPreference() {

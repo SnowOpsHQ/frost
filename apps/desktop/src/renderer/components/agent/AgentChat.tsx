@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { SeoAudit } from '@app/seo-core';
 import type { AgentActiveChatView, AgentMessageView, AgentSetupView } from '@app/specs/agent-session.spec';
 import { AGENT_ATTACH_WORDS, AGENT_CHAT_TEST_IDS, AGENT_EMPTY_AUDIT_WORDS, AGENT_EMPTY_WORDS, AGENT_MESSAGE_ACTIONS, AGENT_POLISH_TEST_IDS, AGENT_REPLY_WORDS, AGENT_ROUTE_LOGOS, AGENT_SETUP_WORDS, AGENT_STARTER_PROMPTS, agentFindingPrompt } from '@app/specs/agent-panel.spec';
@@ -119,21 +119,24 @@ function SkillIcon() {
   );
 }
 
-function UserMessage({ message }: { readonly message: Extract<AgentMessageView, { kind: 'user' }> }) {
+const UserMessage = memo(function UserMessage({ text, skillId, skill }: {
+  readonly text: string;
+  readonly skillId: string | undefined;
+  readonly skill: string | null;
+}) {
   // A skill run shows the skill's name and the user's note, never the skill's template.
-  const skill = userMessageSkillLabel(message);
   return (
-    <Message from="user" data-testid="agent-message" data-kind="user" data-skill={message.skill?.id}>
+    <Message from="user" data-testid="agent-message" data-kind="user" data-skill={skillId}>
       {skill !== null ? (
         <span className="tw:inline-flex tw:max-w-full tw:items-center tw:gap-1 tw:text-xs tw:font-medium tw:text-muted-foreground tw:wrap-anywhere" data-testid="agent-message-skill">
           <SkillIcon />
           {skill}
         </span>
       ) : null}
-      {message.text !== '' ? <MessageContent from="user">{message.text}</MessageContent> : null}
+      {text !== '' ? <MessageContent from="user">{text}</MessageContent> : null}
     </Message>
   );
-}
+});
 
 function CopyAction({ chatId, messageId }: { readonly chatId: string; readonly messageId: string }) {
   const [copied, setCopied] = useState(false);
@@ -266,7 +269,7 @@ function ReplyEnd({ chatId, turn, reordered, onRetry }: { readonly chatId: strin
 }
 
 /** One reply: every message the agent wrote between two of the user's. */
-function ReplyTurnView({
+const ReplyTurnView = memo(function ReplyTurnView({
   chatId,
   turn,
   complete,
@@ -295,11 +298,21 @@ function ReplyTurnView({
       {complete ? <ReplyEnd chatId={chatId} turn={turn} reordered={lead !== null} onRetry={onRetry} /> : null}
     </div>
   );
-}
+}, (previous, next) => {
+  // IPC gives every turn a fresh object. Compare a completed text reply
+  // by value. Always revisit live tools, traces and interactive cards.
+  if (!previous.complete || !next.complete || previous.turn.messages.length !== 1 || next.turn.messages.length !== 1) return false;
+  const a = previous.turn.messages[0]!;
+  const b = next.turn.messages[0]!;
+  return a.tools.length === 0 && b.tools.length === 0 && !a.streaming && !b.streaming &&
+    a.id === b.id && a.text === b.text && a.finished === b.finished &&
+    previous.chatId === next.chatId && previous.surfaceEnabled === next.surfaceEnabled &&
+    previous.onRetry === next.onRetry && previous.onDrawn === next.onDrawn && previous.onSurfacePress === next.onSurfacePress;
+});
 
 function SetupHint({ setup, onOpenSettings }: { readonly setup: AgentSetupView; readonly onOpenSettings: () => void }) {
   return (
-    <Card className="tw:gap-3" data-testid="agent-setup-hint">
+    <Card data-testid="agent-setup-hint">
       <CardHeader>
         <CardTitle>{AGENT_SETUP_WORDS.title}</CardTitle>
         <CardDescription>{AGENT_SETUP_WORDS.text}</CardDescription>
@@ -414,6 +427,8 @@ export function AgentChat({
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
+  const followedTop = useRef(0);
+  const [away, setAway] = useState(false);
   const messages = active?.messages ?? [];
   const rows = chatRows(messages);
   const lastUser = messages.findLastIndex((message) => message.kind === 'user');
@@ -460,54 +475,91 @@ export function AgentChat({
   // A reply's Markdown commits on its own when its chunk loads: follow it to the end if the list was there.
   const followDrawn = useCallback(() => {
     const el = scroller.current;
-    if (el && follow.current) el.scrollTop = el.scrollHeight;
+    if (!el || !follow.current) return;
+    el.scrollTop = el.scrollHeight;
+    followedTop.current = el.scrollTop;
   }, []);
 
-  // A new chat starts at its end.
+  // Keep the reader's place until they return to the end (agent-jump-to-latest).
+  const trackEnd = useCallback((el: HTMLDivElement) => {
+    // A scroll from followDrawn can arrive after the composer grew and
+    // before ResizeObserver. The reader has not moved away from the reply.
+    if (follow.current && el.scrollTop === followedTop.current) return;
+    const atEnd = isAtBottom(el);
+    if (atEnd) followedTop.current = el.scrollTop;
+    if (atEnd === follow.current) return;
+    follow.current = atEnd;
+    setAway(!atEnd);
+  }, []);
+  const jump = () => {
+    follow.current = true;
+    setAway(false);
+    scroller.current?.focus({ preventScroll: true });
+    followDrawn();
+  };
   useLayoutEffect(() => {
     follow.current = true;
-  }, [active?.id]);
+    setAway(false);
+  }, [chatId]);
+  useLayoutEffect(followDrawn);
+  // After resizing a dock or returning from a folded panel, the entire
+  // conversation may fit. A resize alone need not emit a scroll event.
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && follow.current) el.scrollTop = el.scrollHeight;
-  });
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (!el.clientHeight) return;
+      if (follow.current) followDrawn();
+      else trackEnd(el);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [followDrawn, trackEnd]);
 
   return (
-    <div className="agent-chat" ref={scroller} data-testid="agent-chat" onScroll={(event) => (follow.current = isAtBottom(event.currentTarget))}>
-      {active?.truncated ? <p className="agent-truncated">Earlier messages are not shown.</p> : null}
-      {messages.length === 0 ? (
-        setup.ready ? (
-          <EmptyChat setup={setup} audit={audit} running={running || sending} onStart={start} />
-        ) : (
-          <SetupHint setup={setup} onOpenSettings={onOpenSettings} />
-        )
-      ) : (
-        rows.map((row) =>
-          row.kind === 'user' ? (
-            <UserMessage key={row.message.id} message={row.message} />
+    <>
+      <div className="agent-chat" ref={scroller} data-testid="agent-chat" tabIndex={-1} role="region" aria-label="Conversation" onScroll={(event) => trackEnd(event.currentTarget)}>
+        {active?.truncated ? <p className="agent-truncated">Earlier messages are not shown.</p> : null}
+        {messages.length === 0 ? (
+          setup.ready ? (
+            <EmptyChat setup={setup} audit={audit} running={running || sending} onStart={start} />
           ) : (
-            <ReplyTurnView
-              key={row.messages[0]!.id}
-              chatId={chatId}
-              turn={row}
-              // Only this chat's last reply can still be under way.
-              complete={!(active?.running === true && row.index > lastUser) && !row.messages.some((message) => message.streaming)}
-              surfaceEnabled={!running && row.index > lastUser}
-              onSurfacePress={pressSurface}
-              onRetry={row.index > lastUser ? retry : null}
-              onDrawn={followDrawn}
-            />
-          ),
-        )
-      )}
-      {/* A ChatGPT plan failure: main's fixed copy and its recovery ("Manage usage" first at the usage limit). */}
-      {active?.error && active.chatgptError ? (
-        <ChatgptErrorBanner failure={active.chatgptError} />
-      ) : active?.error ? (
-        <p className="agent-banner" role="alert" data-testid="agent-error" data-tone="error">
-          {active.error}
-        </p>
+            <SetupHint setup={setup} onOpenSettings={onOpenSettings} />
+          )
+        ) : (
+          rows.map((row) =>
+            row.kind === 'user' ? (
+              <UserMessage key={row.message.id} text={row.message.text} skillId={row.message.skill?.id} skill={userMessageSkillLabel(row.message)} />
+            ) : (
+              <ReplyTurnView
+                key={row.messages[0]!.id}
+                chatId={chatId}
+                turn={row}
+                // Only this chat's last reply can still be under way.
+                complete={!(active?.running === true && row.index > lastUser) && !row.messages.some((message) => message.streaming)}
+                surfaceEnabled={!running && row.index > lastUser}
+                onSurfacePress={pressSurface}
+                onRetry={row.index > lastUser ? retry : null}
+                onDrawn={followDrawn}
+              />
+            ),
+          )
+        )}
+        {/* A ChatGPT plan failure: main's fixed copy and its recovery ("Manage usage" first at the usage limit). */}
+        {active?.error && active.chatgptError ? (
+          <ChatgptErrorBanner failure={active.chatgptError} />
+        ) : active?.error ? (
+          <p className="agent-banner" role="alert" data-testid="agent-error" data-tone="error">
+            {active.error}
+          </p>
+        ) : null}
+      </div>
+      {away && messages.length > 0 ? (
+        <button className="agent-button agent-latest" data-testid="agent-latest" type="button" onClick={jump}>
+          Jump to latest
+          <ChevronIcon />
+        </button>
       ) : null}
-    </div>
+    </>
   );
 }

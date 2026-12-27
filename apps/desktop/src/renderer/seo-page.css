@@ -45,8 +45,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* A real table whose rows are grids, so a row off screen costs no layout (a table row can't be contained).
-   It runs to the card's edges. */
+/* Reserve the scrollbar on a long audit so finding the overflow does not
+   lay out the entire list a second time at a different width. */
+.seo-panel[data-panel='links'] .seo-body[data-long-list] {
+  scrollbar-gutter: stable;
+}
+
+/* The table runs to the card's edges. */
 .links-table {
   display: block;
   margin: var(--space-4) calc(-1 * (var(--space-2) + var(--space-3))) 0;
@@ -58,8 +63,7 @@
 }
 
 .links-table tr {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 72px 104px;
+  display: flex;
   column-gap: var(--space-3);
   align-items: center;
   padding-inline: calc(var(--space-2) + var(--space-3));
@@ -69,6 +73,19 @@
   min-width: 0;
   padding: 0;
   text-align: start;
+}
+
+/* The link takes the remaining space. Narrow sheets stack the columns below. */
+.links-table tr > :first-child {
+  flex: 1 1 0;
+}
+
+.links-table tr > :nth-child(2) {
+  flex: 0 0 72px;
+}
+
+.links-table tr > :nth-child(3) {
+  flex: 0 0 104px;
 }
 
 .links-table thead tr {
@@ -102,22 +119,48 @@ tbody + tbody > .links-site {
 .links-row {
   position: relative;
   padding-block: var(--space-3);
-}
-
-.links-row:not(:focus-within) {
-  content-visibility: auto;
   contain-intrinsic-block-size: auto 60px;
 }
 
-.links-row + .links-row,
-.links-detail + .links-row {
+/* Keep the layout of an already drawn result across filters. All matches,
+   including ones far outside the viewport, stay unlocked at rest. */
+.seo-body[data-long-list] .links-row:not(:focus-within) {
+  contain: content;
+}
+
+.links-table[inert],
+.links-table tbody[inert],
+.links-table .links-row[inert] {
+  content-visibility: hidden;
+  height: 0;
+  margin: 0;
+  padding-block: 0;
+  border: 0;
+}
+
+/* Test the drag and the result count at the list. A descendant selector
+   targeting rows would invalidate even the excluded ones on each edit. */
+.links-table,
+.images-list {
+  --list-row-visibility: visible;
+}
+
+.seo:has(> .seo-separator:active) .seo-body[data-long-list] :is(.links-table[data-many-matches], .images-list) {
+  --list-row-visibility: auto;
+}
+
+.links-row:not([inert], :focus-within),
+.images-row:not(:focus-within) {
+  content-visibility: var(--list-row-visibility);
+}
+
+.links-row:not([data-first], [inert]) {
   border-top: 1px solid var(--divider);
 }
 
 /* The row's button covers its row: the whole line opens it. */
 .links-open {
-  display: grid;
-  gap: 2px;
+  display: block;
   width: 100%;
   min-width: 0;
   padding: 0;
@@ -127,10 +170,26 @@ tbody + tbody > .links-site {
   text-align: start;
 }
 
+.links-open > * + * {
+  margin-top: 2px;
+}
+
+/* Each ellipsis stays in the button. Only the SEO Sheet needs to scroll. */
+.links-open .seo-ellipsis {
+  overflow: clip;
+}
+
 .links-open::after {
   content: '';
   position: absolute;
   inset: 0;
+}
+
+/* Let the pointer reach native titles above the row hit area. Only the
+   hovered button needs positioned labels, even in a long list. */
+.links-open:hover > * {
+  position: relative;
+  z-index: 1;
 }
 
 .links-open:focus-visible {
@@ -162,6 +221,7 @@ tbody + tbody > .links-site {
 
 /* --text-faint on a hovered or open row is under 4.5:1 in dark. */
 .links-open .seo-missing {
+  display: block;
   color: var(--text-muted);
 }
 
@@ -169,16 +229,23 @@ tbody + tbody > .links-site {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
-.links-status {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-width: 0;
+/* Hang the mark in the gutter so wrapped text stays aligned. */
+.links-table .links-status {
+  display: block;
+  padding-inline-start: calc(8px + var(--space-2));
   color: var(--text);
   overflow-wrap: anywhere;
+}
+
+.links-status[data-status-mark]::before {
+  margin-inline-start: calc(-8px - var(--space-2));
+}
+
+.links-status[data-status-mark='pass']::before {
+  margin-inline-start: calc(-9px - var(--space-2));
 }
 
 .links-status[data-tone='muted'] {
@@ -186,6 +253,7 @@ tbody + tbody > .links-site {
 }
 
 .links-table .links-detail {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
   padding-block: 0 var(--space-3);
 }
@@ -236,6 +304,7 @@ tbody + tbody > .links-site {
 /* Three columns leave a link a few letters in a narrow panel: what is known about it goes under it. */
 @container seo-panel (width < 330px) {
   .links-table tr {
+    display: grid;
     grid-template-columns: 72px minmax(0, 1fr);
     row-gap: var(--space-1);
   }
@@ -257,6 +326,7 @@ tbody + tbody > .links-site {
   }
 }
 
+.links-filter-actions,
 .links-foot,
 .links-check-bar,
 .links-check-results {
@@ -267,13 +337,18 @@ tbody + tbody > .links-site {
   gap: var(--space-2) var(--space-3);
 }
 
+.links-filter-actions {
+  margin-top: var(--space-3);
+}
+
 .links-foot {
   margin: 0 calc(-1 * (var(--space-2) + var(--space-3)));
   padding: var(--space-3) calc(var(--space-2) + var(--space-3)) 0;
   border-top: 1px solid var(--divider);
 }
 
-.links-note + .links-foot {
+.links-note + .links-foot,
+.links-note + .links-table[inert] + .links-foot {
   margin-top: var(--space-4);
 }
 
@@ -357,6 +432,7 @@ tbody + tbody > .links-site {
 
 .images-row {
   display: grid;
+  contain-intrinsic-block-size: auto 64px;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--space-3);
   align-items: center;
@@ -375,11 +451,6 @@ tbody + tbody > .links-site {
 .images-row[data-lead='true'],
 .images-row + .images-row {
   border-top: 1px solid var(--divider);
-}
-
-.images-row:not(:focus-within) {
-  content-visibility: auto;
-  contain-intrinsic-block-size: auto 64px;
 }
 
 .images-row[data-lead='true'] .image-thumbnail {
@@ -890,6 +961,11 @@ div:not([hidden]) + div > .social-kind {
   font: var(--text-micro);
   letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
+}
+
+/* The selected row puts a stronger background under the notice tint. */
+.schema-line[aria-current='true'] > .schema-tag[data-severity='info'] {
+  color: currentColor;
 }
 
 .schema-tag[data-severity='warning'] {

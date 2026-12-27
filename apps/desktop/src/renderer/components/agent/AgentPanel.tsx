@@ -1,6 +1,8 @@
+import { PaneSeparator } from '../PaneSeparator';
 import { useExitPresence } from '../../hooks/useExitPresence';
+import { useAgentState } from '../../hooks/useAgentState';
 import { useHeldFocus } from '../../hooks/useHeldFocus';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
 import type { TabState } from '@app/specs/browser.spec';
 import type { SeoAuditResponse } from '@app/seo-core';
@@ -15,32 +17,18 @@ import { registerPaletteActions } from '../../palette/registry';
 import { usePaneLayout } from '../../sidebar-layout';
 import { AgentApprovalCard } from './AgentApprovalCard';
 import { AgentChat } from './AgentChat';
-import { AgentChatList } from './AgentChatList';
 import { ChatgptComposerBar } from './AgentChatgpt';
 import { AgentComposer } from './AgentComposer';
-import { AgentGrants } from './AgentGrants';
 import { AgentNotice } from './AgentNotice';
-import { AgentSettings } from './AgentSettings';
-import { AgentSkills } from './AgentSkills';
 import { BackIcon, ChatsIcon, SlidersIcon } from './agent-icons';
-import type { AgentPanelControl } from './useAgentPanel';
+import { AgentPanelVisible, type AgentPanelControl } from './useAgentPanel';
+import { useAgentViews } from './useAgentViews';
 import './agent.css';
 import './agent-panel.tw.css';
 
-// The AI agent panel (spec `agent-panel.spec.ts`; acceptance `agent-panel.feature.md`). Docked in
-// the workspace row between the page column and the SEO sidebar: page | agent | SEO. Both may be
-// open; each panel gives way before the page goes under its minimum, and the page area shrinks so
-// main lays the tab's view out clear of it (`PageArea` reports its box on every resize).
-// Collapsed it renders nothing in the row (its toggle is the chrome row's `AgentToggle`); the
-// palette's "Toggle AI agent" works either way. Its open state and main's `AgentState` come from
-// `useAgentPanel` (held by `App.tsx`, shared with the toggle).
-// Everything it shows is main's `AgentState` (`agent.watch`); intents go over the sender-guarded
-// `agent.*` procedures (`agent-actions.ts`). Styling is agent.css only (bundled; strict CSP), and
-// model, page and tool text are React text only. Phase 11 Task 10: the open panel's width is the
-// user's (the separator at its edge next to the page; `sidebar-layout.ts`), and in a narrow window
-// it gives way before the SEO sidebar does.
-
-// The palette's agent actions (`agent-palette.ts`), once per module instance.
+// The Agent Panel is the right dock of the Workspace. Keep the small shell
+// mounted even when closed so palette commands and approvals are never
+// missed. Keep the conversation, usage notices and message field ready while the menus load.
 const unregisterPaletteActions = registerPaletteActions(...agentPaletteSources());
 import.meta.hot?.dispose(unregisterPaletteActions);
 
@@ -56,12 +44,26 @@ function escapeIsUsed(event: KeyboardEvent<HTMLElement>): boolean {
 }
 
 export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { readonly tab: TabState | undefined; /** Where main has the floating view, over the window. */ readonly floatingAt?: FloatingRect | null; readonly tabs: readonly TabState[]; readonly agent: AgentPanelControl; /** The SEO Sheet's audit of `tab`, for the empty chat. */ readonly audit?: SeoAuditResponse | null }) {
-  const { state, open, setOpen, show, focusAfter, toggleRef: toggle } = agent;
+  const state = useAgentState();
+  const { open, folded, setOpen, show, focusAfter, toggleRef: toggle } = agent;
+  const views = useAgentViews(open);
   const [view, setView] = useState<AgentView>('chat');
   const aside = useRef<HTMLElement>(null);
   const present = useExitPresence(open, aside);
-  const { separator } = usePaneLayout('agent', present, aside);
-  useHeldFocus(aside, present);
+  const focused = useRef(false);
+  // A menu command can fold the focused panel. Its separator may already
+  // have unmounted. Leave a new focus target or the native page alone.
+  useLayoutEffect(() => {
+    if (open) return;
+    if (folded) {
+      const active = document.activeElement;
+      if (aside.current?.contains(active) || (focused.current && active === document.body && document.hasFocus())) toggle.current?.focus();
+    }
+    // A later approval may reopen the panel without focusing it.
+    focused.current = false;
+  }, [open, folded, toggle]);
+  usePaneLayout('agent', present && !folded, aside);
+  useHeldFocus(aside, present && !folded);
   /** Whether focus has moved since Enter or Space went down. */
   const moved = useRef(true);
   /** The waiting request's Deny. */
@@ -95,10 +97,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
         // The palette restores no focus for these (`focus: 'handler'`): the panel takes it.
         setRequestSeq((seq) => seq + 1);
         if (request.kind === 'toggle') {
-          setOpen((was) => {
-            focusAfter.current = was ? 'toggle' : 'input';
-            return !was;
-          });
+          show(!open);
           setView('chat');
         } else if (request.kind === 'settings') {
           focusAfter.current = 'settings';
@@ -120,7 +119,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
           void agentActions.newChat();
         }
       }),
-    [setOpen, focusAfter],
+    [open, show, setOpen, focusAfter],
   );
 
   // Focus follows an explicit open or collapse (never a state update); the composer may only be
@@ -140,18 +139,28 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
       // While a request waits there is no message box: the card itself, where Escape denies (never a button, so a
       // held Enter answers nothing). While a turn runs the message box is disabled: Stop, or else the head's first button.
       const field = [input.current, picker.current, ...['[data-testid="agent-approval"]', '[data-testid="agent-stop"]', '.agent-head button'].map((place) => aside.current?.querySelector<HTMLElement>(place))].find((el) => el != null && !el.matches(':disabled'));
-      if (!loaded) return;
+      if (!loaded) {
+        // Do not take back focus if the user moves on during the first load.
+        const movedOn = () => { focusAfter.current = null; };
+        document.addEventListener('focusin', movedOn);
+        window.addEventListener('blur', movedOn);
+        return () => {
+          document.removeEventListener('focusin', movedOn);
+          window.removeEventListener('blur', movedOn);
+        };
+      }
       field?.focus();
     }
     focusAfter.current = null;
   }, [open, view, loaded, requestSeq, focusAfter, toggle]);
 
   // Collapsed, it takes no room in the row: no rail, no gap (the page column takes the width).
-  if (!present) return null;
+  if (!present && !folded) return null;
 
   const active = state?.active ?? null;
   const covered = tab?.fullscreen != null;
   const waiting = state !== null && state.approval !== null;
+  const showComposer = agentViewHasComposer(view) || waiting;
   // A move inside the panel: the button pressed may go away with its view, so focus lands on the new one's
   // back arrow, or on the message box in the chat.
   const go = (next: AgentView) => {
@@ -163,9 +172,17 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
   // The new chat works on the active tab, so the active page's audit is about it; an empty chat on another tab gets none.
   const chatAudit = audit?.status === 'ready' && (active === null || active.tabId === null || active.tabId === tab?.id) ? audit.audit : null;
   return (
-    <aside ref={aside} inert={!open} data-exiting={!open ? true : undefined} className="agent" data-testid="agent-panel" data-open="true" data-view={view} aria-label={AGENT_PANEL_TITLE}
+    <aside ref={aside} hidden={folded} inert={!open} data-exiting={!open && !folded ? true : undefined} className="agent" data-testid="agent-panel" data-open={open} data-view={view} aria-label={AGENT_PANEL_TITLE}
       // The request's card is in every view: an Escape nothing in the panel used denies it from anywhere in it.
-      onFocus={() => void (moved.current = true)}
+      onFocus={(event) => {
+        // Finish entering on first focus. Keep the marker until unmount so blur cannot replay it.
+        event.currentTarget.toggleAttribute('data-entered', true);
+        focused.current = true;
+        moved.current = true;
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.hidden) focused.current = false;
+      }}
       // A key held down presses nothing it brought focus to, nor what took its button's place (the answers have their own rule).
       onKeyDownCapture={(event) => {
         const { key, repeat, target } = event;
@@ -183,7 +200,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
         deny.current();
       }}
     >
-      <div className="pane-separator agent-separator" data-testid="agent-resize" {...separator} />
+      {open ? <PaneSeparator pane="agent" /> : null}
       <div className="agent-main" data-waiting={waiting && view === 'chat' ? true : undefined}>
         <header className="agent-head">
           {backTo !== null ? (
@@ -233,21 +250,26 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
             </p>
           </div>
         ) : (
-          <>
+          <AgentPanelVisible value={open && !folded}>
             <div className="agent-body">
+              {views === 'failed' ? (
+                <p className="agent-hint-text" role="alert">The agent controls couldn’t load. Restart frost to try again.</p>
+              ) : null}
               {view === 'chat' ? (
                 <AgentChat active={active} running={state.running} setup={state.setup} audit={chatAudit} onOpenSettings={() => go('settings')} />
+              ) : views === 'failed' ? null : views === null ? (
+                <p className="agent-hint-text" role="status">Opening the agent…</p>
               ) : view === 'chats' ? (
-                <AgentChatList chats={state.chats} activeId={active?.id ?? null} onSelected={() => go('chat')} onOpenRetention={() => go('history')} chatRetention={state.chatRetention} />
+                <views.AgentChatList chats={state.chats} activeId={active?.id ?? null} onSelected={() => go('chat')} onOpenRetention={() => go('history')} chatRetention={state.chatRetention} />
               ) : (
                 <div className="agent-scroll">
                   {view === 'grants' ? (
-                    <AgentGrants grantsVersion={state.grantsVersion} readToolsAllowed={state.readToolsAllowed} />
+                    <views.AgentGrants grantsVersion={state.grantsVersion} readToolsAllowed={state.readToolsAllowed} />
                   ) : view === 'skills' ? (
-                    <AgentSkills skills={state.skills} />
+                    <views.AgentSkills skills={state.skills} />
                   ) : (
                     // One component for Agent settings and its pages: a ChatGPT plan picked and not stored yet stays picked between them.
-                    <AgentSettings page={view} setup={state.setup} skills={state.skills} grantsCount={state.grantsCount} readToolsAllowed={state.readToolsAllowed} chatRetention={state.chatRetention} mcp={state.mcp} onOpen={go} />
+                    <views.AgentSettings page={view} setup={state.setup} skills={state.skills} grantsCount={state.grantsCount} readToolsAllowed={state.readToolsAllowed} chatRetention={state.chatRetention} mcp={state.mcp} onOpen={go} />
                   )}
                 </div>
               )}
@@ -255,10 +277,12 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
             {/* One request at a time, oldest first; keyed by id, so each new one arms afresh. It stands
                 on the panel's lower edge, so a thread that grows while it waits never moves its answers. */}
             {state.approval !== null ? <AgentApprovalCard key={state.approval.request.id} denyRef={deny} approval={state.approval} covered={covered} floatingAt={floatingAt} context={{ activeChatId: active?.id ?? null, chats: state.chats, tab: tab === undefined ? null : { id: tab.id, url: tab.url } }} /> : null}
-            <footer className="agent-foot" hidden={!agentViewHasComposer(view) && !waiting}>
+            <footer className="agent-foot" hidden={!showComposer}>
               <AgentNotice notice={state.notice} onOpenSettings={agentViewHasComposer(view) ? () => go('settings') : null} onDismissed={() => (input.current ?? picker.current)?.focus()} />
               <ChatgptComposerBar setup={state.setup} />
               <AgentComposer
+                menus={views === 'failed' ? 'failed' : views?.menus ?? null}
+                visible={open && !folded && showComposer}
                 chatId={active?.id ?? null}
                 running={state.running}
                 waiting={waiting}
@@ -273,7 +297,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
                 skillTab={skillTab(active, tabs, tab?.id ?? null)}
               />
             </footer>
-          </>
+          </AgentPanelVisible>
         )}
       </div>
     </aside>

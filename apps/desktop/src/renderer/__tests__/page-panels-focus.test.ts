@@ -130,3 +130,33 @@ test('js-fetch-again-through-the-whole-audit', async () => {
   expect(row.open).toBe(false);
   expect(document.activeElement).toBe(row.querySelector(':scope > summary'));
 });
+
+// specs/desktop-performance.feature.md — filter-before-results
+test('filter-before-results', async () => {
+  const links = Array.from({ length: 100 }, (_, i) => ({ ...FULL.page.linkList[0]!, href: `https://garden.test/topic-${i}`, text: `Page ${i}` }));
+  const page = { ...FULL.page, linkList: links, links: { ...FULL.page.links, total: links.length, analysed: links.length } };
+  await show(ready({ ...FULL, page }), 'links');
+  const search = one('seo-links-search');
+  const rows = () => host.querySelectorAll('[data-testid="seo-link-row"]').length;
+  const type = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, value);
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  search.focus();
+  expect(rows()).toBe(100);
+  const compare = vi.spyOn(search, 'compareDocumentPosition');
+  const parse = vi.spyOn(URL, 'canParse');
+  try {
+    await type('garden');
+    expect(rows()).toBe(100);
+    expect.soft(parse.mock.calls.filter(([url]) => String(url).startsWith('https://garden.test/'))).toHaveLength(0);
+    expect.soft(compare.mock.calls.filter(([el]) => el instanceof Element && el.closest('.links-table'))).toHaveLength(0);
+    await type('topic-99');
+    expect(rows()).toBe(1);
+    expect(one('seo-link-site').textContent).toContain('garden.test');
+    expect(document.activeElement).toBe(search);
+  } finally {
+    compare.mockRestore();
+    parse.mockRestore();
+  }
+});

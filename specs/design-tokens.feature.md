@@ -516,7 +516,9 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   was an `--accent` edge with a halo. The **rel select** is the same field. The **segmented control** is the
   canvas's: an `--r-pill` track on `--bg-subtle` with `--space-1` inside and between, its segments
   `--h-chip` pills in `--text-muted` (`--text` hovered), the chosen one raised (`--bg-surface`, `--e-raised`,
-  `--text`; it was `--seo-card` with a literal shadow), each count `--text-faint`; a disabled segment
+  `--text`; it was `--seo-card` with a literal shadow), each count `--text-faint`
+  except on a selected segment, where it takes the label's colour for contrast on `--bg-selected`
+  (`content-panel-on-article`). A disabled segment
   (Schema's Fields for a block that did not parse) is `--text-faint`, where it faded. **Filter chips** are
   the canvas's chips: `--h-chip` pills on `--bg-subtle` (they were outlined by `--border-field`) in
   `--text-muted`, pressed `--accent` on `--accent-soft`. **Rows** (a link, an image) are ruled by
@@ -575,10 +577,14 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   notice count, which is the frame's info badge) take `--accent-hover` (6.19 light, 5.03 dark hovered;
   6.80 and 5.96 at rest); `CONTRAST_PAIRS` composes the tinted badges over the hovered row (`under`), and
   the `-ink` on `-soft` badges pass there (alt, missing alt, loading flags, an entity's warning and
-  error counts: 5.30 or more); the neutral badges' `--bg-subtle` is opaque. A raised control's hover
+  error counts: 5.30 or more); the neutral badges' `--bg-subtle` is opaque.
+  The selected Schema node's notice count takes the row's text colour. The stronger
+  `--bg-active` under its tint must still give at least 4.5:1 in both themes
+  (`schema-optional-property-is-a-field`). A raised control's hover
   overlay skips a pressed one (`HOVER_OVERLAYS_SKIP_PRESSED`): the Inspector's Tree, Rendered and Served
   buttons are `.seo-action`s, and `--accent` on `--bg-hover` over the pressed `--accent-soft` was 3.78:1 in
-  dark. A nameless entity's "No name" is `--text-muted`, as "No anchor text". A pressed filter chip draws
+  dark. On the Inspector's selected row, use `--accent-hover` for the tag on
+  `--bg-selected` (4.5:1 minimum, `inspector-fits-the-narrowest-sheet`). A nameless entity's "No name" is `--text-muted`, as "No anchor text". A pressed filter chip draws
   a `--text-muted` edge on its transparent border (`PRESSED_EDGES`; its fill alone is 1.06:1 off an unpressed
   chip in light), 3:1 or more on its fill and on the card. Three rules of later panels faded a disabled
   chip by `opacity: 0.5` over the shared rule's `--text-faint` (SERP's snippet sources, Changes' shot
@@ -870,8 +876,8 @@ Code: `apps/desktop/src/renderer/tokens.css` and `fonts.css`, imported by `main.
   on `--accent-soft` with a `--text-muted` edge on its transparent border (`PRESSED_EDGES`; it was a 50%
   `--accent` edge on a 14% tint) and `Highlight` under forced colours (`FORCED_COLOURS_PRESSED`), focus
   the ring (it was a 2px `--accent` outline); a place mark (T, H1, D, U) an 18px `--r-xs` badge in
-  `--text-micro`, a place the phrase is in `--accent` on `--accent-soft`, one it is not in `--text-faint`
-  at half strength (`DISABLED_INK`) and `GrayText` under forced colours (`FORCED_COLOURS_BUSY`), with a
+  `--text-micro`, a place the phrase is in `--accent` on `--accent-soft`, one it is not in `--text-muted`
+  at full contrast and `GrayText` under forced colours (`FORCED_COLOURS_BUSY`), with a
   transparent edge forced colours draw. **Readability:** the score `--text-display`, its band
   `--text-body` at weight 600 in `--text-muted`, the formula and the scale's ends `--text-small` in
   `--text-faint`, the scale's marker `--accent` on `--track`; its tiles On-Page's stat tiles
@@ -1477,6 +1483,12 @@ update notice's track each have their own stylesheet (`page-fallback.css`, `rend
   passes `.x:hover:where(:not(:disabled, [aria-pressed='true']))`, catches `.x:hover:where(:not(:disabled))`,
   `.x:hover { background }`, `.x.y:hover`, `.x:not(:disabled):hover` and `.tools .x:hover`, and ignores a
   hover that sets only `color` and `.x-danger:hover`.
+- **Scenario: primary-button-colours-change-together** — When a panel or update
+  action becomes available, apply its label and fill together in the first
+  frame. This includes "Save as a copy" when the Screenshot Editor preview
+  arrives, "Review draft" when feedback has text and an update action
+  finishing a busy step. Do the same when it becomes disabled or busy.
+  In both themes, keep hover feedback, the press movement and keyboard focus.
 - **Scenario: disabled-controls-dim-their-text** — for each `DISABLED_CONTROLS` entry (a disabled
   filter chip and segment, and the Changes panel's screenshot kinds; the AI judgment's busy chip, the
   Search Console calendar's arrows and days out of range, Content's "Use as target"; the editor bar's
@@ -1529,7 +1541,8 @@ update notice's track each have their own stylesheet (`page-fallback.css`, `rend
   legacy name; holds no hex colour or colour function in any property; a colour-bearing value
   (`background-image` and custom properties included) holds only those, `transparent`,
   `currentColor`, `inherit`, `none`, lengths and `color-mix()` (so hex, `rgb()`, a gradient, `unset`,
-  `initial`, any named colour fail; `text-decoration` may also name its line and style keywords, and
+  `initial`, any named colour fail; the list's local `--list-row-visibility` can hold only
+  `visible` or `auto` for `content-visibility`; `text-decoration` may also name its line and style keywords, and
   a rule inside `@media (forced-colors: active)` the CSS system colours, `FORCED_COLOURS_SYSTEM_COLOURS`); a
   rule whose `box-shadow` reads `--focus-ring` sets an `outline` forced colours draw (non-zero width,
   not `none`: `outline: 2px solid transparent`); a rule setting `forced-color-adjust` has every selector
@@ -1647,6 +1660,16 @@ update notice's track each have their own stylesheet (`page-fallback.css`, `rend
   `app:` URL, so the log is known to record. (The chrome page can't be reloaded to start clean: its
   navigation guard aborts that. No `session.webRequest` listener is used: one per event per session
   would replace the app's own.)
+
+## End to end, scrolling text
+
+- **Scenario: keyboard-reading-blocks** — Inspector's Rendered and Served source lines, Schema's Raw
+  JSON-LD, Indexability's expanded robots.txt and the release notes in About frost each have an
+  explicit, named tab stop. Tab from the preceding control shows the shared focus ring with an
+  outline in forced colours. Leave space above and below for the whole 4px ring when the text block
+  fits the panel. End scrolls the focused text to its last line and Shift+Tab returns to
+  that control. Keep the text inert and selectable. Exercise the long forms in `rendered-and-served-source`,
+  `schema-valid-page-shows-clean-tree`, `robots-disallow-e2e` and `update-available-download-verify-show`.
 
 ## End to end, the panels at 300px (each in its panel's suite, at the default width and after Home on the separator)
 - **Scenario: lcp-late-image-e2e** (`seo-speed.e2e.ts`) — every navigation phase is at least

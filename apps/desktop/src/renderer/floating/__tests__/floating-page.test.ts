@@ -233,6 +233,23 @@ describe('the card', () => {
     expect(get('permission-prompt').dataset.armed).toBe('true');
   });
 
+  // specs/permissions.feature.md — allow-waits-while-detached
+  test('allow-waits-while-detached', async () => {
+    await show({ prompt: prompt(), placement: 1 });
+    await settle();
+    const allow = get('permission-allow');
+    expect(allow.getAttribute('aria-disabled')).toBe('false');
+    await show({ prompt: prompt(), placement: 2, shown: false });
+    expect(document.visibilityState).toBe('visible');
+    await settle();
+    expect(allow.getAttribute('aria-disabled')).toBe('true');
+    await show({ prompt: prompt(), placement: 3, shown: true });
+    await wait(PROMPT_ARMING_DELAY_MS - 1);
+    expect(allow.getAttribute('aria-disabled')).toBe('true');
+    await wait(1);
+    expect(allow.getAttribute('aria-disabled')).toBe('false');
+  });
+
   test('allow-waits-again-when-the-window-is-back', async () => {
     await show({ prompt: prompt() });
     await settle();
@@ -284,12 +301,12 @@ describe('the card', () => {
     await show({ prompt: prompt() });
     await settle();
     get('permission-allow').focus();
-    press();
+    await act(async () => press());
     await wait(0);
     expect(get('permission-prompt').dataset.armed).toBe('false');
     expect(document.activeElement).toBe(get('permission-allow'));
     await wait(PROMPT_ARMING_DELAY_MS);
-    press();
+    await act(async () => press());
     expect(answers()).toHaveLength(2);
   });
 

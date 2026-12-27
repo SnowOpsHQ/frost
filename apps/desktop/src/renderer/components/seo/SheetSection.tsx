@@ -20,6 +20,16 @@ export interface Kept {
 export const KEPT_LIMIT = 400;
 export const SheetKept = createContext<Kept | null>(null);
 
+/** Save a choice for this document, dropping the oldest when full. */
+export function rememberChoice(kept: Kept | null, id: string, next: unknown): void {
+  if (!kept) return;
+  kept.led.delete(id);
+  const { chosen } = kept;
+  chosen.delete(id);
+  chosen.set(id, next);
+  if (chosen.size > KEPT_LIMIT) chosen.delete(chosen.keys().next().value!);
+}
+
 /**
  * State that outlives its panel (`SheetKept`; without one, plain state). `id` is unique in the sheet;
  * `lead`: where a button elsewhere leads, over what was kept, until the reader chooses or leaves the
@@ -43,14 +53,7 @@ export function useKept<T>(id: string, start: T, lead?: T): [T, (value: T) => vo
   const at = useRef({ kept, id });
   at.current = { kept, id };
   const keep = useCallback((next: T) => {
-    at.current.kept?.led.delete(at.current.id);
-    const chosen = at.current.kept?.chosen;
-    if (chosen) {
-      // The latest last: the first is the oldest.
-      chosen.delete(at.current.id);
-      chosen.set(at.current.id, next);
-      if (chosen.size > KEPT_LIMIT) chosen.delete(chosen.keys().next().value!);
-    }
+    rememberChoice(at.current.kept, at.current.id, next);
     setHeld({ ...at.current, value: next });
   }, []);
   return [value, keep];

@@ -244,6 +244,10 @@
   white-space: nowrap;
 }
 
+.inspector-row[data-selected='true'] > .inspector-tag {
+  color: var(--accent-hover);
+}
+
 /* --text-muted, not --text-faint: a hovered row (--bg-hover over the card) leaves --text-faint at 4.26:1 in dark. */
 .inspector-shadow {
   flex: 0 1 auto;

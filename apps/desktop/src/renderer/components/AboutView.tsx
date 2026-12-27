@@ -168,7 +168,9 @@ export function AboutContent() {
             {view.kind === 'available' && view.requiredText && <p>{view.requiredText}</p>}
             {state.lastCheckedAt && <p>Last checked {new Date(state.lastCheckedAt).toLocaleString()}</p>}
             {view.kind === 'available' && view.notes && notesFor === view.version && (
-              <pre className="update-notes" id="update-notes" data-testid="update-notes">{view.notes}</pre>
+              <pre className="update-notes" id="update-notes" data-testid="update-notes" role="region" aria-label={UPDATE_BAR_LABELS.releaseNotes} tabIndex={0}>
+                {view.notes}
+              </pre>
             )}
             {!disabled && (
               <label className="about-automatic">

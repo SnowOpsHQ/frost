@@ -283,6 +283,15 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
       reload();
     });
   };
+  const plainArrow = (event: KeyboardEvent<HTMLElement>) =>
+    !event.nativeEvent.isComposing && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+  const onSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== 'ArrowDown' || !plainArrow(event) || replaced || listing.loading || !chosen) return;
+    const option = list.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]');
+    if (!option) return;
+    event.preventDefault();
+    option.focus();
+  };
   const onListKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (!chosen) return;
     if (event.key === 'Enter') {
@@ -290,8 +299,14 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
       openVisit(chosen, event.metaKey || event.ctrlKey);
       return;
     }
+    if (!plainArrow(event)) return;
     const options = optionsOf();
     const at = options.findIndex((option) => option.tabIndex === 0);
+    if (at === 0 && event.key === 'ArrowUp') {
+      event.preventDefault();
+      search.current?.focus();
+      return;
+    }
     const to = event.key === 'ArrowDown' ? at + 1 : event.key === 'ArrowUp' ? at - 1 : event.key === 'Home' ? 0 : event.key === 'End' ? options.length - 1 : -1;
     const next = options[to];
     if (!next) return;
@@ -330,6 +345,8 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
               autoComplete="off"
               placeholder="Search history"
               aria-label="Search history"
+              aria-keyshortcuts="ArrowDown"
+              onKeyDown={onSearchKeyDown}
               maxLength={HISTORY_QUERY_MAX_CHARS}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -416,9 +433,29 @@ export function HistoryView({ onClose }: { readonly onClose: () => void }) {
         <div className="history-columns">
           <div className="history-list" data-testid="history-list" aria-busy={listing.loading}>
             {empty ? (
-              <p className="history-empty" data-testid="history-empty">
-                {listing.unread ? HISTORY_VIEW_TEXT.unread : filtered ? HISTORY_NO_MATCHES : HISTORY_EMPTY_MESSAGE}
-              </p>
+              <div className="history-empty">
+                <p role="status" data-testid="history-empty">
+                  {listing.unread ? HISTORY_VIEW_TEXT.unread : filtered ? HISTORY_NO_MATCHES : HISTORY_EMPTY_MESSAGE}
+                </p>
+                {!replaced && (listing.unread || filtered) && (
+                  <button
+                    type="button"
+                    className="history-more"
+                    data-testid={listing.unread ? 'history-retry' : 'history-reset'}
+                    onClick={() => {
+                      search.current?.focus();
+                      if (listing.unread) reload();
+                      else {
+                        setQuery('');
+                        setSearched('');
+                        setProjectId(null);
+                      }
+                    }}
+                  >
+                    {listing.unread ? 'Try again' : 'Clear filters'}
+                  </button>
+                )}
+              </div>
             ) : null}
             {chosen ? (
               <div ref={list} role="listbox" aria-label="Visits" onKeyDown={onListKeyDown}>

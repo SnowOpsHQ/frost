@@ -1,12 +1,14 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import {
   EXPORT_REDACTION_HINT,
   EXPORT_URLS_REDACTED_NOTE,
   NETWORK_EXPORT_FORMATS,
   NETWORK_EXPORT_LABELS,
   NETWORK_LIMITS,
+  NETWORK_RESOURCE_TYPES,
   NETWORK_SEARCH_MAX_CHARS,
   NETWORK_TYPE_LABELS,
+  ROBOTS_VERDICTS,
   type NetworkEntry,
   type NetworkExportResult,
   type NetworkHeader,
@@ -15,10 +17,11 @@ import {
   type NetworkTypeFilter,
 } from '@app/specs/devtools.spec';
 import { filterNetwork, formatBytes, formatDuration, hostOf, isFailed, mergeRows, networkTypes, NO_NETWORK_FILTER, requestMark, requestName, ROBOTS_VERDICT_LABELS, statusLabel, waterfall, WATERFALL_WIDTH, type NetworkFilter } from '../../devtools-view';
+import { rowGroups, useDrawnRows } from '../../hooks/useDrawnRows';
 import { useDocumentMessage, useOneLoad } from '../../hooks/useDevtools';
+import { CloseIcon } from '../../icons';
 import { formatCount } from '../../seo-view';
 import { Chip, ChipGroup } from '../Chips';
-import { StatusMark } from '../StatusMark';
 import { devtoolsApi } from './api';
 import type { DevtoolsPanelProps } from './DevtoolsDrawer';
 
@@ -117,14 +120,19 @@ function useRowHeaders(tabId: number, entry: NetworkEntry): NetworkHeadersAnswer
   return answer?.key === entry.key ? answer.value : null;
 }
 
-function Details({ tabId, entry }: { readonly tabId: number; readonly entry: NetworkEntry }) {
+function Details({ tabId, entry, onClose }: { readonly tabId: number; readonly entry: NetworkEntry; readonly onClose: () => void }) {
   const headers = useRowHeaders(tabId, entry);
   return (
-    <div className="devtools-details" data-testid="devtools-network-details">
-      <p className="devtools-details-url">
-        <span className="devtools-method">{entry.method}</span> <bdi>{entry.url}</bdi>
-        {entry.urlTruncated ? <span className="devtools-muted"> (cut)</span> : null}
-      </p>
+    <div className="devtools-details" data-testid="devtools-network-details" role="region" aria-label="Request details" tabIndex={0}>
+      <div className="devtools-details-head">
+        <p className="devtools-details-url">
+          <span className="devtools-method">{entry.method}</span> <bdi>{entry.url}</bdi>
+          {entry.urlTruncated ? <span className="devtools-muted"> (cut)</span> : null}
+        </p>
+        <button type="button" className="tool devtools-close" aria-label="Close request details" title="Close request details (Esc)" onClick={onClose}>
+          <CloseIcon />
+        </button>
+      </div>
       {entry.redirectTo !== null ? (
         <p className="devtools-muted">
           Redirected to <bdi>{entry.redirectTo}</bdi>
@@ -152,7 +160,7 @@ function Details({ tabId, entry }: { readonly tabId: number; readonly entry: Net
  * `devtools.css`), whatever types the log holds. Measured on the chips themselves (`data-measure`), with
  * the select still drawn, so its open list and its focus stay.
  */
-function useChipsOrSelect(box: RefObject<HTMLDivElement | null>, types: unknown): void {
+function useChipsOrSelect(box: RefObject<HTMLDivElement | null>, labels: string): void {
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -170,28 +178,26 @@ function useChipsOrSelect(box: RefObject<HTMLDivElement | null>, types: unknown)
     const observer = new ResizeObserver(fit);
     observer.observe(el.parentElement!);
     return () => observer.disconnect();
-  }, [box, types]);
+  }, [box, labels]);
 }
 
 const typeLabel = (type: NetworkTypeFilter, all: string) => (type === 'all' ? all : NETWORK_TYPE_LABELS[type]);
 
-/** One request. Memoised: a log holds up to 2,000 rows, and most stay as they are when it changes. */
-const NetworkRow = memo(function NetworkRow({
-  entry,
-  pageHost,
-  selected,
-  barX,
-  barWidth,
-  onSelect,
-}: {
+// A log repeats these small, fixed vocabularies in every group. Only the
+// label definitions live outside the log, never an address or request.
+const TYPE_CELLS = new Map(NETWORK_RESOURCE_TYPES.map((type) =>
+  [type, <td data-testid="devtools-network-type-cell">{NETWORK_TYPE_LABELS[type]}</td>],
+));
+const ROBOTS_CELLS = new Map(ROBOTS_VERDICTS.map((verdict) =>
+  [verdict, <td className={`devtools-robots-${verdict}`}>{ROBOTS_VERDICT_LABELS[verdict]}</td>],
+));
+
+// Filtering and new requests can change the waterfall without changing the request.
+const RequestCells = memo(function RequestCells({ entry, pageHost, selected }: {
   readonly entry: NetworkEntry;
   readonly pageHost: string;
   readonly selected: boolean;
-  readonly barX: number;
-  readonly barWidth: number;
-  readonly onSelect: (key: number) => void;
 }) {
-  const failed = isFailed(entry);
   const { host, folder, name } = requestName(entry.url, pageHost);
   // The row's click (bubbled): selects it, shows its headers.
   const button = (
@@ -207,19 +213,8 @@ const NetworkRow = memo(function NetworkRow({
     </button>
   );
   return (
-    <tr
-      className={selected ? 'devtools-row devtools-row-selected' : failed ? 'devtools-row devtools-row-failed' : 'devtools-row'}
-      data-testid="devtools-network-row"
-      data-type={entry.type}
-      data-status={entry.status ?? ''}
-      data-third-party={entry.thirdParty}
-      data-failed={failed}
-      data-robots={entry.robots}
-      aria-selected={selected}
-      onClick={() => onSelect(entry.key)}
-    >
-      <td className="devtools-status" data-testid="devtools-network-status">
-        <StatusMark status={requestMark(entry)} />
+    <>
+      <td className="devtools-status" data-testid="devtools-network-status" data-status-mark={requestMark(entry)}>
         {statusLabel(entry)}
       </td>
       <td title={entry.url}>
@@ -233,16 +228,123 @@ const NetworkRow = memo(function NetworkRow({
           button
         )}
       </td>
-      <td data-testid="devtools-network-type-cell">{NETWORK_TYPE_LABELS[entry.type]}</td>
+      {TYPE_CELLS.get(entry.type)}
       <td>{formatBytes(entry.size)}</td>
       <td>{formatDuration(entry.durationMs)}</td>
-      <td className={`devtools-robots-${entry.robots}`}>{ROBOTS_VERDICT_LABELS[entry.robots]}</td>
+      {ROBOTS_CELLS.get(entry.robots)}
+    </>
+  );
+});
+
+/** One request. Memoised: a log holds up to 2,000 rows, and most stay as they are when it changes. */
+const NetworkRow = memo(function NetworkRow({
+  entry,
+  pageHost,
+  selected,
+  hidden,
+  barX,
+  barWidth,
+  onSelect,
+}: {
+  readonly entry: NetworkEntry;
+  readonly pageHost: string;
+  readonly selected: boolean;
+  readonly hidden: boolean;
+  readonly barX: number;
+  readonly barWidth: number;
+  readonly onSelect: (key: number) => void;
+}) {
+  // A hidden request usually keeps its original coordinates. A new log
+  // entry can change the colour even at the same position and length.
+  const { failed, bar } = useMemo(() => ({
+    failed: isFailed(entry),
+    bar: (
       <td>
         <svg className="devtools-waterfall" viewBox={`0 0 ${WATERFALL_WIDTH} 10`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
           <rect className={`devtools-bar devtools-bar-${entry.state}`} x={barX} y={2} width={barWidth} height={6} />
         </svg>
       </td>
+    ),
+  }), [entry, barX, barWidth]);
+  return (
+    <tr
+      className={selected ? 'devtools-row devtools-row-selected' : failed ? 'devtools-row devtools-row-failed' : 'devtools-row'}
+      hidden={hidden}
+      data-testid={hidden ? undefined : 'devtools-network-row'}
+      data-type={entry.type}
+      data-status={entry.status ?? ''}
+      data-third-party={entry.thirdParty}
+      data-failed={failed}
+      data-robots={entry.robots}
+      aria-selected={selected}
+      onClick={() => onSelect(entry.key)}
+    >
+      <RequestCells entry={entry} pageHost={pageHost} selected={selected} />
+      {bar}
     </tr>
+  );
+});
+
+// While a filter is active only groups with a match need the new scale.
+// Unmatched requests keep their original coordinates for the next reset.
+const NetworkRows = memo(function NetworkRows({ entries, pageHost, selected, onSelect, full, bars }: {
+  readonly entries: readonly NetworkEntry[];
+  readonly pageHost: string;
+  readonly selected: number | null;
+  readonly onSelect: (key: number) => void;
+  readonly full: ReturnType<typeof waterfall>;
+  readonly bars: ReturnType<typeof waterfall> | null;
+}) {
+  return (
+    <tbody>
+      {entries.map((entry) => {
+        const match = bars?.get(entry.key);
+        const bar = match ?? full.get(entry.key)!;
+        return <NetworkRow key={entry.key} entry={entry} hidden={!match} pageHost={pageHost} selected={entry.key === selected} barX={bar.x} barWidth={bar.width} onSelect={onSelect} />;
+      })}
+    </tbody>
+  );
+});
+
+const NetworkTable = memo(function NetworkTable({ entries, shown, pageHost, selected, onSelect }: {
+  readonly entries: readonly NetworkEntry[];
+  readonly shown: readonly NetworkEntry[];
+  readonly pageHost: string;
+  readonly selected: number | null;
+  readonly onSelect: (key: number) => void;
+}) {
+  const retained = useDrawnRows(entries, shown);
+  const groups = useMemo(() => rowGroups(retained), [retained]);
+  const full = useMemo(() => waterfall(retained), [retained]);
+  const bars = useMemo(() => shown === retained ? full : waterfall(shown), [shown, retained, full]);
+  if (!retained.length) return null;
+  return (
+    <div className="devtools-table-wrap" hidden={!shown.length}>
+      <table className="devtools-table devtools-network-table" data-long={groups.length > 1 || undefined}>
+        <thead>
+          <tr>
+            <th scope="col">Status</th>
+            <th scope="col">Name</th>
+            <th scope="col">Type</th>
+            <th scope="col">Size</th>
+            <th scope="col">Time</th>
+            <th scope="col">robots.txt</th>
+            <th scope="col">Waterfall</th>
+          </tr>
+        </thead>
+        {groups.map((group, index) => (
+          <NetworkRows
+            key={index}
+            entries={group}
+            pageHost={pageHost}
+            selected={selected !== null && group.some((entry) => entry.key === selected) ? selected : null}
+            onSelect={onSelect}
+            full={full}
+            bars={bars === full || group.some((entry) => bars.has(entry.key)) ? bars : null}
+          />
+        ))}
+      </table>
+    </div>
   );
 });
 
@@ -251,20 +353,68 @@ export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
   const [filter, setFilter] = useState<NetworkFilter>(NO_NETWORK_FILTER);
   const [selected, setSelected] = useState<number | null>(null);
   const shown = useMemo(() => filterNetwork(entries, filter), [entries, filter]);
-  const bars = useMemo(() => waterfall(shown), [shown]);
   const types = useMemo(() => networkTypes(entries, filter.type), [entries, filter.type]);
   const typesBox = useRef<HTMLDivElement>(null);
-  useChipsOrSelect(typesBox, types);
+  // The counts have tabular numerals. Re-measure only when a label changes width.
+  useChipsOrSelect(typesBox, types.map(({ type, count }) => `${type}:${formatCount(count).length}`).join(','));
   const pageHost = hostOf(log?.pageUrl ?? '');
   const onSelect = useCallback((key: number) => setSelected((was) => (was === key ? null : key)), []);
-  const chosen = selected === null ? undefined : entries.find((e) => e.key === selected);
+  const chosen = selected === null ? undefined : shown.find((e) => e.key === selected);
+  const split = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const selectedButton = () => split.current?.querySelector<HTMLButtonElement>('[aria-selected="true"] .devtools-row-button');
+  const closeDetails = () => {
+    (selectedButton() ?? search.current)?.focus();
+    setSelected(null);
+  };
+  // The table's rows collection spans every tbody, including groups outside the viewport.
+  const onRowKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.nativeEvent.isComposing || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (target === search.current) {
+      const first = split.current?.querySelector<HTMLButtonElement>('tr:not([hidden]) .devtools-row-button');
+      if (event.key !== 'ArrowDown' || !first) return;
+      event.preventDefault();
+      first.focus();
+      return;
+    }
+    const row = target.closest('tr');
+    const rows = row?.closest('table')?.rows;
+    if (!row || !rows) return;
+    // Index zero is the sticky heading. Up from the first result returns to the field.
+    const step = event.key === 'Home' || event.key === 'ArrowDown' ? 1 : -1;
+    let to = event.key === 'Home' ? 1 : event.key === 'End' ? rows.length - 1 : row.rowIndex + step;
+    while (rows[to]?.hidden) to += step;
+    const next = to === 0 ? search.current : rows[to]?.querySelector('button');
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  };
+  // A request can have hundreds of rows after it. Its headers come next in the tab order.
+  const onDetailsKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!chosen || event.nativeEvent.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      closeDetails();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const button = selectedButton();
+    const pane = split.current?.querySelector<HTMLElement>('.devtools-details');
+    if (!button || !pane || event.target !== (event.shiftKey ? pane : button)) return;
+    event.preventDefault();
+    (event.shiftKey ? button : pane).focus();
+  };
   const set = (change: Partial<NetworkFilter>) => setFilter((was) => ({ ...was, ...change }));
   const preserve = log?.preserve === true;
   const [exportOpen, setExportOpen] = useState(false);
   const [exportStatus, setExportStatus] = useDocumentMessage(tab);
 
   return (
-    <div className="devtools-network" data-testid="devtools-network">
+    <div className="devtools-network" data-testid="devtools-network" onKeyDown={onRowKey}>
       <div className="devtools-toolbar">
         <div className="devtools-types" ref={typesBox}>
           <ChipGroup label="Type">
@@ -293,11 +443,13 @@ export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
           </Chip>
         </ChipGroup>
         <input
+          ref={search}
           type="search"
           className="devtools-search"
           data-testid="devtools-network-search"
           placeholder="Filter URLs"
           aria-label="Filter requests by URL or method"
+          aria-keyshortcuts="ArrowDown"
           maxLength={NETWORK_SEARCH_MAX_CHARS}
           value={filter.search}
           onChange={(e) => set({ search: e.currentTarget.value })}
@@ -349,30 +501,26 @@ export function NetworkPanel({ tab, version }: DevtoolsPanelProps) {
             : ''}
         </p>
       ) : null}
-      <div className="devtools-split">
-        <div className="devtools-table-wrap">
-          <table className="devtools-table devtools-network-table">
-            <thead>
-              <tr>
-                <th scope="col">Status</th>
-                <th scope="col">Name</th>
-                <th scope="col">Type</th>
-                <th scope="col">Size</th>
-                <th scope="col">Time</th>
-                <th scope="col">robots.txt</th>
-                <th scope="col">Waterfall</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((entry) => {
-                const bar = bars.get(entry.key)!;
-                return <NetworkRow key={entry.key} entry={entry} pageHost={pageHost} selected={entry.key === selected} barX={bar.x} barWidth={bar.width} onSelect={onSelect} />;
-              })}
-            </tbody>
-          </table>
-          {entries.length === 0 ? <p className="devtools-empty">No requests recorded yet. Reload the page to record its requests.</p> : null}
-        </div>
-        {chosen ? <Details tabId={tab.id} entry={chosen} /> : null}
+      <div className="devtools-split" ref={split} onKeyDown={onDetailsKey}>
+        <NetworkTable entries={entries} shown={shown} pageHost={pageHost} selected={selected} onSelect={onSelect} />
+        {shown.length > 0 ? null : entries.length === 0 ? (
+          <p className="devtools-empty">No requests recorded yet. Reload the page to record its requests.</p>
+        ) : (
+          <div className="devtools-empty">
+            <span>No requests match these filters.</span>
+            <button
+              type="button"
+              className="devtools-button"
+              onClick={() => {
+                setFilter(NO_NETWORK_FILTER);
+                search.current?.focus();
+              }}
+            >
+              Clear filters
+            </button>
+          </div>
+        )}
+        {chosen ? <Details key={chosen.key} tabId={tab.id} entry={chosen} onClose={closeDetails} /> : null}
       </div>
     </div>
   );

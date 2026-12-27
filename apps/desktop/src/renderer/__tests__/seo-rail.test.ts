@@ -86,7 +86,7 @@ describe('rail-scroll-hands-the-focus-on', () => {
     await mount(false, 'links');
     expect(items().some((item) => item.dataset.panel === 'links')).toBe(false);
     rail(200);
-    down()!.focus();
+    act(() => down()!.focus());
     rail(700);
     expect(document.activeElement).toBe(items().at(-1));
     window.localStorage.removeItem(SIDEBAR_PINS_STORAGE_KEY);

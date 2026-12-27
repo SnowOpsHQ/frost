@@ -68,8 +68,8 @@ export function nodeIds(report: SchemaReport): ReadonlyMap<number, string> {
 }
 
 /** What names a choice in any audit of the page: its node's name, or its block's text. */
-export function choiceId(report: SchemaReport, choice: SchemaChoice): string | null {
-  if ('entity' in choice) return nodeIds(report).get(choice.entity) ?? null;
+export function choiceId(report: SchemaReport, choice: SchemaChoice, ids?: ReadonlyMap<number, string>): string | null {
+  if ('entity' in choice) return (ids ?? nodeIds(report)).get(choice.entity) ?? null;
   const at = report.blocks.findIndex((block) => block.index === choice.block);
   if (at === -1) return null;
   const same = (block: SchemaBlock) => block.text === report.blocks[at]!.text && block.length === report.blocks[at]!.length;
@@ -77,12 +77,12 @@ export function choiceId(report: SchemaReport, choice: SchemaChoice): string | n
 }
 
 /** The choice `id` names in `report`, or `null` when the page has it no longer. */
-export function choiceOf(report: SchemaReport, id: string): SchemaChoice | null {
+export function choiceOf(report: SchemaReport, id: string, ids?: ReadonlyMap<number, string>): SchemaChoice | null {
   if (id.startsWith('block:')) {
     const block = report.blocks.find((one) => choiceId(report, { block: one.index }) === id);
     return block ? { block: block.index } : null;
   }
-  for (const [key, name] of nodeIds(report)) if (name === id) return { entity: key };
+  for (const [key, name] of ids ?? nodeIds(report)) if (name === id) return { entity: key };
   return null;
 }
 

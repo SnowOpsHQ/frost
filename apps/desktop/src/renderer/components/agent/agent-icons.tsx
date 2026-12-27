@@ -144,9 +144,7 @@ export function OpenIcon(props: IconProps) {
 export function MoreIcon(props: IconProps) {
   return (
     <Icon {...props}>
-      <path d="M6 12h.01" />
-      <path d="M12 12h.01" />
-      <path d="M18 12h.01" />
+      <path d="M6 12h.01M12 12h.01M18 12h.01" />
     </Icon>
   );
 }

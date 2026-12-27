@@ -21,7 +21,7 @@ const PROMPT_ICONS: Record<PromptKind, typeof BellIcon> = {
  * for a deliberate press (`useAnswersArmed`, the Agent Panel's rule), and only where main has the view (`placement`,
  * main's number for that). Block, "Not now" and Esc only deny: any fresh press of them works. Key it by the request's id.
  */
-export function PermissionCard({ prompt, placement, card }: { readonly prompt: FloatingPrompt; readonly placement: number; readonly card: RefObject<HTMLElement | null> }) {
+export function PermissionCard({ prompt, placement, shown, card }: { readonly prompt: FloatingPrompt; readonly placement: number; readonly shown: boolean; readonly card: RefObject<HTMLElement | null> }) {
   const id = useId();
   const view = promptView(prompt);
   const notes = answerNotes(prompt);
@@ -29,7 +29,8 @@ export function PermissionCard({ prompt, placement, card }: { readonly prompt: F
   const answers = useRef<HTMLUListElement>(null);
   // Another placement is a move the page can't see: held for the render that brings it, so the wait starts again.
   const [placed, setPlaced] = useState(placement);
-  const { armed, allows, denied, returned } = useAnswersArmed(answers, { held: placed !== placement, delayMs: PROMPT_ARMING_DELAY_MS, readable: () => document.visibilityState === 'visible' });
+  // A detached Floating View can still report a visible document.
+  const { armed, allows, denied, returned } = useAnswersArmed(answers, { held: !shown || placed !== placement, delayMs: PROMPT_ARMING_DELAY_MS, readable: () => document.visibilityState === 'visible' });
   useEffect(() => setPlaced(placement), [placement]);
   /** The answers main hasn't replied to: an Allow, a denial after it, or both. */
   const inFlight = useRef(new Set<PermissionDecision>());
@@ -111,8 +112,6 @@ export function PermissionCard({ prompt, placement, card }: { readonly prompt: F
             <button
               type="button"
               data-testid={`permission-${decision}`}
-              aria-labelledby={`${id}${decision}`}
-              aria-describedby={`${id}${decision}-note`}
               // Never `disabled`: that would drop the focus on it.
               aria-disabled={decision === 'allow' && (answered || !armed)}
               onClick={(event) => {
@@ -121,10 +120,8 @@ export function PermissionCard({ prompt, placement, card }: { readonly prompt: F
                 if (allows(event)) send(decision);
               }}
             >
-              <span id={`${id}${decision}`}>{PERMISSION_PROMPT_LABELS[decision]}</span>
-              <span className="permission-note" id={`${id}${decision}-note`}>
-                {notes[decision]}
-              </span>
+              <span>{PERMISSION_PROMPT_LABELS[decision]}</span>
+              <span className="permission-note">{notes[decision]}</span>
             </button>
           </li>
         ))}

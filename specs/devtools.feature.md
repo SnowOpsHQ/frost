@@ -391,6 +391,19 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   range (`aria-valuemin`, `aria-valuemax`, `aria-valuenow`). `pageMinVisible` (164px) is the page
   sheet's height, its 40px header, the page frame's 4px lip and the 4px foot inset included: the tab's
   view keeps 116px.
+- **Scenario: drawer-leaves-room-for-a-sheet** — opening a Page-Column Sheet temporarily
+  reserves `DEVTOOLS_HEIGHT.sheetMinVisible` for the Page Sheet, subject to the drawer's
+  minimum. Count both the workspace gap and the drawer's two 1px borders outside the strut.
+  Without a sheet, an open Agent Panel uses `agentMinVisible`. With neither, the Command
+  Palette, Page Card and Custom Render Field continue to use the normal page minimum.
+- **Scenario: drawer-leaves-room-for-the-agent** — the sheet takes priority, then the
+  visible Agent Panel. Folding or closing the panel restores the ordinary limit. Opening
+  or closing a dock does not change the saved preference.
+- **Scenario: drawer-and-sheet-restore-height** — even at 664×540, opening History or Help
+  alongside a tall drawer leaves room for actual results. The resize separator announces
+  the smaller maximum. Leaving a sheet restores the user's height. An attempt to resize
+  past the limit without moving the edge must not replace that preference. A resize that
+  moves the edge remains a deliberate change. This also works when the drawer opens second.
 - **Scenario: drawer-state-from-storage** — open, height and tab read back from storage, with
   defaults for missing or bad values.
 - **Scenario: network-filters** — type, third-party only, failed only (a failure or a status from
@@ -502,3 +515,99 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
 - **Scenario: storage-shows-local-and-session-keys-masked** — the Storage tab lists the page's local
   and session keys with sizes and masked values (no value in the chrome); Reveal shows one; a
   navigation masks it again.
+
+## Resizing and returning to the page
+
+- **Scenario: drawer-resize-keeps-up** — A drag changes the visible height
+  and accessible range as it moves. Save the result once when the pointer
+  is released, cancelled or lost. Do not rebuild the selected tab for
+  every movement. Resizing the window reclamps the range without replacing
+  the preferred height. Both keys and drags start at the visible height.
+- **Scenario: drawer-interrupted-drag** — Closing with the menu before
+  releasing the pointer saves the last height once. Reopening while still
+  holding the button does not resume the drag. A menu close from inside
+  the SEO Devtools Drawer returns focus to SEO Devtools in the Status Bar.
+  Preserve focus elsewhere when the drawer was in the background.
+- **Scenario: drawer-release-without-capture** — If pointer capture fails,
+  allow movement over the separator and stop when the primary button is
+  up, even if its release happened elsewhere. Release any remaining capture.
+  Losing capture again or releasing the pointer must not change the result.
+  With no capture, accept a release or cancellation elsewhere in the
+  window. A window blur or the next primary press also ends a stale drag.
+  Keep the last shown height. The new pointer can resize immediately.
+- **Scenario: drawer-navigation-and-return** — In the SEO Devtools Drawer
+  tablist, Home and End select and focus the first and last tabs. Closing
+  from its Close button returns focus to SEO Devtools in the Status Bar.
+- **Scenario: console-message-count** — One Console message reads “1 message”.
+  Distinct and dropped counts keep their existing meanings. The single-message
+  and long-log test pages must emit only their scripted entries, even with
+  Electron security warnings enabled. Count every row the Console receives.
+
+### Network recording between views
+
+- **devtools-version-without-listeners** — Request and console events
+  still advance the per-tab version while the SEO Devtools Drawer is
+  closed. When no watch is pending, they do not look a tab up from the
+  WebContents ID. A late reader sees all the changes and an active watch
+  still wakes on its own tab.
+- **network-log-shrinks-a-full-ring-once** — The first request after
+  closing a full log trims to the newest `closedRingSize` unpinned
+  requests in the current document. Keep every pinned redirect hop
+  and previous documents kept by Preserve log. Do not build a filtered
+  list for each row discarded. Incremental removals stay oldest first,
+  and the byte budget and count agree with the retained requests.
+- **network-batches-parse-only-what-they-need** — Reading a snapshot
+  parses each returned URL once and shares the parsed page URL within
+  that response. Preserve log still uses each request's own document.
+  Third-party remains a domain comparison, while a robots.txt verdict
+  requires an exact HTTP(S) origin. The worker queue stops at the first
+  `ROBOTS_VERDICT_BATCH` eligible entries, continuing on subsequent
+  reads. No extra URL objects are retained between reads.
+
+### Following a Network request
+
+- **network-details-and-filter-recovery** — Filtering out the selected
+  request hides its details. Show which filters resulted in an empty list
+  through the active controls and a no-match message. A single Clear
+  filters action resets type, failed, third-party and text together. Focus
+  returns to Filter requests. Restore the selection only if its request
+  is still present. Preserve log is independent of filters.
+- **network-keyboard-details** — Tab from the expanded request goes to
+  its named, scrollable details. Shift+Tab there returns to the request.
+  Escape within the details or Close request details closes only that
+  pane and returns to the request, leaving the drawer and filters intact.
+- **network-long-log** — 512 local fetches retain all their buttons
+  and seven aligned columns, including at the bottom of the list.
+  Keep every row in the native table with the headers sticky and no
+  lost keyboard focus. All request buttons and cells must remain in
+  Chromium's accessibility tree, even far outside the viewport.
+  Use the same fixed column widths in the header, in each group of
+  table rows and in the short list left after filtering to one name.
+  Clearing the filter restores the groups without setting up a separate
+  grid for every request. Long paths cannot shift the next columns.
+  Check with a narrow window as well as the starting width.
+- **network-filter-keeps-identical-results** — When filtering keeps
+  every entry, keep the same array to reuse the waterfall and rows.
+- **network-type-controls-stay-put** — Updating a request's status or
+  replacing one tabular count with another of the same length does not
+  toggle the measurement mode for the type chips again. A new type or a
+  count that needs another digit is measured. Width changes still use
+  the existing resize observer.
+- **network-move-through-requests** — Down from Filter requests focuses
+  the first result. Up from there returns to the filter. Up, Down, Home
+  and End on names move focus across the filtered requests, including
+  across row groups, without changing the open headers. Enter chooses a
+  request. Modified keys and text composition remain the input's.
+- **network-request-targets** — Give each request name at least a
+  24 by 24 CSS pixel target, including short paths and names beside
+  a Third-party note. Keep the text aligned with the other cells and
+  the one-line rows compact, including when the details pane is open.
+  Show the whole focus ring and keep neighbouring targets separate.
+
+### Issues keyboard navigation
+
+- **issue-sort-stays-visible** (Electron) — With the details open at the
+  minimum window width, Tab and Shift+Tab through Severity, Category and
+  Rule and back to the issue rows. Each focused button must fit across
+  the visible part of the list, even when only its edge was visible.
+  Scrolling the header into view leaves the selected issue unchanged.

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { ConsoleEntry, ConsoleLevel } from '@app/specs/devtools.spec';
+import { rowGroups } from '../../hooks/useDrawnRows';
 import { CONSOLE_LEVELS_WORST_FIRST, shortName, worstFirst } from '../../devtools-view';
 import { useDevtoolsData } from '../../hooks/useDevtools';
 import { formatCount } from '../../seo-view';
@@ -22,6 +23,7 @@ export function ConsolePanel({ tab, version }: DevtoolsPanelProps) {
   const sorted = useMemo(() => worstFirst(entries), [entries]);
   const ofLevel = (l: ConsoleLevel | 'all') => (l === 'all' ? sorted : sorted.filter((e) => e.level === l));
   const shown = ofLevel(level);
+  const groups = rowGroups(shown);
   return (
     <div className="devtools-console" data-testid="devtools-console">
       <div className="devtools-toolbar">
@@ -33,7 +35,7 @@ export function ConsolePanel({ tab, version }: DevtoolsPanelProps) {
           ))}
         </ChipGroup>
         <span className="devtools-count" aria-live="polite">
-          {log?.status === 'ready' ? `${log.total} messages, ${entries.length} distinct` : ''}
+          {log?.status === 'ready' ? `${log.total} ${log.total === 1 ? 'message' : 'messages'}, ${entries.length} distinct` : ''}
           {log?.status === 'ready' && log.dropped > 0 ? ` (${log.dropped} more not kept)` : ''}
         </span>
       </div>
@@ -41,7 +43,7 @@ export function ConsolePanel({ tab, version }: DevtoolsPanelProps) {
         <p className="devtools-empty">{entries.length === 0 ? 'No console messages on this page.' : 'No messages at this level.'}</p>
       ) : (
         <div className="devtools-table-wrap">
-          <table className="devtools-table devtools-console-table">
+          <table className="devtools-table devtools-console-table" data-long={groups.length > 1 || undefined}>
             <thead>
               <tr>
                 <th scope="col">Level</th>
@@ -50,23 +52,25 @@ export function ConsolePanel({ tab, version }: DevtoolsPanelProps) {
                 <th scope="col">Source</th>
               </tr>
             </thead>
-            <tbody>
-              {shown.map((entry) => (
-                <tr key={entry.key} className="devtools-row devtools-console-row" data-testid="devtools-console-row" data-level={entry.level}>
-                  <td>
-                    <Level level={entry.level} />
-                  </td>
-                  <td data-testid="devtools-console-count">{entry.count}</td>
-                  <td className="devtools-console-message" data-testid="devtools-console-message">
-                    {entry.message}
-                    {entry.truncated ? <span className="devtools-muted"> (cut)</span> : null}
-                  </td>
-                  <td className="devtools-console-source" title={entry.source}>
-                    <bdi>{entry.source === '' ? '' : `${shortName(entry.source)}:${entry.line}`}</bdi>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
+            {groups.map((group, index) => (
+              <tbody key={index}>
+                {group.map((entry) => (
+                  <tr key={entry.key} className="devtools-row devtools-console-row" data-testid="devtools-console-row" data-level={entry.level}>
+                    <td>
+                      <Level level={entry.level} />
+                    </td>
+                    <td data-testid="devtools-console-count">{entry.count}</td>
+                    <td className="devtools-console-message" data-testid="devtools-console-message">
+                      {entry.message}
+                      {entry.truncated ? <span className="devtools-muted"> (cut)</span> : null}
+                    </td>
+                    <td className="devtools-console-source" title={entry.source}>
+                      <bdi>{entry.source === '' ? '' : `${shortName(entry.source)}:${entry.line}`}</bdi>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
           </table>
         </div>
       )}

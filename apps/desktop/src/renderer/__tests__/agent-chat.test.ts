@@ -44,9 +44,12 @@ const calls = vi.hoisted(() => ({
 }));
 vi.mock('../agent-actions', () => ({ agentActions: calls }));
 vi.mock('../ipc', () => ({ actions: { openBackgroundTab: vi.fn(async () => 1) } }));
+vi.mock('../components/ai-elements/message', { spy: true });
 
+const { Message, MessageActions } = await import('../components/ai-elements/message');
 const { AgentChat } = await import('../components/agent/AgentChat');
 const { AgentComposer } = await import('../components/agent/AgentComposer');
+const menus = await import('../components/agent/AgentMenus');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -98,6 +101,101 @@ afterEach(() => {
 });
 
 describe('agent chat on AI Elements', () => {
+  // specs/desktop-performance.feature.md — agent-stream-keeps-chat-history
+  test('agent-stream-keeps-chat-history and updates changed text and actions in place', async () => {
+    const stream = (part: string) => ({
+      ...chat([user('u1', 'Question'), reply('a1', 'First answer'), user('u2', 'Next'), reply('a2', part, [], true)]),
+      running: true,
+    });
+    await draw(stream('This'), true);
+    const copy = one(AGENT_CHAT_TEST_IDS.copy)!;
+    copy.focus();
+    click(copy);
+    await flush();
+    vi.mocked(Message).mockClear();
+    vi.mocked(MessageActions).mockClear();
+    await draw(stream('This reply'), true);
+    expect(all('agent-message').map((el) => el.textContent)).toEqual(['Question', 'First answer', 'Next', 'This reply']);
+    expect.soft(Message).toHaveBeenCalledTimes(1);
+    expect.soft(MessageActions).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(copy);
+    expect(one(AGENT_CHAT_TEST_IDS.copyStatus)!.textContent).toBe(AGENT_MESSAGE_ACTIONS.copied);
+    expect(one(AGENT_CHAT_TEST_IDS.retry)).toBeNull();
+    await draw(chat([
+      user('u1', 'Changed', { id: 'review', name: 'Review' }), reply('a1', 'Updated'),
+      user('u2', 'New prompt'), reply('a2', 'Finished'),
+    ]));
+    expect(all('agent-message').map((el) => el.textContent)).toEqual(['Skill: ReviewChanged', 'Updated', 'New prompt', 'Finished']);
+    expect(all(AGENT_CHAT_TEST_IDS.copy)).toHaveLength(2);
+    await draw(chat([user('u1', 'Question'), reply('a1', 'Updated', [card({ toolName: 'page_text', status: 'done' })])]));
+    expect(one(AGENT_POLISH_TEST_IDS.steps)).not.toBeNull();
+    click(one(AGENT_CHAT_TEST_IDS.retry)!);
+    await flush();
+    expect(calls.send).toHaveBeenCalledWith(CHAT_ID, 'Question');
+  });
+
+  // specs/desktop-performance.feature.md — agent-late-scroll-after-resize
+  test('agent-late-scroll-after-resize', async () => {
+    const turn = chat([user('u1', 'Read it'), reply('a1', 'Done.', [])]);
+    await draw(turn);
+    const region = one('agent-chat')!;
+    let height = 520;
+    let top = 0;
+    Object.defineProperties(region, {
+      scrollHeight: { value: 1100 },
+      clientHeight: { get: () => height },
+      scrollTop: { get: () => top, set: (y: number) => { top = Math.min(y, 1100 - height); } },
+    });
+    await draw(turn);
+    expect(top).toBe(580);
+    // The draft grew before Chromium delivered the earlier scroll event.
+    height = 460;
+    act(() => region.dispatchEvent(new Event('scroll')));
+    expect(one('agent-latest')).toBeNull();
+    await draw(turn);
+    expect(top).toBe(640);
+    top = 400;
+    act(() => region.dispatchEvent(new Event('scroll')));
+    expect(one('agent-latest')).not.toBeNull();
+    await draw(turn);
+    expect(top).toBe(400);
+  });
+
+  // specs/desktop-performance.feature.md — agent-return-to-end
+  test('agent-return-to-end', async () => {
+    const turn = chat([user('u1', 'Review'), reply('a1', 'Done.', [])]);
+    await draw(turn);
+    const region = one('agent-chat')!;
+    let height = 400;
+    let top = 0;
+    Object.defineProperties(region, {
+      scrollHeight: { value: 900 },
+      clientHeight: { get: () => height },
+      scrollTop: { get: () => top, set: (y: number) => { top = Math.min(y, 900 - height); } },
+    });
+    const scroll = (position: number) => {
+      top = position;
+      act(() => region.dispatchEvent(new Event('scroll')));
+    };
+    await draw(turn);
+    scroll(230);
+    expect(one('agent-latest')).not.toBeNull();
+    height = 330;
+    scroll(570);
+    expect(one('agent-latest')).toBeNull();
+    // Adjust the last few pixels. A late scroll at that offset is still at the end.
+    scroll(564);
+    height = 260;
+    scroll(564);
+    expect(one('agent-latest')).toBeNull();
+    await draw(turn);
+    expect(top).toBe(640);
+    scroll(570);
+    expect(one('agent-latest')).not.toBeNull();
+    await draw(turn);
+    expect(top).toBe(570);
+  });
+
   test('trace-rows-title-and-fold', async () => {
     // The titles, per status and tool.
     expect(traceTitle(card({ toolName: 'page_text', status: 'requested' }))).toBe(AGENT_TRACE_TITLES.page_text.doing);
@@ -362,7 +460,7 @@ describe('the message box on AI Elements', () => {
   // The menus portal to the document's body (Base UI), so they are looked up there.
   const inDocument = (id: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
   const box = (props: Partial<Parameters<typeof AgentComposer>[0]> = {}) =>
-    act(() => root.render(createElement(AgentComposer, { chatId: CHAT_ID, running: false, stopChatId: null, inputRef: { current: null }, ...props })));
+    act(() => root.render(createElement(AgentComposer, { menus, chatId: CHAT_ID, running: false, stopChatId: null, inputRef: { current: null }, ...props })));
   const open = async (trigger: HTMLElement) => {
     click(trigger);
     await flush();

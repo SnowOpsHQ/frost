@@ -489,6 +489,11 @@ test('history-lists-searches-deletes-clears', async () => {
   await page.getByTestId('history-search').fill('BETA');
   await expect(rows()).toHaveCount(1);
   await expect(rows().first()).toContainText('Beta page');
+  // specs/browser-polish.feature.md (history-search-to-visit)
+  await page.keyboard.press('ArrowDown');
+  await expect(row('beta')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(page.getByTestId('history-search')).toBeFocused();
   await page.getByTestId('history-delete').click();
   await expect(rows()).toHaveCount(0);
   await expect(page.getByTestId('history-empty')).toBeVisible();
@@ -565,8 +570,12 @@ test('history-project-filter-and-clear-hour', async () => {
   await expect(row('mango').getByTestId('history-changes')).toHaveCount(0);
   await page.getByTestId('history-search').fill('kiwi');
   await expect(page.getByTestId('history-empty')).toHaveText(HISTORY_NO_MATCHES);
-  await page.getByTestId('history-search').fill('');
-  await filter.getByRole('button', { name: HISTORY_ALL_PAGES_LABEL }).click();
+  // specs/browser-polish.feature.md (history-empty-recovery)
+  await page.getByTestId('history-reset').click();
+  await expect(page.getByTestId('history-search')).toBeFocused();
+  await expect(page.getByTestId('history-search')).toHaveValue('');
+  await expect(filter.getByRole('button', { name: HISTORY_ALL_PAGES_LABEL })).toHaveAttribute('aria-pressed', 'true');
+  await expect(row('mango')).toBeVisible();
   await expect(row('kiwi')).toBeVisible();
 
   // "Last hour" asks in main, naming the range: Cancel keeps everything, Clear removes the hour's visits.
@@ -1082,4 +1091,68 @@ test('whats-new-after-version-change', async () => {
     [app, page] = [mainApp, mainPage];
     await rm(profile, { recursive: true, force: true, maxRetries: 5 });
   }
+});
+
+// specs/help.feature.md and specs/feedback.feature.md
+async function compactHelp(item: 'shortcuts' | 'feedback', check: () => Promise<void>): Promise<void> {
+  const before = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  const opened = (await page.getByTestId('seo-sidebar').getAttribute('data-open')) === 'true';
+  try {
+    if (!opened) await page.getByTestId('seo-toggle').click();
+    await page.setViewportSize({ width: NARROW_WINDOW.width, height: 540 });
+    // A new empty tab can replace another empty tab between these tests.
+    // Wait for the chrome to receive the new tab before opening its sheet.
+    await chromeCaughtUp();
+    await menu('help-' + item);
+    await expect(page.getByTestId(item + '-view')).toBeVisible();
+    await check();
+  } finally {
+    await page.keyboard.press('Escape');
+    await page.setViewportSize(before);
+    if (!opened) await page.getByTestId('seo-toggle').click();
+  }
+}
+
+test('shortcuts-compact-header', async () => {
+  await compactHelp('shortcuts', async () => {
+    const field = page.getByTestId('shortcuts-find');
+    const title = page.locator('#shortcuts-view-title');
+    expect(await title.evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThan(1.1);
+    expect((await field.boundingBox())!.width).toBeGreaterThan(170);
+    const list = page.getByRole('region', { name: 'Shortcut list' });
+    await field.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(list).toBeFocused();
+    await page.keyboard.press('End');
+    await expect.poll(() => list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    await field.fill('zoom');
+    await expect(page.getByTestId('shortcut')).toHaveCount(3);
+  });
+});
+
+// specs/feedback.feature.md (feedback-compact-writing)
+test('feedback-compact-writing', async () => {
+  await compactHelp('feedback', async () => {
+    const sheet = page.getByTestId('feedback-view');
+    const message = sheet.locator('#feedback-message');
+    await expect(message).toBeFocused();
+    await expect(sheet.locator('#feedback-public')).toBeInViewport({ ratio: 1 });
+    await expect(sheet.locator('.feedback-type small')).toHaveCount(3);
+    for (const hint of await sheet.locator('.feedback-type small').all()) await expect(hint).toBeInViewport({ ratio: 1 });
+    await expect(message).toBeInViewport({ ratio: 1, timeout: 2_000 });
+    const emptyHeight = await message.evaluate((el) => {
+      const css = getComputedStyle(el);
+      const room = el.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+      return { height: el.clientHeight, lines: room / parseFloat(css.lineHeight) };
+    });
+    expect(emptyHeight.lines).toBeGreaterThanOrEqual(3);
+    const draft = 'The page title disappeared.\n'.repeat(6);
+    await message.fill(draft);
+    expect(await message.evaluate((el) => el.clientHeight)).toBeGreaterThan(emptyHeight.height);
+    await sheet.getByRole('radio').first().press('ArrowDown');
+    await expect(sheet.getByRole('radio').nth(1)).toBeChecked();
+    await expect(message).toHaveValue(draft);
+    await message.fill('');
+    expect(await cutText(sheet)).toEqual([]);
+  });
 });

@@ -816,8 +816,8 @@ input {
   color: var(--text);
   font: var(--text-body);
   font-weight: 500;
+  /* The fill must change with the label when a primary action becomes available. */
   transition:
-    background-color var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-out);
 }
@@ -973,6 +973,7 @@ input {
    the rail and the panel are two floating --bg-sheet sheets, --space-3 apart; this wrapper draws
    nothing of its own. The frame's text reads the --text-* tokens (Geist). */
 .seo {
+  --pane-width: var(--seo-panel-width);
   /* The rail's width now; what sits beside the rail (the Update Notice) reads it too. */
   --seo-dock-rail: var(--w-rail);
   position: relative;
@@ -1029,8 +1030,8 @@ input {
 .seo-panel {
   display: flex;
   flex-direction: column;
-  flex: 0 1 var(--seo-panel-width);
-  width: var(--seo-panel-width);
+  flex: 0 1 var(--pane-width);
+  width: var(--pane-width);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -1105,7 +1106,15 @@ input {
   transform: rotate(90deg);
 }
 
+/* The scroll area fills the frame. Isolate high row counts without changing the
+   rounding of fractional line heights on other panels. */
+.seo-body[data-long-list] {
+  contain: strict;
+}
+
 .seo-body {
+  /* The frame consumes the live width. Its children keep a stable value. */
+  --pane-width: var(--seo-panel-width);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -2045,7 +2054,8 @@ input {
 
 .seo-categories {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  /* Each check needs room for both its name and a result like “Partial · 1 issue”. */
+  grid-template-columns: repeat(auto-fit, minmax(min(196px, 100%), 1fr));
   gap: var(--space-1) var(--space-4);
   margin: 0;
   padding: 0;
@@ -2064,14 +2074,14 @@ input {
 .seo-category-name {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .seo-category-state {
-  flex: none;
+  max-width: 55%;
   color: var(--text-muted);
+  text-align: end;
+  overflow-wrap: anywhere;
 }
 
 /* ---- On-Page ------------------------------------------------------------------------------- */
@@ -2624,6 +2634,7 @@ input {
   color: var(--text);
 }
 
+.seo-segment[aria-pressed='true'] .seo-segment-count,
 .seo-chip-button[aria-pressed='true'] .seo-segment-count {
   color: currentColor;
 }
@@ -2692,7 +2703,7 @@ input {
 /* Page text cut with an ellipsis: a block, so its height comes from padding, not a line-height. */
 .seo-flag.seo-page-text {
   display: inline-block;
-  max-width: 120px;
+  max-width: min(100%, 120px);
   height: auto;
   padding-block: calc(var(--space-1) / 2);
 }
@@ -3035,6 +3046,21 @@ input {
 
 .seo-raw[data-invalid='true'] {
   border-color: var(--danger);
+}
+
+/* A scrollable text block is one stop between the controls on either side. */
+.seo-raw,
+.inspector-source-lines,
+.update-notes {
+  scroll-margin-block: var(--space-2);
+}
+
+.seo-raw:focus-visible,
+.inspector-source-lines:focus-visible,
+.update-notes:focus-visible {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  box-shadow: var(--focus-ring);
 }
 
 /* The character where parsing stopped: --danger-ink on --danger-soft ringed in --danger; forced colours
@@ -5973,8 +5999,8 @@ input {
   box-shadow: var(--focus-ring);
 }
 
-/* A place mark (T, H1, D, U): --accent on --accent-soft where the phrase is, its letter dimmed where it
-   is not (DISABLED_INK); the transparent border is the edge forced colours draw. */
+/* A place mark (T, H1, D, U): --accent on --accent-soft where the phrase is, readable plain text where
+   it is absent. The transparent border is the edge forced colours draw. */
 .seo-ngram-place {
   display: inline-grid;
   place-items: center;
@@ -5989,7 +6015,7 @@ input {
 }
 
 .seo-ngram-place[data-present='false'] {
-  color: color-mix(in srgb, var(--text-faint) 50%, transparent);
+  color: var(--text-muted);
 }
 
 /* Not known: its letter in full in a dotted edge. */
@@ -6494,7 +6520,6 @@ input {
   font-weight: 500;
   white-space: nowrap;
   transition:
-    background-color var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-out);
 }
@@ -7698,14 +7723,47 @@ input {
   }
 }
 
-/* A narrow sheet (a tiled window, or the sidebar and the agent panel open beside it): the list above the
-   project. Both are scroll boxes with min-height: 0, so the two rows split the sheet's height and each
-   scrolls on its own. It is the sheet's width that counts, not the window's: a viewport query never fired
-   for a 327px sheet in a 776px window, which left the project a 29px column. */
+.projects-list-toggle {
+  display: none;
+}
+
+/* The sheet can be narrow even in a wide window. Share one scroll box so that
+   the list and the current project never leave one another half a tab high. */
 @container projects (max-width: 640px) {
+  .projects-header {
+    padding-block: var(--space-3);
+  }
+
   .projects-body {
     grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
     align-content: start;
+    padding: var(--space-1) var(--space-3) var(--space-5);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .projects-list-toggle {
+    display: inline-flex;
+    justify-self: start;
+    margin-inline: var(--space-1);
+  }
+
+  .projects-list-toggle[aria-expanded='true'] .icon {
+    transform: rotate(180deg);
+  }
+
+  .projects-list-toggle[aria-expanded='false'] + .projects-list {
+    display: none;
+  }
+
+  .projects-list,
+  .projects-main {
+    overflow: visible;
+  }
+
+  .projects-detail {
+    gap: var(--space-3);
   }
 }
 
@@ -8373,13 +8431,13 @@ input {
     --exit-x: calc(-1 * var(--space-3));
   }
 
-  .page-column > :is(.projects-sheet, .history-sheet, .settings-sheet, .help-sheet, .shot-editor-sheet),
-  .seo-body {
+  .page-column > :is(.projects-sheet, .history-sheet, .settings-sheet, .help-sheet, .shot-editor-sheet) {
     animation: sheet-in var(--dur-base) var(--ease-out) backwards;
   }
 
-  .seo-body {
-    animation-duration: var(--dur-fast);
+  /* The SEO Sheet still enters. Translating a long list again repaints every row. */
+  .seo-body:not([data-long-list]) {
+    animation: sheet-in var(--dur-fast) var(--ease-out) backwards;
   }
 }
 

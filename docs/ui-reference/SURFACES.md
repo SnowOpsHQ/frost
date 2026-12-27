@@ -114,19 +114,22 @@ Page Sheet (--r-lg, --bg-sheet)
 | 16 | **Inspector** | No | Read-only DOM tree, element picker trigger, DOM search, rendered vs. served source views | `changes/Inspector.tsx` |
 
 #### Right Dock: Agent Panel (`components/agent/AgentPanel.tsx` · `specs/agent-panel.feature.md`)
-Summoned on demand (renders nothing in the Workspace when collapsed); resizable via its leading separator.
+Open the Agent Panel on demand and resize it with its leading separator. If the Workspace
+cannot fit both docks, opening one folds the other. The folded dock keeps its draft or
+filter and stays out of the tab order. Closing the visible dock restores the folded one.
+See [Switching docks on a narrow Workspace](../../specs/workspace-layout.feature.md#switching-docks-on-a-narrow-workspace).
 
 | Sub-Surface | Role & Contents | File(s) |
 |---|---|---|
 | **Agent Header** | View title, active chat heading, New Chat, Chats toggle, Agent Settings toggle, Collapse button. | `AgentPanel.tsx` |
-| **Chat View** *(default)* | Selected program or lab logo above the starter prompts, message thread, tool activity cards (**Agent Tool Cards**), and A2UI **Agent Result Cards** (`show_surface`, rendered via shadcn/AI Elements). | `AgentChat.tsx`, `AgentToolCard.tsx`, `AgentSurface.tsx` |
+| **Chat View** *(default)* | Selected program or lab logo above the starter prompts, message thread, **Jump to latest**, tool activity cards (**Agent Tool Cards**), and A2UI **Agent Result Cards** (`show_surface`, rendered via shadcn/AI Elements). | `AgentChat.tsx`, `AgentToolCard.tsx`, `AgentSurface.tsx` |
 | **Chats View** | Search, rename, switch, and archive local chat history. | `AgentChatList.tsx` |
 | **Agent Settings View** | Route and model selectors with separate logos (`specs/agent-model-logos.feature.md`), Reasoning level, chat retention, MCP server presets/connections, links to Site Grants & Skills. Routes include Anthropic/OpenAI keys, AI Gateway, the ChatGPT plan and three installed programs. For Claude Code, Antigravity and Pi a **Local program** section replaces the keys (`specs/agent-cli-panel.feature.md`). | `AgentSettings.tsx`, `AgentLogo.tsx`, `AgentMcp.tsx` |
 | **Site Grants View** | Per-origin standing permissions and read-tool switch. | `AgentGrants.tsx` |
 | **Skills View** | Built-in and imported SEO skills library, search, toggle, export/import, editor. | `AgentSkills.tsx` |
 | **Approval Card** | Persistent footer gate showing one pending tool/action confirmation at a time (oldest first). | `AgentApprovalCard.tsx` |
 | **ChatGPT Composer Bar** | Route-specific status/controls above the composer when using the ChatGPT plan route. | `AgentChatgpt.tsx` |
-| **Agent Composer** | Prompt textarea, skill picker, Model menu with lab logos, Effort menu, attached tabs (up to 3), send/stop, and **Context Meter**. | `AgentComposer.tsx`, `AgentLogo.tsx`, `AgentContextMeter.tsx` |
+| **Agent Composer** | Prompt textarea, skill picker, Model menu with lab logos, Effort menu, attached tabs (up to 3), send/stop, and **Context Meter**. | `AgentComposer.tsx`, `AgentMenus.tsx`, `AgentLogo.tsx`, `AgentContextMeter.tsx` |
 
 ---
 
@@ -145,7 +148,7 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 
 | Page-Column Sheet | Internal Structure / Views | File(s) |
 |---|---|---|
-| **History Sheet** | Local visit history with search and open-in-tab actions. | `HistoryView.tsx` |
+| **History Sheet** | Search local visits, move between the field and results with the arrow keys and open the selected visit. | `HistoryView.tsx` |
 | **Projects Sheet** | Project list (favorites, sort, Unfiled) + selected project tabs: **Overview**, **Rankings**, **Compare**, **Project Settings**; **Bulk Add** opens in Overview and **Retention** is part of Project Settings. | `changes/Projects.tsx`, `ProjectOverview.tsx`, `Rankings.tsx`, `Compare.tsx`, `ProjectSettings.tsx`, `BulkAdd.tsx`, `Retention.tsx` |
 | **Screenshot Editor Sheet** | Annotation (arrows, boxes, text) and crop editor for captured screenshots, saved as a copy. | `changes/ScreenshotEditor.tsx` |
 | **App Settings Sheet** | Scroll-spied section list in three groups + 8 sections: General (**Account**, **Appearance**, **History**), Privacy (**Telemetry**, **AI checks**), Search data (**Search Console**, **Data sources**, **Locations**) (unconfigured optional sections omitted). | `settings-view.tsx` + `settings-*.tsx` · `account-settings.spec.ts` |
@@ -172,6 +175,11 @@ Summoned on demand (renders nothing in the Workspace when collapsed); resizable 
 | Surface | Tabs / Contents | File(s) / Spec |
 |---|---|---|
 | **SEO Devtools Drawer** | Read-only resizable bottom band (`Mod+Shift+D`) with 5 **Devtools Tabs**: **Network** (HAR/CSV export), **Redirects**, **Console**, **Storage** (cookies + local/session storage with per-item Reveal), and **Issues**. | `devtools/DevtoolsDrawer.tsx` + `*Panel.tsx` · `specs/devtools.spec.ts` |
+
+The drawer temporarily gives an open sheet or conversation more height when needed.
+It restores the preferred height when space permits. In **Network**, press Down in
+Filter requests to enter the list. Enter opens request details, Tab moves into them
+and Escape returns to the selected request.
 
 ---
 

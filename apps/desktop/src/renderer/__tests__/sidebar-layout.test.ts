@@ -25,6 +25,8 @@ import {
   worstStatus,
   usePageStart,
   usePaneLayout,
+  usePaneSeparator,
+  useRailNames,
   type LayoutInput,
   type SeparatorProps,
 } from '../sidebar-layout';
@@ -276,16 +278,20 @@ describe('separator drag', () => {
     );
     row.setWorkspace(2_000);
     let separator: SeparatorProps | null = null;
+    function Edge() {
+      separator = usePaneSeparator('sidebar', row);
+      return null;
+    }
     function Pane({ open }: { open: boolean }) {
       const ref = useRef<HTMLElement>(null);
-      separator = usePaneLayout('sidebar', open, ref, row).separator;
-      return createElement('aside', { ref });
+      usePaneLayout('sidebar', open, ref, row);
+      return createElement('aside', { ref }, open ? createElement(Edge) : null);
     }
     const host = document.createElement('div');
     const root = createRoot(host);
     const show = (open: boolean) => act(() => root.render(createElement(Pane, { open })));
     const width = () => row.snapshot().input.sidebar.preferred;
-    const target = { setPointerCapture() {}, focus() {} };
+    const target = { setPointerCapture() { throw new Error('Pointer already gone'); }, focus() {} };
     const pointer = (clientX: number, buttons = 1, button = 0) => ({ pointerId: 1, clientX, buttons, button, currentTarget: target, preventDefault() {} }) as never;
     const down = (x: number) => act(() => separator!.onPointerDown(pointer(x)));
     const move = (x: number, buttons = 1) => act(() => separator!.onPointerMove(pointer(x, buttons)));
@@ -308,6 +314,18 @@ describe('separator drag', () => {
     act(() => separator!.onLostPointerCapture(pointer(90)));
     move(60);
     expect(width()).toBe(SIDEBAR_PANEL_WIDTH + 30);
+    expect(store[SIDEBAR_WIDTH_STORAGE_KEY]).toBe(String(SIDEBAR_PANEL_WIDTH + 30));
+
+    // specs/workspace-layout.feature.md — resize-without-pointer-capture
+    down(100);
+    move(123);
+    act(() => document.body.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 })));
+    expect(store[SIDEBAR_WIDTH_STORAGE_KEY]).toBe(String(SIDEBAR_PANEL_WIDTH + 53));
+    move(190);
+    expect(width()).toBe(SIDEBAR_PANEL_WIDTH + 53);
+    down(123);
+    move(100);
+    act(() => window.dispatchEvent(new Event('blur')));
     expect(store[SIDEBAR_WIDTH_STORAGE_KEY]).toBe(String(SIDEBAR_PANEL_WIDTH + 30));
 
     // The pane closing mid-drag ends it; reopened, a stray move changes nothing.
@@ -385,4 +403,33 @@ describe('rail pins', () => {
     expect(railPanels(unpinned, 'overview')).not.toContain('links');
     expect(railPanels(unpinned, null)).not.toContain('links');
   });
+});
+
+// specs/desktop-performance.feature.md
+test('resize-without-rebuilding-panels', () => {
+  const layout = createWorkspaceLayout(() => null, () => undefined);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  let renders = 0;
+  function Docks() {
+    renders++;
+    const ref = useRef<HTMLElement>(null);
+    usePaneLayout('sidebar', true, ref, layout);
+    usePageStart(ref, layout);
+    const rail = useRailNames(layout);
+    return createElement('aside', { ref }, rail.named ? 'names' : 'icons');
+  }
+  act(() => root.render(createElement(Docks)));
+  act(() => layout.setWorkspace(1800));
+  const before = renders;
+  act(() => void layout.resize('sidebar', 440, false));
+  act(() => layout.setDrawn(530));
+  expect(renders).toBe(before);
+  const style = (host.firstElementChild as HTMLElement).style;
+  expect(style.getPropertyValue('--page-start')).toBe('546px');
+  expect(style.getPropertyValue('--pane-width')).toBe('440px');
+  expect(style.getPropertyValue('--seo-panel-width')).toBe('');
+  act(() => layout.toggleNames());
+  expect(host.textContent).toBe('icons');
+  act(() => root.unmount());
 });

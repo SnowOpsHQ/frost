@@ -5,6 +5,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { useFocusKept } from '../hooks/useFocusKept';
 
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 function Sheet({ button, note, disabled = false }: { readonly button: boolean; readonly note?: string; readonly disabled?: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   useFocusKept(root, () => root.current?.querySelector('h2'));

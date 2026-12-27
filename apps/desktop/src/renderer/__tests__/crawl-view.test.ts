@@ -623,6 +623,31 @@ describe('the crawl sheet', () => {
     expect(ipcMock.pages).toHaveBeenLastCalledWith(expect.objectContaining({ filter: { linksCut: true } }));
   });
 
+  // specs/site-crawl.feature.md — Compact Site Crawl and clearing filters
+  test('crawl-sheet-clear-filters', async () => {
+    const empty: CrawlPagesAnswer = { status: 'ok', summary: { statuses: [], robots: [] }, offset: 0, total: 0, rows: [] };
+    ipcMock.pages.mockResolvedValueOnce(empty);
+    await show(view());
+    expect(q('crawl-range')!.textContent).toBe('No pages');
+    expect(q('crawl-clear-filters')).toBeNull();
+    await type(q<HTMLSelectElement>('crawl-sort')!, 'depth');
+    await act(async () => q('crawl-sort-direction')!.click());
+    await act(async () => q('crawl-filter-links-cut')!.click());
+    const summary = { statuses: [{ status: 200, pages: 1 }], robots: [{ crawl: 'allowed', googlebot: 'allowed', pages: 1 }] };
+    ipcMock.pages.mockResolvedValueOnce({ ...empty, summary });
+    await type(q<HTMLSelectElement>('crawl-filter-indexable')!, 'no');
+    expect(q('crawl-range')!.textContent).toBe('No pages match these filters.');
+    expect(q('crawl-pages')?.querySelector('table')).toBeFalsy();
+    const clear = q('crawl-clear-filters')!;
+    clear.focus();
+    await act(async () => clear.click());
+    expect(ipcMock.pages).toHaveBeenLastCalledWith(expect.objectContaining({ filter: {}, offset: 0, sort: 'depth', direction: 'desc' }));
+    expect(q('crawl-clear-filters')).toBeNull();
+    expect(q('crawl-filter-status')).toBe(document.activeElement);
+    expect(q('crawl-range')!.textContent).toBe('1–1 of 1');
+    expect(q('crawl-page')).not.toBeNull();
+  });
+
   test('crawl-sheet-picks-a-run', async () => {
     const other = '01900000-0000-7000-8000-0000000000a2';
     await show(view({ runs: [run(), run({ id: other, startUrl: 'https://other.example/', state: 'done' })] }));

@@ -43,7 +43,7 @@ const byTestId = (id: string) => host.querySelector<HTMLElement>(`[data-testid="
 const allByTestId = (id: string) => [...host.querySelectorAll<HTMLElement>(`[data-testid="${id}"]`)];
 const flush = () => act(async () => undefined);
 const pick = (el: HTMLElement | null, value: string) =>
-  act(() => {
+  act(async () => {
     const select = el as HTMLSelectElement;
     select.value = value;
     select.dispatchEvent(new Event('change', { bubbles: true }));

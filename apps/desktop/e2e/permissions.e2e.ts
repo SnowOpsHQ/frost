@@ -257,6 +257,13 @@ test('prompt-names-requesting-origin-e2e', async () => {
   // The cross-origin iframe asks: the prompt names the iframe's origin, embedded in the page's.
   const framed = run(id, ASK_GEOLOCATION, embedded.origin);
   await expectPrompt(embedded.origin, embedded.host, 'geolocation', top);
+  for (const action of ['allow', 'block', 'dismiss']) {
+    const button = view.getByTestId('permission-' + action);
+    const visible = (await button.locator('span').allTextContents()).join(' ');
+    expect(visible.split(' ').length).toBeGreaterThan(2);
+    await expect(button).toHaveAccessibleName(visible);
+    await expect(button).toHaveAccessibleDescription('');
+  }
   await block();
   await expect(framed).resolves.toBe('error 1');
   // Remembered for the iframe's origin under this page: asking again is denied at once…

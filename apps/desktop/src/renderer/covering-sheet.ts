@@ -5,6 +5,12 @@
 /** What the page column holds that is no sheet: the page's own area, and the palette with its line. */
 const NO_SHEET = '.page-area, .palette-sheet, .palette-status, [hidden]';
 
+/** Only direct children can be a Page-Column Sheet. Never inspect a sheet's contents. */
+export function pageColumnSheet(column: Element | null): Element | null {
+  for (const el of column?.children ?? []) if (!el.matches(NO_SHEET)) return el;
+  return null;
+}
+
 function nameOf(el: Element): string {
   const labelledBy = el.getAttribute('aria-labelledby');
   return (el.getAttribute('aria-label') ?? (labelledBy === null ? null : document.getElementById(labelledBy)?.textContent) ?? '').trim();
@@ -14,6 +20,6 @@ function nameOf(el: Element): string {
 export function coveringSheet(): string | null {
   const preview = document.querySelector('.image-preview[open]');
   if (preview) return nameOf(preview);
-  for (const el of document.querySelector('.page-column')?.children ?? []) if (!el.matches(NO_SHEET)) return nameOf(el);
-  return null;
+  const sheet = pageColumnSheet(document.querySelector('.page-column'));
+  return sheet ? nameOf(sheet) : null;
 }

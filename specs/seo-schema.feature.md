@@ -232,6 +232,15 @@ caps in `SNAPSHOT_LIMITS`), `specs/seo-snapshot.spec.ts` (`JsonLdBlockSchema`, `
   that did not parse, or has no node, is a line too. The outline scrolls in its own box, so the chosen
   node's card stays in view. The chosen line has a bar at its start as well as its colour, and following a
   field to a node brings its line into the box (`schema-outline-shows-the-followed-node`, `seo-page-panels.test.ts`).
+- **Scenario: schema-outline-reuses-unchanged-nodes** — clicking through an expanded outline
+  updates the current line and its fields without rereading unrelated node values to name
+  or label them. A fresh audit supplies fresh values and node numbers. Even if lines move,
+  keep the choice that describes the same node, with its new label and properties.
+- **Scenario: schema-outline-keyboard-after-expanding** — every button in the outline has
+  its name in Chromium's accessibility tree, including the ones above and below the
+  visible part of the list. When the last Show more nodes button disappears,
+  focus and the scroll position move to the first new line. Tab reaches the next line
+  without a jump in outline height. Enter selects it and the chosen card matches.
 - Second card: the chosen line (at first the worst one, `schema-outline-starts-at-the-worst`): its types,
   its format and block, its issues (severity, title, detail), then its fields: names, text values
   (clamped, full value in the tooltip), URLs on one line with "Open in new tab", nested nodes and

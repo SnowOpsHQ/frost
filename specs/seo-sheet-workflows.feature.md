@@ -122,3 +122,37 @@ Acceptance in apps/desktop/e2e/seo-sidebar.e2e.ts (seo-sheet-workflows, rail-man
 - **Scenario: 19A — Keep the path visible** — Use a second line with the host and a distinctive path tail. Provide a focusable full-address disclosure with safe copy.
 - **Scenario: 19B — Name the audit action** — Give the rerun control a visible Audit label when space permits. During a run announce progress, prevent duplicate requests and expose Retry only for recoverable failures.
 - **Scenario: 19C — Standardize the footer** — Keep Quick open in a consistent position. Show the audit time and its duration in one line. Use tool-specific status on panels without audit data.
+
+## Reading controls at compact widths
+
+- **relief-finding-and-command** — Quick open in the SEO Sheet footer
+  exposes the entire visible legend in its accessible name, including the
+  platform shortcut. A shortcut opens the same Command Palette.
+- **content-panel-on-article** — In Content, each N-gram's four place marks
+  have one accessible text equivalent describing where the phrase appears.
+  Absent marks must remain readable, with at least 4.5 to 1 contrast.
+  The filled present mark and dotted unknown mark remain distinct.
+- **ai-readiness-static-score-before-probes** — In Visibility, Review
+  probe requests has at least 24 px in each dimension and remains a
+  preview. It focuses the explanation without making a request. When
+  last in the checks, its target includes the space to the divider so the
+  summary below does not move to accommodate an extra gap.
+
+## Reading the check results
+
+- **overview-checks-round-trip** — The Result Strip stays compact and in
+  category order. Its heading is a separate whole-row button at least
+  24 px high that reaches the list without aiming at a tiny mark. Start at
+  the first check. Picking a mark still goes to its own row. A focused row
+  is obvious even on a white card. The full name and the state of every
+  category remain readable, including Page speed when it is partial and
+  JavaScript when unavailable. No ellipsis or horizontal scrolling.
+  Escape from the row or Back to score returns to the exact entry point
+  with the score in view. It does not navigate or reopen a finding.
+  The same 19 targets are present before and after an audit refresh.
+  Completing the Accessibility check changes its state, keeping the
+  original mark as the destination for Back to score.
+- **serp-intent-model-missing** — Query intent in Visibility has a short
+  readable input hint on a narrow SEO Sheet. The query field and Classify
+  button remain usable together, even with no model enabled. Expanding the
+  disclosure reveals the form directly, without a second heading or card.

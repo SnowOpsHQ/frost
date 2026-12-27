@@ -39,7 +39,7 @@ export const actions = {
   stop: () => ipc.browser.stop.mutate().catch(ignore),
   /** Sends keyboard focus into the floating view over the page (`floating-view.feature.md`), at one end; resolves whether it took it. */
   enterFloating: (at: FloatingEntry) => ipc.browser.enterFloating.mutate({ at }).catch(() => false),
-  setPageBounds: (bounds: PageBounds) => ipc.browser.setPageBounds.mutate(bounds).catch(ignore),
+  setPageBounds: (bounds: PageBounds) => ipc.browser.setPageBounds.mutate(bounds).then(() => true, () => false),
   /** Audits the tab again (`seo.rerun`). */
   preview: (input: PreviewInput) => ipc.seo.preview.query(input).catch(() => null),
   rerunAudit: (tabId: number) => ipc.seo.rerun.mutate({ tabId }).catch(ignore),

@@ -254,6 +254,20 @@ for the control to sit where the reference's "Location ▾" does.
   `custom-user-agent` change, then `setRenderProfile`, the site's pin kept) or the tab's location
   (`setTabOverrides`), closes and returns focus to the address bar's render control. Cancel and Esc
   close without applying and return focus to it. (e2e `custom-field-set-cancel-escape`)
+- **Scenario: custom-field-identifies-the-invalid-input** — location validation identifies
+  the first affected control, including which coordinate has too many decimal places. An
+  invalid custom user agent or location stays in the form, with focus and an error description
+  on the affected input. Editing it or choosing a city clears the obsolete message. Only a
+  valid Set applies changes.
+- **Scenario: custom-field-follows-the-page-header** — the compact layout responds to the
+  width of the Page Header, including when a dock opens at a fixed window width. Name the
+  header's size container in custom mode so unrelated containers cannot change this layout.
+- **Scenario: custom-field-with-a-short-page-sheet** — leave the SEO Devtools Drawer open at
+  its tallest setting in the minimum window. The Custom Render Field stays inside the Page
+  Header with some of the Page Frame visible. At narrow widths the coordinate inputs use the
+  full row under the grid and presets. The header can scroll vertically to reach every choice,
+  field, action and note. A focused control and its error come into view together. Keyboard
+  users can correct and apply the location or cancel without changing the drawer.
 - **It ends** without applying when another tab becomes active, the tab closes or it goes into HTML
   fullscreen. (`the-field-ends-on-tab-change-close-or-fullscreen`) Focus that was in it goes to the render control;
   focus elsewhere is left alone. (`custom-field-keeps-focus`)
@@ -475,7 +489,10 @@ Registered with `registerPaletteActions` (`command-palette.spec.ts`) in the Page
 
 ## End to end (`apps/desktop/e2e/render-profile.e2e.ts`)
 - `mobile-preset-viewport-and-ua`: phone + mobile user agent → the page sees `innerWidth` 412 and the
-  mobile user agent, and the server gets it.
+  mobile user agent, and the server gets it. Restoring the browser user agent keeps the phone
+  viewport and restores that agent for both the document request and the page. For reload and
+  profile checks count document requests only. A delayed SEO fetch of the same path may arrive
+  after the next document and still carry the previous profile.
 - `javascript-off-marker-absent`: JavaScript off → after reload a script-written marker is absent
   (and present again after Reset and reload).
 - `slow-network-is-slower`: slow 3G → a load is measurably slower than unthrottled.

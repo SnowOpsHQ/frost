@@ -23,7 +23,11 @@
   flex-direction: column;
   width: min(var(--history-width), 100%);
   min-height: 0;
-  container: history / inline-size;
+  container: history / size;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scroll-padding-block: var(--space-3);
 }
 
 .history-header {
@@ -188,6 +192,11 @@
   padding: 0 var(--space-4) var(--space-6) var(--space-1);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.history-list:only-child {
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
 }
 
 .history-empty {
@@ -460,8 +469,33 @@
   }
 }
 
+/* Below the height of the controls and two readable panes, scroll them together.
+   Bound long lists so the selected visit's details are always close at hand. */
+@container history (height < 360px) {
+  .history-columns {
+    flex: none;
+    grid-template-rows: auto;
+    align-items: start;
+  }
+
+  .history-list {
+    max-height: 320px;
+    overscroll-behavior: auto;
+    scrollbar-width: thin;
+  }
+
+  .history-details {
+    overflow: visible;
+  }
+}
+
 /* A narrow page column: the search takes its own row. */
 @container history (max-width: 440px) {
+  .history-header {
+    gap: var(--space-2);
+    padding-block: var(--space-3);
+  }
+
   .history-search {
     flex-basis: 100%;
     order: 3;

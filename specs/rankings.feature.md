@@ -274,7 +274,9 @@ unchanged). Pure view model: `apps/desktop/src/renderer/rankings-view.ts`; compo
   region in the tab order (the arrow keys scroll it), `RANK_VIEW_TEXT.moreColumns` above it says so, its
   right edge is marked while there is more to that side, and the Search column's while there is more to the
   left. A competitor's domain is written in full, over several lines when long. An opened search stays as
-  wide as the card. (`rankings-table-gives-way-then-scrolls`, e2e `rankings-ten-competitors`)
+  wide as the card. Scrolling changes only the edge indicators, without toggling the Trend column
+  (`desktop-performance.feature.md`, `rankings-scroll-leaves-columns-alone`).
+  (`rankings-table-gives-way-then-scrolls`, e2e `rankings-ten-competitors`)
 - **Filters.** A range (`RANK_RANGES`, `RANK_RANGE_LABELS`, opening on `DEFAULT_RANK_RANGE`) and a tag
   (`All searches`, then the project's tags as main answers them). A tag the project no longer has is
   dropped from the request (all searches); the rows shown keep only searches carrying the tag. With a

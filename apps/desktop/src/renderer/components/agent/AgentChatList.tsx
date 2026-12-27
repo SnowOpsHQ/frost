@@ -16,10 +16,10 @@ import {
 import type { AgentChatSummary } from '@app/specs/agent-session.spec';
 import { agentActions } from '../../agent-actions';
 import { focusIsNowhere } from '../../hooks/useHeldFocus';
-import { chatDayGroups, chatListItems, chatsInView, chatTime, exportMessage, retentionHint, snippetParts, type ChatListItem } from '../../agent-view';
+import { chatDayGroups, chatListItems, chatsInView, chatTimeFormatter, exportMessage, retentionHint, snippetParts, type ChatDayGroup, type ChatListItem } from '../../agent-view';
 import { Chip, ChipGroup } from '../Chips';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdown-menu';
-import { MoreIcon } from './agent-icons';
+import { DropdownMenuItem } from '../ui/dropdown-menu';
+import { MoreMenu } from './AgentMenus';
 
 // The chat list (`agent-panel.feature.md`, Chats): every chat, most recently updated first; select
 // one to show it, or delete it (a running chat is stopped first, by main). Task 9
@@ -176,25 +176,24 @@ function ChatMenu({ item, exporting, actions }: { readonly item: ChatListItem; r
     act();
   };
   return (
-    <DropdownMenu onOpenChange={(open) => open && (keepsFocus.current = false)}>
-      <DropdownMenuTrigger icon className="tw:shrink-0" data-testid={AGENT_POLISH_TEST_IDS.chatMore} aria-label={label} title={AGENT_CHAT_LIST_WORDS.more}>
-        <MoreIcon className="agent-more-icon" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="tw:w-44" side="bottom" align="end" aria-label={label} finalFocus={() => !keepsFocus.current}>
-        <DropdownMenuItem data-testid="agent-chat-rename" onClick={moving(actions.rename)}>
-          {AGENT_CHAT_LIST_WORDS.rename}
-        </DropdownMenuItem>
-        <DropdownMenuItem data-testid="agent-chat-archive" onClick={actions.archive}>
-          {item.archived ? AGENT_CHAT_LIST_WORDS.unarchive : AGENT_CHAT_LIST_WORDS.archive}
-        </DropdownMenuItem>
-        <DropdownMenuItem data-testid="agent-chat-export-toggle" onClick={exporting ? actions.exportChat : moving(actions.exportChat)}>
-          {AGENT_CHAT_LIST_WORDS.export}
-        </DropdownMenuItem>
-        <DropdownMenuItem destructive data-testid="agent-chat-delete" onClick={actions.remove}>
-          {AGENT_CHAT_LIST_WORDS.delete}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <MoreMenu testId={AGENT_POLISH_TEST_IDS.chatMore} label={label} title={AGENT_CHAT_LIST_WORDS.more} takesFocus={keepsFocus}>
+      {() => (
+        <>
+          <DropdownMenuItem data-testid="agent-chat-rename" onClick={moving(actions.rename)}>
+            {AGENT_CHAT_LIST_WORDS.rename}
+          </DropdownMenuItem>
+          <DropdownMenuItem data-testid="agent-chat-archive" onClick={actions.archive}>
+            {item.archived ? AGENT_CHAT_LIST_WORDS.unarchive : AGENT_CHAT_LIST_WORDS.archive}
+          </DropdownMenuItem>
+          <DropdownMenuItem data-testid="agent-chat-export-toggle" onClick={exporting ? actions.exportChat : moving(actions.exportChat)}>
+            {AGENT_CHAT_LIST_WORDS.export}
+          </DropdownMenuItem>
+          <DropdownMenuItem destructive data-testid="agent-chat-delete" onClick={actions.remove}>
+            {AGENT_CHAT_LIST_WORDS.delete}
+          </DropdownMenuItem>
+        </>
+      )}
+    </MoreMenu>
   );
 }
 
@@ -219,7 +218,7 @@ export function AgentChatList({
   const [exporting, setExporting] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   /** The days and their chats as they were last drawn. */
-  const drawn = useRef<ReturnType<typeof chatDayGroups>>([]);
+  const drawn = useRef<readonly ChatDayGroup[]>([]);
   // Another search or filter takes rows away (archiving, its own): what one had open doesn't open again, and take focus,
   // when it is back.
   const closeEditors = (id?: string) => {
@@ -229,7 +228,7 @@ export function AgentChatList({
   };
   const searching = chatSearchMatcher(query) !== null;
   // Search again when the chats change (one added, renamed, archived, deleted), not on every streamed word.
-  const listKey = useMemo(() => chats.map((chat) => `${chat.id}\u0000${chat.updatedAt}\u0000${chat.archived}\u0000${chat.title}`).join('\u0001'), [chats]);
+  const listKey = useMemo(() => !searching ? '' : chats.map((chat) => `${chat.id}\u0000${chat.updatedAt}\u0000${chat.archived}\u0000${chat.title}`).join('\u0001'), [chats, searching]);
   useEffect(() => {
     if (!searching) {
       setResults(null);
@@ -269,12 +268,15 @@ export function AgentChatList({
   }
   const found = searching ? (results ?? []) : null;
   // What a row says is always the newest: main's chats, and the search's last answer for its snippet.
-  const newest = new Map(chatListItems(chats.map((chat) => ({ ...chat, match: found?.find((hit) => hit.id === chat.id)?.match })), activeId).map((item) => [item.id, item]));
+  const snippets = found && new Map(found.map((hit) => [hit.id, hit.match]));
+  const items = chatListItems(chats.map((chat) => ({ ...chat, match: snippets?.get(chat.id) })), activeId);
+  const newest = new Map(items.map((item) => [item.id, item]));
   const now = Date.now();
+  const chatTime = chatTimeFormatter(now);
   // While a rename field or export formats are open the list stands still, whatever main or the clock says: a row put
   // elsewhere would lose what is typed in it. Only a deleted chat's row goes.
   const still = [renaming, exporting].some((id) => id !== null && newest.has(id));
-  const days = (still ? drawn.current : chatDayGroups(chatListItems(found ?? chatsInView(chats, filter), activeId), now))
+  const days = (still ? drawn.current : chatDayGroups(found ?? chatsInView(chats, filter), now))
     .map(({ label, items }) => ({ label, items: items.flatMap(({ id }) => newest.get(id) ?? []) }))
     .filter(({ items }) => items.length > 0);
   drawn.current = days;
@@ -314,7 +316,7 @@ export function AgentChatList({
               <span className="agent-chip">{AGENT_CHAT_LIST_WORDS.openNow}</span>
             ) : (
               <span className="agent-chat-time" data-testid={AGENT_POLISH_TEST_IDS.chatTime}>
-                {chatTime(item.updatedAt, now)}
+                {chatTime(item.updatedAt)}
               </span>
             )}
           </button>

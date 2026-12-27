@@ -38,6 +38,7 @@ const { AgentApprovalCard } = await import('../components/agent/AgentApprovalCar
 const { AgentToolCard } = await import('../components/agent/AgentToolCard');
 const { AgentSettings } = await import('../components/agent/AgentSettings');
 const { AgentComposer } = await import('../components/agent/AgentComposer');
+const menus = await import('../components/agent/AgentMenus');
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -761,7 +762,7 @@ describe('agent panel components', () => {
 
   test('composer-enter-sends-shift-enter-does-not', async () => {
     const inputRef = createRef<HTMLTextAreaElement>();
-    render(createElement(AgentComposer, { chatId: null, running: false, stopChatId: null, inputRef }));
+    render(createElement(AgentComposer, { menus, chatId: null, running: false, stopChatId: null, inputRef }));
     const field = byTestId('agent-input') as HTMLTextAreaElement;
     const type = (value: string) =>
       act(() => {
@@ -777,7 +778,7 @@ describe('agent panel components', () => {
     expect(calls.send).toHaveBeenCalledExactlyOnceWith(null, 'Audit this page');
     expect(field.value).toBe('');
     // Running: the field is disabled and Stop replaces Send.
-    render(createElement(AgentComposer, { chatId: 'c', running: true, stopChatId: 'c', inputRef }));
+    render(createElement(AgentComposer, { menus, chatId: 'c', running: true, stopChatId: 'c', inputRef }));
     expect((byTestId('agent-input') as HTMLTextAreaElement).disabled).toBe(true);
     expect(byTestId('agent-send')).toBeNull();
     click(byTestId('agent-stop'));
@@ -788,7 +789,7 @@ describe('agent panel components', () => {
   // A chat's unsent message never shows, or goes, in another chat.
   test('composer-keeps-a-draft-per-chat', async () => {
     const inputRef = createRef<HTMLTextAreaElement>();
-    const show = (chatId: string | null) => render(createElement(AgentComposer, { chatId, running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage: SEEN }));
+    const show = (chatId: string | null) => render(createElement(AgentComposer, { menus, chatId, running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage: SEEN }));
     const field = () => byTestId('agent-input') as HTMLTextAreaElement;
     const type = (value: string) =>
       act(() => {
@@ -850,7 +851,7 @@ describe('agent panel components', () => {
   test('skill-picker-lists-enabled-only-and-searches', async () => {
     const inputRef = createRef<HTMLTextAreaElement>();
     const skills = [SKILLS[0]!, { ...SKILLS[1]!, enabled: false }, SKILLS[2]!];
-    render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills }));
+    render(createElement(AgentComposer, { menus, chatId: 'c', running: false, stopChatId: null, inputRef, skills }));
     // The switched-off skill is not offered.
     await openSkillMenu();
     expect(skillChoices()).toEqual(['', 'audit-this-page', 'plain-skill']);
@@ -860,13 +861,13 @@ describe('agent panel components', () => {
     click([...document.querySelectorAll<HTMLElement>('[data-testid="agent-skill-option"]')].find((option) => option.dataset['skill'] === 'audit-this-page')!);
     await flush();
     expect(byTestId('agent-skill-description')).not.toBeNull();
-    render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: [{ ...SKILLS[0]!, enabled: false }, SKILLS[2]!] }));
+    render(createElement(AgentComposer, { menus, chatId: 'c', running: false, stopChatId: null, inputRef, skills: [{ ...SKILLS[0]!, enabled: false }, SKILLS[2]!] }));
     expect(byTestId('agent-skill-description')).toBeNull();
     expect(byTestId('agent-input')).not.toBeNull();
     await openSkillMenu();
     expect(skillChoices()).toEqual(['', 'plain-skill']);
     // Every skill switched off: no Skill menu.
-    render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS.map((skill) => ({ ...skill, enabled: false })) }));
+    render(createElement(AgentComposer, { menus, chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS.map((skill) => ({ ...skill, enabled: false })) }));
     await flush();
     expect(byTestId('agent-skill-picker')).toBeNull();
     expect(document.querySelector('[data-testid="agent-skill-search"]')).toBeNull();
@@ -877,7 +878,7 @@ describe('agent panel components', () => {
     const A = { tabId: 3, documentSeq: 1, url: 'https://a.example.com/tea?ref=mail' };
     const B = { tabId: 4, documentSeq: 1, url: 'https://b.example.com/' };
     const draw = (skillPage: typeof A | null, skillTab: { elsewhere: boolean; title: string }) =>
-      render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage, skillTab }));
+      render(createElement(AgentComposer, { menus, chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage, skillTab }));
     const target = () => byTestId('agent-skill-target')!.textContent;
     // The chat works on the tab on screen: "this page" is the one the person sees.
     draw(A, { elsewhere: false, title: 'Tea' });
@@ -910,7 +911,7 @@ describe('agent panel components', () => {
     const inputRef = createRef<HTMLTextAreaElement>();
     const page = { tabId: 3, documentSeq: 1, url: 'https://a.example.com/tea' };
     const draw = (skillPage: typeof page, waiting: boolean) =>
-      render(createElement(AgentComposer, { chatId: 'c', running: waiting, waiting, stopChatId: null, inputRef, skills: SKILLS, skillPage, skillTab: { elsewhere: false, title: 'Coffee' } }));
+      render(createElement(AgentComposer, { menus, chatId: 'c', running: waiting, waiting, stopChatId: null, inputRef, skills: SKILLS, skillPage, skillTab: { elsewhere: false, title: 'Coffee' } }));
     draw(page, false);
     await pickSkill('audit-this-page');
     // The message box is one line with Stop meanwhile; the skill stays picked, for the page it was picked for.
@@ -930,10 +931,10 @@ describe('agent panel components', () => {
         el.dispatchEvent(new Event('input', { bubbles: true }));
       });
     // No skills listed: no Skill menu.
-    render(createElement(AgentComposer, { chatId: null, running: false, stopChatId: null, inputRef }));
+    render(createElement(AgentComposer, { menus, chatId: null, running: false, stopChatId: null, inputRef }));
     expect(byTestId('agent-skill-picker')).toBeNull();
 
-    render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage: SEEN }));
+    render(createElement(AgentComposer, { menus, chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage: SEEN }));
     await openSkillMenu();
     const options = [...document.querySelectorAll<HTMLElement>('[data-testid="agent-skill-option"]')];
     expect(options.map((option) => option.textContent)).toEqual(['Write a message', ...SKILLS.map((skill) => (skill.builtin ? skill.name : `${skill.name} (Your skill)`))]);
@@ -956,10 +957,10 @@ describe('agent panel components', () => {
     // In a chat with something in it, what goes along is said too.
     const chat = (attachments: unknown[]) => ({ id: 'c', tabId: 1, messages: [{}], attachments }) as unknown as AgentActiveChatView;
     for (const attachments of [[], [{ ref: 'tab-1', origin: 'https://blog.example.net', title: 'A post', state: 'ready' }]]) {
-      render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage: SEEN, active: chat(attachments) }));
+      render(createElement(AgentComposer, { menus, chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage: SEEN, active: chat(attachments) }));
       expect(byTestId('agent-skill-description')!.textContent).toBe(`Three of each. Sends the address, title and text. ${skillChatNote(chat(attachments))}`);
     }
-    render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage: SEEN }));
+    render(createElement(AgentComposer, { menus, chatId: 'c', running: false, stopChatId: null, inputRef, skills: SKILLS, skillPage: SEEN }));
     const query = byTestId('agent-skill-input-targetQuery') as HTMLInputElement;
     const note = byTestId('agent-skill-input-userNote') as HTMLInputElement;
     expect(query.getAttribute('aria-label')).toBe('Target query (optional)');
@@ -982,7 +983,7 @@ describe('agent panel components', () => {
     expect(byTestId('agent-skill')).not.toBeNull();
 
     // While a turn runs the Skill menu is disabled and Stop replaces Run.
-    render(createElement(AgentComposer, { chatId: 'c', running: true, stopChatId: 'c', inputRef, skills: SKILLS }));
+    render(createElement(AgentComposer, { menus, chatId: 'c', running: true, stopChatId: 'c', inputRef, skills: SKILLS }));
     expect((byTestId('agent-skill-picker') as HTMLButtonElement).disabled).toBe(true);
     expect(byTestId('agent-skill-run')).toBeNull();
     expect(byTestId('agent-stop')).not.toBeNull();
@@ -991,7 +992,7 @@ describe('agent panel components', () => {
   // Phase 11 Task 9 (specs/agent-attach.feature.md): the `@` menu and the chips.
   test('composer-at-menu-attaches-a-tab', async () => {
     const inputRef = createRef<HTMLTextAreaElement>();
-    render(createElement(AgentComposer, { chatId: null, running: false, stopChatId: null, inputRef }));
+    render(createElement(AgentComposer, { menus, chatId: null, running: false, stopChatId: null, inputRef }));
     const field = byTestId('agent-input') as HTMLTextAreaElement;
     const type = (value: string) =>
       act(() => {
@@ -1039,7 +1040,7 @@ describe('agent panel components', () => {
     // Three attached: the menu says so and asks main for nothing.
     calls.attachableTabs.mockClear();
     const three = (['tab-1', 'tab-2', 'tab-3'] as const).map((ref) => ({ ref, origin: 'https://a.example', title: 'A', state: 'ready' as const }));
-    render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef, attachments: three }));
+    render(createElement(AgentComposer, { menus, chatId: 'c', running: false, stopChatId: null, inputRef, attachments: three }));
     // (Another chat: the open menu closed.)
     expect(byTestId('agent-attach-menu')).toBeNull();
     click(byTestId('agent-attach'));
@@ -1052,11 +1053,11 @@ describe('agent panel components', () => {
     const inputRef = createRef<HTMLTextAreaElement>();
     let answerA: (tabs: { tabId: number; title: string; origin: string }[]) => void = () => undefined;
     calls.attachableTabs.mockImplementationOnce(() => new Promise((resolve) => (answerA = resolve)));
-    render(createElement(AgentComposer, { chatId: 'a', running: false, stopChatId: null, inputRef }));
+    render(createElement(AgentComposer, { menus, chatId: 'a', running: false, stopChatId: null, inputRef }));
     click(byTestId('agent-attach'));
     await flush();
     // Chat B selected while A's list is on its way; B's menu opens and gets its own list first.
-    render(createElement(AgentComposer, { chatId: 'b', running: false, stopChatId: null, inputRef }));
+    render(createElement(AgentComposer, { menus, chatId: 'b', running: false, stopChatId: null, inputRef }));
     calls.attachableTabs.mockResolvedValueOnce([{ tabId: 7, title: 'B side', origin: 'https://b.example' }]);
     click(byTestId('agent-attach'));
     await flush();
@@ -1071,7 +1072,7 @@ describe('agent panel components', () => {
     const inputRef = createRef<HTMLTextAreaElement>();
     const answers: ((result: string) => void)[] = [];
     for (let i = 0; i < 3; i += 1) calls.attachTab.mockImplementationOnce(() => new Promise((resolve) => answers.push(resolve)));
-    render(createElement(AgentComposer, { chatId: 'a', running: false, stopChatId: null, inputRef }));
+    render(createElement(AgentComposer, { menus, chatId: 'a', running: false, stopChatId: null, inputRef }));
     const field = () => byTestId('agent-input') as HTMLTextAreaElement;
     const type = (value: string) =>
       act(() => {
@@ -1084,7 +1085,7 @@ describe('agent panel components', () => {
     for (let i = 0; i < 3; i += 1) click(host.querySelector('[data-testid="agent-attach-option"]'));
     expect(calls.attachTab.mock.calls).toEqual([['a', 4, 'https://other.example'], ['a', 4, 'https://other.example'], ['a', 4, 'https://other.example']]);
     // Chat B selected: A's 'attached' answer drops no `@` from the text and moves no focus.
-    render(createElement(AgentComposer, { chatId: 'b', running: false, stopChatId: null, inputRef }));
+    render(createElement(AgentComposer, { menus, chatId: 'b', running: false, stopChatId: null, inputRef }));
     type('@ for B');
     await act(async () => answers[0]!('attached'));
     expect(field().value).toBe('@ for B');
@@ -1107,7 +1108,7 @@ describe('agent panel components', () => {
     const inputRef = createRef<HTMLTextAreaElement>();
     let answer: (result: string) => void = () => undefined;
     calls.attachTab.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
-    render(createElement(AgentComposer, { chatId: 'a', running: false, stopChatId: null, inputRef }));
+    render(createElement(AgentComposer, { menus, chatId: 'a', running: false, stopChatId: null, inputRef }));
     click(byTestId('agent-attach'));
     await flush();
     click(host.querySelector('[data-testid="agent-attach-option"]'));
@@ -1124,7 +1125,7 @@ describe('agent panel components', () => {
 
   test('composer-at-menu-is-a-group-of-buttons', async () => {
     const inputRef = createRef<HTMLTextAreaElement>();
-    render(createElement(AgentComposer, { chatId: 'c', running: false, stopChatId: null, inputRef }));
+    render(createElement(AgentComposer, { menus, chatId: 'c', running: false, stopChatId: null, inputRef }));
     const button = byTestId('agent-attach')!;
     expect(button.hasAttribute('aria-haspopup')).toBe(false);
     click(button);
@@ -1153,6 +1154,7 @@ describe('agent panel components', () => {
     const title = '<script>window.__pwned=4</script><b>Evil</b> ‮tab';
     render(
       createElement(AgentComposer, {
+        menus,
         chatId: 'c',
         running: false,
         stopChatId: null,

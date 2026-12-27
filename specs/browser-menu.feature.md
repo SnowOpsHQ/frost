@@ -40,6 +40,9 @@ until lane L5). Both make the calls the bar and its quick chips make today, and 
   nothing. This holds for the quick profiles, the three radio groups, Disable JavaScript and Disable
   Cache. (`profile-items-edit-through-edit-render-profile`)
 - A quick profile that is already ticked is `none`: nothing is sent, and the sync puts the tick back.
+  In `menu-items-follow-the-page`, let the preceding Network change reach the active state
+  before comparing the complete profile across this refused action. A menu tick can arrive
+  while the prior profile is still applying to the tab.
   (`ticked-quick-profile-is-a-no-op`)
 - **Recorded difference from the bar:** an edit on a pinned site gives the tab its own profile and
   leaves the stored pin alone, so `pinned` is false and Pin reads unticked until the owner ticks it

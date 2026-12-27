@@ -128,7 +128,9 @@ named test.
   wrapping, never cut, and "Not secure" (`PERMISSION_NOT_SECURE`) when it came over plain http; for an embedded
   requester "<host> (`PERMISSION_PROMPT_EMBEDDED_IN` <top-level host>)", not secure if either is; the full origins
   as its tooltip; then the three answers as a list of buttons, **Allow**, **Block**, **Not now**
-  (`PERMISSION_PROMPT_LABELS`), each with what it lasts. The card is a labelled `role="dialog"` (non-modal),
+  (`PERMISSION_PROMPT_LABELS`), each with what it lasts. Each button's accessible name includes its
+  visible decision followed by its duration or consequence, once, even when the first word is
+  enough to distinguish it (`prompt-names-requesting-origin-e2e`). The card is a labelled `role="dialog"` (non-modal),
   described by the whole sentence, "<host> wants to <`PERMISSION_PROMPT_ACTIONS`>", that never takes focus; Esc
   in it is "Not now". The chrome announces the same sentence once per request with how to reach it
   (`FLOATING_PROMPT_HINT`). A tab whose request isn't on screen shows a dot in the strip and says so to assistive
@@ -318,6 +320,9 @@ named test.
 - **Scenario: a-card-that-went-leaves-no-timer**.
 - **Scenario: allow-rearms-on-a-new-placement** — a state with another `placement` or request disarms at once, ends the
   press going on, and waits its whole delay.
+- **Scenario: allow-waits-while-detached** — While main reports the Floating View is off screen,
+  Allow stays disarmed even if the document still reports itself visible. Wait the full
+  `PROMPT_ARMING_DELAY_MS` after the view returns.
 - **Scenario: block-not-now-and-esc-always-work** — at once, before arming, and while an Allow is on its way.
 - **Scenario: a-press-that-began-before-answers-nothing** — Esc, Enter and Space held since the last request, and the
   second click of a double click on its Block: nothing, wherever the focus is; Find stays open. A fresh Esc denies.

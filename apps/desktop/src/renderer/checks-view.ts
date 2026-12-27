@@ -23,10 +23,14 @@ import { formatCount } from './seo-view';
 // tested. Every URL and status comes from main; these only pick labels and tones.
 
 /** A link's result in a run (looked up by its target: parsed, no fragment; a non-`http(s)` one by its `href`). */
-export function linkResultIndex(run: LinkRunState | undefined): (link: PageLink) => LinkCheckResult | undefined {
+export function linkResultIndex(run: LinkRunState | undefined, targets?: ReadonlyMap<PageLink, string | null>): (link: PageLink) => LinkCheckResult | undefined {
   if (!run?.results.length) return () => undefined;
   const byUrl = new Map(run.results.map((result) => [result.url, result]));
-  return (link) => (link.href === '' ? undefined : byUrl.get(linkTargetKey(link.href) ?? link.href));
+  return (link) => {
+    const web = targets?.get(link);
+    const key = (web === undefined ? linkTargetKey(link.href) : web) ?? link.href;
+    return key === '' ? undefined : byUrl.get(key);
+  };
 }
 
 /** How many results of each kind. */

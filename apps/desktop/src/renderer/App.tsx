@@ -17,7 +17,7 @@ import { useHistoryView } from './hooks/useHistoryView';
 import { useNotice } from './hooks/useNotice';
 import { usePing } from './hooks/usePing';
 import { useSeoAudit } from './hooks/useSeoAudit';
-import { useSidebarOpen } from './hooks/useSidebarOpen';
+import { useWorkspaceDocks } from './hooks/useWorkspaceDocks';
 import { SettingsSlot } from './settings-view';
 import type { TabState } from '@app/specs/browser.spec';
 import type { PanelJump } from './palette/registry';
@@ -50,7 +50,7 @@ import { AiAnswersSheet } from './components/ai-answers/AiAnswers';
 // `page-commands.spec`, `web-url.spec`); `browser.spec` is imported for its types only (its Zod
 // schemas must stay out of this bundle: strict Trusted Types).
 
-// Agent streaming updates App frequently. The SEO Sheet has independent inputs.
+// Keep changes to the surrounding Workspace out of the independently updated SEO Sheet.
 const SeoSidebar = memo(Sidebar);
 const NO_TABS: readonly TabState[] = [];
 
@@ -60,8 +60,8 @@ export function App() {
   const tab = state?.tabs.find((t) => t.id === state.activeTabId);
   const empty = !tab || (tab.url === '' && !tab.loading);
   const notice = useNotice(state === null ? undefined : state.notice);
-  const agent = useAgentPanel();
-  const [sidebarOpen, setSidebarOpen, toggleSidebar, folded] = useSidebarOpen(state?.toggleSidebarSeq, agent.open);
+  const { sidebarOpen, setSidebarOpen, toggleSidebar, folded, agentDock } = useWorkspaceDocks(state?.toggleSidebarSeq);
+  const agent = useAgentPanel(agentDock);
   const [quickOpen, setQuickOpen] = useState(0);
   const openPalette = useCallback(() => setQuickOpen((seq) => seq + 1), []);
   const { shown: audit, current: currentAudit } = useSeoAudit(tab);
@@ -123,7 +123,7 @@ export function App() {
           <AgentPanel tab={tab} tabs={state?.tabs ?? NO_TABS} agent={agent} audit={empty ? null : audit} floatingAt={state?.floatingAt ?? null} />
         </div>
         {/* The SEO devtools drawer (`devtools.feature.md`): a band under the workspace, which shrinks above it. */}
-        <DevtoolsDrawer state={state} tab={tab} audit={empty ? null : audit} onOpenPanel={openPanel} onOpenChange={setDevtoolsOpen} />
+        <DevtoolsDrawer state={state} tab={tab} audit={empty ? null : audit} agentOpen={agentDock.open} onOpenPanel={openPanel} onOpenChange={setDevtoolsOpen} />
       </div>
       <StatusBar tab={tab} notes={notes} notice={notice} ping={ping} connection={connection} devtoolsOpen={devtoolsOpen} onOpenOverview={openOverview} />
       {tab?.fullscreen === 'notice' ? <FullscreenNotice tab={tab} /> : null}

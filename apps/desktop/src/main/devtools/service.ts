@@ -1,5 +1,5 @@
 import type { DevtoolsService } from '@app/ipc-contract';
-import { DEVTOOLS_WATCH_EVICTED, MAX_PENDING_DEVTOOLS_WATCHES, REDIRECT_KEY_HEADERS, ROBOTS_VERDICT_BATCH, type NetworkHeader, type RedirectTraceAnswer, type StorageAnswer } from '@app/specs/devtools.spec';
+import { DEVTOOLS_WATCH_EVICTED, MAX_PENDING_DEVTOOLS_WATCHES, REDIRECT_KEY_HEADERS, type NetworkHeader, type RedirectTraceAnswer, type StorageAnswer } from '@app/specs/devtools.spec';
 import type { ResponseMeta, RobotsFetch } from '@app/specs/seo-snapshot.spec';
 import type { RequestObserver } from '../browser/web-request';
 import { createConsoleLog, type ConsoleLog, type ConsoleMessage } from './console-log';
@@ -90,6 +90,8 @@ export function createDevtoolsService(options: DevtoolsServiceOptions): Devtools
 
   const changed = (contentsId: number): void => {
     versions.set(contentsId, ++sequence);
+    // A later reader sees the new version. Only a pending watch needs a tab lookup now.
+    if (waiters.length === 0) return;
     const tabId = options.tabIdOf(contentsId);
     if (tabId === null) return;
     for (let i = waiters.length - 1; i >= 0; i--) {
@@ -115,7 +117,7 @@ export function createDevtoolsService(options: DevtoolsServiceOptions): Devtools
   let robotsRunning = false;
   const resolveRobots = (contentsId: number, pageUrl: string): void => {
     if (robotsRunning) return;
-    const pending = network.robotsPending(contentsId).slice(0, ROBOTS_VERDICT_BATCH);
+    const pending = network.robotsPending(contentsId);
     if (pending.length === 0) return;
     robotsRunning = true;
     void (async () => {

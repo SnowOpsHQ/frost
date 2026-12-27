@@ -28,7 +28,7 @@ import { NARROW_WINDOW } from '@app/specs/workspace-layout.spec';
 import { COMMAND_PALETTE_MENU_ID } from '@app/specs/command-palette.spec';
 import { artifactBytes, manifestFor, sha256Hex, signEnvelope, startFakeFeed, testSigningKey, type FakeFeed } from '../src/main/update/__tests__/fake-feed';
 import { closeApp, launchApp, startLoopbackServer } from './harness';
-import { chromeHelpers } from './helpers';
+import { checkReadingKeys, chromeHelpers } from './helpers';
 import { selfSignedCertificate } from './tls';
 
 /**
@@ -44,7 +44,7 @@ const TLS = selfSignedCertificate();
 const PIN = new X509Certificate(TLS.cert).fingerprint256.replace(/:/g, '').toLowerCase();
 const PLATFORM = updatePlatformKey(process.platform, process.arch);
 const BYTES = artifactBytes(256 * 1024, 11);
-const NOTES = 'frost 99.0.0\n\n- <b>Not bold</b>: notes are plain text.\n- Fixes.';
+const NOTES = 'frost 99.0.0\n\n- <b>Not bold</b>: notes are plain text.\n- Fixes.' + '\n- Another fix.'.repeat(20);
 /**
  * What Chromium may add to an update request on its own (beside `host` and the update agent): its
  * transport headers. Anything else (a cookie, a referrer, an origin, `accept-language`, a client
@@ -177,6 +177,8 @@ test('update-notice-in-seo-rail', async () => {
   const before = await pageCard.boundingBox();
   await checkAndSeeOffer();
   await expect(trigger()).toHaveAttribute('aria-expanded', 'true');
+  await expect(trigger()).toHaveAccessibleName(UPDATE_BAR_LABELS.trigger);
+  await expect(trigger()).toHaveAccessibleDescription(/frost .* is available/);
   await expect(pageCard).toBeVisible();
   expect(await pageCard.boundingBox()).toEqual(before);
   await notice().evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)).then(() => undefined));
@@ -228,6 +230,28 @@ test('update-notice-live-page', async () => {
   }
 });
 
+// specs/update-client.feature.md · update-notice-clears-open-sheets
+test('update-notice-clears-open-sheets', async () => {
+  serveOffer();
+  await launch();
+  await checkAndSeeOffer();
+  await page.getByTestId('settings-open').click();
+  const settings = page.getByTestId('settings-close');
+  await expect(settings).toBeVisible();
+  await expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+  await expect(notice()).toHaveCount(0);
+  // A deliberate press makes room in the SEO Sheet while keeping App Settings open.
+  await trigger().click();
+  await expect(notice()).toHaveAttribute('data-bounded', 'true');
+  await expect(settings).toBeVisible();
+  const card = (await notice().boundingBox())!;
+  expect(card.x + card.width).toBeLessThan((await page.locator('.page-column').boundingBox())!.x);
+  await page.getByTestId('update-dismiss').click();
+  await settings.click();
+  await expect(settings).toHaveCount(0);
+  await expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+});
+
 test('update-bar-available: required offers cannot be skipped in About frost', async () => {
   serveOffer({ minimumVersion: '98.0.0' });
   await launch();
@@ -253,7 +277,10 @@ test('update-available-download-verify-show', async () => {
   await page.getByTestId('update-release-notes').click();
   await expect(page.getByTestId('about-view').getByTestId('update-notes')).toHaveText(NOTES);
   await expect(page.getByTestId('update-notes')).toBeInViewport({ ratio: 1 });
+  await expect(notice()).toHaveCount(0);
+  await checkReadingKeys(page.getByTestId('update-notes-toggle'), page.getByTestId('update-notes'), UPDATE_BAR_LABELS.releaseNotes);
   await page.getByTestId('about-view-close').click();
+  await expect(notice()).toBeVisible();
   await page.setViewportSize(wide);
   // Existing secondary actions are still available in About frost after dismissal.
   await page.getByTestId('update-dismiss').click();
@@ -439,6 +466,10 @@ test('about-engine', async () => {
   await expect(automatic).not.toBeChecked();
   await about.getByRole('button', { name: 'Check for Updates' }).click();
   await expect(about).toContainText(VERSION);
+  // The offer no longer opens over About frost. Reopen it beside the sheet and dismiss it.
+  await expect(trigger()).toHaveAttribute('aria-expanded', 'false');
+  await trigger().click();
+  await expect(notice()).toHaveAttribute('data-bounded', 'true');
   await page.getByTestId('update-dismiss').click();
   await about.getByRole('button', { name: 'Download' }).click();
   await expect(about.getByRole('button', { name: 'Show file' })).toBeVisible();

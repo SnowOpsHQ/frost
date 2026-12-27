@@ -400,7 +400,7 @@ describe('custom field', () => {
       el.dispatchEvent(new Event('input', { bubbles: true }));
     });
 
-  test('custom-field-keeps-focus', () => {
+  test('custom-field-keeps-focus', async () => {
     // It ends without Set, Cancel or Esc: focus that was in it goes to the control that opened it.
     const [a, b] = [tab({ id: 4 }), tab({ id: 5 })];
     let seq = 0;
@@ -419,7 +419,7 @@ describe('custom field', () => {
     header(stateOf([a, b], 4, { kind: 'location', tabId: 4, seq: seq + 1 }));
     const other = host.appendChild(document.createElement('button'));
     other.focus();
-    header(stateOf([a, b], 5));
+    await act(async () => header(stateOf([a, b], 5)));
     expect(byId(IDS.customField)).toBeNull();
     expect(document.activeElement).toBe(other);
     other.remove();
@@ -490,6 +490,45 @@ describe('custom field', () => {
     expect(actions.setTabOverrides).toHaveBeenCalledWith(4, { cssDisabled: true, cookiesDisabled: false, geolocation: { latitude: 48.8566, longitude: 2.3522, accuracy: 50 } });
   });
 
+  test('custom-field-identifies-the-invalid-input', () => {
+    const a = tab({ id: 4 });
+    header(stateOf([a], 4));
+    header(stateOf([a], 4, { kind: 'location', tabId: 4, seq: 1 }));
+    const city = byId('render-custom-city-sydney')!;
+    for (const [id, value] of [
+      [IDS.customLatitude, '91'],
+      [IDS.customLongitude, '-185'],
+      [IDS.customLatitude, '36.123456'],
+      [IDS.customLongitude, '-36.123456'],
+      [IDS.customAccuracy, '1.5'],
+    ] as const) {
+      act(() => city.click());
+      const input = byId(id) as HTMLInputElement;
+      type(input, value);
+      act(() => byId(IDS.customSet)!.click());
+      expect(document.activeElement).toBe(input);
+      expect(input.value).toBe(value);
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      const message = byId('render-custom-error')!;
+      expect(message.getAttribute('role')).toBe('alert');
+      expect(document.getElementById(input.getAttribute('aria-describedby')!)).toBe(message);
+      act(() => city.click());
+      expect(byId('render-custom-error')).toBeNull();
+      expect(input.hasAttribute('aria-invalid')).toBe(false);
+    }
+    expect(actions.setTabOverrides).not.toHaveBeenCalled();
+    header(stateOf([a], 4, { kind: 'user-agent', tabId: 4, seq: 2 }));
+    const agent = byId(IDS.customUserAgent) as HTMLInputElement;
+    type(agent, 'boté');
+    act(() => byId(IDS.customSet)!.click());
+    expect(document.activeElement).toBe(agent);
+    expect(agent.getAttribute('aria-invalid')).toBe('true');
+    type(agent, 'bot');
+    expect(byId('render-custom-error')).toBeNull();
+    expect(agent.hasAttribute('aria-invalid')).toBe(false);
+    expect(actions.setRenderProfile).not.toHaveBeenCalled();
+  });
+
   test('location-cities-fill-the-fields', async () => {
     const a = tab({ id: 4 });
     header(stateOf([a], 4));
@@ -524,7 +563,7 @@ describe('custom field', () => {
     expect(grid.querySelector('circle')).toBeNull();
   });
 
-  test('requests-at-mount-or-for-another-tab-do-not-open', () => {
+  test('requests-at-mount-or-for-another-tab-do-not-open', async () => {
     const a = tab({ id: 4 });
     const b = tab({ id: 5 });
     // Present in the first state: consumed.
@@ -533,11 +572,11 @@ describe('custom field', () => {
     // For a background tab: consumed without opening, also once that tab is active.
     header(stateOf([a, b], 4, { kind: 'user-agent', tabId: 5, seq: 8 }));
     expect(byId(IDS.customField)).toBeNull();
-    header(stateOf([a, b], 5, { kind: 'user-agent', tabId: 5, seq: 8 }));
+    await act(async () => header(stateOf([a, b], 5, { kind: 'user-agent', tabId: 5, seq: 8 })));
     expect(byId(IDS.customField)).toBeNull();
   });
 
-  test('the-field-closes-on-tab-change-or-fullscreen', () => {
+  test('the-field-closes-on-tab-change-or-fullscreen', async () => {
     const a = tab({ id: 4 });
     const b = tab({ id: 5 });
     header(stateOf([a, b], 4));
@@ -550,7 +589,7 @@ describe('custom field', () => {
     expect(byId(IDS.customField)).toBeNull();
     header(stateOf([a, b], 4, { kind: 'location', tabId: 4, seq: 2 }));
     expect(byId(IDS.customField)).not.toBeNull();
-    header(stateOf([{ ...a, fullscreen: 'notice' }, b], 4, { kind: 'location', tabId: 4, seq: 2 }));
+    await act(async () => header(stateOf([{ ...a, fullscreen: 'notice' }, b], 4, { kind: 'location', tabId: 4, seq: 2 })));
     expect(byId(IDS.customField)).toBeNull();
     expect(actions.setTabOverrides).not.toHaveBeenCalled();
   });

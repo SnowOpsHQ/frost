@@ -11,7 +11,7 @@
 // `aria-invalid` states, no `style` prop.
 import type { ComponentProps, MouseEvent } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { cn } from '../../lib/cn';
+import { withOverrides } from '../../lib/cn';
 
 type NoStyle<P> = Omit<P, 'style' | 'dangerouslySetInnerHTML'>;
 
@@ -20,7 +20,7 @@ function InputGroup({ className, ...props }: NoStyle<ComponentProps<'div'>>) {
     <div
       data-slot="input-group"
       role="group"
-      className={cn(
+      className={withOverrides(
         'tw:relative tw:flex tw:w-full tw:min-w-0 tw:flex-col tw:rounded-xl tw:border tw:border-border tw:bg-background tw:has-focus-visible:border-primary tw:has-focus-visible:outline-3 tw:has-focus-visible:outline-primary-soft',
         className,
       )}
@@ -35,7 +35,7 @@ const inputGroupAddonVariants = cva('tw:flex tw:min-w-0 tw:items-center tw:gap-1
       'inline-start': 'tw:order-first',
       'inline-end': 'tw:order-last',
       'block-start': 'tw:order-first tw:w-full tw:flex-wrap tw:justify-start tw:px-2 tw:pt-2',
-      'block-end': 'tw:order-last tw:w-full tw:justify-start tw:p-1.5',
+      'block-end': 'tw:order-last tw:w-full tw:flex-nowrap tw:justify-between tw:p-1.5',
     },
   },
   defaultVariants: {
@@ -49,7 +49,7 @@ function InputGroupAddon({ className, align = 'inline-start', onClick, ...props 
       role="group"
       data-slot="input-group-addon"
       data-align={align}
-      className={cn(inputGroupAddonVariants({ align }), className)}
+      className={withOverrides(inputGroupAddonVariants({ align }), className)}
       onClick={(event: MouseEvent<HTMLDivElement>) => {
         onClick?.(event);
         if ((event.target as HTMLElement).closest('button, input, [role="menu"], [role="dialog"]') !== null) return;
@@ -64,7 +64,7 @@ function InputGroupTextarea({ className, ...props }: NoStyle<ComponentProps<'tex
   return (
     <textarea
       data-slot="input-group-control"
-      className={cn(
+      className={withOverrides(
         'tw:field-sizing-content tw:max-h-40 tw:min-h-14 tw:w-full tw:resize-none tw:border-0 tw:bg-transparent tw:px-3 tw:pt-2.5 tw:pb-1 tw:text-sm tw:text-foreground tw:placeholder:text-faint tw:focus-visible:outline-2 tw:focus-visible:outline-transparent tw:disabled:text-disabled tw:forced-colors:disabled:text-graytext',
         className,
       )}

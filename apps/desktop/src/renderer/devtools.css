@@ -343,27 +343,17 @@
   min-width: 840px;
 }
 
-.devtools-network-table th:nth-child(1) {
+/* Fixed layout reads the widths of the first row in each group, including the header. */
+.devtools-network-table tr > :is(:first-child, :nth-child(3), :nth-child(6)) {
   width: 92px;
 }
 
-.devtools-network-table th:nth-child(3) {
-  width: 92px;
-}
-
-.devtools-network-table th:is(:nth-child(4), :nth-child(5)) {
+.devtools-network-table tr > :is(:nth-child(4), :nth-child(5)) {
   width: 72px;
-}
-
-.devtools-network-table :is(th, td):is(:nth-child(4), :nth-child(5)) {
   text-align: right;
 }
 
-.devtools-network-table th:nth-child(6) {
-  width: 92px;
-}
-
-.devtools-network-table th:nth-child(7) {
+.devtools-network-table tr > :nth-child(7) {
   width: 22%;
 }
 
@@ -407,8 +397,60 @@
   padding-left: var(--space-6);
 }
 
+/* Isolate layout by group on long logs. Keep headers aligned and
+   every row in Chromium's accessibility tree, even outside the viewport. */
+:is(.devtools-network, .devtools-console) .devtools-table-wrap {
+  contain: strict;
+  background-color: var(--bg-sheet);
+}
+
+.devtools-table[data-long],
+.devtools-console-table[data-long] :is(thead, tbody) {
+  display: block;
+}
+
+.devtools-console-table[data-long] tr {
+  display: grid;
+  grid-template-columns: 104px 56px minmax(0, 1fr) 200px;
+}
+
+/* Each group shares a single set of columns when a filter restores hundreds of requests. */
+.devtools-network-table[data-long] :is(thead, tbody) {
+  display: table;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.devtools-table[data-long] thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.devtools-table[data-long] tbody {
+  contain: content;
+}
+
+/* A long log scrolls in its wrapper. Its cells need only clip overflow. */
+.devtools-table[data-long] td {
+  min-width: 0;
+  overflow: clip;
+}
+
+/* A table box cannot skip its contents. An entirely filtered group has
+   no columns to size until a match returns. */
+.devtools-network-table[data-long] tbody:not(:has(> tr:not([hidden]))) {
+  display: block;
+  height: 0;
+  content-visibility: hidden;
+}
+
 .devtools-issue-table {
   min-width: 720px;
+}
+
+.devtools-issue-table button {
+  scroll-margin-inline: var(--space-2);
 }
 
 .devtools-issue-table th:nth-child(1) {
@@ -484,7 +526,7 @@
 /* A status: its mark, on the code's baseline. */
 .devtools-status > .status-mark {
   display: inline-block;
-  margin-right: var(--space-2);
+  margin-inline-end: var(--space-2);
 }
 
 /* A request's name with notes after it. (Without any, the row has no such box: 2,000 rows are drawn at once.) */
@@ -493,8 +535,24 @@
   gap: var(--space-3);
 }
 
-.devtools-name .devtools-row-button {
-  min-width: 0;
+/* The cell's padding also belongs to the name's target. Keep the path
+   aligned with its neighbours and the focus ring inside the target so
+   the scrollport never cuts it off at the first or last request. */
+.devtools-network-table .devtools-row-button {
+  min-width: var(--space-6);
+  max-width: calc(100% + 2 * var(--space-1));
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  overflow: clip;
+}
+
+.devtools-network-table .devtools-row-button:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.devtools-row-button:focus-visible .devtools-path {
+  border-radius: var(--r-xs);
 }
 
 /* The folder is cut first, so the last part stays readable. */
@@ -506,7 +564,7 @@
 .devtools-path-folder,
 .devtools-path-name {
   min-width: 0;
-  overflow: hidden;
+  overflow: clip;
   text-overflow: ellipsis;
   white-space: pre;
 }
@@ -593,6 +651,20 @@
   padding: var(--space-2) var(--space-5) var(--space-3);
   overflow: auto;
   border-left: 1px solid var(--divider);
+}
+
+.devtools-network .devtools-details:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.devtools-network .devtools-details-head {
+  align-items: flex-start;
+}
+
+.devtools-network .devtools-details-head .devtools-close {
+  flex: none;
+  margin-left: auto;
 }
 
 .devtools-details-url {
@@ -698,6 +770,10 @@
   color: var(--text-muted);
 }
 
+.devtools-empty > .devtools-button {
+  margin-inline-start: var(--space-3);
+}
+
 /* A console level or an issue's severity: the glyph and the word on one line, in its -ink. */
 .devtools-level {
   display: flex;
@@ -776,6 +852,7 @@
 .devtools-link:focus-visible,
 .devtools-sort:focus-visible,
 .devtools-row-button:focus-visible,
+.devtools-row-button:focus-visible .devtools-path,
 .devtools-search:focus-visible,
 .devtools-toolbar select:focus-visible {
   outline: 2px solid transparent;

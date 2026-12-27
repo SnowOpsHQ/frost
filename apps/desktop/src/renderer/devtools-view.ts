@@ -50,10 +50,14 @@ export function tabFromStorage(value: string | null): DevtoolsTabId {
 /**
  * The column the drawer and the page share: its parent's (the workspace stack's) height less the
  * gap the drawer's sheet stands under the workspace row (specs/workspace-layout.spec.ts,
- * `WORKSPACE_GAP`, or `gap`: the tight one in a narrow workspace); 0 before layout.
+ * `WORKSPACE_GAP`, or `gap`: the tight one in a narrow workspace); 0 before layout. A
+ * Page-Column Sheet or Agent Panel needs room for both controls and content.
  */
-export function drawerColumn(parentHeight: number, gap: number = WORKSPACE_GAP.px): number {
-  return Math.max(0, parentHeight - gap);
+export function drawerColumn(parentHeight: number, gap: number = WORKSPACE_GAP.px, mode: 'page' | 'sheet' | 'agent' = 'page'): number {
+  // CSS caps the normal drawer including its border. For the other two modes our shorter strut
+  // determines the height instead, so leave room for the 1px borders on both sides.
+  const extra = mode === 'page' ? 0 : DEVTOOLS_HEIGHT[`${mode}MinVisible`] - DEVTOOLS_HEIGHT.pageMinVisible + 2;
+  return Math.max(0, parentHeight - gap - extra);
 }
 
 /** The tallest the drawer may be in a `column` (never below `min`); `null` before layout (a `column` of 0 or less). */
@@ -133,15 +137,17 @@ export function isFailed(entry: Pick<NetworkEntry, 'state' | 'status'>): boolean
 }
 
 /** The entries `filter` keeps: its type, third-party only, failed only, and the text (in the URL or method, any case), combined. */
-export function filterNetwork<T extends Pick<NetworkEntry, 'type' | 'thirdParty' | 'state' | 'status' | 'url' | 'method'>>(entries: readonly T[], filter: NetworkFilter): T[] {
+export function filterNetwork<T extends Pick<NetworkEntry, 'type' | 'thirdParty' | 'state' | 'status' | 'url' | 'method'>>(entries: readonly T[], filter: NetworkFilter): readonly T[] {
   const needle = filter.search.slice(0, NETWORK_SEARCH_MAX_CHARS).trim().toLowerCase();
-  return entries.filter(
+  if (filter.type === 'all' && !filter.thirdParty && !filter.failed && !needle) return entries;
+  const shown = entries.filter(
     (e) =>
       (filter.type === 'all' || e.type === filter.type) &&
       (!filter.thirdParty || e.thirdParty) &&
       (!filter.failed || isFailed(e)) &&
       (needle === '' || e.url.toLowerCase().includes(needle) || e.method.toLowerCase().includes(needle)),
   );
+  return shown.length === entries.length ? entries : shown;
 }
 
 /** All, then each type in the log with its count over the whole log, in the spec's order; `chosen` stays though none is left. */

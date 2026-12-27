@@ -51,7 +51,6 @@ test('screenshot-editor-keeps-focus', async () => {
   const context = new Proxy({} as Record<string, unknown>, { get: (target, key: string) => target[key] ?? (() => undefined) });
   const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => context) as never);
   const toDataURL = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,iVBORw0KGgo=');
-  HTMLCanvasElement.prototype.setPointerCapture ??= () => undefined;
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
@@ -62,15 +61,25 @@ test('screenshot-editor-keeps-focus', async () => {
   const editor = q('screenshot-editor');
   const canvas = q('screenshot-editor-canvas');
   canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 600, x: 0, y: 0, right: 800, bottom: 600, toJSON: () => null }) as DOMRect;
-  const at = (type: string, x: number, y: number) => act(async () => void canvas.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y })));
+  const at = (type: string, x: number, y: number, pointerId = 1) => act(async () => void canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId, button: 0, clientX: x, clientY: y })));
   const press = async (testId: string) => {
     q(testId).focus();
     await act(async () => q(testId).click());
   };
   const key = (init: KeyboardEventInit) => act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })));
   await press('screenshot-editor-tool-crop');
+  // No capture, no crop. A second contact cannot finish or cancel the first.
+  canvas.setPointerCapture = () => undefined;
+  canvas.hasPointerCapture = () => false;
+  await at('pointerdown', 100, 100);
+  await at('pointerup', 400, 300);
+  expect(q('screenshot-editor-undo').disabled).toBe(true);
+  canvas.hasPointerCapture = () => true;
   await at('pointerdown', 100, 100);
   await at('pointermove', 400, 300);
+  await at('pointerup', 200, 200, 2);
+  await at('pointercancel', 200, 200, 2);
+  expect(q('screenshot-editor-undo').disabled).toBe(true);
   await at('pointerup', 400, 300);
   // Clear crop goes with its crop: focus is on the editor, whose shortcuts still work.
   await press('screenshot-editor-uncrop');
@@ -137,7 +146,6 @@ test('screenshot-editor-rounded-preview', async () => {
   });
   const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => context) as never);
   const toDataURL = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,iVBORw0KGgo=');
-  HTMLCanvasElement.prototype.setPointerCapture ??= () => undefined;
   const host = document.createElement('div');
   document.body.append(host);
   const root = createRoot(host);
@@ -146,6 +154,8 @@ test('screenshot-editor-rounded-preview', async () => {
   await act(async () => undefined);
   const q = (testId: string) => host.querySelector<HTMLElement>(`[data-testid="${testId}"]`)!;
   const canvas = q('screenshot-editor-canvas');
+  canvas.setPointerCapture = () => undefined;
+  canvas.hasPointerCapture = () => true;
   // Drawn 460 px wide (so 20000 px tall) in the stage, which is scrolled near its end.
   const box = { left: 100, top: -17_500, width: 460, height: 20_000 };
   canvas.getBoundingClientRect = () => ({ ...box, x: box.left, y: box.top, right: box.left + box.width, bottom: box.top + box.height, toJSON: () => box }) as DOMRect;

@@ -17,6 +17,8 @@ import { DATA_SPEND_NOTE, LEGAL_GATE_NOTE } from '@app/specs/data-sources.spec';
 import { aiAnswersPaletteSources } from '../ai-answers-palette';
 import { answerParagraphs, askControl, citationRows, citedHeadline, domainGroups, engineCaveat, engineChoices, engineLabel, engineShortLabel, marksShown, positionText, sourceMarks, sourcesText, watchedDomainOf } from '../ai-answers-view';
 
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
 const CITATIONS = [
   { url: 'https://tea.example/brewing', title: 'Brewing' },
   { url: 'https://shop.tea.example/kettles', title: 'Kettles' },

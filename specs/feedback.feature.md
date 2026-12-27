@@ -47,3 +47,9 @@ Design: `docs/design/feedback.md`. Contract: `feedback.spec.ts`, `feedback.schem
 - **help-router-feedback** — Both procedures require `enforceSender` first. Strict bounded
   inputs and outputs. Refuse paths, destination overrides, invalid operations, blank text,
   multi-line titles and oversized images. Recheck PNG bytes and dimensions before decode.
+
+- **feedback-compact-writing** (Electron) — At 664 × 540 with the SEO Sheet
+  open, show the public destination and review notice, all three type
+  choices with their hints, and the whole focused empty message field
+  together, with at least three lines of writing space. The field grows
+  with a longer draft. Switching types keeps the draft and the labels legible.

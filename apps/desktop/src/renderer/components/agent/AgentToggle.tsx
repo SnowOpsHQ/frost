@@ -1,7 +1,9 @@
 import { AGENT_PANEL_TITLE } from '@app/specs/agent-panel.spec';
 import { toggleBadge } from '../../agent-view';
+import { useAgentSelection } from '../../hooks/useAgentState';
 import { AgentSparkIcon } from './agent-icons';
 import type { AgentPanelControl } from './useAgentPanel';
+import { prepareAgentViews } from './useAgentViews';
 import './agent.css';
 
 // The AI agent's toggle, the chrome row's last tool (spec `agent-panel.feature.md`, Toggle; `CHROME_ROW`
@@ -10,7 +12,7 @@ import './agent.css';
 // running, an approval waiting). Collapsing the panel moves focus here (`toggleRef`).
 
 export function AgentToggle({ agent }: { readonly agent: AgentPanelControl }) {
-  const badge = agent.open ? null : toggleBadge(agent.state);
+  const badge = useAgentSelection((state) => agent.open ? null : toggleBadge(state));
   const title = agent.open ? 'Collapse the AI agent' : 'Open the AI agent';
   return (
     <button
@@ -21,6 +23,13 @@ export function AgentToggle({ agent }: { readonly agent: AgentPanelControl }) {
       aria-pressed={agent.open}
       aria-label={AGENT_PANEL_TITLE}
       title={title}
+      onPointerDown={(event) => {
+        if (event.button === 0 && !agent.open) prepareAgentViews();
+      }}
+      onKeyDown={(event) => {
+        if (agent.open || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
+        if (event.key === 'Enter' || event.key === ' ') prepareAgentViews();
+      }}
       onClick={() => agent.show(!agent.open)}
     >
       <AgentSparkIcon />

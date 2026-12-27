@@ -1,7 +1,7 @@
 /* The site crawl sheet (Phase 12 Task 7, specs/site-crawl.feature.md, Pages and Site structure). A Help
    sheet's frame (help.css lays the page area out zero-high while it shows), wider for the Pages table.
    Bundled and served from app:// (CSP style-src 'self'): no inline styles. Page text wraps or
-   ellipsises, never widens the sheet: the table scrolls inside its own box. Signal
+   ellipsises, never widens the sheet: narrow rows stack their values. Signal
    (specs/design-tokens.feature.md, The panel stylesheets): the sheet sets --text-body on its root (Help's
    frame sets no font); fields are the field inside a card, the pages a table in a ring, the filters
    chips (Chips.tsx, and selects drawn as them), Pages and Site structure the SEO sheet's segmented
@@ -57,6 +57,7 @@
 
 /* The start form: the address, the options and Start on one line, wrapping where they don't fit. */
 .crawl-start {
+  container: crawl-start / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -81,12 +82,20 @@
   height: auto;
   min-height: var(--h-control);
   text-align: start;
+  text-wrap: balance;
   border-radius: var(--r-sm);
   font-weight: 400;
 }
 
 .crawl-options-button[aria-expanded='true'] .icon {
   transform: rotate(180deg);
+}
+
+@container crawl-start (width < 280px) {
+  .panel-button.crawl-options-button {
+    padding-inline: var(--space-3);
+    font: var(--text-small);
+  }
 }
 
 .crawl-form {
@@ -267,6 +276,15 @@
   min-width: 0;
 }
 
+.crawl-pages {
+  container: crawl-pages / inline-size;
+}
+
+.crawl-toolbar .crawl-link-button {
+  min-height: var(--h-chip);
+  padding-inline: var(--space-2);
+}
+
 /* One row of filters and the sort at its end; what doesn't fit takes the next line. */
 .crawl-toolbar {
   display: flex;
@@ -440,6 +458,67 @@
 /* frost's own words wrap; only the page's are cut. */
 span.crawl-page-title {
   white-space: normal;
+}
+
+/* When the table's 640px and inset won't fit, keep the native column
+   names for assistive technology and show the same labels under each page. */
+@container crawl-pages (width < 664px) {
+  .crawl-table,
+  .crawl-table tbody {
+    display: block;
+    min-width: 0;
+  }
+
+  .crawl-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .crawl-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-1);
+    padding-block: var(--space-4);
+  }
+
+  .crawl-table tbody tr + tr {
+    border-top: 1px solid var(--divider);
+  }
+
+  .crawl-table tbody tr > *,
+  .crawl-table tbody .crawl-number {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+
+  .crawl-table tbody th {
+    grid-column: 1 / -1;
+  }
+
+  .crawl-table bdi.crawl-page-title {
+    white-space: normal;
+  }
+
+  .crawl-table td::before {
+    content: attr(data-label) / '';
+    display: block;
+    margin-bottom: var(--space-1);
+    color: var(--text-muted);
+    font: var(--text-micro);
+    letter-spacing: 0.01em;
+  }
+}
+
+@container crawl-pages (width < 420px) {
+  .crawl-table tbody tr {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 /* An HTTP status: tinted by its class, its number always there. */

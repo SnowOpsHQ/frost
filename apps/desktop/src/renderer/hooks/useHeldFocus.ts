@@ -40,9 +40,21 @@ export function useHeldFocus(area: RefObject<HTMLElement | null>, present: boole
       for (let el = document.activeElement; el !== null && root.contains(el); el = el.parentElement) path.push(el);
     };
     const onFocusOut = (event: FocusEvent) => {
+      if (path.length === 0) return;
       const from = event.target as Element;
+      const to = event.relatedTarget;
+      // A disabled control may still be focused when check() moves
+      // focus to its box. Keep the box focusable through that transfer.
+      if (to === held?.box) return;
       // A menu opened from it: focus comes back to it.
-      if ((event.relatedTarget as Element | null)?.closest('[data-slot="dropdown-menu-content"], [data-slot="popover-content"]')) return;
+      if (to instanceof Element) {
+        if (to.closest('[data-slot="dropdown-menu-content"], [data-slot="popover-content"]')) return;
+        // A portal can unmount between blur and focusin. Its removal
+        // must not send focus to the opener during a deliberate move.
+        path = [];
+        letGo();
+        return;
+      }
       // Let go by the user, not taken away. (A window that loses focus keeps its active element.)
       queueMicrotask(() => {
         if (path[0] !== from || document.activeElement === from || !usable(from)) return;
@@ -72,11 +84,11 @@ export function useHeldFocus(area: RefObject<HTMLElement | null>, present: boole
     // A request that opens the panel has its card take focus before this listens.
     onFocusIn();
     root.addEventListener('focusin', onFocusIn);
-    root.addEventListener('focusout', onFocusOut);
+    document.addEventListener('focusout', onFocusOut, true);
     return () => {
       observer.disconnect();
       root.removeEventListener('focusin', onFocusIn);
-      root.removeEventListener('focusout', onFocusOut);
+      document.removeEventListener('focusout', onFocusOut, true);
       letGo();
     };
   }, [area, present]);

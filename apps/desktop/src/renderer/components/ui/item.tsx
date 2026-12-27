@@ -9,16 +9,16 @@
 // group's arbitrary variants, are gone; no `style` prop.
 import type { ComponentProps } from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { cn } from '../../lib/cn';
+import { withOverrides } from '../../lib/cn';
 
 type DivProps = Omit<ComponentProps<'div'>, 'style' | 'dangerouslySetInnerHTML'>;
 
 function ItemGroup({ className, ...props }: DivProps) {
-  return <div role="list" data-slot="item-group" className={cn('tw:flex tw:flex-col tw:rounded-md tw:border tw:border-border', className)} {...props} />;
+  return <div role="list" data-slot="item-group" className={withOverrides('tw:flex tw:flex-col tw:rounded-md tw:border tw:border-border', className)} {...props} />;
 }
 
 function Item({ className, ...props }: DivProps) {
-  return <div role="listitem" data-slot="item" className={cn('tw:flex tw:items-center tw:gap-2.5 tw:px-2.5 tw:py-2 tw:text-sm tw:not-first:border-t tw:not-first:border-border', className)} {...props} />;
+  return <div role="listitem" data-slot="item" className={withOverrides('tw:flex tw:items-center tw:gap-2.5 tw:px-2.5 tw:py-2 tw:text-sm tw:not-first:border-t tw:not-first:border-border', className)} {...props} />;
 }
 
 const itemMediaVariants = cva('tw:flex tw:size-4.5 tw:shrink-0 tw:items-center tw:justify-center tw:rounded-full', {
@@ -34,19 +34,19 @@ const itemMediaVariants = cva('tw:flex tw:size-4.5 tw:shrink-0 tw:items-center t
 });
 
 function ItemMedia({ className, variant = 'ok', ...props }: DivProps & VariantProps<typeof itemMediaVariants>) {
-  return <div data-slot="item-media" data-variant={variant} className={cn(itemMediaVariants({ variant, className }))} {...props} />;
+  return <div data-slot="item-media" data-variant={variant} className={withOverrides(itemMediaVariants({ variant }), className)} {...props} />;
 }
 
 function ItemContent({ className, ...props }: DivProps) {
-  return <div data-slot="item-content" className={cn('tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:wrap-anywhere', className)} {...props} />;
+  return <div data-slot="item-content" className={withOverrides('tw:flex tw:min-w-0 tw:flex-1 tw:flex-col tw:wrap-anywhere', className)} {...props} />;
 }
 
 function ItemTitle({ className, ...props }: DivProps) {
-  return <div data-slot="item-title" className={cn('tw:text-xs tw:text-faint', className)} {...props} />;
+  return <div data-slot="item-title" className={withOverrides('tw:text-xs tw:text-faint', className)} {...props} />;
 }
 
 function ItemDescription({ className, ...props }: DivProps) {
-  return <div data-slot="item-description" className={cn('tw:text-sm tw:text-foreground', className)} {...props} />;
+  return <div data-slot="item-description" className={withOverrides('tw:text-sm tw:text-foreground', className)} {...props} />;
 }
 
 export { Item, ItemMedia, ItemContent, ItemTitle, ItemDescription, ItemGroup };

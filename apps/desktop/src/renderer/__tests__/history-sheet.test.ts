@@ -258,6 +258,7 @@ test('history-is-empty-only-at-its-end', async () => {
   expect(fakes.historyList).toHaveBeenCalledTimes(2);
 
   // A search whose first page holds only rows that were skipped.
+  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   const typed = $<HTMLInputElement>('history-search')!;
   fakes.historyList.mockResolvedValueOnce({ visits: [], next });
   held();
@@ -265,7 +266,8 @@ test('history-is-empty-only-at-its-end', async () => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(typed, 'page');
     typed.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await vi.waitFor(() => expect(fakes.historyList).toHaveBeenLastCalledWith('page', next, undefined));
+  await act(async () => void (await vi.runOnlyPendingTimersAsync()));
+  expect(fakes.historyList).toHaveBeenLastCalledWith('page', next, undefined);
   expect($('history-empty')).toBeNull();
   // It can't be read: that is said, and it is not asked for again and again.
   await act(async () => answer({ visits: [], next: null, unread: true }));
@@ -405,4 +407,45 @@ test('history-says-when-projects-are-cut', async () => {
 
 test('history-hides-nothing-when-narrow', () => {
   expect(readFileSync(path.resolve(__dirname, '../history.css'), 'utf8')).not.toMatch(/display:\s*none/);
+});
+
+// specs/browser-polish.feature.md (Returning to History search)
+test('history-search-to-visit', async () => {
+  await render();
+  const search = $('history-search')!;
+  for (const modifier of [{ altKey: true }, { metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { isComposing: true }]) {
+    await key(search, 'ArrowDown', modifier);
+    expect(document.activeElement).toBe(search);
+  }
+  await key(search, 'ArrowDown');
+  expect(document.activeElement).toBe(rows()[0]);
+  await key(rows()[0]!, 'ArrowUp');
+  expect(document.activeElement).toBe(search);
+  await act(async () => rows()[1]!.click());
+  search.focus();
+  await key(search, 'ArrowDown');
+  expect(document.activeElement).toBe(rows()[1]);
+  expect(fakes.navigate).not.toHaveBeenCalled();
+  expect(onClose).not.toHaveBeenCalled();
+  // While the new query settles, the previous rows must not capture focus.
+  search.focus();
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(search, 'other');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await key(search, 'ArrowDown');
+  expect(document.activeElement).toBe(search);
+});
+
+test('history-empty-recovery', async () => {
+  fakes.historyList.mockResolvedValueOnce({ visits: [], next: null, unread: true }).mockResolvedValueOnce({ visits: [], next: null });
+  await render();
+  expect($('history-reset')).toBeNull();
+  expect($('history-retry')?.textContent).toBe('Try again');
+  await click('history-retry');
+  expect(document.activeElement).toBe($('history-search'));
+  expect($('history-retry')).toBeNull();
+  expect($('history-reset')).toBeNull();
+  expect(fakes.historyList).toHaveBeenCalledTimes(2);
+  expect(fakes.clearHistory).not.toHaveBeenCalled();
 });

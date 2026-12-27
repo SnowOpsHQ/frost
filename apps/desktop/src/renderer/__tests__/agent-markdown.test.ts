@@ -306,3 +306,33 @@ describe('agent markdown', () => {
     expect(one('strong')!.textContent).toBe('bold');
   });
 });
+
+// specs/desktop-performance.feature.md (agent-stream-keeps-finished-markdown)
+test('agent-stream-keeps-finished-markdown', () => {
+  let checks = 0;
+  const before = 'https://example.com/old';
+  const after = 'https://example.com/new';
+  class CountedURL extends URL {
+    constructor(input: string, base?: string | URL) {
+      super(input, base);
+      if (input === before || input === after) checks++;
+    }
+  }
+  vi.stubGlobal('URL', CountedURL);
+  try {
+    const thread = (url: string, version: number) => act(() => root.render(createElement('div', null,
+      createElement(Markdown, { text: `[Page](${url})` }),
+      createElement(Markdown, { text: `Next reply ${version}` }),
+    )));
+    for (let step = 1; step <= 20; step++) thread(before, step);
+    expect(host.textContent).toContain('Next reply 20');
+    expect(checks).toBe(1);
+    thread(after, 21);
+    expect(checks).toBe(2);
+    expect(one('a')!.getAttribute('href')).toBe(after);
+    thread('javascript:alert(1)', 22);
+    expect(one('a')).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

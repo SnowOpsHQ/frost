@@ -289,6 +289,11 @@ Scenarios (`apps/desktop/src/main/agent/__tests__/skill-files.test.ts` unless no
   skills" last); a row shows name, description and switch, and its name opens the badge, the full text and the
   actions: built-ins read-only with "Duplicate to edit", "Your skill".
 - **Scenario: skill-editor-duplicates-edits-and-shows-errors** — duplicate, edit, inline errors, save.
+- **Scenario: skill-editor-returns-to-the-first-invalid-field** — an unsuccessful save preserves
+  the draft. Each invalid control or group names its error as its description. Focus the first in
+  reading order (the first choice for a group) unless focus has left the editor. An id conflict on
+  a new skill returns to the editable id. Changing a field clears that field's stale error.
+  Editing the instructions also clears the input mismatch reported for their placeholders.
 - **Scenario: skill-editor-new-and-delete** — a new skill's answer; delete asks first.
 
 ## End to end (`apps/desktop/e2e/agent.e2e.ts`)
@@ -298,6 +303,10 @@ Scenarios (`apps/desktop/src/main/agent/__tests__/skill-files.test.ts` unless no
   without asking; the grants page lists it and revokes it; the next navigate asks again.
 - **Scenario: agent-skill-editor-saves** — duplicate a built-in, an invalid placeholder refused
   inline, rename, save; it is "Your skill" and appears in the composer's picker.
+- **Scenario: agent-skill-editor-compact-recovery** — at the minimum Agent Panel width both
+  placeholder choices have clickable labels at least 24 CSS pixels tall. Each label and hint
+  field fits inside the editor without horizontal scrolling. On a bad submission the first
+  invalid field and its message are in view. Editing and saving again works.
 - **Scenario: agent-chat-export-and-restore** — export cancelled and saved (main's save dialog
   stubbed in main by the test), the Markdown file's text; the chat is listed again after a restart on
   the same profile.

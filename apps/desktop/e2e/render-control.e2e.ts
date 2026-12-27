@@ -770,3 +770,49 @@ test('notes-row-never-widens-the-page-sheet', async () => {
   const fits = await notes().evaluate((el) => el.getBoundingClientRect().right <= document.querySelector('.page-sheet')!.getBoundingClientRect().right + 0.5);
   expect(fits).toBe(true);
 });
+
+// specs/render-profile.feature.md (custom-field-with-a-short-page-sheet)
+test('custom-field-with-a-short-page-sheet', async () => {
+  await openPage('/a');
+  if ((await page.getByTestId('seo-sidebar').getAttribute('data-open')) !== 'true') await page.getByTestId('seo-toggle').click();
+  await page.setViewportSize({ width: NARROW_WINDOW.width, height: 540 });
+  await h.menu(DEVTOOLS_MENU_ID);
+  const separator = page.getByTestId('devtools-resize');
+  await separator.press('End');
+  const height = await separator.getAttribute('aria-valuenow');
+  await h.menu(ids.locationOption.custom);
+  const header = page.getByTestId('page-header');
+  const lat = page.getByTestId(RC.customLatitude);
+  const lon = page.getByTestId(RC.customLongitude);
+  await expect(lat).toBeFocused();
+  const space = await header.evaluate((el) => ({
+    overflow: el.scrollWidth - el.clientWidth,
+    below: el.closest('.page-sheet')!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom,
+  }));
+  expect(space.below).toBeGreaterThanOrEqual(24);
+  expect(space.overflow).toBeLessThanOrEqual(1);
+  await expect(lat).toBeInViewport({ ratio: 1 });
+  await page.getByTestId('render-custom-city-berlin').click();
+  await lon.fill('185');
+  for (const next of [RC.customAccuracy, RC.customSet, RC.customCancel]) {
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId(next)).toBeFocused();
+    await expect(page.getByTestId(next)).toBeInViewport({ ratio: 1 });
+  }
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Enter');
+  const error = page.getByTestId('render-custom-error');
+  await expect(lon).toBeFocused();
+  await expect(lon).toBeInViewport({ ratio: 1 });
+  await expect(error).toBeInViewport({ ratio: 1 });
+  await expect(lon).toHaveAccessibleDescription(await error.innerText());
+  await lon.fill('13.4');
+  await expect(error).toHaveCount(0);
+  await lon.press('Enter');
+  await expect(r.control()).toBeFocused();
+  await expect.poll(async () => (await r.activeTabState()).tabOverrides.geolocation?.longitude).toBe(13.4);
+  await h.menu(ids.locationOption.custom);
+  await page.getByTestId(RC.customCancel).click();
+  await expect(r.control()).toBeFocused();
+  await expect(separator).toHaveAttribute('aria-valuenow', height!);
+});

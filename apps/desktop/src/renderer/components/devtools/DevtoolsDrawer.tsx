@@ -1,5 +1,5 @@
 import { useExitPresence } from '../../hooks/useExitPresence';
-import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import type { SeoAuditResponse } from '@app/seo-core';
 import { DEVTOOLS_HEIGHT, DEVTOOLS_TABS, type DevtoolsTabId } from '@app/specs/devtools.spec';
 // Type-only from browser.spec (its Zod schemas must stay out of this bundle: strict Trusted Types).
@@ -9,7 +9,10 @@ import { isWebUrl } from '@app/specs/web-url.spec';
 import { devtoolsPaletteSources } from '../../devtools-palette';
 import { workspaceGap } from '@app/specs/workspace-layout.spec';
 import { clampHeight, drawerColumn, heightAfterKey, maxHeight } from '../../devtools-view';
+import { pageColumnSheet } from '../../covering-sheet';
 import { useDevtoolsDrawer, useDevtoolsVersion } from '../../hooks/useDevtools';
+import { tablistFocusTarget } from '../../tablist-keys';
+import { captureResize } from '../../resize-pointer';
 import { CloseIcon } from '../../icons';
 import { registerPaletteActions } from '../../palette/registry';
 import { ConsolePanel } from './ConsolePanel';
@@ -40,10 +43,12 @@ export function DevtoolsDrawer({
   state,
   tab,
   audit,
+  agentOpen,
   onOpenPanel,
   onOpenChange,
 }: {
   readonly state: BrowserState | null;
+  readonly agentOpen: boolean;
   readonly tab: TabState | undefined;
   readonly audit: SeoAuditResponse | null;
   readonly onOpenPanel: (panel: SeoPanelId) => void;
@@ -55,11 +60,14 @@ export function DevtoolsDrawer({
   const root = useRef<HTMLElement>(null);
   const present = useExitPresence(open, root);
   const tabButtons = useRef(new Map<DevtoolsTabId, HTMLButtonElement>()).current;
-  const drag = useRef<{ readonly pointer: number; readonly y: number; readonly height: number } | null>(null);
   // The issues tab needs no data from main; the others follow the tab's devtools version.
   const version = useDevtoolsVersion(tab?.id, open && shown !== 'issues');
 
   useEffect(() => onOpenChange?.(open), [open, onOpenChange]);
+  // The menu can close the drawer with focus still inside, even mid-drag.
+  useLayoutEffect(() => {
+    if (!open && root.current?.contains(document.activeElement)) document.querySelector<HTMLButtonElement>('.status-devtools')?.focus();
+  }, [open]);
   // The palette asked for a tab: move focus to it.
   useEffect(() => {
     if (focusSeq > 0) tabButtons.get(shown)?.focus();
@@ -67,69 +75,21 @@ export function DevtoolsDrawer({
 
   if (!present) return null;
 
-  /** The workspace stack's height, the workspace's and the drawer's together (the clamp's reference); 0 before layout. */
-  // What the drawer and the page share: the stack less the gap the drawer's sheet stands under the row.
-  const column = (): number => {
-    const chrome = root.current?.closest('.chrome');
-    return drawerColumn(root.current?.parentElement?.clientHeight ?? 0, chrome ? workspaceGap(chrome.getBoundingClientRect().width) : undefined);
-  };
-
-  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { pointer: event.pointerId, y: event.clientY, height };
-    event.preventDefault();
-  };
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const start = drag.current;
-    if (!start || start.pointer !== event.pointerId) return;
-    setHeight(clampHeight(start.height + (start.y - event.clientY), column()));
-  };
-  const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
-    if (drag.current?.pointer !== event.pointerId) return;
-    drag.current = null;
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-  };
-  const onResizeKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const next = heightAfterKey(height, event.key, column());
-    if (next === null) return;
-    event.preventDefault();
-    setHeight(next);
-  };
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const at = DEVTOOLS_TABS.findIndex((t) => t.id === shown);
-    const move = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    if (move === 0) return;
+    const target = tablistFocusTarget(event.key, at, DEVTOOLS_TABS.length);
+    if (target === null) return;
     event.preventDefault();
-    const next = DEVTOOLS_TABS[(at + move + DEVTOOLS_TABS.length) % DEVTOOLS_TABS.length]!.id;
+    const next = DEVTOOLS_TABS[target]!.id;
     setTab(next);
     tabButtons.get(next)?.focus();
   };
 
   const page = tab !== undefined && isWebUrl(tab.url) && tab.error === null && !tab.crashed;
-  const shownHeight = clampHeight(height, column());
 
   return (
     <section className="devtools" data-testid="devtools" aria-label="SEO devtools" ref={root} inert={!open} data-exiting={!open ? true : undefined}>
-      <div
-        className="devtools-resize"
-        data-testid="devtools-resize"
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Resize the devtools drawer"
-        aria-valuemin={DEVTOOLS_HEIGHT.min}
-        // A separator's range defaults to 0–100: without a maximum the height is announced out of range. Before layout the maximum is the height shown.
-        aria-valuemax={maxHeight(column()) ?? shownHeight}
-        aria-valuenow={shownHeight}
-        tabIndex={0}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerEnd}
-        onPointerCancel={onPointerEnd}
-        onKeyDown={onResizeKey}
-      />
-      {/* The drawer's height (an attribute, never `style=`); the CSS's max-height keeps the page in view. */}
-      <svg className="devtools-strut" width="1" height={shownHeight} aria-hidden="true" focusable="false" />
+      <DrawerResize height={height} setHeight={setHeight} open={open} agentOpen={agentOpen} />
       <div className="devtools-body">
         <div className="devtools-head">
           <div className="devtools-tabs" role="tablist" aria-label="Devtools" onKeyDown={onTabKey}>
@@ -179,5 +139,139 @@ export function DevtoolsDrawer({
         </div>
       </div>
     </section>
+  );
+}
+
+/** Only this edge and its strut change during a drag. The tab can contain hundreds of rows. */
+function DrawerResize({ height, setHeight, open, agentOpen }: { readonly height: number; readonly setHeight: (next: number) => void; readonly open: boolean; readonly agentOpen: boolean }) {
+  const edge = useRef<HTMLDivElement>(null);
+  const strut = useRef<SVGSVGElement>(null);
+  const [column, setColumn] = useState(0);
+  const drag = useRef<{ pointer: number; y: number; start: number; next: number | null; release: () => void } | null>(null);
+  const shownHeight = clampHeight(height, column);
+  const bounds = useRef({ height, column });
+  // The drag owns these two attributes until release. Change them in the
+  // same event without a layout read or a React commit on every move.
+  const draw = useCallback((next: number) => {
+    const value = String(next);
+    strut.current?.setAttribute('height', value);
+    edge.current?.setAttribute('aria-valuenow', value);
+    if (!bounds.current.column) edge.current?.setAttribute('aria-valuemax', value);
+  }, []);
+  useLayoutEffect(() => {
+    // A fallback pointer listener can outlive the size at pointer-down.
+    bounds.current = { height, column };
+    const live = drag.current?.next;
+    if (live != null) draw(clampHeight(live, column));
+  }, [height, column, draw]);
+  useLayoutEffect(() => {
+    const stack = edge.current?.closest('.devtools')?.parentElement;
+    if (!stack) return;
+    const chrome = stack.closest('.chrome');
+    const page = stack.querySelector('.page-column');
+    let sheetOpen = pageColumnSheet(page) !== null;
+    let stackHeight = 0;
+    let gap: number | undefined;
+    const update = () => setColumn(drawerColumn(stackHeight, gap, sheetOpen ? 'sheet' : agentOpen ? 'agent' : 'page'));
+    const measure = () => {
+      stackHeight = stack.clientHeight;
+      gap = chrome ? workspaceGap(chrome.getBoundingClientRect().width) : undefined;
+      update();
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(stack);
+    // No measurement on a sheet change or during a drag. Observe the slots only, never
+    // individual rows, typing, the page's changing bounds or a streaming reply.
+    const sheets = new MutationObserver(() => {
+      const next = pageColumnSheet(page) !== null;
+      if (next === sheetOpen) return;
+      sheetOpen = next;
+      update();
+    });
+    if (page) sheets.observe(page, { childList: true });
+    return () => {
+      observer.disconnect();
+      sheets.disconnect();
+    };
+  }, [agentOpen]);
+  const saveHeight = useCallback((next: number) => {
+    // A window-level release can be followed by another press or key
+    // before React commits. Start it at the height we just announced.
+    bounds.current.height = next;
+    draw(next);
+    setHeight(next);
+  }, [draw, setHeight]);
+  // End once, including on close. Releasing capture can itself send a lost event.
+  const finish = useCallback(() => {
+    const current = drag.current;
+    if (!current) return;
+    drag.current = null;
+    current.release();
+    const { height, column } = bounds.current;
+    if (current.next === null || current.next === current.start) {
+      draw(clampHeight(height, column));
+      return;
+    }
+    saveHeight(clampHeight(current.next, column));
+  }, [draw, saveHeight]);
+  useLayoutEffect(() => {
+    if (!open) finish();
+  }, [open, finish]);
+  useLayoutEffect(() => () => drag.current?.release(), []);
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (!open || event.button !== 0 || drag.current) return;
+    const release = captureResize(event.currentTarget, event.pointerId, finish);
+    drag.current = { pointer: event.pointerId, y: event.clientY, start: clampHeight(bounds.current.height, column), next: null, release };
+    event.currentTarget.focus();
+    event.preventDefault();
+  };
+  const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
+    if (drag.current?.pointer === event.pointerId) finish();
+  };
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const current = drag.current;
+    if (current?.pointer !== event.pointerId) return;
+    if ((event.buttons & 1) === 0) return finish();
+    const next = clampHeight(current.start + current.y - event.clientY, column);
+    if (next === current.next) return;
+    current.next = next;
+    draw(next);
+  };
+  const onResizeKey = (event: KeyboardEvent<HTMLDivElement>) => {
+    const current = drag.current;
+    const live = clampHeight(current?.next ?? bounds.current.height, column);
+    const next = heightAfterKey(live, event.key, column);
+    if (next === null) return;
+    event.preventDefault();
+    if (current) {
+      current.next = next;
+      finish();
+    } else if (next !== live) saveHeight(next);
+  };
+  return (
+    <>
+      <div
+        ref={edge}
+        className="devtools-resize"
+        data-testid="devtools-resize"
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label="Resize the devtools drawer"
+        aria-valuemin={DEVTOOLS_HEIGHT.min}
+        // A separator's range defaults to 0–100: without a maximum the height is announced out of range. Before layout the maximum is the height shown.
+        aria-valuemax={maxHeight(column) ?? shownHeight}
+        aria-valuenow={shownHeight}
+        tabIndex={0}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onLostPointerCapture={onPointerEnd}
+        onKeyDown={onResizeKey}
+      />
+      {/* The drawer's height (an attribute, never `style=`); the CSS's max-height keeps the page in view. */}
+      <svg ref={strut} className="devtools-strut" width="1" height={shownHeight} aria-hidden="true" focusable="false" />
+    </>
   );
 }

@@ -39,7 +39,7 @@ import {
   approvalTitle,
   chatDayGroups,
   chatRows,
-  chatTime,
+  chatTimeFormatter,
   closingLead,
   emptyAuditModel,
   grantItems,
@@ -475,10 +475,11 @@ describe('agent panel view model', () => {
     // A day with nothing is left out; so is an empty list.
     expect(chatDayGroups([items[3]!], now).map((group) => group.label)).toEqual(['Earlier']);
     expect(chatDayGroups([], now)).toEqual([]);
-    expect(chatTime(items[0]!.updatedAt, now)).toMatch(/\d/);
-    expect(chatTime(items[3]!.updatedAt, now)).not.toContain('2026');
-    expect(chatTime(new Date(2025, 11, 31).getTime(), now)).toContain('2025');
-    expect(chatTime(0, now)).toBe('');
+    const chatTime = chatTimeFormatter(now);
+    expect(chatTime(items[0]!.updatedAt)).toMatch(/\d/);
+    expect(chatTime(items[3]!.updatedAt)).not.toContain('2026');
+    expect(chatTime(new Date(2025, 11, 31).getTime())).toContain('2025');
+    for (const absent of [0, Number.NaN, Number.MAX_VALUE]) expect(chatTime(absent)).toBe('');
   });
 
   test('route-step', () => {
