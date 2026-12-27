@@ -123,7 +123,7 @@ export function FloatingView() {
           <>
             <Edge to="before" />
             {find ? <FindPanel key={find.tabId} find={find} asking={prompt !== null} input={input} /> : null}
-            {prompt ? <PermissionCard key={prompt.id} prompt={prompt} placement={state.placement} card={card} /> : null}
+            {prompt ? <PermissionCard key={prompt.id} prompt={prompt} placement={state.placement} shown={state.shown} card={card} /> : null}
             <Edge to="after" />
           </>
         ) : null}

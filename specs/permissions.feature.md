@@ -320,6 +320,9 @@ named test.
 - **Scenario: a-card-that-went-leaves-no-timer**.
 - **Scenario: allow-rearms-on-a-new-placement** — a state with another `placement` or request disarms at once, ends the
   press going on, and waits its whole delay.
+- **Scenario: allow-waits-while-detached** — While main reports the Floating View is off screen,
+  Allow stays disarmed even if the document still reports itself visible. Wait the full
+  `PROMPT_ARMING_DELAY_MS` after the view returns.
 - **Scenario: block-not-now-and-esc-always-work** — at once, before arming, and while an Allow is on its way.
 - **Scenario: a-press-that-began-before-answers-nothing** — Esc, Enter and Space held since the last request, and the
   second click of a double click on its Block: nothing, wherever the focus is; Find stays open. A fresh Esc denies.
