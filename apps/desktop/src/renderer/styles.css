@@ -816,8 +816,8 @@ input {
   color: var(--text);
   font: var(--text-body);
   font-weight: 500;
+  /* The fill must change with the label when a primary action becomes available. */
   transition:
-    background-color var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-out);
 }
@@ -6520,7 +6520,6 @@ input {
   font-weight: 500;
   white-space: nowrap;
   transition:
-    background-color var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out),
     transform var(--dur-fast) var(--ease-out);
 }

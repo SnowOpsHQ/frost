@@ -1483,6 +1483,12 @@ update notice's track each have their own stylesheet (`page-fallback.css`, `rend
   passes `.x:hover:where(:not(:disabled, [aria-pressed='true']))`, catches `.x:hover:where(:not(:disabled))`,
   `.x:hover { background }`, `.x.y:hover`, `.x:not(:disabled):hover` and `.tools .x:hover`, and ignores a
   hover that sets only `color` and `.x-danger:hover`.
+- **Scenario: primary-button-colours-change-together** — When a panel or update
+  action becomes available, apply its label and fill together in the first
+  frame. This includes "Save as a copy" when the Screenshot Editor preview
+  arrives, "Review draft" when feedback has text and an update action
+  finishing a busy step. Do the same when it becomes disabled or busy.
+  In both themes, keep hover feedback, the press movement and keyboard focus.
 - **Scenario: disabled-controls-dim-their-text** — for each `DISABLED_CONTROLS` entry (a disabled
   filter chip and segment, and the Changes panel's screenshot kinds; the AI judgment's busy chip, the
   Search Console calendar's arrows and days out of range, Content's "Use as target"; the editor bar's

@@ -1455,6 +1455,22 @@ function disabledProblems(css: string, entry: DisabledControl): string[] {
   return problems;
 }
 
+// specs/design-tokens.feature.md — primary-button-colours-change-together
+test('primary-button-colours-change-together', () => {
+  const css = read('styles.css');
+  for (const [button, primary] of [['.panel-button', '.panel-button-primary'], ['.update-button', '.update-primary']] as const) {
+    for (const target of ['', ':disabled', "[aria-disabled='true']"]) {
+      const element = target ? [button, primary, button + target] : [button, primary];
+      for (const { theme, context, state } of STATES) {
+        for (const property of ['transition', 'transition-property']) {
+          const value = resolvedOrNull(css, element, property, theme, context) ?? '';
+          expect(value, primary + target + ' in ' + state).not.toMatch(/(?:^|[\s,])(?:all|color|background(?:-color)?)(?=[\s,]|$)/);
+        }
+      }
+    }
+  }
+});
+
 test('disabled-controls-dim-their-text', () => {
   const entries: readonly DisabledControl[] = DISABLED_CONTROLS;
   for (const entry of entries) expect(disabledProblems(cascade(entry), entry), entry.why).toEqual([]);
