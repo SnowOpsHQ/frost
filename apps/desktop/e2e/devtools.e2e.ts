@@ -2,6 +2,7 @@
 // EXPORT_URLS_REDACTED_NOTE, EXPORT_REDACTION_HINT, HAR_NO_BODY_COMMENT, REDACTED_VALUE), specs/devtools.schema.ts (HarLogSchema),
 // specs/browser.spec.ts (BrowserState.devtoolsToggleSeq)
 // Acceptance: specs/devtools.feature.md (End to end)
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -51,7 +52,13 @@ async function startSiteServer() {
     if (path === '/r301') return response.writeHead(301, { Location: '/r302', 'Cache-Control': 'max-age=60' }).end();
     if (path === '/r302') return response.writeHead(302, { Location: '/final', 'X-Robots-Tag': 'noarchive' }).end();
     if (path === '/no-content') return response.writeHead(204).end();
-    if (path === '/long-log') return html('<title>Long log</title><script>for(let i=0;i<401;i++)console.info("Entry "+i);console.warn("Warning")</script>');
+    // Electron logs warnings for missing CSP and HTTP subresources. Authorize only the fixture's own script.
+    const consolePage = (title: string, script: string) => {
+      const hash = createHash('sha256').update(script).digest('base64');
+      return html(`<title>${title}</title><script>${script}</script>`, { 'Content-Security-Policy': `default-src 'self'; script-src 'sha256-${hash}'` });
+    };
+    if (path === '/one-message') return consolePage('One message', 'console.log("Just one")');
+    if (path === '/long-log') return consolePage('Long log', 'for(let i=0;i<401;i++)console.info("Entry "+i);console.warn("Warning")');
     if (path === '/many-requests') return html(`<title>Requests</title><script>
       async function load() {
         for (let i = 0; i < 512; i += 16) {
@@ -63,7 +70,6 @@ async function startSiteServer() {
       }
       load();
     </script>`);
-    if (path === '/one-message') return html('<title>One message</title><script>console.log("Just one")</script>');
     if (path === '/final') return html('<html lang="en"><title>Final</title><h1>Final</h1></html>');
     // Phase 11 Task 4: a page whose URLs, Referer, Location and Link carry secrets, and one with web storage.
     if (path === '/r-token') return response.writeHead(302, { Location: '/final?code=codesecret-e2e&lang=en' }).end();

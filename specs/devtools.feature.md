@@ -539,7 +539,9 @@ Picks: Network B, Console B, Issues C, Storage C, Redirects B. Every rule is in 
   tablist, Home and End select and focus the first and last tabs. Closing
   from its Close button returns focus to SEO Devtools in the Status Bar.
 - **Scenario: console-message-count** — One Console message reads “1 message”.
-  Distinct and dropped counts keep their existing meanings.
+  Distinct and dropped counts keep their existing meanings. The single-message
+  and long-log test pages must emit only their scripted entries, even with
+  Electron security warnings enabled. Count every row the Console receives.
 
 ### Network recording between views
 
