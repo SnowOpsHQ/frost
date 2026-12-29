@@ -1,7 +1,7 @@
 /**
  * The CI pipeline's plan and verdict (`.github/workflows/ci.yml`). The workflow's `preflight` job
  * runs `scripts/ci-plan.mjs plan`, which prints `planCi()` as the matrices of the `unit` and `e2e`
- * jobs and the `platforms` switch of the package jobs; its last job, `ci-passed`, runs
+ * jobs, the `platforms` and `macos` switches of the package jobs and the runner of the macOS one; its last job, `ci-passed`, runs
  * `scripts/ci-plan.mjs verdict`, which is `ciVerdict()`. Checked by
  * `apps/desktop/src/__tests__/ci-plan.test.ts` (this file and the script) and
  * `apps/desktop/src/__tests__/ci-workflows.test.ts` (the workflow). Acceptance list:
@@ -12,10 +12,43 @@
  * built-in type stripping.
  */
 
-/** The runner image of each platform. Pinned images, never `-latest`. */
+/**
+ * GitHub's own runner image of each platform. Pinned images, never `-latest`. macOS's unit, e2e and
+ * package jobs run on `CI_MACOS_HOSTS`' image instead; the signing job stays on this one.
+ */
 export const CI_RUNNERS = { linux: 'ubuntu-24.04', macos: 'macos-15', windows: 'windows-2025' } as const;
 export type CiPlatform = keyof typeof CI_RUNNERS;
 export const CI_PLATFORMS = ['linux', 'macos', 'windows'] as const satisfies readonly CiPlatform[];
+
+/**
+ * Who runs macOS's unit, e2e and package jobs, and on which image. `blacksmith`: Blacksmith's paid
+ * Apple Silicon runner (its GitHub App is installed on the repository), the same macOS version as
+ * GitHub's image and its smallest size: the e2e suite runs one worker, so more cores would not
+ * shorten it. `github`: GitHub's free runner, which a run on `main` often waited minutes for or
+ * lost (`CI_MACOS_AT_ONCE`): each of the three runs on `main` from 2026-12-25 to 2026-12-27 lost a
+ * macOS job at least once and took two or three attempts, 31 to 64 minutes in all.
+ *
+ * Only runs that are not pull requests have macOS jobs (`CI_ON_PULL_REQUESTS`), so no pull
+ * request's code, a fork's included, runs on the paid runner. The signing job (`CI_MAC_SIGN_JOB`)
+ * is not one of these jobs: its secrets stay on GitHub's runner.
+ */
+export const CI_MACOS_HOSTS = { blacksmith: 'blacksmith-6vcpu-macos-15', github: CI_RUNNERS.macos } as const;
+export type CiMacosHost = keyof typeof CI_MACOS_HOSTS;
+
+/** The host when `CI_MACOS_HOST_ENV` names none. */
+export const CI_DEFAULT_MACOS_HOST: CiMacosHost = 'blacksmith';
+
+/**
+ * The repository variable (Settings → Secrets and variables → Actions → Variables) that names the
+ * host, and the environment variable `preflight` passes it in. Unset or empty:
+ * `CI_DEFAULT_MACOS_HOST`. Set to `github`, the next run is back on GitHub's runners with no change
+ * to a file: `gh variable set CI_MACOS_HOST --body github`.
+ */
+export const CI_MACOS_HOST_ENV = 'CI_MACOS_HOST';
+
+export function isCiMacosHost(value: string): value is CiMacosHost {
+  return Object.hasOwn(CI_MACOS_HOSTS, value);
+}
 
 /** How a platform is written in a job's name. */
 export const CI_PLATFORM_LABELS = { linux: 'Linux', macos: 'macOS', windows: 'Windows' } as const satisfies Record<CiPlatform, string>;
@@ -32,7 +65,8 @@ export const CI_PLATFORM_LABELS = { linux: 'Linux', macos: 'macOS', windows: 'Wi
 export const CI_UNIT_DESKTOP_SHARDS = { linux: 2, macos: 0, windows: 3 } as const satisfies Record<CiPlatform, number>;
 
 /**
- * How many macOS jobs a run asks for at once. GitHub's Free plan, which the organisation is on,
+ * How many macOS jobs a run asks for at once, sized for GitHub's runners so that a run still fits
+ * them with `CI_MACOS_HOST_ENV` set to `github`. GitHub's Free plan, which the organisation is on,
  * allows five (and twenty jobs in all), but in practice starts about three and makes the rest wait:
  * over 80 runs (2026-12-22 to 2026-12-25) a macOS job asked for while at most three were in flight
  * started within seconds, and of those asked for beyond that, half were cancelled after 15 minutes
@@ -63,7 +97,9 @@ export const CI_E2E_GATING: Readonly<Record<CiPlatform, boolean>> = { linux: tru
  * with a single macOS unit job took 20 minutes (run 51731189125), 8 of them for everything on Linux
  * and Windows. macOS's jobs run in every other run that covers every platform: pushes to `main`,
  * tags and runs on demand (`gh workflow run ci.yml --ref <branch>` for a branch whose change is
- * macOS-specific), where a lost job is run again by `CI_RETRY_WORKFLOW`. Linux is in every plan.
+ * macOS-specific), where a lost job is run again by `CI_RETRY_WORKFLOW`. Those runs now use a paid
+ * runner (`CI_MACOS_HOSTS`), which is one more reason to keep pull requests off macOS: they cost
+ * nothing, and their code never runs on that host. Linux is in every plan.
  */
 export const CI_ON_PULL_REQUESTS: Readonly<Record<CiPlatform, boolean>> = { linux: true, macos: false, windows: true };
 
@@ -141,6 +177,8 @@ export interface CiPlan {
   readonly platforms: boolean;
   /** Whether macOS's jobs run too: `platforms` is on and the run is not a pull request (`CI_ON_PULL_REQUESTS`). */
   readonly macos: boolean;
+  /** The runner of macOS's jobs (`CI_MACOS_HOSTS`), whether or not the plan has any. */
+  readonly macosRunner: string;
   readonly unit: readonly CiUnitJob[];
   readonly e2e: readonly CiE2eJob[];
 }
@@ -149,12 +187,14 @@ export interface CiPlan {
  * `changed` holds repository-relative paths for a pull request or the whole push to main.
  * An empty push diff also covers an unavailable base, so keep full coverage in that case.
  * Only a manual run honors `scope`. Tests can override `e2eGating` to simulate a platform off.
+ * `macosHost` is who runs macOS's jobs (`CI_DEFAULT_MACOS_HOST` when left out).
  */
 export function planCi(input: {
   readonly event: string;
   readonly ref?: string | undefined;
   readonly changed: readonly string[];
   readonly scope?: CiScope;
+  readonly macosHost?: CiMacosHost;
   readonly e2eGating?: Readonly<Record<CiPlatform, boolean>>;
 }): CiPlan {
   const pullRequest = input.event === CI_PULL_REQUEST_EVENT;
@@ -163,12 +203,13 @@ export function planCi(input: {
     (pullRequest && input.changed.every(isLinuxOnlyPath)) ||
     (isMainPush(input.event, input.ref) && input.changed.length > 0 && input.changed.every(isWebsiteOrDocumentation));
   const platforms = !linuxOnly;
+  const macosRunner = CI_MACOS_HOSTS[input.macosHost ?? CI_DEFAULT_MACOS_HOST];
   const unit: CiUnitJob[] = [];
   const e2e: CiE2eJob[] = [];
   const runs = (platform: CiPlatform): boolean => platform === 'linux' || (platforms && (!pullRequest || CI_ON_PULL_REQUESTS[platform]));
   for (const platform of CI_PLATFORMS) {
     if (!runs(platform)) continue;
-    const os = CI_RUNNERS[platform];
+    const os = platform === 'macos' ? macosRunner : CI_RUNNERS[platform];
     const label = CI_PLATFORM_LABELS[platform];
     const desktopShards = CI_UNIT_DESKTOP_SHARDS[platform];
     if (desktopShards === 0) {
@@ -186,7 +227,7 @@ export function planCi(input: {
       e2e.push({ id: `${platform}-${i}`, name: `${label} ${i}/${e2eShards}`, os, shard: `${i}/${e2eShards}`, gating });
     }
   }
-  return { platforms, macos: runs('macos'), unit, e2e };
+  return { platforms, macos: runs('macos'), macosRunner, unit, e2e };
 }
 
 /**
@@ -218,7 +259,8 @@ export const CI_MACOS_JOBS = ['package-macos'] as const satisfies readonly (type
 
 /**
  * The platform jobs that also wait for `unit`, so that they take the macOS runner its unit job
- * frees instead of a fourth one. The macOS e2e shards run longer than both together.
+ * frees instead of a fourth one (what matters on GitHub's runners, `CI_MACOS_AT_ONCE`). The macOS
+ * e2e shards run longer than both together.
  */
 export const CI_AFTER_UNIT_JOBS = ['package-macos'] as const satisfies readonly (typeof CI_PLATFORM_JOBS)[number][];
 

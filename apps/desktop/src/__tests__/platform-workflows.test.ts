@@ -3,7 +3,7 @@
 // Spec: specs/windows-package.spec.ts · Acceptance: specs/windows-package.feature.md (CI)
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { CI_RUNNERS } from '@app/specs/ci-pipeline.spec';
+import { CI_MACOS_HOSTS, CI_RUNNERS } from '@app/specs/ci-pipeline.spec';
 import { LINUX_ARCHS, linuxArtifacts } from '@app/specs/linux-package.spec';
 import { MAC_ARCHS, macArtifacts } from '@app/specs/macos-package.spec';
 import { WIN_ARCHS, winArtifacts } from '@app/specs/windows-package.spec';
@@ -64,8 +64,9 @@ describe('CI pipeline (platform packages)', () => {
 
   test('macos-ci-job', () => {
     const job = jobNamed(jobs, 'package-macos');
-    expect(job.keys).toMatchObject({ name: 'Package · macOS arm64', 'runs-on': CI_RUNNERS.macos });
-    expect(CI_RUNNERS.macos).toBe('macos-15'); // arm64
+    // Where the plan's macOS jobs run (specs/ci-pipeline.spec.ts, CI_MACOS_HOSTS): arm64 on either host.
+    expect(job.keys).toMatchObject({ name: 'Package · macOS arm64', 'runs-on': '${{ needs.preflight.outputs.macos-runner }}' });
+    expect(CI_MACOS_HOSTS).toEqual({ blacksmith: 'blacksmith-6vcpu-macos-15', github: 'macos-15' });
     startsWithSetup(job, 0);
     expect(names(job)).toEqual(['Make (zip + dmg, arm64)', 'Verify package', 'Upload zip + dmg']);
     // Made again, once, only when the DMG maker could not unmount its volume (a runner flake).

@@ -47,8 +47,10 @@ task, a fresh reviewer before the next starts, and a whole-branch review at the 
   Markdown files (`.md` at any depth) run Linux checks only and skip packaging. Pull requests also
   allow `semgrep/`, `security/` and `LICENSE` in that set. Release tags always run every platform.
   A pull request runs no macOS job: macOS's unit tests, e2e shards and package checks run on
-  `main` after the merge (GitHub's free macOS runners are too scarce to wait for on every pull
-  request). For a macOS-specific change, run them first: `gh workflow run ci.yml --ref <branch>`.
+  `main` after the merge, on a paid Blacksmith runner that no pull request's code reaches (GitHub's
+  free macOS runners are too scarce to wait for). For a macOS-specific change, run them first:
+  `gh workflow run ci.yml --ref <branch>`. To put them back on GitHub's runners, for an outage or
+  to stop the spend, set the repository variable: `gh variable set CI_MACOS_HOST --body github`.
   A branch without a pull request runs
   on demand: `gh workflow run ci.yml --ref <branch>`, with `-f scope=linux` when the Linux jobs are
   enough (fetching screenshot baselines), which keeps the macOS runners free. Shard counts and runner images live in

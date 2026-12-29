@@ -109,7 +109,8 @@ Checked by `platform-workflows.test.ts` (the named test below), by actionlint (t
 all platforms (`ci-pipeline.feature.md`), including every `v*` tag push.
 The unit tests and the e2e (a real macOS window) run in
 the pipeline's `unit` and `e2e` jobs on the same image.
-- **Scenario: macos-ci-job** — job `package-macos` (`Package · macOS arm64`) on `macos-15`
+- **Scenario: macos-ci-job** — job `package-macos` (`Package · macOS arm64`) on the runner of the plan's macOS jobs
+  (`ci-pipeline.spec.ts`, `CI_MACOS_HOSTS`: macOS 15 on Apple Silicon on either host)
   (arm64): the shared setup (frozen-lockfile install), `make:mac` (which packages the app itself),
   `verify:mac`, then uploads the zip and dmg as `frost-macos-arm64` (14 days) only if `verify:mac`
   succeeded. `make:mac` is run a second time only when the first failed with

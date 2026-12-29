@@ -22,6 +22,10 @@ preflight ─┬─ lint ──────────────────�
            └─ package-windows ─────────────────────┘
 ```
 
+macOS's unit, e2e and package jobs run on Blacksmith's paid Apple Silicon runner (`CI_MACOS_HOSTS`),
+or on GitHub's free one when the repository variable `CI_MACOS_HOST` is `github`. Every other job,
+`sign-macos` included, runs on GitHub's runners.
+
 `preflight` decides what runs, the jobs after it run side by side, and `ci-passed` succeeds only if
 the run did what the plan said. `ci-passed` is the one check to require on `main`. A second
 workflow, `ci-retry.yml`, runs a finished run's lost jobs again (Lost jobs, below).
@@ -50,8 +54,9 @@ workflow, `ci-retry.yml`, runs a finished run's lost jobs again (Lost jobs, belo
   the push's `before` commit to the checked-out head so every commit in the push counts.
   Pass NUL-separated paths to `node scripts/ci-plan.mjs plan` with rename detection disabled
   so both sides of a move count. If the push base is unavailable, pass no paths and run
-  every platform. Other events pass no paths. The `scope` input goes in `CI_SCOPE_ENV`.
-  The job's outputs `platforms`, `macos`, `unit` and `e2e` are that step's.
+  every platform. Other events pass no paths. The `scope` input goes in `CI_SCOPE_ENV` and the
+  repository variable `CI_MACOS_HOST` in `CI_MACOS_HOST_ENV`, the workflow's only use of a variable.
+  The job's outputs `platforms`, `macos`, `macos-runner`, `unit` and `e2e` are that step's.
 - **Scenario: website-pull-requests** — The lint job checks out the merge commit
   and its parents. On a pull request that changes `website/`, it installs the
   site's locked dependencies and runs its production checks in that directory.
@@ -59,7 +64,9 @@ workflow, `ci-retry.yml`, runs a finished run's lost jobs again (Lost jobs, belo
 - **Scenario: matrices-come-from-the-plan** — `unit` and `e2e` take their whole matrix from
   `preflight`'s `unit` and `e2e` outputs, never stop the other shards when one fails
   (`fail-fast: false`) and run on `matrix.os`. Each package job runs only when `platforms` is
-  `'true'`, or `macos` for one that runs on macOS (`CI_MACOS_JOBS`). No job has `continue-on-error`: a failed job, even one that did not fail the run, would
+  `'true'`, or `macos` for one that runs on macOS (`CI_MACOS_JOBS`), which runs on `preflight`'s
+  `macos-runner`. Every other job names its runner: GitHub's image for its platform (`CI_RUNNERS`),
+  so the workflow itself names no other host's runner. No job has `continue-on-error`: a failed job, even one that did not fail the run, would
   mark the commit as failed.
 - **Scenario: gates-map-to-steps** — every gate of `ci-gates.feature.md` is a step named
   `Gate: <name>` running the gate's command, in the job the gate names; the workflow has no other
@@ -98,7 +105,8 @@ workflow, `ci-retry.yml`, runs a finished run's lost jobs again (Lost jobs, belo
   the Linux jobs earned can never stand in for the required check on that commit. Nothing else in
   the workflow reads the input.
 - **Scenario: signed-macos-release** — on a `v*` tag push after green CI, `sign-macos` uses
-  the protected `macos-release` environment on macos-15. Before importing credentials check that
+  the protected `macos-release` environment on macos-15, GitHub's own runner whatever
+  `CI_MACOS_HOST` says: the signing secrets go to no other host. Before importing credentials check that
   the tag matches the desktop version and the commit is on main. Only its signing step receives
   the certificate, password and notarization credentials. Install dependencies first. Use a
   temporary Keychain, remove it and the PKCS#12 file on success or failure, then run
@@ -186,7 +194,7 @@ real-model suite reads them: `FROST_INTENT_MODEL_DIR`, else `~/.cache/frost-mode
 - **Scenario: plan-unit-covers-every-suite-once** — on each platform the unit jobs are either one
   `all` job, or one `packages` job and the desktop shards `1/n` … `n/n` for
   `CI_UNIT_DESKTOP_SHARDS`, each exactly once; every job runs on `CI_RUNNERS`' image for its
-  platform; ids and names are unique.
+  platform, or `CI_MACOS_HOSTS`' for macOS; ids and names are unique.
 - **Scenario: plan-e2e-shards** — on each platform the e2e jobs are the shards `1/n` … `n/n` for
   `CI_E2E_SHARDS`, each exactly once, on that platform's image, `gating` as `CI_E2E_GATING` says:
   on for every platform, so a failed shard fails the run. A pull request runs the jobs of the
@@ -195,11 +203,17 @@ real-model suite reads them: `FROST_INTENT_MODEL_DIR`, else `~/.cache/frost-mode
   e2e shard or package job. macOS's jobs run in every other run that covers every platform (pushes
   to `main`, tags, runs on demand), whose plan has `macos` on. A platform whose gating is off (given to `planCi` as `e2eGating`) has no e2e job in a
   pull request's plan and all of them otherwise, each with `gating` off.
+- **Scenario: plan-macos-host** — macOS's unit and e2e jobs run on `CI_MACOS_HOSTS`' runner for
+  the plan's host: `blacksmith` (`blacksmith-6vcpu-macos-15`, the default) or `github`
+  (`macos-15`). The host changes those jobs' runner and the plan's `macosRunner`, and nothing else.
+  A plan without macOS jobs (a pull request's, a `linux` scope's) has no job on either runner, so
+  no pull request's code runs on the paid one.
 - **Scenario: plan-fits-the-macos-limit** — a full plan holds at most `CI_MACOS_AT_ONCE` (three)
   macOS unit and e2e jobs, and `package-macos` is the one job in `CI_AFTER_UNIT_JOBS`. GitHub's
   Free plan, which the organisation is on, allows five macOS jobs at once but starts about three
   without a wait; a job asked for beyond that often waits minutes or is cancelled after 15 with no
-  runner.
+  runner. The limit is GitHub's: it keeps a run within what GitHub starts at once when
+  `CI_MACOS_HOST` is `github`.
 
 ## Lost jobs (`ci-plan.test.ts` `ciRetry`, `ci-workflows.test.ts`)
 GitHub sometimes cancels a job because no runner took it ("The job was not acquired by Runner of
@@ -246,14 +260,16 @@ type hosted"): none of its steps ran, yet the run is red. Such a job is lost, no
 
 ## The command line (`ci-plan.test.ts`, `scripts/ci-plan.mjs`)
 - **Scenario: plan-cli-writes-the-outputs** — `plan` prints and appends to `GITHUB_OUTPUT` exactly
-  four lines: `platforms=<true|false>`, `macos=<true|false>`, `unit={"include":[…]}` and `e2e={"include":[…]}`, the
+  five lines: `platforms=<true|false>`, `macos=<true|false>`, `macos-runner=<runner>`, `unit={"include":[…]}` and `e2e={"include":[…]}`, the
   matrices being `planCi`'s for `GITHUB_EVENT_NAME`, `GITHUB_REF` and the changed files on stdin
   (NUL-separated paths from git, or one per line with LF or CRLF). It appends a Markdown table
   of the planned jobs to `GITHUB_STEP_SUMMARY`. Without those two variables it only prints.
   Only pull requests and pushes to `main` read stdin. The scope is `CI_SCOPE_ENV`'s value.
-  An empty or unset scope means `CI_DEFAULT_SCOPE`.
+  An empty or unset scope means `CI_DEFAULT_SCOPE`. The host of macOS's jobs is
+  `CI_MACOS_HOST_ENV`'s value; empty or unset means `CI_DEFAULT_MACOS_HOST`.
 - **Scenario: plan-cli-refuses-bad-input** — a missing or malformed `GITHUB_EVENT_NAME` exits 1 and
-  writes nothing, and so does a `CI_SCOPE_ENV` that is not one of `CI_SCOPES`, whatever the event;
+  writes nothing, and so does a `CI_SCOPE_ENV` that is not one of `CI_SCOPES` or a
+  `CI_MACOS_HOST_ENV` that is not a host in `CI_MACOS_HOSTS`, whatever the event;
   an unknown command, no command or an extra argument exits 2 with the usage.
 - **Scenario: verdict-cli-exit-codes** — `verdict` prints `<job>: <result>` for every job in
   `NEEDS`, then exits 0 with `CI passed.` when `ciVerdict` passes, or 1 with one line per problem.

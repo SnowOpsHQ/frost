@@ -5,9 +5,12 @@ import { pathToFileURL } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import {
   CI_ALWAYS_JOBS,
+  CI_DEFAULT_MACOS_HOST,
   CI_DEFAULT_SCOPE,
   CI_DISPATCH_EVENT,
   CI_E2E_GATING,
+  CI_MACOS_HOST_ENV,
+  CI_MACOS_HOSTS,
   CI_MACOS_JOBS,
   CI_ON_PULL_REQUESTS,
   CI_AFTER_UNIT_JOBS,
@@ -26,6 +29,7 @@ import {
   CI_SCOPES,
   CI_UNIT_DESKTOP_SHARDS,
   ciVerdict,
+  isCiMacosHost,
   isCiScope,
   isLinuxOnlyPath,
   planCi,
@@ -51,8 +55,10 @@ interface PlanModule {
 const cli = (await import(pathToFileURL(SCRIPT).href)) as PlanModule;
 
 const full = planCi({ event: 'push', changed: [] });
+/** The runner of each platform's unit and e2e jobs: GitHub's, but macOS's on the default host. */
+const RUNNERS: Readonly<Record<CiPlatform, string>> = { ...CI_RUNNERS, macos: CI_MACOS_HOSTS[CI_DEFAULT_MACOS_HOST] };
 const platformOf = (os: string): CiPlatform => {
-  const platform = CI_PLATFORMS.find((candidate) => CI_RUNNERS[candidate] === os);
+  const platform = CI_PLATFORMS.find((candidate) => RUNNERS[candidate] === os);
   if (!platform) throw new Error(`no platform runs on ${os}`);
   return platform;
 };
@@ -60,6 +66,7 @@ const platformOf = (os: string): CiPlatform => {
 const fullPullRequest = {
   platforms: true,
   macos: false,
+  macosRunner: full.macosRunner,
   unit: full.unit.filter((job) => CI_ON_PULL_REQUESTS[platformOf(job.os)]),
   e2e: full.e2e.filter((job) => CI_ON_PULL_REQUESTS[platformOf(job.os)]),
 };
@@ -73,8 +80,8 @@ describe('planCi', () => {
         expect(plan, event).toEqual(full);
         expect(plan.platforms, event).toBe(true);
         for (const platform of CI_PLATFORMS) {
-          expect(plan.unit.some((job) => job.os === CI_RUNNERS[platform]), platform).toBe(true);
-          expect(plan.e2e.some((job) => job.os === CI_RUNNERS[platform]), platform).toBe(true);
+          expect(plan.unit.some((job) => job.os === RUNNERS[platform]), platform).toBe(true);
+          expect(plan.e2e.some((job) => job.os === RUNNERS[platform]), platform).toBe(true);
         }
         // The default scope, named or not, changes nothing.
         expect(planCi({ event, changed, scope: CI_DEFAULT_SCOPE }), event).toEqual(full);
@@ -116,7 +123,7 @@ describe('planCi', () => {
     for (const changed of [[], ['docs/a.md'], ['apps/desktop/src/main/index.ts']]) {
       const plan = planCi({ event: CI_DISPATCH_EVENT, changed, scope: 'linux' });
       expect(plan).toEqual(linuxOnly);
-      for (const job of [...plan.unit, ...plan.e2e]) expect(job.os, job.id).toBe(CI_RUNNERS.linux);
+      for (const job of [...plan.unit, ...plan.e2e]) expect(job.os, job.id).toBe(RUNNERS.linux);
       expect(plan.unit.length).toBeGreaterThan(0);
       expect(plan.e2e.map((job) => job.shard)).toEqual(shards(CI_E2E_SHARDS.linux));
       // Named or not, the default scope is the full plan.
@@ -136,10 +143,10 @@ describe('planCi', () => {
     for (const changed of [[], linuxOnly, [linuxOnly[0] as string]]) {
       const plan = planCi({ event: 'pull_request', changed });
       expect(plan.platforms).toBe(false);
-      expect([...plan.unit, ...plan.e2e].map((job) => job.os)).toSatisfy((list: string[]) => list.length > 0 && list.every((os) => os === CI_RUNNERS.linux));
+      expect([...plan.unit, ...plan.e2e].map((job) => job.os)).toSatisfy((list: string[]) => list.length > 0 && list.every((os) => os === RUNNERS.linux));
       // The Linux jobs are the full plan's.
-      expect(plan.unit).toEqual(full.unit.filter((job) => job.os === CI_RUNNERS.linux));
-      expect(plan.e2e).toEqual(full.e2e.filter((job) => job.os === CI_RUNNERS.linux));
+      expect(plan.unit).toEqual(full.unit.filter((job) => job.os === RUNNERS.linux));
+      expect(plan.e2e).toEqual(full.e2e.filter((job) => job.os === RUNNERS.linux));
     }
 
     const everyPlatform = [
@@ -191,7 +198,7 @@ describe('planCi', () => {
 
   test('plan-unit-covers-every-suite-once', () => {
     for (const platform of CI_PLATFORMS) {
-      const jobs = full.unit.filter((job) => job.os === CI_RUNNERS[platform]);
+      const jobs = full.unit.filter((job) => job.os === RUNNERS[platform]);
       const n = CI_UNIT_DESKTOP_SHARDS[platform];
       if (n === 0) {
         expect(jobs.map((job) => [job.scope, job.shard]), platform).toEqual([['all', '']]);
@@ -215,14 +222,14 @@ describe('planCi', () => {
   test('plan-e2e-shards', () => {
     const pullRequest = planCi({ event: 'pull_request', changed: ['package.json'] });
     for (const platform of CI_PLATFORMS) {
-      const jobs = full.e2e.filter((job) => job.os === CI_RUNNERS[platform]);
+      const jobs = full.e2e.filter((job) => job.os === RUNNERS[platform]);
       expect(jobs.map((job) => job.shard), platform).toEqual(shards(CI_E2E_SHARDS[platform]));
       expect(CI_E2E_SHARDS[platform], platform).toBeGreaterThan(0);
       for (const job of jobs) {
         expect(job.gating, job.id).toBe(CI_E2E_GATING[platform]);
         expect(job.name.startsWith(CI_PLATFORM_LABELS[platform]), job.name).toBe(true);
       }
-      const inPullRequest = pullRequest.e2e.filter((job) => job.os === CI_RUNNERS[platform]);
+      const inPullRequest = pullRequest.e2e.filter((job) => job.os === RUNNERS[platform]);
       expect(inPullRequest, platform).toEqual(CI_E2E_GATING[platform] && CI_ON_PULL_REQUESTS[platform] ? jobs : []);
     }
     for (const job of full.e2e) platformOf(job.os);
@@ -236,8 +243,8 @@ describe('planCi', () => {
     // `macos` is on exactly when a plan has macOS jobs: never in a pull request, never without `platforms`.
     expect(full.macos).toBe(true);
     for (const plan of [full, pullRequest, planCi({ event: 'pull_request', changed: ['docs/a.md'] }), planCi({ event: 'workflow_dispatch', changed: [], scope: 'linux' })]) {
-      expect(plan.unit.some((job) => job.os === CI_RUNNERS.macos)).toBe(plan.macos);
-      expect(plan.e2e.some((job) => job.os === CI_RUNNERS.macos)).toBe(plan.macos);
+      expect(plan.unit.some((job) => job.os === RUNNERS.macos)).toBe(plan.macos);
+      expect(plan.e2e.some((job) => job.os === RUNNERS.macos)).toBe(plan.macos);
       expect(plan.macos && !plan.platforms).toBe(false);
     }
     expect(full.e2e.every((job) => job.gating)).toBe(true);
@@ -246,20 +253,45 @@ describe('planCi', () => {
     // other plan with `gating` off; the other platforms and the unit jobs are untouched.
     for (const off of CI_PLATFORMS) {
       const e2eGating = { ...CI_E2E_GATING, [off]: false };
-      const offJobs = full.e2e.filter((job) => job.os === CI_RUNNERS[off]).map((job) => ({ ...job, gating: false }));
-      const others = full.e2e.filter((job) => job.os !== CI_RUNNERS[off]);
+      const offJobs = full.e2e.filter((job) => job.os === RUNNERS[off]).map((job) => ({ ...job, gating: false }));
+      const others = full.e2e.filter((job) => job.os !== RUNNERS[off]);
       const inPush = planCi({ event: 'push', changed: [], e2eGating });
-      expect(inPush.e2e.filter((job) => job.os === CI_RUNNERS[off]), off).toEqual(offJobs);
-      expect(inPush.e2e.filter((job) => job.os !== CI_RUNNERS[off]), off).toEqual(others);
+      expect(inPush.e2e.filter((job) => job.os === RUNNERS[off]), off).toEqual(offJobs);
+      expect(inPush.e2e.filter((job) => job.os !== RUNNERS[off]), off).toEqual(others);
       const inPull = planCi({ event: 'pull_request', changed: ['package.json'], e2eGating });
-      expect(inPull.e2e, off).toEqual(others.filter((job) => job.os !== CI_RUNNERS.macos));
+      expect(inPull.e2e, off).toEqual(others.filter((job) => job.os !== RUNNERS.macos));
       expect(inPull.unit, off).toEqual(fullPullRequest.unit);
       expect(planCi({ event: 'workflow_dispatch', changed: [], e2eGating }).e2e, off).toEqual(inPush.e2e);
     }
   });
 
+  test('plan-macos-host', () => {
+    // Blacksmith's smallest Apple Silicon runner by default, at GitHub's macOS version; GitHub's own on request.
+    expect(CI_MACOS_HOSTS).toEqual({ blacksmith: 'blacksmith-6vcpu-macos-15', github: 'macos-15' });
+    expect(CI_MACOS_HOSTS.github).toBe(CI_RUNNERS.macos);
+    expect(CI_DEFAULT_MACOS_HOST).toBe('blacksmith');
+    expect(full.macosRunner).toBe(CI_MACOS_HOSTS.blacksmith);
+    expect(planCi({ event: 'push', changed: [], macosHost: 'blacksmith' })).toEqual(full);
+    // The host changes the runner of macOS's jobs and nothing else.
+    const onGithub = planCi({ event: 'push', changed: [], macosHost: 'github' });
+    const moved = <T extends { os: string }>(jobs: readonly T[]) => jobs.map((job) => (job.os === RUNNERS.macos ? { ...job, os: CI_RUNNERS.macos } : job));
+    expect(onGithub).toEqual({ ...full, macosRunner: CI_RUNNERS.macos, unit: moved(full.unit), e2e: moved(full.e2e) });
+    expect(onGithub.unit.filter((job) => job.os === CI_RUNNERS.macos)).toHaveLength(1);
+    expect(onGithub.e2e.filter((job) => job.os === CI_RUNNERS.macos)).toHaveLength(CI_E2E_SHARDS.macos);
+    // A plan without macOS jobs has none on either host: no pull request's code reaches the paid runner.
+    for (const macosHost of ['blacksmith', 'github'] as const) {
+      for (const plan of [planCi({ event: 'pull_request', changed: ['package.json'], macosHost }), planCi({ event: 'workflow_dispatch', changed: [], scope: 'linux', macosHost })]) {
+        expect(plan.macos).toBe(false);
+        for (const job of [...plan.unit, ...plan.e2e]) expect(Object.values(CI_MACOS_HOSTS), job.id).not.toContain(job.os);
+        expect(plan.macosRunner).toBe(CI_MACOS_HOSTS[macosHost]);
+      }
+    }
+    for (const value of ['blacksmith', 'github']) expect(isCiMacosHost(value), value).toBe(true);
+    for (const value of ['', 'Github', 'macos-15', 'blacksmith ', 'toString', 'constructor']) expect(isCiMacosHost(value), value).toBe(false);
+  });
+
   test('plan-fits-the-macos-limit', () => {
-    const macos = [...full.unit, ...full.e2e].filter((job) => job.os === CI_RUNNERS.macos);
+    const macos = [...full.unit, ...full.e2e].filter((job) => job.os === RUNNERS.macos);
     expect(macos.length).toBeGreaterThan(0);
     // What GitHub starts at once without a wait. `package-macos` comes after the unit job.
     expect(macos.length).toBeLessThanOrEqual(CI_MACOS_AT_ONCE);
@@ -486,7 +518,7 @@ describe('scripts/ci-plan.mjs', () => {
   }
 
   test('plan-cli-writes-the-outputs', () => {
-    const expected = (plan: ReturnType<typeof planCi>) => [`platforms=${plan.platforms}`, `macos=${plan.macos}`, `unit=${JSON.stringify({ include: plan.unit })}`, `e2e=${JSON.stringify({ include: plan.e2e })}`];
+    const expected = (plan: ReturnType<typeof planCi>) => [`platforms=${plan.platforms}`, `macos=${plan.macos}`, `macos-runner=${plan.macosRunner}`, `unit=${JSON.stringify({ include: plan.unit })}`, `e2e=${JSON.stringify({ include: plan.e2e })}`];
 
     const linuxOnly = run(['plan'], { GITHUB_EVENT_NAME: 'pull_request', GITHUB_OUTPUT: 'out', GITHUB_STEP_SUMMARY: 'summary' }, 'README.md\r\n\nLICENSE\r\ndocs/a.md\n');
     // (A line's `\r` left on would make `README.md` and `LICENSE` other files, and so every platform's.)
@@ -547,6 +579,15 @@ describe('scripts/ci-plan.mjs', () => {
     // Any other event ignores it.
     expect(run(['plan'], { GITHUB_EVENT_NAME: 'push', [CI_SCOPE_ENV]: 'linux' }).out).toEqual(expected(full));
     expect(run(['plan'], { GITHUB_EVENT_NAME: 'pull_request', [CI_SCOPE_ENV]: 'linux' }, 'apps/a.ts\n').out[0]).toBe('platforms=true');
+
+    // Who runs macOS's jobs comes from `CI_MACOS_HOST_ENV`; empty (the repository variable is not set) is the default.
+    expect(CI_MACOS_HOST_ENV).toBe('CI_MACOS_HOST');
+    for (const host of [undefined, '', 'blacksmith']) expect(run(['plan'], { GITHUB_EVENT_NAME: 'push', [CI_MACOS_HOST_ENV]: host }).out, String(host)).toEqual(expected(full));
+    const onGithub = run(['plan'], { GITHUB_EVENT_NAME: 'push', [CI_MACOS_HOST_ENV]: 'github', GITHUB_STEP_SUMMARY: 'summary' });
+    expect(onGithub.out).toEqual(expected(planCi({ event: 'push', changed: [], macosHost: 'github' })));
+    expect(onGithub.out[2]).toBe(`macos-runner=${CI_RUNNERS.macos}`);
+    expect(onGithub.files.get('summary')).toContain(`| Unit · macOS | ${CI_RUNNERS.macos} |`);
+    expect(run(['plan'], { GITHUB_EVENT_NAME: 'push' }).out[2]).toBe(`macos-runner=${CI_MACOS_HOSTS.blacksmith}`);
   });
 
   test('plan-cli-refuses-bad-input', () => {
@@ -565,6 +606,16 @@ describe('scripts/ci-plan.mjs', () => {
         expect(result.out, scope).toEqual([]);
         expect(result.files.size, scope).toBe(0);
         expect(result.err.join('\n'), scope).toContain(CI_SCOPE_ENV);
+      }
+    }
+    // A host that is not one: refused whatever the event, never used as a runner's name.
+    for (const host of ['Github', 'macos-15', 'self-hosted', 'github\nmacos=true', ' github', 'toString']) {
+      for (const event of ['push', 'pull_request']) {
+        const result = run(['plan'], { GITHUB_EVENT_NAME: event, [CI_MACOS_HOST_ENV]: host, GITHUB_OUTPUT: 'out', GITHUB_STEP_SUMMARY: 'summary' }, 'docs/a.md\n');
+        expect(result.code, host).toBe(1);
+        expect(result.out, host).toEqual([]);
+        expect(result.files.size, host).toBe(0);
+        expect(result.err.join('\n'), host).toContain(CI_MACOS_HOST_ENV);
       }
     }
     for (const argv of [[], ['plans'], ['plan', 'extra'], ['verdict', 'extra'], ['--help']]) {
@@ -608,7 +659,7 @@ describe('scripts/ci-plan.mjs', () => {
     expect(result.stderr).toBe('');
     expect(result.status).toBe(0);
     const plan = planCi({ event: 'pull_request', changed: ['docs/a.md'] });
-    expect(result.stdout.split('\n').filter(Boolean)).toEqual([`platforms=false`, `macos=false`, `unit=${JSON.stringify({ include: plan.unit })}`, `e2e=${JSON.stringify({ include: plan.e2e })}`]);
+    expect(result.stdout.split('\n').filter(Boolean)).toEqual([`platforms=false`, `macos=false`, `macos-runner=${plan.macosRunner}`, `unit=${JSON.stringify({ include: plan.unit })}`, `e2e=${JSON.stringify({ include: plan.e2e })}`]);
 
     const usage = spawnSync(process.execPath, [SCRIPT], { cwd: ROOT, env: { PATH: process.env['PATH'] }, encoding: 'utf8', timeout: 30_000 });
     expect(usage.status).toBe(2);
