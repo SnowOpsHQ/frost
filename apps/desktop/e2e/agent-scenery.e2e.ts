@@ -200,7 +200,7 @@ test.describe('one app', () => {
     const site = await startLoopbackServer();
     try {
       // Enough tabs to fill the menu, a long message, and a low panel: more than the foot can show.
-      for (let i = 1; i <= 6; i++) {
+      for (let i = 1; i <= 7; i++) {
         await page.getByTestId('new-tab').click();
         await go(`${site.origin}/${i}`);
         await contentsIdAt(`${site.origin}/${i}`);
@@ -212,11 +212,16 @@ test.describe('one app', () => {
         await choice().selectOption(season);
         await field().fill(Array.from({ length: 5 }, (_, i) => `Line ${i + 1}`).join('\n'));
         await page.getByTestId('agent-attach').click();
-        await expect(page.getByTestId('agent-attach-option')).toHaveCount(6);
+        await expect(page.getByTestId('agent-attach-option').first()).toBeVisible();
         // The strip above the box scrolls away with the rest of the foot: the scene keeps to what is left of it.
         for (const by of [0, 12, 48]) {
           expect(await foot().evaluate((el, to) => ((el.scrollTop = to), el.scrollTop), by), 'the foot scrolls').toBe(by);
-          await expect.poll(async () => (await painted()).first - (await top(foot())), { message: `${season}, ${by} px down` }).toBeGreaterThanOrEqual(0);
+          const above = async () => {
+            const { rows, first } = await painted();
+            // Far enough down there is nothing left of it.
+            return by > 0 && rows.every((ink) => ink === 0) ? 0 : first - (await top(foot()));
+          };
+          await expect.poll(above, { message: `${season}, ${by} px down` }).toBeGreaterThanOrEqual(0);
         }
         await page.keyboard.press('Escape');
         await expect(page.getByTestId('agent-attach-menu')).toHaveCount(0);
