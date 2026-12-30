@@ -25,6 +25,7 @@ import { expect, test, type ElectronApplication, type Page } from '@playwright/t
 import { SETTINGS_MENU } from '@app/specs/account-settings.spec';
 import { DATA_API_E2E_SWITCH, DATA_SOURCES_SETTINGS_TEXT, LEGAL_GATES_E2E_SWITCH } from '@app/specs/data-sources.spec';
 import { AGENT_PANEL_WIDTH_RANGE } from '@app/specs/agent-panel.spec';
+import { SCENERY_TEST_IDS } from '@app/specs/agent-scenery.spec';
 import { AGENT_E2E_SCRIPT_SWITCH } from '@app/specs/agent-session.spec';
 import { AGENT_SURFACE_LIMITS, SURFACE_FIXTURE_INPUT, SURFACE_TEST_IDS } from '@app/specs/agent-surfaces.spec';
 import { HISTORY_MENU_ID, JUMP_BACK_IN_TITLE } from '@app/specs/browser-polish.spec';
@@ -248,6 +249,15 @@ async function launch(args: readonly string[] = [], options: Parameters<typeof l
     // chrome out at WINDOW whatever the window's size (as seo-sidebar.e2e.ts's narrow-window test does).
     await page.setViewportSize(WINDOW);
   }
+}
+
+/** Turns the message box's seasonal scenery off in App Settings: it moves, and its season follows the date. */
+async function turnSceneryOff(): Promise<void> {
+  await menu(SETTINGS_MENU.id);
+  await page.getByTestId(SCENERY_TEST_IDS.switch).click();
+  await expect(page.getByTestId(SCENERY_TEST_IDS.switch)).toHaveAttribute('aria-checked', 'false');
+  await page.getByTestId('settings-close').click();
+  await expect(page.getByTestId('settings-view')).toHaveCount(0);
 }
 
 /**
@@ -1019,6 +1029,7 @@ test.describe('agent panel', () => {
     await go(`${ORIGIN}/start`);
     await contentsIdAt(`${ORIGIN}/start`);
     if ((await sidebar().getAttribute('data-open')) === 'true') await page.getByTestId('seo-toggle').click();
+    await turnSceneryOff();
     await page.getByTestId('agent-toggle').click();
     await expect(page.getByTestId('agent-panel')).toHaveAttribute('data-open', 'true');
     await expect(page.getByTestId('agent-input')).toBeFocused();
@@ -1076,6 +1087,7 @@ test.describe('agent surface', () => {
     await go(`${ORIGIN}/start`);
     await contentsIdAt(`${ORIGIN}/start`);
     if ((await sidebar().getAttribute('data-open')) === 'true') await page.getByTestId('seo-toggle').click();
+    await turnSceneryOff();
     await page.getByTestId('agent-toggle').click();
     await expect(page.getByTestId('agent-panel')).toHaveAttribute('data-open', 'true');
     // The panel at its smallest width (Home on its separator: agent-panel.spec.ts).

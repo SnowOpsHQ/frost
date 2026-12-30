@@ -30,6 +30,9 @@ The example article belongs to a website. No fixture text, pictures or scores sh
   use its light or dark palette for the browser and window controls. Keep the user's saved
   choice in App Settings and restore it when forced colors turn off.
 
+- **Scenario: scenery-settings** — Under Theme, Appearance has the message box's seasonal scenery: its
+  switch and its Season (`agent-scenery.feature.md`).
+
 ## Relief selection
 
 - **Scenario: relief-finding-and-command** — In Light and Dark, raise the active Command Palette
@@ -38,8 +41,8 @@ The example article belongs to a website. No fixture text, pictures or scores sh
   the next action. Emphasise matches with type. Show the Settings gear on a charcoal tile when active.
   Keep selected text, the active tab line and keyboard focus neutral throughout the Workspace.
   Keyboard focus has a separate two-pixel ring with a gap. Preserve outlines in forced colours.
-- **Scenario: relief-settings-menu** — A select in App Settings (a location's proxy type, the search
-  results provider) keeps native select semantics.
+- **Scenario: relief-settings-menu** — A select in App Settings (the scenery's season, a location's proxy
+  type, the search results provider) keeps native select semantics.
   In the open menu, a raised row and trailing check show the saved choice while hover uses a flat
   grey fill. Arrow keys move focus, Enter commits, and Escape cancels without closing App Settings.
   Use the system picker in forced colours. Keep selection changes immediate under reduced motion.

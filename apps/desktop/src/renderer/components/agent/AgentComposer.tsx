@@ -2,11 +2,13 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { AgentActiveChatView, AgentAttachableTab, AgentAttachmentView, AgentSetupView, AgentSkillView } from '@app/specs/agent-session.spec';
 import { AGENT_APPROVAL_WORDS, AGENT_ATTACH_MESSAGES, AGENT_ATTACH_WORDS, AGENT_ATTACHMENT_STATE_LABELS, AGENT_CHAT_TEST_IDS, AGENT_POLISH_TEST_IDS, AGENT_TOOLBAR_WORDS } from '@app/specs/agent-panel.spec';
 import { MAX_CHAT_ATTACHMENTS } from '@app/specs/agent-tools.spec';
+import { SCENERY_TEST_IDS } from '@app/specs/agent-scenery.spec';
 import { CHAT_TEXT_MAX_CHARS } from '@app/specs/agent-session.spec';
 import { SKILL_SLOT_MAX_CHARS, skillChatNote } from '@app/specs/skills.spec';
 import type { PageRef } from '@app/specs/page-ref.spec';
 import { agentActions } from '../../agent-actions';
 import { focusIsNowhere } from '../../hooks/useHeldFocus';
+import { useScenery } from '../../scenery';
 import {
   atMenuTrigger,
   attachmentName,
@@ -26,6 +28,7 @@ import { AgentContextMeter } from './AgentContextMeter';
 import { SendIcon, StopSquareIcon } from './agent-icons';
 import { FIELD, QUIET_TEXT } from './composer-classes';
 import { SkillTarget, type SkillTab } from './SkillTarget';
+import { ComposerScenery } from './scenery/ComposerScenery';
 
 // The message box (`agent-panel.feature.md`, Composer and Message box; plan docs/plans/agent-ai-elements.md,
 // Decision 9): one bordered box (the vendored `PromptInput`) holding the attached tabs' chips, the skill's form
@@ -56,6 +59,9 @@ import { SkillTarget, type SkillTab } from './SkillTarget';
 // chips show each attachment's (untrusted) title, origin and state, with Detach. The user alone attaches: nothing
 // the model says reaches this menu. The menu is a labelled group of buttons (Tab moves through them, Escape closes
 // it), not an ARIA menu.
+//
+// Seasonal scenery (`agent-scenery.feature.md`): a scene stands on the box and lights its face, unless App Settings
+// turned it off. Only decoration: it is told what is typed and sent, and nothing here waits for it.
 
 /** The `@` menu: main's list (`null` while it loads), a refusal to show, and where the `@` was typed. */
 interface AttachMenu {
@@ -132,6 +138,7 @@ export function AgentComposer({
   active = null,
   skillPage = null,
   skillTab = null,
+  blank = null,
 }: {
   /** Use the active chat while the menus load. Preserve a draft if loading fails. */
   readonly menus: typeof import('./AgentMenus') | 'failed' | null;
@@ -159,6 +166,8 @@ export function AgentComposer({
   readonly skillPage?: PageRef | null;
   /** That page's tab (`skillTab` in `agent-view.ts`). */
   readonly skillTab?: SkillTab | null;
+  /** What the empty chat above the box shows, or `null` with anything else there: the scenery may rise over its blank part. */
+  readonly blank?: string | null;
 }) {
   const [drafts, setDrafts] = useState<ReadonlyMap<string | null, Draft>>(new Map());
   const { text, skillId, pickedPage, fields } = drafts.get(chatId) ?? EMPTY_DRAFT;
@@ -182,6 +191,9 @@ export function AgentComposer({
   const offered = enabledSkills(skills);
   const skill = pickedSkill(offered, skillId);
   const busy = running || sending;
+  const season = useScenery();
+  const glow = useRef<HTMLCanvasElement>(null);
+  const [sends, setSends] = useState(0);
 
   // Back from a turn: focus returns to the field (the Skill menu's button while a skill is picked) if
   // disabling it had dropped focus.
@@ -198,7 +210,9 @@ export function AgentComposer({
     setSending(true);
     void agentActions.send(chatId, text).then((result) => {
       setSending(false);
-      if (result === 'started') edit(() => ({ text: '' }));
+      if (result !== 'started') return;
+      edit(() => ({ text: '' }));
+      setSends((count) => count + 1);
     });
   };
   const runSkill = () => {
@@ -206,7 +220,9 @@ export function AgentComposer({
     setSending(true);
     void agentActions.send(chatId, skillRequest(skill, fields, skillPage)).then((result) => {
       setSending(false);
-      if (result === 'started') edit(() => ({ skillId: '', fields: {} }));
+      if (result !== 'started') return;
+      edit(() => ({ skillId: '', fields: {} }));
+      setSends((count) => count + 1);
     });
   };
   const stop = () => {
@@ -329,6 +345,7 @@ export function AgentComposer({
   return (
     <div className="tw:flex tw:min-w-0 tw:flex-col tw:gap-1">
       <PromptInput data-testid="agent-composer" data-mode={skill !== null ? 'skill' : 'message'} busy={busy} onSubmit={skill !== null ? runSkill : send}>
+        {season !== null ? <canvas ref={glow} className="agent-scenery-glow" data-testid={SCENERY_TEST_IDS.glow} aria-hidden="true" /> : null}
         {attachMenu !== null || attachments.length > 0 || skill !== null ? (
           <PromptInputHeader>
             {attachMenu}
@@ -434,6 +451,7 @@ export function AgentComposer({
           </PromptInputTools>
         </PromptInputFooter>
       </PromptInput>
+      {season !== null ? <ComposerScenery season={season} draft={chatId} text={text} sends={sends} blank={blank} field={inputRef} glow={glow} /> : null}
       {saveFailed ? (
         <p className={QUIET_TEXT} role="status" data-testid={AGENT_CHAT_TEST_IDS.toolbarMessage}>
           {SAVE_FAILED}

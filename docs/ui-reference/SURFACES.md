@@ -129,7 +129,7 @@ See [Switching docks on a narrow Workspace](../../specs/workspace-layout.feature
 | **Skills View** | Built-in and imported SEO skills library, search, toggle, export/import, editor. | `AgentSkills.tsx` |
 | **Approval Card** | Persistent footer gate showing one pending tool/action confirmation at a time (oldest first). | `AgentApprovalCard.tsx` |
 | **ChatGPT Composer Bar** | Route-specific status/controls above the composer when using the ChatGPT plan route. | `AgentChatgpt.tsx` |
-| **Agent Composer** | Prompt textarea, skill picker, Model menu with lab logos, Effort menu, attached tabs (up to 3), send/stop, and **Context Meter**. | `AgentComposer.tsx`, `AgentMenus.tsx`, `AgentLogo.tsx`, `AgentContextMeter.tsx` |
+| **Agent Composer** | Prompt textarea, skill picker, Model menu with lab logos, Effort menu, attached tabs (up to 3), send/stop, and **Context Meter**. Its message box carries the **Seasonal Scenery**: a small scene for the season that stands on the box, with an off switch in App Settings › Appearance (`specs/agent-scenery.feature.md`). | `AgentComposer.tsx`, `AgentMenus.tsx`, `AgentLogo.tsx`, `AgentContextMeter.tsx`, `scenery/ComposerScenery.tsx` |
 
 ---
 

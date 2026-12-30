@@ -20,6 +20,8 @@ to one named test.
   mounted, so what was typed is there on the way back. While a request waits, the line with Stop that stands in the
   message box's place is there in every view, so the card's answers stay where they are from one to another. Opened from the row's toggle, the panel shows the chat
   when it was left on a view without the message box, because that is where focus goes.
+- **Seasonal scenery** stands on the message box unless App Settings turned it off. It is decoration: nothing here
+  depends on it (`agent-scenery.feature.md`).
 - **Layout.** The workspace row is the SEO sidebar (its rail at the window's edge, then its
   panel) | page | agent, floating sheets `WORKSPACE_GAP` apart (`workspace-layout.feature.md`).
   Both panels may be open; each gives way before the page goes under

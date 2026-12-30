@@ -68,6 +68,8 @@
 /* Open: the panel. */
 .agent-main {
   container: agent-panel / size;
+  /* The box .agent-scenery is placed in. */
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 0 1 var(--pane-width);
@@ -586,6 +588,95 @@
   .agent [data-narrow="hide"],
   .agent [data-narrow="hide"] + svg {
     display: none;
+  }
+}
+
+/* Seasonal scenery (specs/agent-scenery.feature.md). The scene is over the panel, not in the foot, which scrolls
+   and would clip what rises out of it: it is placed on the message box by its anchor. SCENERY_ROOM in
+   agent-scenery.spec.ts: 84px above the box at most, and the 28px of it the composer always keeps clear (the
+   foot's padding and the margin here). Its light on the box's face is a canvas of its own, under the words. */
+.agent-foot > :has(> .agent-scenery) {
+  margin-top: 20px;
+}
+
+.agent-foot [data-slot='input-group']:has(> .agent-scenery-glow) {
+  anchor-name: --message-box;
+  isolation: isolate;
+}
+
+.agent-scenery {
+  position: absolute;
+  position-anchor: --message-box;
+  z-index: 1;
+  top: calc(anchor(top) - 84px);
+  left: calc(anchor(left) - 12px);
+  width: calc(anchor-size(width) + 24px);
+  height: 100px;
+  pointer-events: none;
+}
+
+.agent-scenery-glow {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 48px;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* Over the light, --text-faint is under 4.5:1. */
+.agent-foot [data-slot='input-group']:has(> .agent-scenery-glow) [data-slot='input-group-control']::placeholder {
+  color: var(--text-muted);
+}
+
+/* A line across the art. */
+.agent-main:has(.agent-scenery[data-rises]) .agent-foot {
+  border-top-color: transparent;
+}
+
+/* The note follows the starters: the blank part of an empty chat is under the words, where a scene can rise. */
+.agent-main:has(.agent-scenery) .agent-empty {
+  flex: none;
+}
+
+/* No scene, and no room for one: a panel too low for it (SCENERY_MIN_PANEL_HEIGHT), and forced colours. */
+@container agent-panel (height < 480px) {
+  .agent-scenery,
+  .agent-scenery-glow {
+    display: none;
+  }
+
+  .agent-foot > :has(> .agent-scenery) {
+    margin-top: 0;
+  }
+
+  .agent-main:has(.agent-scenery[data-rises]) .agent-foot {
+    border-top-color: var(--divider);
+  }
+
+  .agent-main:has(.agent-scenery) .agent-empty {
+    flex: 1 0 auto;
+  }
+}
+
+@media (forced-colors: active) {
+  .agent-scenery,
+  .agent-scenery-glow {
+    display: none;
+  }
+
+  .agent-foot > :has(> .agent-scenery) {
+    margin-top: 0;
+  }
+
+  .agent-main:has(.agent-scenery[data-rises]) .agent-foot {
+    border-top-color: var(--divider);
+  }
+
+  .agent-main:has(.agent-scenery) .agent-empty {
+    flex: 1 0 auto;
   }
 }
 
