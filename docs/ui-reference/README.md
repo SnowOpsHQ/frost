@@ -12,6 +12,8 @@ For the canonical working vocabulary, visual shell map, and disambiguation rules
 [Margin implementation](../../specs/margin.feature.md) puts actionable findings at the top
 of Overview. Use **App Settings → Theme** to choose System, Light or Dark. The choice stays
 on this computer and applies to Frost's interface. Websites keep their own appearance.
+The agent's message box carries a small [scene for the season](../../specs/agent-scenery.feature.md).
+Turn it off, or choose a season, under **App Settings → Appearance**.
 See the [desktop design QA report](../../design-qa.md) for both themes and the return path from Images.
 The [desktop workflow review](workspace-review.md) covers compact layouts, keyboard navigation,
 accessibility checks and paired performance measurements across the app.
