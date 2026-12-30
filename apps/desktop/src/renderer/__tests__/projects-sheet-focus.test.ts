@@ -94,6 +94,8 @@ let stored: { projects: ProjectSummary[]; pages: ReturnType<typeof page>[]; comp
 async function openSheet(view: 'overview' | 'settings' | 'rankings' = 'overview', projectId = P1) {
   openProjects({ projectId, view });
   await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
+  // Rankings and Compare load on demand, which one flush can miss on a slow machine.
+  await act(async () => void (await import('../components/changes/project-reports')));
   await flush();
 }
 
