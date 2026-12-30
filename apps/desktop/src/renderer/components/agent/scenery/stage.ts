@@ -54,6 +54,8 @@ export function startStage({ canvas, glow, panel, make }: { readonly canvas: HTM
   /** Where the pointer is in the window, or `null` off the panel. */
   let at: { readonly x: number; readonly y: number } | null = null;
 
+  /** Whether any of it is in its room: over a scrolled message (`draw`), only what stands above the box. */
+  const seen = () => room.above > (room.full ? 0 : -FACE);
   const lowness = () => 1 - clamp((room.above - SCENERY_ROOM.low) / (SCENERY_ROOM.tall - SCENERY_ROOM.low), 0, 1);
 
   const follow = (dt: number) => {
@@ -138,9 +140,9 @@ export function startStage({ canvas, glow, panel, make }: { readonly canvas: HTM
     cancelAnimationFrame(frame);
     frame = 0;
   };
-  /** Runs, unless it is running, has no size or is a still picture. */
+  /** Runs, unless it is running or a still picture, there is nothing of it to see, or nobody is about. */
   const run = () => {
-    if (frame !== 0 || state.width === 0 || still.matches) return;
+    if (frame !== 0 || state.width === 0 || !seen() || still.matches || performance.now() - lastSign > SCENERY_REST_AFTER_MS) return;
     before = due = performance.now();
     frame = requestAnimationFrame(next);
   };
@@ -219,8 +221,13 @@ export function startStage({ canvas, glow, panel, make }: { readonly canvas: HTM
     },
     room(next) {
       if (next.above === room.above && next.full === room.full) return;
+      const less = next.above < room.above || (next.full && !room.full);
       room = next;
-      redraw();
+      if (!seen()) stop();
+      // Words may stand there now, so the scene leaves with this frame and not with its own next one.
+      if (less && frame !== 0) draw();
+      else redraw();
+      run();
     },
     end() {
       stop();

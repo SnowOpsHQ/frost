@@ -227,6 +227,42 @@ describe('scenery-rests', () => {
     expect(running()).toBe(false);
   });
 
+  test('scrolled out of its room it asks for none, until it is back', () => {
+    counting();
+    for (const gone of [
+      { above: -FACE, full: false },
+      // Only what is over the box would show, and there are words.
+      { above: 0, full: true },
+    ]) {
+      stage!.room(gone);
+      expect(running()).toBe(false);
+      sign('wheel');
+      expect(running()).toBe(false);
+      stage!.room({ above: 1, full: gone.full });
+      expect(running()).toBe(true);
+    }
+    // Back with nobody about: drawn, and at rest.
+    vi.advanceTimersByTime(SCENERY_REST_AFTER_MS + 3_000);
+    stage!.room({ above: -FACE, full: false });
+    stage!.room(LOW);
+    expect(running()).toBe(false);
+  });
+
+  test('losing room, it is drawn again at once and not with its next frame', () => {
+    const { scene } = counting();
+    stage!.room(TALL);
+    frames(3);
+    scene.draw.mockClear();
+    const drops = [LOW, { above: 10, full: false }, { above: 10, full: true }];
+    for (const [i, less] of drops.entries()) {
+      stage!.room(less);
+      expect(scene.draw).toHaveBeenCalledTimes(i + 1);
+    }
+    // More room can wait for it.
+    stage!.room(TALL);
+    expect(scene.draw).toHaveBeenCalledTimes(drops.length);
+  });
+
   test('ended, it asks for none and hears nothing', async () => {
     const { scene } = counting();
     frames(3);

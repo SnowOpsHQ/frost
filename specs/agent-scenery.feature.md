@@ -27,7 +27,8 @@ from twelve working options (`docs/plans/seasonal-message-box-mockup.html`, "On 
   left below it, to `SCENERY_ROOM.tall` at most. While it does, the line between the thread and the foot, which
   would cross it, isn't drawn. In a conversation the scene is a lower one that fits the strip. Where the foot
   scrolls (a low panel, a long message, an open tab menu) the strip scrolls with it, and the scene shows only what is
-  left of it. Once the message scrolls in its field, nothing hangs over the box's top edge.
+  left of it. Once the message scrolls in its field, nothing hangs over the box's top edge. A scene that loses room
+  is drawn again in that same frame.
 - **Two canvases.** The scene is over the panel, placed on the box by CSS anchor positioning, because the
   panel's foot scrolls and would clip art that rises out of it. Its light on the box's face is a
   second canvas under the box's words.
@@ -67,7 +68,8 @@ from twelve working options (`docs/plans/seasonal-message-box-mockup.html`, "On 
 - **Scenario: scenery-rests** (`scenery-stage.test.ts`) — `SCENERY_REST_AFTER_MS` after the last pointer
   move, key or focus in the chrome, the scene eases to a stop, asks for no more frames and stays drawn. The
   next one wakes it. A scene with no size (a short panel, forced colours, a hidden
-  composer, a page in full screen over the panel) asks for none. No display draws it more than 60 times a second.
+  composer, a page in full screen over the panel), or scrolled out of its room, asks for none. No display
+  draws it more than 60 times a second, but losing room it is drawn again at once.
 - **Scenario: scenery-reduced-motion** (`scenery-stage.test.ts`) — Under reduced motion the scene is one
   still picture, drawn again only for a new size, room or theme.
 - **Scenario: scenery-styles** (`agent-scenery-styles.test.ts`) — The stylesheet keeps the spec's room and
