@@ -8,7 +8,7 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 import { SETTINGS_MENU } from '@app/specs/account-settings.spec';
 import { SCENERY_MIN_PANEL_HEIGHT, SCENERY_ROOM, SCENERY_TEST_IDS, SEASONS } from '@app/specs/agent-scenery.spec';
 import { AGENT_E2E_SCRIPT_SWITCH } from '@app/specs/agent-session.spec';
-import { closeApp, launchApp, removeDir } from './harness';
+import { closeApp, launchApp, removeDir, startLoopbackServer } from './harness';
 import { chromeHelpers } from './helpers';
 
 // The seasonal scene on the Agent Composer's message box, read back from its canvas: what is painted, and where.
@@ -18,7 +18,7 @@ const ANSWER = 'It is a little long: 62 characters, with the topic first.';
 let app: ElectronApplication | undefined;
 let page: Page;
 let scratch: string;
-const { menu } = chromeHelpers(
+const { menu, go, contentsIdAt } = chromeHelpers(
   () => app!,
   () => page,
 );
@@ -67,6 +67,15 @@ const footing = async () => {
   return Math.max(...rows.slice(SCENERY_ROOM.tall - 8, SCENERY_ROOM.tall + 3));
 };
 const top = async (target: Locator) => (await target.boundingBox())!.y;
+/** The share painted of the box's own top edge, where the field's words are once it has scrolled. */
+const overWords = () =>
+  canvas().evaluate((el, [from, inset]) => {
+    const scene = el as HTMLCanvasElement;
+    const scale = scene.height / scene.getBoundingClientRect().height;
+    const [x, y] = [inset! * scale, (from! + 1) * scale];
+    const { data } = scene.getContext('2d')!.getImageData(x, y, scene.width - x * 2, scene.height - y);
+    return data.filter((value, i) => i % 4 === 3 && value > 24).length / (data.length / 4);
+  }, [SCENERY_ROOM.tall, 28]);
 /** What is kept clear above the box, in the foot. */
 const room = async () => (await top(box())) - (await top(foot()));
 
@@ -174,7 +183,49 @@ test.describe('one app', () => {
       await expect.poll(async () => Math.abs((await painted()).top + SCENERY_ROOM.tall - (await top(box())))).toBeLessThanOrEqual(1);
       expect(await above(), `${lines} lines`).toBeGreaterThanOrEqual(0);
     }
+    // More lines than it shows: they scroll up to the box's edge, and nothing hangs over them.
+    for (const season of SEASONS) {
+      await choice().selectOption(season);
+      await field().fill('');
+      // The snow's lip and the leaves do otherwise.
+      if (season === 'winter' || season === 'autumn') await expect.poll(overWords, { message: `${season} hangs over the edge` }).toBeGreaterThan(0);
+      await field().fill(Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join('\n'));
+      await field().evaluate((el) => (el.scrollTop = 14));
+      await expect.poll(overWords, { message: `${season} clears the words` }).toBe(0);
+    }
     await field().fill('');
+  });
+
+  test('scenery-clear-of-the-thread in a foot that scrolls', async () => {
+    const site = await startLoopbackServer();
+    try {
+      // Enough tabs to fill the menu, a long message, and a low panel: more than the foot can show.
+      for (let i = 1; i <= 6; i++) {
+        await page.getByTestId('new-tab').click();
+        await go(`${site.origin}/${i}`);
+        await contentsIdAt(`${site.origin}/${i}`);
+      }
+      const around = 800 - (await page.locator('.agent-main').evaluate((el) => el.clientHeight));
+      await page.setViewportSize({ width: 1_280, height: around + SCENERY_MIN_PANEL_HEIGHT + 10 });
+      await openSettings();
+      for (const season of SEASONS) {
+        await choice().selectOption(season);
+        await field().fill(Array.from({ length: 5 }, (_, i) => `Line ${i + 1}`).join('\n'));
+        await page.getByTestId('agent-attach').click();
+        await expect(page.getByTestId('agent-attach-option')).toHaveCount(6);
+        // The strip above the box scrolls away with the rest of the foot: the scene keeps to what is left of it.
+        for (const by of [0, 12, 48]) {
+          expect(await foot().evaluate((el, to) => ((el.scrollTop = to), el.scrollTop), by), 'the foot scrolls').toBe(by);
+          await expect.poll(async () => (await painted()).first - (await top(foot())), { message: `${season}, ${by} px down` }).toBeGreaterThanOrEqual(0);
+        }
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('agent-attach-menu')).toHaveCount(0);
+      }
+    } finally {
+      await field().fill('');
+      await page.setViewportSize({ width: 1_280, height: 800 });
+      await site.close();
+    }
   });
 
   test('scenery-gives-way', async () => {

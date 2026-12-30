@@ -139,6 +139,7 @@ export function AgentComposer({
   skillPage = null,
   skillTab = null,
   blank = null,
+  covered = false,
 }: {
   /** Use the active chat while the menus load. Preserve a draft if loading fails. */
   readonly menus: typeof import('./AgentMenus') | 'failed' | null;
@@ -168,6 +169,8 @@ export function AgentComposer({
   readonly skillTab?: SkillTab | null;
   /** What the empty chat above the box shows, or `null` with anything else there: the scenery may rise over its blank part. */
   readonly blank?: string | null;
+  /** A page in full screen is over the whole panel. */
+  readonly covered?: boolean;
 }) {
   const [drafts, setDrafts] = useState<ReadonlyMap<string | null, Draft>>(new Map());
   const { text, skillId, pickedPage, fields } = drafts.get(chatId) ?? EMPTY_DRAFT;
@@ -451,7 +454,7 @@ export function AgentComposer({
           </PromptInputTools>
         </PromptInputFooter>
       </PromptInput>
-      {season !== null ? <ComposerScenery season={season} draft={chatId} text={text} sends={sends} blank={blank} field={inputRef} glow={glow} /> : null}
+      {season !== null ? <ComposerScenery season={season} draft={chatId} text={text} sends={sends} blank={blank} covered={covered} field={inputRef} glow={glow} /> : null}
       {saveFailed ? (
         <p className={QUIET_TEXT} role="status" data-testid={AGENT_CHAT_TEST_IDS.toolbarMessage}>
           {SAVE_FAILED}

@@ -90,6 +90,17 @@ describe('scenery-is-decoration', () => {
     expect(canvases()).toEqual([]);
   });
 
+  test('a page in full screen over the panel hides the scene, and changes nothing else', async () => {
+    await show();
+    type('Half a question');
+    await show({ covered: true });
+    expect((byTestId(SCENERY_TEST_IDS.canvas) as HTMLCanvasElement).hidden).toBe(true);
+    expect(stage.end).not.toHaveBeenCalled();
+    expect(field().value).toBe('Half a question');
+    await show();
+    expect((byTestId(SCENERY_TEST_IDS.canvas) as HTMLCanvasElement).hidden).toBe(false);
+  });
+
   test('sending is the same with it off, or without anything to draw it on', async () => {
     startStage.mockReturnValueOnce(null as never);
     await show();

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { SCENERY_ROOM, SCENERY_TEST_IDS, type Season } from '@app/specs/agent-scenery.spec';
-import { watchRoom } from './room';
+import { watchRoom, type Room } from './room';
 import { SCENES } from './scenes';
 import { startStage, type Stage } from './stage';
 
@@ -26,6 +26,7 @@ export function ComposerScenery({
   text,
   sends,
   blank,
+  covered,
   field,
   glow,
 }: {
@@ -37,13 +38,15 @@ export function ComposerScenery({
   readonly sends: number;
   /** What an empty chat shows (its key, as it can change), or `null` with a conversation above the box. */
   readonly blank: string | null;
+  /** Something covers the whole panel: no size, so no frames (`stage.ts`). */
+  readonly covered: boolean;
   readonly field: RefObject<HTMLTextAreaElement | null>;
   /** The canvas under the box's words, for the scene's light on it. */
   readonly glow: RefObject<HTMLCanvasElement | null>;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const stage = useRef<Stage | null>(null);
-  const room = useRef<number>(SCENERY_ROOM.low);
+  const room = useRef<Room>({ above: SCENERY_ROOM.low, full: false });
   const last = useRef({ draft, text });
 
   useEffect(() => {
@@ -69,11 +72,11 @@ export function ComposerScenery({
   useLayoutEffect(() => {
     const box = glow.current?.parentElement;
     if (!box) return;
-    return watchRoom(box, blank !== null, (px) => {
-      room.current = px;
+    return watchRoom(box, blank !== null, (next) => {
+      room.current = next;
       // `agent.css`: a scene that rises over the thread stands clear of the line between them.
-      canvas.current?.toggleAttribute('data-rises', px > SCENERY_ROOM.low);
-      stage.current?.room(px);
+      canvas.current?.toggleAttribute('data-rises', next.above > SCENERY_ROOM.low);
+      stage.current?.room(next);
     });
   }, [blank, glow]);
 
@@ -88,5 +91,5 @@ export function ComposerScenery({
     if (sends > 0) stage.current?.sent();
   }, [sends]);
 
-  return <canvas ref={canvas} className="agent-scenery" data-testid={SCENERY_TEST_IDS.canvas} data-season={season} aria-hidden="true" />;
+  return <canvas ref={canvas} className="agent-scenery" hidden={covered} data-testid={SCENERY_TEST_IDS.canvas} data-season={season} aria-hidden="true" />;
 }

@@ -1,5 +1,6 @@
 import { SCENERY_REST_AFTER_MS, SCENERY_ROOM } from '@app/specs/agent-scenery.spec';
-import { clamp, ease, FACE, GLOW, lerp, SIDE, TOP, type MakeScene, type Pen, type SceneState } from './kit';
+import { behind, clamp, ease, FACE, GLOW, lerp, SIDE, TOP, type MakeScene, type Pen, type SceneState } from './kit';
+import type { Room } from './room';
 
 // What runs a scene (specs/agent-scenery.feature.md): its clock, its two canvases, the pointer and the room it has.
 // It draws only while there is something to see and someone about. After SCENERY_REST_AFTER_MS without a pointer
@@ -9,15 +10,14 @@ export interface Stage {
   /** Characters in the message, and where its caret is along the box. */
   wrote(typed: number, caret: number, byKey: boolean): void;
   sent(): void;
-  /** Px clear above the box. */
-  room(px: number): void;
+  room(next: Room): void;
   end(): void;
 }
 
 /** Slowest step a scene is asked to take: a late frame slows the scene instead of making it jump. */
 const LONGEST_STEP = 1 / 24;
-/** Frames closer than this are skipped, so a fast display draws about as often as a 60 Hz one. */
-const SHORTEST_FRAME_MS = 12;
+/** A faster display skips frames, so it draws no more often than a 60 Hz one. */
+const FRAME_MS = 1000 / 60;
 /** A scene starts as if it had been there for a few seconds. */
 const WARM_UP_STEPS = 90;
 /** What counts as someone being about. */
@@ -42,17 +42,19 @@ export function startStage({ canvas, glow, panel, make }: { readonly canvas: HTM
   const state: SceneState = { width: 0, time: 40, dark: isDark(), low: 1, typed: 0, caret: 14, pointer };
   const scene = make(state);
 
-  let room: number = SCENERY_ROOM.low;
+  let room: Room = { above: SCENERY_ROOM.low, full: false };
   let scale = 0;
   let frame = 0;
   let before = 0;
+  /** When the next frame is due. */
+  let due = 0;
   let lastSign = performance.now();
   /** 1 at full speed, 0 at rest. */
   let pace = 1;
   /** Where the pointer is in the window, or `null` off the panel. */
   let at: { readonly x: number; readonly y: number } | null = null;
 
-  const lowness = () => 1 - clamp((room - SCENERY_ROOM.low) / (SCENERY_ROOM.tall - SCENERY_ROOM.low), 0, 1);
+  const lowness = () => 1 - clamp((room.above - SCENERY_ROOM.low) / (SCENERY_ROOM.tall - SCENERY_ROOM.low), 0, 1);
 
   const follow = (dt: number) => {
     if (at === null) {
@@ -76,7 +78,7 @@ export function startStage({ canvas, glow, panel, make }: { readonly canvas: HTM
   const soften = (on: Pen) => {
     const { width } = state;
     const across = width + SIDE * 2;
-    const top = -Math.min(room, TOP);
+    const top = -Math.min(room.above, TOP);
     const sky = on.createLinearGradient(0, top, 0, top + lerp(22, 5, state.low));
     sky.addColorStop(0, 'rgba(0,0,0,0)');
     sky.addColorStop(1, 'rgba(0,0,0,1)');
@@ -98,7 +100,9 @@ export function startStage({ canvas, glow, panel, make }: { readonly canvas: HTM
     pen.clearRect(0, 0, canvas.width, canvas.height);
     pen.setTransform(scale, 0, 0, scale, SIDE * scale, TOP * scale);
     pen.globalAlpha = 1;
-    scene.draw(pen);
+    // Words at the box's top edge: nothing hangs over it.
+    if (room.full) behind(pen, state.width, () => scene.draw(pen));
+    else scene.draw(pen);
     pen.globalAlpha = 1;
     soften(pen);
   };
@@ -117,7 +121,9 @@ export function startStage({ canvas, glow, panel, make }: { readonly canvas: HTM
   };
   const next = (now: number) => {
     frame = requestAnimationFrame(next);
-    if (now - before < SHORTEST_FRAME_MS) return;
+    // A display's own frames come a little early or late.
+    if (now < due - 1) return;
+    due = now + FRAME_MS - ((now - due) % FRAME_MS);
     const dt = clamp((now - before) / 1000, 0.001, LONGEST_STEP);
     before = now;
     pace = ease(pace, now - lastSign > SCENERY_REST_AFTER_MS ? 0 : 1, dt, 3);
@@ -135,7 +141,7 @@ export function startStage({ canvas, glow, panel, make }: { readonly canvas: HTM
   /** Runs, unless it is running, has no size or is a still picture. */
   const run = () => {
     if (frame !== 0 || state.width === 0 || still.matches) return;
-    before = performance.now();
+    before = due = performance.now();
     frame = requestAnimationFrame(next);
   };
   const wake = () => {
@@ -211,9 +217,9 @@ export function startStage({ canvas, glow, panel, make }: { readonly canvas: HTM
     sent() {
       if (frame !== 0) scene.send();
     },
-    room(px) {
-      if (px === room) return;
-      room = px;
+    room(next) {
+      if (next.above === room.above && next.full === room.full) return;
+      room = next;
       redraw();
     },
     end() {

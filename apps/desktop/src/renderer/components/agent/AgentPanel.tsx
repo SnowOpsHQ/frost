@@ -296,6 +296,7 @@ export function AgentPanel({ tab, tabs, agent, audit, floatingAt = null }: { rea
                 skillPage={skillPage(active, tabs, tab?.id ?? null)}
                 skillTab={skillTab(active, tabs, tab?.id ?? null)}
                 blank={view === 'chat' && (active?.messages.length ?? 0) === 0 ? (state.setup.ready ? 'starters' : 'setup') : null}
+                covered={covered}
               />
             </footer>
           </AgentPanelVisible>

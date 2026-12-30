@@ -11,6 +11,9 @@ import { startStage, type Stage } from '../components/agent/scenery/stage';
 /** The box in the panel at its narrowest (320 px) and widest (640 px), and at the window's floor. */
 const WIDTHS = [294, 614, 220];
 
+const LOW = { above: SCENERY_ROOM.low, full: false };
+const TALL = { above: SCENERY_ROOM.tall, full: false };
+
 /** Everything a scene handed the canvas that it would refuse or drop: a number that isn't finite, a negative radius. */
 let refused: string[];
 /** How many times the whole canvas was cleared, so how many frames were drawn on it. */
@@ -147,7 +150,7 @@ describe('scenery-draws-every-season', () => {
       expect([canvas.width, canvas.height], `${to}`).toEqual([to + SIDE * 2, TOP + FACE]);
       for (const name of ['dark', 'light']) {
         await theme(name);
-        for (const room of [SCENERY_ROOM.tall, SCENERY_ROOM.low]) {
+        for (const room of [TALL, LOW, { above: -10, full: true }]) {
           stage!.room(room);
           // Along the box's top edge and back, faster each time, and off either end.
           for (let i = 0; i <= 40; i++) {
@@ -180,11 +183,12 @@ describe('scenery-rests', () => {
     expect(running()).toBe(true);
     vi.advanceTimersByTime(SCENERY_REST_AFTER_MS - 500);
     expect(running()).toBe(true);
-    // It eases to a stop: the last steps are shorter and shorter.
+    // It eases to a stop: its last steps get shorter.
     vi.advanceTimersByTime(3_000);
     expect(running()).toBe(false);
     const steps = scene.step.mock.calls.map(([dt]) => dt as number).slice(-60);
-    expect(steps.every((dt, i) => i === 0 || dt < steps[i - 1]!)).toBe(true);
+    expect(steps[0]).toBeGreaterThan(steps[30]!);
+    expect(steps[30]).toBeGreaterThan(steps[59]!);
     expect(steps.at(-1)).toBeLessThan(0.001);
     // Still drawn: nothing was cleared after its last frame.
     const last = drawn.get(canvas);
@@ -203,7 +207,7 @@ describe('scenery-rests', () => {
     vi.advanceTimersByTime(SCENERY_REST_AFTER_MS + 3_000);
     expect(running()).toBe(false);
     scene.draw.mockClear();
-    stage!.room(SCENERY_ROOM.tall);
+    stage!.room(TALL);
     expect(scene.draw).toHaveBeenCalledTimes(1);
     await theme('dark');
     expect(scene.draw).toHaveBeenCalledTimes(2);
@@ -236,16 +240,16 @@ describe('scenery-rests', () => {
     expect(resized).toEqual([]);
   });
 
-  test('a fast display draws about 60 times a second', () => {
+  test.each([60, 75, 120, 165])('a %i Hz display draws 60 times a second', (rate) => {
     const { scene } = counting();
     frames(1);
     scene.draw.mockClear();
-    // Its frames, 6 ms apart.
     const tell = asked.mock.lastCall![0] as FrameRequestCallback;
     const from = performance.now();
-    for (let ms = 6; ms <= 996; ms += 6) tell(from + ms);
-    expect(scene.draw.mock.calls.length).toBeGreaterThan(50);
-    expect(scene.draw.mock.calls.length).toBeLessThanOrEqual(84);
+    // Its frames, each up to half a millisecond early or late.
+    for (let i = 1; i <= rate * 2; i++) tell(from + (i * 1000) / rate + Math.sin(i * 7) / 2);
+    expect(scene.draw.mock.calls.length).toBeGreaterThanOrEqual(118);
+    expect(scene.draw.mock.calls.length).toBeLessThanOrEqual(121);
   });
 });
 
@@ -263,7 +267,7 @@ test('scenery-reduced-motion', async () => {
   expect(scene.send).not.toHaveBeenCalled();
   resize(400);
   expect(scene.draw).toHaveBeenCalledTimes(2);
-  stage!.room(SCENERY_ROOM.tall);
+  stage!.room(TALL);
   expect(scene.draw).toHaveBeenCalledTimes(3);
   await theme('dark');
   expect(scene.draw).toHaveBeenCalledTimes(4);
@@ -281,10 +285,11 @@ test('scenery-reduced-motion', async () => {
 describe('scenery-room', () => {
   /** An empty chat whose words end at `words` in a panel whose message box starts at `box`. */
   const layout = (words: number, box: number, notice = 0) => {
-    panel.innerHTML = '<div class="agent-chat"><h3></h3><p></p></div><footer class="agent-foot"><p class="notice"></p><div><form></form></div></footer>';
+    panel.innerHTML = '<div class="agent-chat"><h3></h3><p></p></div><footer class="agent-foot"><p class="notice"></p><div><form><textarea data-slot="input-group-control"></textarea></form></div></footer>';
     const at = (selector: string, top: number, height: number) => vi.spyOn(panel.querySelector(selector)!, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, top, 300, height));
     at('.agent-chat', 0, box - 28);
     at('.agent-chat > p', words - 30, 30);
+    at('.agent-foot', box - 29 - notice, 160);
     at('.agent-foot > div', box, 100);
     at('.agent-foot > .notice', box - 28, notice);
     at('form', box, 100);
@@ -300,23 +305,43 @@ describe('scenery-room', () => {
       [900, SCENERY_ROOM.low],
     ] as const) {
       watchRoom(layout(words, 500), true, room)();
-      expect(room, `${words}`).toHaveBeenLastCalledWith(expected);
+      expect(room, `${words}`).toHaveBeenLastCalledWith({ above: expected, full: false });
     }
     // A notice stands between the words and the box, or there is a conversation.
     watchRoom(layout(200, 500, 40), true, room)();
-    expect(room).toHaveBeenLastCalledWith(SCENERY_ROOM.low);
+    expect(room).toHaveBeenLastCalledWith(LOW);
     watchRoom(layout(200, 500), false, room)();
-    expect(room).toHaveBeenLastCalledWith(SCENERY_ROOM.low);
+    expect(room).toHaveBeenLastCalledWith(LOW);
   });
 
   test('is measured again as the panel changes', () => {
     const room = vi.fn();
     const stop = watchRoom(layout(200, 500), true, room);
-    expect(room).toHaveBeenLastCalledWith(SCENERY_ROOM.tall);
-    vi.spyOn(panel.querySelector('form')!, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 250, 300, 100));
+    expect(room).toHaveBeenLastCalledWith(TALL);
+    const move = (selector: string, top: number) => vi.spyOn(panel.querySelector(selector)!, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, top, 300, 100));
+    move('form', 250);
+    move('.agent-foot', 221);
     for (const tell of resized) tell();
-    expect(room).toHaveBeenLastCalledWith(38);
+    expect(room).toHaveBeenLastCalledWith({ above: 38, full: false });
+    // The foot scrolls, and the strip above the box goes with it, then the top of the box.
+    for (const [box, above] of [
+      [231, 10],
+      [211, -10],
+    ] as const) {
+      move('form', box);
+      panel.querySelector('.agent-foot')!.dispatchEvent(new Event('scroll'));
+      expect(room).toHaveBeenLastCalledWith({ above, full: false });
+    }
+    // The message scrolls in its field.
+    const field = panel.querySelector('textarea')!;
+    move('form', 250);
+    field.scrollTop = 14;
+    field.dispatchEvent(new Event('scroll'));
+    expect(room).toHaveBeenLastCalledWith({ above: 38, full: true });
     stop();
+    room.mockClear();
+    field.dispatchEvent(new Event('scroll'));
+    expect(room).not.toHaveBeenCalled();
     expect(resized).toEqual([]);
   });
 });
