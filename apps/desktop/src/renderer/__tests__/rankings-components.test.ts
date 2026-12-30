@@ -121,6 +121,8 @@ async function openSheet(project: ProjectSummary, detail: Record<string, unknown
   const { openProjects } = await import('../components/changes/projects-sheet');
   openProjects({ projectId: project.id });
   await act(async () => root.render(createElement(Projects, { tab: undefined, onClose })));
+  // Rankings and Compare load on demand, which one flush can miss on a slow machine.
+  await act(async () => void (await import('../components/changes/project-reports')));
   await flush();
 }
 
