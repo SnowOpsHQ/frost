@@ -6,8 +6,9 @@
 //   node scripts/ci-plan.mjs verdict                                     (job `ci-passed`)
 //
 // `plan` reads GITHUB_EVENT_NAME and GITHUB_REF, changed files on stdin for PRs and main pushes,
-// and the scope a run on demand asked for from CI_SCOPE (empty: the default). It
-// appends `platforms`, `macos`, `unit` and `e2e` to the file named by GITHUB_OUTPUT
+// the scope a run on demand asked for from CI_SCOPE (empty: the default) and who runs macOS's jobs
+// from CI_MACOS_HOST (empty: the default). It
+// appends `platforms`, `macos`, `macos-runner`, `unit` and `e2e` to the file named by GITHUB_OUTPUT
 // (the two matrices as `{"include":[…]}`), a table of the planned jobs to the file named by
 // GITHUB_STEP_SUMMARY, and prints the plan.
 //
@@ -20,7 +21,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const { CI_DEFAULT_SCOPE, CI_DISPATCH_EVENT, CI_PULL_REQUEST_EVENT, CI_SCOPE_ENV, CI_SCOPES, ciVerdict, isCiScope, isMainPush, planCi } = await import('../specs/ci-pipeline.spec.ts');
+const { CI_DEFAULT_MACOS_HOST, CI_DEFAULT_SCOPE, CI_DISPATCH_EVENT, CI_MACOS_HOST_ENV, CI_MACOS_HOSTS, CI_PULL_REQUEST_EVENT, CI_SCOPE_ENV, CI_SCOPES, ciVerdict, isCiMacosHost, isCiScope, isMainPush, planCi } = await import('../specs/ci-pipeline.spec.ts');
 
 const USAGE = 'usage: node scripts/ci-plan.mjs plan|verdict';
 
@@ -61,11 +62,17 @@ export function main(argv, options) {
       stderr(`ci-plan: ${CI_SCOPE_ENV} is not one of ${CI_SCOPES.join(', ')} (${JSON.stringify(scope)})`);
       return 1;
     }
+    // Empty unless the repository variable of that name is set.
+    const macosHost = env[CI_MACOS_HOST_ENV] || CI_DEFAULT_MACOS_HOST;
+    if (!isCiMacosHost(macosHost)) {
+      stderr(`ci-plan: ${CI_MACOS_HOST_ENV} is not one of ${Object.keys(CI_MACOS_HOSTS).join(', ')} (${JSON.stringify(macosHost)})`);
+      return 1;
+    }
     const ref = env['GITHUB_REF'];
     const readChanges = event === CI_PULL_REQUEST_EVENT || isMainPush(event, ref);
     const changed = readChanges ? paths((options.stdin ?? (() => readFileSync(0, 'utf8')))()) : [];
-    const plan = planCi({ event, ref, changed, scope });
-    const outputs = [`platforms=${plan.platforms}`, `macos=${plan.macos}`, `unit=${JSON.stringify({ include: plan.unit })}`, `e2e=${JSON.stringify({ include: plan.e2e })}`];
+    const plan = planCi({ event, ref, changed, scope, macosHost });
+    const outputs = [`platforms=${plan.platforms}`, `macos=${plan.macos}`, `macos-runner=${plan.macosRunner}`, `unit=${JSON.stringify({ include: plan.unit })}`, `e2e=${JSON.stringify({ include: plan.e2e })}`];
     for (const line of outputs) stdout(line);
     if (env['GITHUB_OUTPUT']) append(env['GITHUB_OUTPUT'], `${outputs.join('\n')}\n`);
     if (env['GITHUB_STEP_SUMMARY']) append(env['GITHUB_STEP_SUMMARY'], summary(event, changed, plan));

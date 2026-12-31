@@ -64,8 +64,8 @@ describe('CI pipeline (platform packages)', () => {
 
   test('macos-ci-job', () => {
     const job = jobNamed(jobs, 'package-macos');
-    expect(job.keys).toMatchObject({ name: 'Package · macOS arm64', 'runs-on': CI_RUNNERS.macos });
-    expect(CI_RUNNERS.macos).toBe('macos-15'); // arm64
+    // Where the plan's macOS jobs run (specs/ci-pipeline.spec.ts, CI_MACOS_HOSTS): arm64 on either host.
+    expect(job.keys).toMatchObject({ name: 'Package · macOS arm64', 'runs-on': '${{ needs.preflight.outputs.macos-runner }}' });
     startsWithSetup(job, 0);
     expect(names(job)).toEqual(['Make (zip + dmg, arm64)', 'Verify package', 'Upload zip + dmg']);
     // Made again, once, only when the DMG maker could not unmount its volume (a runner flake).

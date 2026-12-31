@@ -9,10 +9,12 @@ import {
   CI_MAC_SIGN_JOB,
   CI_MAC_SIGN_ENVIRONMENT,
   CI_MAC_SIGN_SECRETS,
+  CI_MACOS_HOST_ENV,
   CI_MACOS_JOBS,
   CI_PLATFORM_JOBS,
   CI_RELEASE_ARTIFACTS,
   CI_RELEASE_JOB,
+  CI_RUNNERS,
   CI_RETRY_WORKFLOW,
   CI_REQUIRE_BUBBLEWRAP_ENV,
   CI_REQUIRE_INTENT_MODEL_ENV,
@@ -107,6 +109,9 @@ describe('CI pipeline', () => {
     expect(plan.id).toBe('plan');
     // The scope a run on demand asked for (empty for every other event).
     expect(plan.env).toContain(`${CI_SCOPE_ENV}: \${{ inputs.scope }}`);
+    // Who runs macOS's jobs: the repository variable of the same name (empty when it is not set).
+    expect(plan.env).toContain(`${CI_MACOS_HOST_ENV}: \${{ vars.${CI_MACOS_HOST_ENV} }}`);
+    expect(workflow.match(/\bvars\./g)).toHaveLength(1);
     expect(plan.env).toContain('PUSH_BEFORE: ${{ github.event.before }}');
     expect(plan.run).toBe([
       'if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then',
@@ -116,7 +121,7 @@ describe('CI pipeline', () => {
       'git diff --no-renames --name-only -z "$PUSH_BEFORE" HEAD',
       'fi | node scripts/ci-plan.mjs plan',
     ].join('\n'));
-    expect(preflight.text).toMatch(/^ {4}outputs:\n {6}platforms: \$\{\{ steps\.plan\.outputs\.platforms \}\}\n {6}macos: \$\{\{ steps\.plan\.outputs\.macos \}\}\n {6}unit: \$\{\{ steps\.plan\.outputs\.unit \}\}\n {6}e2e: \$\{\{ steps\.plan\.outputs\.e2e \}\}$/m);
+    expect(preflight.text).toMatch(/^ {4}outputs:\n {6}platforms: \$\{\{ steps\.plan\.outputs\.platforms \}\}\n {6}macos: \$\{\{ steps\.plan\.outputs\.macos \}\}\n {6}macos-runner: \$\{\{ steps\.plan\.outputs\.macos-runner \}\}\n {6}unit: \$\{\{ steps\.plan\.outputs\.unit \}\}\n {6}e2e: \$\{\{ steps\.plan\.outputs\.e2e \}\}$/m);
     // Node 24 for the script's type stripping; nothing is installed.
     expect(preflight.steps.some((step) => /^actions\/setup-node@/.test(step.uses ?? '') && /node-version: 24$/m.test(step.with ?? ''))).toBe(true);
     expect(preflight.steps.map((step) => step.uses)).not.toContain(SETUP_USES);
@@ -149,8 +154,16 @@ describe('CI pipeline', () => {
     for (const id of CI_PLATFORM_JOBS) {
       const output = (CI_MACOS_JOBS as readonly string[]).includes(id) ? 'macos' : 'platforms';
       expect(job(id).keys['if'], id).toBe(`\${{ needs.preflight.outputs.${output} == 'true' }}`);
-      expect(job(id).keys['runs-on']?.startsWith('macos-') ?? false, id).toBe(output === 'macos');
+      // A macOS job runs where the plan's macOS jobs do; no other job reads that output.
+      expect(job(id).keys['runs-on'] === '${{ needs.preflight.outputs.macos-runner }}', id).toBe(output === 'macos');
     }
+    expect(workflow.match(/needs\.preflight\.outputs\.macos-runner/g)).toHaveLength(CI_MACOS_JOBS.length);
+    // The plan is the only place a job's runner is not written out, and only signing names GitHub's macOS image.
+    for (const { id, keys } of jobs) {
+      if (id === 'unit' || id === 'e2e' || (CI_MACOS_JOBS as readonly string[]).includes(id)) continue;
+      expect(keys['runs-on'], id).toBe(id === CI_MAC_SIGN_JOB ? CI_RUNNERS.macos : id === 'package-windows' ? CI_RUNNERS.windows : CI_RUNNERS.linux);
+    }
+    expect(workflow).not.toMatch(/blacksmith-/);
     for (const id of ['lint', 'security']) expect(job(id).keys['if'], id).toBeUndefined();
   });
 
@@ -318,7 +331,7 @@ describe('CI pipeline', () => {
   test('signed-macos-release', () => {
     const { keys, steps } = job(CI_MAC_SIGN_JOB);
     expect(keys).toMatchObject({
-      needs: CI_VERDICT_JOB, environment: CI_MAC_SIGN_ENVIRONMENT, 'runs-on': 'macos-15',
+      needs: CI_VERDICT_JOB, environment: CI_MAC_SIGN_ENVIRONMENT, 'runs-on': CI_RUNNERS.macos,
       if: "${{ github.event_name == 'push' && github.event.deleted == false && startsWith(github.ref, 'refs/tags/v') }}",
     });
     expect(steps[0]?.with).toContain('fetch-depth: 0');
