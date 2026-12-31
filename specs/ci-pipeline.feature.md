@@ -207,7 +207,7 @@ real-model suite reads them: `FROST_INTENT_MODEL_DIR`, else `~/.cache/frost-mode
   the plan's host: `blacksmith` (`blacksmith-6vcpu-macos-15`, the default) or `github`
   (`macos-15`). The host changes those jobs' runner and the plan's `macosRunner`, and nothing else.
   A plan without macOS jobs (a pull request's, a `linux` scope's) has no job on either runner, so
-  no pull request's code runs on the paid one.
+  no run a pull request triggers uses the paid one (a manual `workflow_dispatch` on its branch does).
 - **Scenario: plan-fits-the-macos-limit** — a full plan holds at most `CI_MACOS_AT_ONCE` (three)
   macOS unit and e2e jobs, and `package-macos` is the one job in `CI_AFTER_UNIT_JOBS`. GitHub's
   Free plan, which the organisation is on, allows five macOS jobs at once but starts about three
