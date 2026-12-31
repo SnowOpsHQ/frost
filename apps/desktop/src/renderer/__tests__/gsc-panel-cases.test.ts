@@ -122,8 +122,9 @@ panelCases('gsc', {
     // Back to 7 before the 28 days answer: that answer is late, and is not shown.
     const late = reads.length - 1;
     await choose('7');
-    await say(performance(99, range(28)), late);
-    expect(text()).not.toContain('99');
+    // 777 is a figure no date beside the kept 9 clicks can spell ("Dec 29" then "9 on Dec 23" reads as 99).
+    await say(performance(777, range(28)), late);
+    expect(text()).not.toContain('777');
   },
   'navigation-while-waiting': async () => {
     await show(PAGE);
